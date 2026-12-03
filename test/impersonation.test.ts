@@ -869,7 +869,7 @@ describe('impersonation client', () => {
     );
     expect(enabledNonAdminButton.length, 'enabled non-admin button corpus is non-empty').toBeGreaterThan(0);
     expect(enabledNonAdminButton).toContain('onClick={() => void seeBurrowAs(editingPerson)}');
-    expect(enabledNonAdminButton).toContain('See the Burrow as {editingPerson.name}');
+    expect(enabledNonAdminButton).toContain('See {houseWords().house.mid} as {editingPerson.name}');
     expect(enabledNonAdminButton).toContain('style={{ minHeight: 44 }}');
     expect(enabledNonAdminButton).toContain('disabled={pending}');
   });

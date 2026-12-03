@@ -13,6 +13,7 @@ import {
 } from '../api.ts';
 import { CardFace } from '../CardFace.tsx';
 import { Masthead } from '../ui.tsx';
+import { words as houseWords } from '../words.ts';
 
 const KINDS: { id: NoteKind; label: string; blurb: string }[] = [
   { id: 'basic', label: 'Basic', blurb: 'a question on the front, an answer on the back' },
@@ -530,7 +531,7 @@ function ImageGenerator({
           checked={houseStyle}
           onChange={(event) => setHouseStyle(event.target.checked)}
         />
-        <span>Use the Burrow house style</span>
+        <span>Use {houseWords().house.mid} house style</span>
       </label>
 
       {phase === 'preview' && mediaId ? (

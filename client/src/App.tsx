@@ -52,6 +52,7 @@ import { Pensieve } from './screens/Pensieve.tsx';
 import './grocery.css';
 import './calendar.css';
 import { BASE_SEASON, SEASON_THEMES, type SeasonPayload, type SeasonTheme } from '../../shared/christmas.ts';
+import { words as houseWords } from './words.ts';
 
 export function seasonFromDocument(): SeasonPayload {
   if (typeof document === 'undefined') return BASE_SEASON;
@@ -216,9 +217,10 @@ export function ImpersonationBanner({
   as: NonNullable<SessionPayload['impersonating']>['as'];
   onExit: () => void;
 }) {
+  const w = houseWords();
   return (
     <div className="impersonation-banner" role="status">
-      You're seeing the Burrow as <b>{as.name}</b> ·{' '}
+      You're seeing {w.house.mid} as <b>{as.name}</b> ·{' '}
       <button
         className="cta quiet"
         type="button"
@@ -462,7 +464,9 @@ export function App() {
     </HomeDoor>
   );
   const screenKey = `${me.id}|${impersonating?.real.id ?? '-'}|${impersonating?.as.id ?? '-'}|${me.role}|${screenGen}`;
-  const houseName = branding?.houseName ?? 'The Burrow';
+  // api.session sets the house's words before its callback's setBranding repaints the shell.
+  const w = houseWords();
+  const houseName = w.house.name;
 
   return (
     <div className="app">
@@ -473,7 +477,7 @@ export function App() {
       <div className="shell">
         <aside className="side desk-only">
           <p className="wordmark">
-            {houseName === 'The Burrow' ? <>The <span className="drop">Burrow</span></> : houseName}
+            {w.house.article ? <>{w.house.article} <span className="drop">{w.house.bare}</span></> : houseName}
           </p>
           <nav aria-label={houseName} ref={sideDoors}>
             {navGroups.map((group) => (
@@ -585,6 +589,7 @@ export function MobileNavigation({
   onOpenChange: (open: boolean) => void;
   onNavigate: (href: string) => void;
 }) {
+  const w = houseWords();
   const model = mobileNavigationModel(nav);
   const sheet = groupNavigation(model.sheet);
   const swipeStart = useRef<number | null>(null);
@@ -698,8 +703,8 @@ export function MobileNavigation({
             >
               <span aria-hidden="true" />
             </button>
-            <h2 id="family-more-title">All around The Burrow</h2>
-            <nav className="family-more-nav" aria-label="Every place in The Burrow">
+            <h2 id="family-more-title">All around {w.house.name}</h2>
+            <nav className="family-more-nav" aria-label={`Every place in ${w.house.name}`}>
               {[...sheet.groups, ...(sheet.keeper ? [{ id: 'keeper', title: 'Keeper', items: [sheet.keeper] }] : [])].map((group) => (
                 <div className="family-more-group" key={group.id}>
                   {group.title ? <p className="family-more-group-title">{group.title}</p> : null}

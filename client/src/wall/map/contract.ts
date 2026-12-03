@@ -6,6 +6,7 @@
  * The stage is the wall's own 1920x1080. Every length here is a stage pixel.
  */
 import type { MapDevice, MapPanelBlock } from '../../api.ts';
+import { words as houseWords } from '../../words.ts';
 
 /** The stage the Map is laid out on (the kitchen wall). */
 export const WALL_MAP_STAGE = { width: 1920, height: 1080 } as const;
@@ -34,7 +35,7 @@ export const WALL_MAP_WIPE_MS = 700;
 /** The house's own words; the film's are never drawn (parent ISC-108). */
 export const WALL_MAP_WORDS = {
   cartoucheTop: 'THE FAMILY’S',
-  cartoucheTitle: 'Map of the Burrow',
+  get cartoucheTitle(): string { return houseWords().mapTitle; },
   cartoucheSub: 'drawn by the house itself',
   floor1: 'THE GROUND FLOOR',
   floor2: 'UPSTAIRS',

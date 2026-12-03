@@ -3,6 +3,7 @@
  * what GET /api/m/grocery/dinner answers and the small pure rules the page
  * draws from. Lane D10's file.
  */
+import { words as houseWords } from '../../words.ts';
 
 export type DinnerVia = 'phone' | 'voice';
 export type DinnerDayRow = { day: string; dish: string | null; via: DinnerVia | null };
@@ -39,5 +40,5 @@ export function typedDish(value: string): string {
 /** The error a request ended in, as words for the page. */
 export function dinnerProblem(error: unknown): string {
   if (error instanceof Error && error.message) return error.message;
-  return 'The Burrow did not answer. Try again.';
+  return `${houseWords().house.name} did not answer. Try again.`;
 }

@@ -32,6 +32,7 @@ import { GuidedSettings } from '../GuidedSettings.tsx';
 import { KeeperMapArea } from './KeeperMap.tsx';
 import { TasksKeeperArea } from './TasksKeeper.tsx';
 import { MusicKeeperArea } from './Music.tsx';
+import { words as houseWords } from '../words.ts';
 
 type AdminView = 'people' | 'memory' | 'map' | 'tasks' | 'stats' | 'history' | 'keys' | 'music';
 type PersonForm = {
@@ -967,7 +968,7 @@ function PeopleArea() {
                 disabled={pending}
                 onClick={() => void seeBurrowAs(editingPerson)}
               >
-                See the Burrow as {editingPerson.name}
+                See {houseWords().house.mid} as {editingPerson.name}
               </button>
             ) : null}
             {editingPerson.locked ? (
@@ -996,7 +997,7 @@ function PeopleArea() {
               <p className="label">{adding.role === 'guest' ? 'Add a guest' : 'Add a person'}</p>
               <h2>
                 {addConfirm
-                  ? `Bring ${adding.name || 'this person'} into The Burrow?`
+                  ? `Bring ${adding.name || 'this person'} into ${houseWords().house.name}?`
                   : adding.role === 'guest' ? 'A key for a guest' : 'A new family card'}
               </h2>
             </div>
@@ -1998,7 +1999,7 @@ function AgentKeysArea() {
       await api.adminRevokeToken(revoke.id);
       setRevoke(null);
       setTokens(await api.adminTokens());
-      setNotice('That key no longer opens The Burrow.');
+      setNotice(`That key no longer opens ${houseWords().house.name}.`);
     } catch (error) {
       setNotice(message(error));
     } finally {
@@ -2029,7 +2030,7 @@ function AgentKeysArea() {
         {notice ? <p className="ad-notice" aria-live="polite">{notice}</p> : null}
         <aside className="card ad-card ad-reveal" role="status">
           <p className="label">Shown this once</p>
-          <h2>Copy it now — The Burrow keeps only its fingerprint</h2>
+          <h2>Copy it now — {houseWords().house.name} keeps only its fingerprint</h2>
           <output className="ad-secret ad-token">{revealed}</output>
           <div className="ad-actions">
             <button className="ad-button ad-button-primary btn" type="button" onClick={copyToken}>Copy the key</button>

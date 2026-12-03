@@ -9,6 +9,7 @@
  * refused answers 200 with `not_saved`, and a lost one answers 202.
  */
 import { dayAfter, dayWords, timeWords, DEFAULT_TIME, type WallTime } from '../../kit/pickers.ts';
+import { words as houseWords } from '../../../words.ts';
 
 /** The four steps of the approved mockup, in order. */
 export const STEPS = ['who', 'what', 'day', 'time'] as const;
@@ -121,14 +122,14 @@ export function failureOf(error: unknown): Answer | { pin: string } | { words: s
     return { pin: /PIN/.test(message) ? 'Your PIN timed out. Enter it again.' : `${message[0]!.toUpperCase()}${message.slice(1)}.` };
   }
   if (typeof failed?.status !== 'number' || failed.status >= 500) return { lost: true };
-  return { words: 'The wall could not reach the Burrow. Nothing changed.' };
+  return { words: `The wall could not reach ${houseWords().house.mid}. Nothing changed.` };
 }
 
 /** A lost answer's words: it may have happened, so it is never told as fact, and Check again sends the same one. */
 export const LOST_WORDS: Readonly<Record<'add' | 'change' | 'remove', string>> = {
-  add: "The wall lost the Burrow's answer, so it may be on the calendar. Check again: it is never added twice.",
-  change: "The wall lost the Burrow's answer, so it may have changed. Check again.",
-  remove: "The wall lost the Burrow's answer, so it may be off the calendar. Check again.",
+  get add() { return `The wall lost ${houseWords().house.mid}'s answer, so it may be on the calendar. Check again: it is never added twice.`; },
+  get change() { return `The wall lost ${houseWords().house.mid}'s answer, so it may have changed. Check again.`; },
+  get remove() { return `The wall lost ${houseWords().house.mid}'s answer, so it may be off the calendar. Check again.`; },
 };
 
 /** Which kind of screen an answer ends on. */

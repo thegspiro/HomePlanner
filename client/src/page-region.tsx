@@ -23,6 +23,7 @@ import {
   type VisitId,
 } from './kept.ts';
 import type { Direction } from './navigation.ts';
+import { words as houseWords } from './words.ts';
 
 export type PageChangeKind = 'off' | 'fade' | 'slide' | 'rise';
 /** Alex's pick in the feel lab, 2026-11-12: "Fade in" (ISA Decisions, ISC-15, ISC-50). The old page goes at once and
@@ -517,8 +518,8 @@ export function EarlierCopyLine(): JSX.Element | null {
   return (
     <p className="earlier-copy" role="status">
       {copy.why === 'failed'
-        ? `The Burrow can't be reached right now. This is an earlier copy from ${when}.`
-        : `Still checking with the Burrow. This is an earlier copy from ${when}.`}
+        ? `${houseWords().house.name} can't be reached right now. This is an earlier copy from ${when}.`
+        : `Still checking with ${houseWords().house.mid}. This is an earlier copy from ${when}.`}
     </p>
   );
 }

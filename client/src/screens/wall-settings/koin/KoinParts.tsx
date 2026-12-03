@@ -5,6 +5,7 @@
  * A girl's state is always said in words beside her name, never by colour alone.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { words as houseWords } from '../../../words.ts';
 // The hub's address, written here rather than imported: sections.ts imports these pages, so importing it back would be a ring.
 const WALL_SETTINGS_PATH = '/wall-settings';
 import { koinWords, readKoinFamily, type KoinFamily, type KoinGirl } from './koin-client.ts';
@@ -66,7 +67,7 @@ export function useKoinFamily() {
       if (live.current && mine === reads.current) { loaded.current = true; setFamily(value); setProblem(''); }
     } catch (error) {
       if (!live.current || mine !== reads.current) return;
-      const words = error instanceof Error && error.message ? error.message : 'The Burrow did not answer.';
+      const words = error instanceof Error && error.message ? error.message : `${houseWords().house.name} did not answer.`;
       if (loaded.current) setFamily(null);
       setProblem(loaded.current ? `${words} This page could not read the newest Koin, so it stopped. Go back and open it again.` : words);
     }
