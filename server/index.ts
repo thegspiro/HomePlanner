@@ -2,6 +2,7 @@ import { createApp } from './app.ts';
 import { installShutdownGuard } from './lib/shutdown.ts';
 import { startModules } from './modules/index.ts';
 import { requestTimeoutSeconds } from './lib/request-timeout.ts';
+import { startPrinter } from './printer/schedule.ts';
 
 const PORT = Number(process.env.BURROW_PORT ?? process.env.PORT ?? 7780);
 const TRUST = process.env.BURROW_TRUST_PROXY === '1';
@@ -20,6 +21,8 @@ const { db, fetch } = createApp();
 // The one place background lanes come alive. `createApp` stays inert on
 // purpose, so tests, drills and scripts never acquire a ticking timer.
 startModules(db);
+// The daily printout's clock (server/printer/schedule.ts): queues each person's sheet at their time.
+startPrinter(db);
 installShutdownGuard(db);
 
 const server = Bun.serve({

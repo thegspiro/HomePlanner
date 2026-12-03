@@ -1,0 +1,138 @@
+/**
+ * One person's daily sheet: the weather, their calendar, their tasks.
+ *
+ * `dailySheet` is pure (data in, receipt lines out). `gatherSheet` reads the
+ * house: the map block's weather (live Home Assistant or demo), the calendar
+ * day as this person sees it (the family feed, plus a work feed bound to
+ * them), and their own task list for the day.
+ */
+import type { DB } from '../db.ts';
+import { getUser } from '../actor.ts';
+import { readBranding } from '../seed.ts';
+import { houseSettings } from '../house-settings.ts';
+import { lexicon } from '../../shared/lexicon.ts';
+import { dayView } from '../modules/calendar/view.ts';
+import { listFor } from '../modules/tasks/model.ts';
+import { MODULES } from '../modules/index.ts';
+import type { WeatherView } from '../modules/map/weather.ts';
+import { RECEIPT_COLUMNS, wrap, type ReceiptLine } from './receipt.ts';
+import { DEFAULT_SECTIONS, type PrintSection } from './store.ts';
+
+export type SheetData = {
+  house: string;
+  person: string;
+  /** "Thursday, December 3, 2026" */
+  dateLine: string;
+  weather: { label: string; condition: string; high: number | null; low: number | null }[];
+  /** "F" or "C", or '' when unknown. */
+  unit: string;
+  events: { allDay: boolean; time: string | null; title: string }[];
+  tasks: { name: string; done: boolean }[];
+};
+
+const LABEL_COL = 9;
+
+/** "8:30 AM" → "8:30a"; "12:00 PM" → "12:00p". */
+export function shortTime(label: string): string {
+  const m = /^(\d{1,2}:\d{2})\s*([AP])M$/i.exec(label.trim());
+  return m ? `${m[1]}${m[2]!.toLowerCase()}` : label.trim();
+}
+
+function temps(high: number | null, low: number | null, unit: string): string {
+  const t = (n: number | null) => (n === null ? '--' : `${Math.round(n)}${unit}`);
+  return `${t(high)}/${t(low)}`;
+}
+
+/** A label column, then text wrapped under itself. */
+function labelled(label: string, text: string): ReceiptLine[] {
+  const head = ` ${label}`.padEnd(LABEL_COL, ' ');
+  return wrap(text, RECEIPT_COLUMNS - LABEL_COL).map((part, i) => ({
+    kind: 'text' as const,
+    text: (i === 0 ? head : ' '.repeat(LABEL_COL)) + part.trimStart(),
+  }));
+}
+
+function weatherLines(data: SheetData): ReceiptLine[] {
+  const lines: ReceiptLine[] = [{ kind: 'text', text: 'WEATHER', bold: true }];
+  if (data.weather.length === 0) lines.push({ kind: 'text', text: ' No forecast right now.' });
+  for (const day of data.weather) {
+    const t = temps(day.high, day.low, data.unit);
+    const room = RECEIPT_COLUMNS - LABEL_COL - t.length - 1;
+    const condition = wrap(day.condition, room)[0]!.padEnd(room, ' ');
+    lines.push({ kind: 'text', text: ` ${day.label}`.padEnd(LABEL_COL, ' ') + condition + ' ' + t });
+  }
+  return lines;
+}
+
+function calendarLines(data: SheetData): ReceiptLine[] {
+  const lines: ReceiptLine[] = [{ kind: 'text', text: 'CALENDAR', bold: true }];
+  if (data.events.length === 0) lines.push({ kind: 'text', text: ' Nothing on the calendar.' });
+  for (const event of data.events) lines.push(...labelled(event.allDay ? 'All day' : shortTime(event.time ?? ''), event.title));
+  return lines;
+}
+
+function taskLines(data: SheetData): ReceiptLine[] {
+  const lines: ReceiptLine[] = [{ kind: 'text', text: 'TASKS', bold: true }];
+  if (data.tasks.length === 0) lines.push({ kind: 'text', text: ' No tasks today.' });
+  for (const task of data.tasks) {
+    wrap(task.name, RECEIPT_COLUMNS - 5).forEach((part, i) => {
+      lines.push({ kind: 'text', text: (i === 0 ? (task.done ? ' [x] ' : ' [ ] ') : '     ') + part.trimStart() });
+    });
+  }
+  return lines;
+}
+
+const SECTION_LINES: Record<PrintSection, (data: SheetData) => ReceiptLine[]> = {
+  weather: weatherLines,
+  calendar: calendarLines,
+  tasks: taskLines,
+};
+
+/** The sheet: a heading, then the chosen sections in the chosen order, each set off by a rule. */
+export function dailySheet(data: SheetData, sections: readonly PrintSection[] = DEFAULT_SECTIONS): ReceiptLine[] {
+  const lines: ReceiptLine[] = [
+    { kind: 'rule', char: '=' },
+    { kind: 'text', text: data.house.toUpperCase(), align: 'center', bold: true, tall: true },
+    { kind: 'text', text: `For ${data.person}`, align: 'center' },
+    { kind: 'text', text: data.dateLine, align: 'center' },
+    { kind: 'rule', char: '=' },
+  ];
+  sections.forEach((section, i) => {
+    if (i > 0) lines.push({ kind: 'rule', char: '-' });
+    lines.push(...SECTION_LINES[section](data));
+  });
+  lines.push({ kind: 'rule', char: '=' });
+  return lines;
+}
+
+function dateLine(day: string): string {
+  const [y, m, d] = day.split('-').map(Number) as [number, number, number];
+  return new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+    .format(new Date(Date.UTC(y, m - 1, d)));
+}
+
+function weekdayShort(day: string): string {
+  const [y, m, d] = day.split('-').map(Number) as [number, number, number];
+  return new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(y, m - 1, d)));
+}
+
+/** The house's data for one person on one house day. Throws if the person does not exist. */
+export function gatherSheet(db: DB, userId: string, day: string, at: Date): SheetData {
+  const user = getUser(db, userId);
+  if (!user) throw new Error(`no such person: ${userId}`);
+  const words = lexicon({ theme: houseSettings(db).theme, branding: readBranding() });
+  const map = MODULES.find((m) => m.id === 'map');
+  const weather = (map?.panel?.({ db, userId: '', today: at }) as { weather?: WeatherView } | undefined)?.weather;
+  const unit = (weather?.now?.unit ?? '').replace(/[^A-Za-z]/g, '').slice(0, 1).toUpperCase();
+  const days = (weather?.forecast ?? []).filter((f) => f.day >= day).slice(0, 3);
+  const calendar = dayView(db, day, at.getTime(), userId);
+  return {
+    house: words.house.name,
+    person: user.name,
+    dateLine: dateLine(day),
+    weather: days.map((f) => ({ label: f.day === day ? 'Today' : weekdayShort(f.day), condition: f.condition, high: f.high, low: f.low })),
+    unit,
+    events: calendar.events.map((e) => ({ allDay: e.all_day, time: e.start_label, title: e.title })),
+    tasks: listFor(db, userId, day, at.getTime()).map((item: { name: string; done: boolean }) => ({ name: item.name, done: item.done })),
+  };
+}

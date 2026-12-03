@@ -34,7 +34,7 @@ import { mayHearVoice } from './modules/owlery/index.ts';
 import { maySeeCardMedia } from './modules/scriptorium/index.ts';
 import { readBranding } from './seed.ts';
 import { hasUntrustedProxyHeader, inNets } from './lib/nets.ts';
-import { houseTimeZone } from './modules/calendar/time.ts';
+import { dayOf, houseTimeZone } from './modules/calendar/time.ts';
 import { isDemoMode, isMapDemo, withRequestDemoMode } from './demo/index.ts';
 
 /**
@@ -63,6 +63,9 @@ import { namePeople } from './lib/guests.ts';
 import { encodeStatic } from './lib/static-encoding.ts';
 import type { BurrowModule, Ctx, SeasonCtx } from './module.ts';
 import { houseSettings } from './house-settings.ts';
+import { claimNext, DEFAULT_SECTIONS, enqueue, markPrinted, pendingJobs, printPerson } from './printer/store.ts';
+import { dailySheet, gatherSheet } from './printer/sheet.ts';
+import { receiptBytes } from './printer/receipt.ts';
 
 /** What every surface paints: the season's name and the `data-theme` word. */
 export type HouseSeason = { name: string; theme: string };
@@ -379,6 +382,46 @@ async function api(db: DB, req: Request, url: URL, ip: string, secure: boolean):
     // The wall belongs to the house, not a guest surface: it wears the house season.
     const season = houseSeason(db, { userId: null, family: true, today });
     return json({ today: today.toISOString(), tz: houseTimeZone(), season, branding: readBranding(), house: houseSettings(db), blocks });
+  }
+
+  // ── the daily printout: the wall's Print button and the Pi's print agent (server/printer) ──
+  if (path === '/api/panel/print/request' && req.method === 'POST') {
+    if (!inNets(ip, process.env.BURROW_WALL_NETS)) throw forbidden('printing is asked for at the kitchen wall');
+    const b = await body<{ user_id?: unknown }>();
+    const userId = typeof b?.user_id === 'string' ? b.user_id : '';
+    const who = userId ? getUser(db, userId) : null;
+    if (!who || who.role === 'guest' || who.disabled_at) throw badRequest('choose whose day to print');
+    const at = new Date();
+    const waiting = pendingJobs(db).find((j) => j.user_id === userId && j.reason === 'button');
+    if (waiting) return json(waiting);
+    const queued = db.transaction(() => {
+      const made = enqueue(db, userId, 'button', dayOf(at.getTime()), at)!;
+      audit(db, { kind: 'anon', scopes: [] }, 'printer.request', made.id, { for: userId, via: 'wall' });
+      return made;
+    })();
+    return json(queued);
+  }
+
+  if (path === '/api/panel/print/claim' && req.method === 'POST') {
+    if (!inNets(ip, process.env.BURROW_WALL_NETS)) throw forbidden('the printer is on the house network');
+    const at = new Date();
+    const claimed = claimNext(db, at);
+    if (!claimed) return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
+    const sections = printPerson(db, claimed.user_id)?.sections ?? [...DEFAULT_SECTIONS];
+    const bytes = receiptBytes(dailySheet(gatherSheet(db, claimed.user_id, claimed.day, at), sections));
+    audit(db, { kind: 'anon', scopes: [] }, 'printer.claim', claimed.id, { for: claimed.user_id, reason: claimed.reason });
+    return new Response(bytes, {
+      status: 200,
+      headers: { 'content-type': 'application/octet-stream', 'x-print-job': claimed.id, 'cache-control': 'no-store' },
+    });
+  }
+
+  const printedMatch = /^\/api\/panel\/print\/([A-Za-z0-9_-]{1,64})\/done$/.exec(path);
+  if (printedMatch && req.method === 'POST') {
+    if (!inNets(ip, process.env.BURROW_WALL_NETS)) throw forbidden('the printer is on the house network');
+    const done = markPrinted(db, printedMatch[1]!, new Date());
+    audit(db, { kind: 'anon', scopes: [] }, 'printer.done', done.id, { for: done.user_id });
+    return json(done);
   }
 
   if (path.startsWith('/api/panel/m/')) {
