@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api, type StudyVerseOrder, type StudyVerseOrderRow } from '../../api.ts';
 import { kept } from '../../kept.ts';
 import { goTo, REMEMBRALL_PATHS } from './paths.ts';
+import { words as houseWords } from '../../words.ts';
 
 /**
  * Verse order (P8b; ISA F7): the order everyone meets a deck's new verses in. Anki's
@@ -217,7 +218,7 @@ export function VerseOrder({ slug, go }: { slug: string; go: (to: string) => voi
       },
       () => {
         if (!live.current) return;
-        setStatus('Not saved: that move did not reach the Burrow. Try again.');
+        setStatus(`Not saved: that move did not reach ${houseWords().house.mid}. Try again.`);
         setBusy(false);
       },
     );

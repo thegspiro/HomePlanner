@@ -14,6 +14,7 @@ import { Masthead } from '../ui.tsx';
 import { back } from '../navigation.ts';
 import { familyLine, formatBirthday } from './Family.tsx';
 import { LayeredLetter, letterLayers, positionedTextReadingOrder, postDay, voiceLength } from './Owlery.tsx';
+import { words as houseWords } from '../words.ts';
 
 export type ProfileLetter = {
   direction: 'from' | 'to';
@@ -261,7 +262,7 @@ export function ProfileActivity({ activity }: { activity: ActivityPerson }) {
         week.reviews ? `${week.reviews} memory ${week.reviews === 1 ? 'card' : 'cards'} this week` : null,
         week.letters ? `${week.letters} ${week.letters === 1 ? 'letter' : 'letters'} sent this week` : null,
         week.map ? `${week.map} Map ${week.map === 1 ? 'change' : 'changes'} this week` : null,
-        week.other ? `${week.other} other Burrow ${week.other === 1 ? 'change' : 'changes'} this week` : null,
+        week.other ? `${week.other} other ${houseWords().house.bare} ${week.other === 1 ? 'change' : 'changes'} this week` : null,
       ].filter((line): line is string => line !== null)
     : [];
 

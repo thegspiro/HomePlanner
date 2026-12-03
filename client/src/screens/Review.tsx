@@ -5,6 +5,7 @@ import { GuidedReview, GuidedLoadError } from './GuidedReview.tsx';
 import { CardFace, isUsableScramble } from '../CardFace.tsx';
 import { Masthead } from '../ui.tsx';
 import { Icon } from '../icons.tsx';
+import { words as houseWords } from '../words.ts';
 
 type Rating = 1 | 2 | 3 | 4;
 /** 0 is "I read it" — only ever sent from the read rung. */
@@ -207,7 +208,7 @@ export function ReviewMasthead({
       <button
         type="button"
         className="review-leave"
-        aria-label="Back to the Burrow"
+        aria-label={`Back to ${houseWords().house.mid}`}
         onClick={onLeave}
       >
         <Icon name="arrowLeft" />

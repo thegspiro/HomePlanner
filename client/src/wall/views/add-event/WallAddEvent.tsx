@@ -39,6 +39,7 @@ import {
   stepState, TITLE_MAX, UNDO_SECONDS, whenWords, DAYS_AHEAD, type Answer, type Draft, type Step, type WallEvent,
 } from './flow.ts';
 import './wall-add-event.css';
+import { words as houseWords } from '../../../words.ts';
 
 export const READY: boolean = true;
 
@@ -144,7 +145,7 @@ export function WallAddEvent({ onDone }: WallAddEventProps) {
     } catch {
       if (stale()) return;
       setPin('');
-      setPinWords('The wall could not reach the Burrow. Try again.');
+      setPinWords(`The wall could not reach ${houseWords().house.mid}. Try again.`);
     }
   };
 

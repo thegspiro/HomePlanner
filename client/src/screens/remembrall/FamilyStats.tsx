@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api, call, type Person, type StudyFamily, type StudyFamilyDay } from '../../api.ts';
 import { kept } from '../../kept.ts';
 import { goTo, REMEMBRALL_PATHS } from './paths.ts';
+import { words as houseWords } from '../../words.ts';
 
 /**
  * The parents' page, Stats → Family (P8b; ISA F9). For each girl, the last fourteen
@@ -284,7 +285,7 @@ export function FamilyStats({ me, go }: { me: Person; go: (to: string) => void }
       await load();
       if (live.current) setChanging(null);
     } catch {
-      if (live.current) setChanging({ ...changing, sending: false, error: 'Not saved: that did not reach the Burrow. Try again.' });
+      if (live.current) setChanging({ ...changing, sending: false, error: `Not saved: that did not reach ${houseWords().house.mid}. Try again.` });
     }
   }
 

@@ -41,6 +41,7 @@ import type { CardNode } from '../../server/modules/scriptorium/study/sanitize.t
 import type { GuidedView } from '../../server/modules/scriptorium/guided/store.ts';
 import type { Answer as GuidedAnswer } from '../../server/modules/scriptorium/guided/rules.ts';
 import type { DinnerResult } from '../../server/modules/map/dinner.ts';
+import { setWords } from './words.ts';
 export type { GuidedView, TaskView as GuidedTask } from '../../server/modules/scriptorium/guided/store.ts';
 export type { Answer as GuidedAnswer } from '../../server/modules/scriptorium/guided/rules.ts';
 export type Person = {
@@ -2940,7 +2941,7 @@ export const api = {
   gcSync: () => gcCall<GCSyncResponse>('/sync', { method: 'POST' }),
   ankiPublication: () => call<{ pending: boolean; error: string | null }>('/api/m/scriptorium/anki/publication'),
   retryAnkiPublication: () => call<{ pending: boolean; error: string | null }>('/api/m/scriptorium/anki/publication/retry', { method: 'POST', body: '{}' }),
-  session: () => call<SessionPayload>('/api/session'),
+  session: () => call<SessionPayload>('/api/session').then((s) => { if (s.branding) setWords({ branding: s.branding }); return s; }),
   signIn: (username: string, secret: string) =>
     call<Person>('/api/session', { method: 'POST', body: JSON.stringify({ username, secret }) }),
   signOut: () => call<{ ok: true }>('/api/session', { method: 'DELETE' }),
@@ -3726,7 +3727,7 @@ export const api = {
         typing?: TypingPanelBlock;
         pensieve?: PensievePanelBlock;
       };
-    }>('/api/panel'),
+    }>('/api/panel').then((p) => { if (p.branding) setWords({ branding: p.branding }); return p; }),
   copyworkAssignments: (user?: string) =>
     call<{ assignments: CopyworkAssignment[] }>(
       `/api/m/copywork/assignments${user ? `?user=${encodeURIComponent(user)}` : ''}`,

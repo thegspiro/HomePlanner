@@ -1,4 +1,5 @@
 import type { StudyPileItem, StudySpan } from '../../api.ts';
+import { words as houseWords } from '../../words.ts';
 
 /**
  * The editing model of Add a verse (P8c; ISA F5, ISC-58 to ISC-61): the pile the builder
@@ -210,13 +211,15 @@ export function pickProblem(words: Word[], picks: number[]): string | null {
   return null;
 }
 
-export const NOT_REACHED = 'That did not reach the Burrow. Try again.';
+export function notReached(): string {
+  return `That did not reach ${houseWords().house.mid}. Try again.`;
+}
 
 /** A failed request in the family's words: the server's own refusal, or that it never arrived. */
 export function problemOf(error: unknown): string {
   const e = error as { status?: unknown; message?: unknown } | null;
   if (e && typeof e.status === 'number' && typeof e.message === 'string' && e.message) return e.message;
-  return NOT_REACHED;
+  return notReached();
 }
 
 /** The run the picked words make (call only when `pickProblem` says nothing). */

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api, call, type StudyOptions, type StudyOptionsChange, type StudyOptionsReply } from '../../api.ts';
 import { kept } from '../../kept.ts';
 import { goTo, REMEMBRALL_PATHS } from './paths.ts';
+import { words as houseWords } from '../../words.ts';
 
 /**
  * Deck options (P8b): Anki's deck-options page with Anki's section and field names
@@ -120,7 +121,7 @@ export type DeckOptionsViewProps = {
   onSave: () => void;
 };
 
-const STATUS: Record<SaveState, string> = { clean: '', dirty: 'Not saved', sending: 'Saving', saved: 'Saved.', failed: 'Not saved: that did not reach the Burrow. Try again.' };
+const STATUS: Record<SaveState, string> = { clean: '', dirty: 'Not saved', sending: 'Saving', saved: 'Saved.', get failed() { return `Not saved: that did not reach ${houseWords().house.mid}. Try again.`; } };
 
 function Back({ go }: { go: (to: string) => void }) {
   const decks = REMEMBRALL_PATHS.decks();

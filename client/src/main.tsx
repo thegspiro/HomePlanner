@@ -8,6 +8,7 @@ import './map-batch.css';
 import './owlery-canvas.css';
 import './family-shell.css';
 import './burrow-dropdown.css';
+import { words as houseWords } from './words.ts';
 
 // The theme is the server's: `index.html` arrives with the house season stamped
 // on <html data-theme>, and the session or the wall payload repaints it
@@ -55,7 +56,7 @@ function neutralScreen(reload: () => void): HTMLElement {
   screen.className = 'app';
   screen.setAttribute('role', 'status');
   const words = document.createElement('p');
-  words.textContent = 'Opening the Burrow again…';
+  words.textContent = `Opening ${houseWords().house.mid} again…`;
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'btn';

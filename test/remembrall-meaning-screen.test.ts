@@ -7,7 +7,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import type { ReactElement } from 'react';
 import { resetAiFetch, setAiFetch, type AiFetch } from '../server/ai.ts';
 import { getMeaningDraft } from '../server/modules/scriptorium/study/store.ts';
-import { DELETE_QUESTION, GIRL_LINE, MeaningApproval, MeaningView, RULE_LINE } from '../client/src/screens/remembrall/MeaningApproval.tsx';
+import { DELETE_QUESTION, GIRL_LINE, MeaningApproval, MeaningView, ruleLine } from '../client/src/screens/remembrall/MeaningApproval.tsx';
 import { PileEditorView, VerseAdder } from '../client/src/screens/remembrall/PileEditor.tsx';
 import { SAM, LEO, MAYA, ALEX } from './fixtures/remembrall-routes.ts';
 import { controlsOf, renderToStaticMarkup, studyHouse, textOf } from './fixtures/remembrall-client.ts';
@@ -103,7 +103,7 @@ describe('ISC-65 · adding a verse produces two to four drafted meaning question
     const w = await waiting(h, SAM);
     expect(w.props().drafts.length).toBe(3);
     const html = w.html();
-    expect(textOf(html)).toContain(RULE_LINE);
+    expect(textOf(html)).toContain(ruleLine());
     expect(textOf(html)).toContain('Romans 15:13 · 3 waiting');
     expect(html.match(/<span class="ak-tag draft">Draft<\/span>/g)!.length).toBe(3);
     for (let i = 1; i <= 3; i += 1) {
