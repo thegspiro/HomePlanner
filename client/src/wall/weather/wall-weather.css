@@ -1,0 +1,61 @@
+/* ============================================================
+   THE KITCHEN WALL: the weather (run ISA wall-kit
+   F3; lane D3). The header's reading inside its place (340 by 104,
+   wall-places.css), and a day's forecast in three sizes for the Week
+   page, the Month page and the front page, each the approved
+   mockup's (beats-1-home, beats-2-week, beats-10-month,
+   beats-3-daily-burrow).
+
+   Tokens only; no colour changes over time; no text under 20 px.
+   The mark is a fixed box holding the kit's painted wx picture
+   (KitPicture, at the box's size); with no such picture it stays
+   empty. The word always names the sky.
+   ============================================================ */
+
+/* ---------- the header ---------- */
+.wall-wx {
+  display: flex; align-items: center; gap: 14px; height: 100%; min-width: 0;
+  color: var(--on-bg); white-space: nowrap; overflow: clip;
+}
+.wall-wx-mark { flex: none; display: block; width: 64px; height: 64px; }
+.wall-wx-mark > .wall-kit-picture { display: block; }
+.wall-wx-temp {
+  flex: none; font-size: 44px; font-weight: 600; line-height: 1;
+  font-variant-numeric: lining-nums tabular-nums; color: var(--on-bg);
+}
+.wall-wx-words {
+  display: flex; flex-direction: column; min-width: 0; line-height: 1.15;
+  font-size: 24px; color: var(--on-bg-2);
+}
+.wall-wx-words > span { overflow: clip; }
+.wall-wx-age { font-size: 20px; font-style: italic; }
+
+/* ---------- a day's forecast ---------- */
+.wall-dwx { display: inline-flex; align-items: center; flex: none; white-space: nowrap; overflow: clip; overflow-clip-margin: 2px; }
+.wall-dwx[data-on="card"] { color: var(--ink-2); }
+.wall-dwx[data-on="card"] b { color: var(--ink); }
+.wall-dwx[data-on="ground"] { color: var(--on-bg-2); }
+.wall-dwx[data-on="ground"] b { color: var(--on-bg); }
+.wall-dwx-mark { flex: none; display: block; }
+.wall-dwx-mark > .wall-kit-picture { display: block; }
+.wall-dwx b { font-weight: 700; font-variant-numeric: lining-nums; }
+.wall-dwx small { font-variant-numeric: lining-nums; }
+
+/* The Week page: the mark, then the high over the low. */
+.wall-dwx[data-size="week"] { gap: 4px; }
+.wall-dwx[data-size="week"] .wall-dwx-mark { width: 44px; height: 44px; }
+.wall-dwx[data-size="week"] .wall-dwx-nums { display: flex; flex-direction: column; align-items: flex-start; }
+.wall-dwx[data-size="week"] b { font-size: 27px; line-height: 25px; }
+.wall-dwx[data-size="week"] small { font-size: 21px; line-height: 21px; margin-top: 5px; }
+
+/* The Month page: a small mark, the high then the low on one line. */
+.wall-dwx[data-size="month"] { gap: 3px; }
+.wall-dwx[data-size="month"] .wall-dwx-mark { width: 34px; height: 34px; }
+.wall-dwx[data-size="month"] .wall-dwx-nums { display: flex; align-items: baseline; gap: 3px; }
+.wall-dwx[data-size="month"] b { font-size: 22px; line-height: 1.2; }
+.wall-dwx[data-size="month"] small { font-size: 20px; line-height: 1.2; }
+
+/* The day sheet and the front page: the mark, the sky, its high and low in words. */
+.wall-dwx[data-size="line"] { gap: 10px; font-size: 28px; line-height: 1.2; }
+.wall-dwx[data-size="line"] .wall-dwx-mark { width: 48px; height: 48px; }
+.wall-dwx[data-size="line"] b { font-weight: 600; }

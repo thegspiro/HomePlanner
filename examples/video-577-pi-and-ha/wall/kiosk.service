@@ -1,0 +1,30 @@
+# Systemd user unit for the optional Video 577 Raspberry Pi 5 Wayland kiosk.
+# Install to: ~/.config/systemd/user/burrow-kiosk.service
+# Enable with: systemctl --user enable --now burrow-kiosk.service
+
+[Unit]
+Description=The Burrow 1920x1080 Kitchen Wall Kiosk (Chromium Wayland)
+After=graphical-session.target pipewire.service wireplumber.service
+
+[Service]
+Type=simple
+Environment=WAYLAND_DISPLAY=wayland-0
+Environment=XDG_RUNTIME_DIR=/run/user/%U
+Environment=BURROW_WALL_URL=http://192.168.1.1:7780/panel?voice=1
+ExecStartPre=-%h/.local/bin/pipewire-wall.sh
+ExecStart=/usr/bin/chromium \
+  --kiosk \
+  --ozone-platform=wayland \
+  --enable-features=UseOzonePlatform \
+  --disable-features=EncryptedClientHello,UseDnsHttpsSvcb \
+  --autoplay-policy=no-user-gesture-required \
+  --noerrdialogs \
+  --disable-infobars \
+  --disable-session-crashed-bubble \
+  --check-for-update-interval=31536000 \
+  ${BURROW_WALL_URL}
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target

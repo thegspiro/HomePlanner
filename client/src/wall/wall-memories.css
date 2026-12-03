@@ -1,0 +1,150 @@
+/* ============================================================
+   THE KITCHEN WALL — the memories viewer
+   (run ISA burrow-wall-memories; approved look:
+   design/wall-memories-mockup.html, "Yes, build it", 2026-11-22).
+
+   A layer over the 1920 by 1080 stage, under Pat (z-index 50) and the
+   timers' cards (110, 120), above everything a view draws. Nothing in it
+   scrolls: every box has a fixed place and size, the years and the
+   thumbnails are windowed in the component, and boxes clip, never scroll.
+   Every colour is a token and none is transitioned. The viewer paints the
+   wall's ground, so the bar and the years take --on-*; the frame and the
+   label card paint cream, so theirs take --ink*.
+   ============================================================ */
+
+/* The view under the viewer stays mounted, so closing returns to it as it was; it is not painted and takes no input. */
+.wall-home[inert], .wall-view[inert] { visibility: hidden; }
+
+/* ---------- the two places a tap opens it ---------- */
+/* The home board's photo card: the whole card is the control. */
+.wall-photo-open {
+  position: absolute; inset: 0; display: block; margin: 0; padding: 0; border: 0; border-radius: inherit;
+  background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+.wall-photo-open:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
+/* The word that says the card opens, on the photo's lower left corner as on THE DAY's photo. It paints the jewel
+   ground itself, so its ink is the on-ground scale. */
+.wall-photo-word {
+  position: absolute; left: 26px; bottom: 86px; padding: 2px 16px; border-radius: 999px;
+  border: 2px solid var(--line); background-color: var(--bg-2); color: var(--on-bg);
+  font-size: 24px; line-height: 1.3; white-space: nowrap;
+}
+
+/* ---------- the layer ---------- */
+.wall-memories {
+  position: absolute; inset: 0; z-index: 40; overflow: clip; color: var(--on-bg);
+  background-color: var(--bg);
+  background-image:
+    repeating-linear-gradient(45deg, color-mix(in srgb, var(--line) 4.5%, transparent) 0 2px, transparent 2px 26px),
+    repeating-linear-gradient(-45deg, color-mix(in srgb, var(--line) 4.5%, transparent) 0 2px, transparent 2px 26px),
+    radial-gradient(ellipse at 50% 0%, oklch(from var(--bg) calc(l + .05) c h) 0%, var(--bg) 45%, var(--bg-2) 100%);
+}
+:where(.wall-memories) :where(p, h1, figure) { margin: 0; }
+
+/* ---------- the bar: CLOSE sits where a door's HOME sits ---------- */
+.wall-mem-bar { position: absolute; left: 44px; right: 44px; top: 26px; height: 104px; display: flex; align-items: center; gap: 36px; }
+.wall-mem-bar::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: -8px; height: 2px;
+  background-image: linear-gradient(90deg, transparent, var(--line) 12%, var(--line) 88%, transparent);
+}
+.wall-mem-count { margin-left: auto; text-align: right; white-space: nowrap; }
+.wall-mem-count b { display: block; font-size: 58px; line-height: 1; font-weight: 500; font-variant-numeric: lining-nums tabular-nums; color: var(--on-bg); }
+.wall-mem-count span { display: block; margin-top: 6px; font-size: 24px; color: var(--on-bg-2); }
+.wall-mem-empty { position: absolute; left: 44px; right: 44px; top: 420px; text-align: center; font-size: 44px; color: var(--on-bg); }
+
+/* ---------- the years: every year of this day, one tap each ---------- */
+.wall-mem-years { position: absolute; left: 44px; top: 152px; width: 176px; height: 888px; display: flex; flex-direction: column; gap: 10px; }
+.wall-mem-years-label { flex: none; height: 30px; padding-left: 4px; font-size: 21px; line-height: 30px; font-weight: 600; letter-spacing: .28em; text-transform: uppercase; color: var(--on-accent); }
+.wall-mem-year {
+  position: relative; flex: none; width: 176px; height: 92px; margin: 0; padding: 0 0 0 22px; text-align: left; cursor: pointer;
+  border-radius: 14px; border: 2px solid var(--line); color: var(--on-bg);
+  background: linear-gradient(180deg, var(--wall-speck-1), var(--wall-shade-4)), var(--bg-2);
+  box-shadow: inset 0 0 0 6px var(--wall-shade-3), 0 8px 18px var(--wall-shade-2);
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+.wall-mem-year b { display: block; font-size: 40px; line-height: 1.05; font-weight: 600; font-variant-numeric: lining-nums tabular-nums; }
+.wall-mem-year span { display: block; font-size: 21px; color: var(--on-bg-2); white-space: nowrap; }
+.wall-mem-year-step b { font-size: 32px; }
+.wall-mem-year-step { border-style: dashed; }
+/* The year showing: a cream plate, a heavy ring, and an arrow that points at the photo. Told by shape, not colour. */
+.wall-mem-year.is-on { background: var(--surface); color: var(--ink); box-shadow: 0 0 0 4px var(--line), 0 10px 22px var(--wall-shade-2); }
+.wall-mem-year.is-on span { color: var(--ink-2); }
+.wall-mem-year.is-on::after {
+  content: ""; position: absolute; right: -24px; top: 50%; margin-top: -16px;
+  border: 16px solid transparent; border-left: 18px solid var(--line); border-right: 0;
+}
+.wall-mem-year:focus-visible, .wall-mem-step:focus-visible, .wall-mem-thumb:focus-visible, .wall-mem-page:focus-visible, .wall-mem-more-btn:focus-visible { outline: 3px solid var(--on-accent); outline-offset: 4px; }
+
+/* ---------- the photo: whole, as large as its room allows, in a cream frame ---------- */
+.wall-mem-view { position: absolute; left: 252px; top: 152px; width: 1176px; height: 888px; display: grid; place-items: center; overflow: clip; touch-action: none; }
+.wall-mem-frame {
+  position: relative; padding: 14px; background: var(--surface); border-radius: 6px;
+  box-shadow: 0 0 0 2px var(--line), 0 0 0 8px var(--wall-shade-1), 0 22px 50px var(--wall-shade-2);
+}
+.wall-mem-frame img { display: block; border-radius: 3px; background-color: var(--surface-3); }
+/* Until the photo's own shape is known it is not painted: the frame never shows a stretched picture. */
+.wall-mem-frame[data-mem-ready="false"] { visibility: hidden; }
+.wall-mem-broken {
+  width: 760px; height: 570px; border-radius: 3px; background: var(--surface-2); box-shadow: inset 0 0 0 2px var(--line-soft);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px;
+}
+.wall-mem-broken p { font-size: 36px; color: var(--ink-2); }
+.wall-mem-step {
+  position: absolute; top: 50%; width: 120px; height: 120px; margin: -60px 0 0; padding: 0; border-radius: 50%; cursor: pointer;
+  border: 3px solid var(--line); background: var(--surface); display: grid; place-items: center;
+  box-shadow: 0 0 0 6px var(--wall-shade-4), 0 12px 26px var(--wall-shade-2);
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+.wall-mem-step svg { width: 56px; height: 56px; fill: none; stroke: var(--ink); stroke-width: 4.4; stroke-linecap: round; stroke-linejoin: round; }
+.wall-mem-before { left: 0; }
+.wall-mem-after { right: 0; }
+/* The photos either side are fetched ahead and never drawn. */
+.wall-mem-ahead { position: absolute; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+
+/* ---------- the label card: the gallery label, and this year's photos ---------- */
+/* Two classes, so the card's own padding (wall.css) never wins by file order. */
+.wall-card.wall-mem-side { left: 1460px; top: 152px; width: 416px; height: 888px; padding: 30px 30px 26px; display: flex; flex-direction: column; }
+.wall-mem-yr { margin-top: 6px; font-size: 132px; line-height: 1; font-weight: 500; font-variant-numeric: lining-nums; color: var(--ink); }
+.wall-mem-ago { margin-top: 2px; font-size: 38px; line-height: 1.2; font-style: italic; color: var(--accent-ink); }
+.wall-mem-who {
+  margin-top: 18px; font-size: 38px; line-height: 1.14; font-weight: 600; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+}
+.wall-mem-where { margin-top: 10px; display: flex; align-items: center; gap: 10px; min-width: 0; font-size: 28px; line-height: 1.25; color: var(--ink-2); }
+.wall-mem-where svg { flex: none; width: 28px; height: 28px; fill: none; stroke: var(--gold-ink); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.wall-mem-where span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wall-mem-rule { flex: none; margin: auto 0 12px; border-top: 1.5px solid var(--surface-3); }
+.wall-mem-set { flex: none; display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 24px; line-height: 1.25; color: var(--ink-2); white-space: nowrap; }
+.wall-mem-set b { font-weight: 600; color: var(--ink); }
+.wall-mem-set span { font-size: 22px; }
+.wall-mem-more { flex: none; margin-top: 6px; font-size: 20px; line-height: 1.25; color: var(--ink-2); }
+/* "+N more": the year's other photos, one tap. A full-width control in the card's own cream. */
+.wall-mem-more-btn {
+  flex: none; width: 100%; min-height: 64px; margin: 8px 0 0; padding: 0 12px; border-radius: 12px; cursor: pointer;
+  border: 2px solid var(--gold); background: var(--surface-2); color: var(--ink); font-size: 22px; font-weight: 600; line-height: 1.2;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+.wall-mem-more-btn:disabled { opacity: .6; cursor: default; }
+.wall-mem-thumbs { flex: none; margin-top: 10px; display: grid; grid-template-columns: repeat(3, 112px); gap: 10px; justify-content: space-between; }
+.wall-mem-thumb {
+  position: relative; width: 112px; height: 84px; margin: 0; padding: 0; border-radius: 6px; cursor: pointer;
+  border: 2px solid var(--line-soft); background: var(--surface-3); color: var(--ink-2);
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+.wall-mem-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 4px; }
+.wall-mem-thumb-none { display: grid; place-items: center; width: 100%; height: 100%; font-size: 30px; font-weight: 600; }
+/* The photo showing: a heavy ring and a corner seal with a tick. Told by shape, not colour. */
+.wall-mem-thumb.is-on { border-color: var(--ink); box-shadow: 0 0 0 4px var(--line); }
+.wall-mem-mark {
+  position: absolute; right: -10px; top: -10px; width: 32px; height: 32px; padding: 5px; border-radius: 50%;
+  background: var(--accent); border: 2px solid var(--surface); fill: none; stroke: var(--surface); stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round;
+}
+.wall-mem-pages { flex: none; margin-top: 10px; display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 22px; color: var(--ink-2); white-space: nowrap; }
+.wall-mem-page {
+  flex: none; width: 96px; height: 64px; margin: 0; padding: 0; border-radius: 12px; cursor: pointer;
+  border: 2px solid var(--gold); background: var(--surface-2); display: grid; place-items: center;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+.wall-mem-page svg { width: 34px; height: 34px; fill: none; stroke: var(--ink); stroke-width: 4.4; stroke-linecap: round; stroke-linejoin: round; }
+.wall-mem-page:disabled { opacity: .4; cursor: default; }

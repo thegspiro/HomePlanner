@@ -1,0 +1,2227 @@
+import {
+  Fragment,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type FormEvent,
+  type KeyboardEvent,
+  type MouseEvent,
+  type PointerEvent,
+} from 'react';
+import {
+  api,
+  isRefusal,
+  type MapMapping,
+  type MapMappingDevice,
+  type MapMappingPatch,
+  type MapRefreshReport,
+  type MapRemoteDriveBy,
+  type MapSpell,
+  type MapSpellCandidate,
+  type MapSpellPatch,
+  type MapSpellZone,
+} from '../api.ts';
+import { edited, readSince, saveLanded, shown, type Edit } from '../draft.ts';
+import { kept } from '../kept.ts';
+import { MapDeviceGlyph } from './Map.tsx';
+import { MapRoomFlapShell, roomDeviceCoords } from './Map.tsx';
+import { MAP_PLAN } from '../../../server/modules/map/plan.ts';
+import { MAP_HOUSE_BOX, houseCanvasStyle, type HouseBox } from './map-house.ts';
+
+type FloorNumber = 1 | 2;
+type MapPoint = { x: number; y: number };
+type MarkerStyle = CSSProperties & {
+  '--map-x': number;
+  '--map-y': number;
+};
+type RoomMarkerStyle = CSSProperties & {
+  '--map-x': number;
+  '--map-y': number;
+};
+type RenameDraft = { entityId: string; value: string };
+type Placement = { entityId: string; roomId: string };
+type DragState = {
+  entityId: string;
+  pointerId: number;
+  bounds: Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>;
+  startX: number;
+  startY: number;
+  moved: boolean;
+};
+type KeeperNamesStorage = Pick<Storage, 'getItem' | 'setItem'>;
+
+export const KEEPER_NAMES_STORAGE_KEY = 'burrow.keeper.names';
+
+export function readKeeperNamesPreference(storage: KeeperNamesStorage): boolean {
+  return storage.getItem(KEEPER_NAMES_STORAGE_KEY) === 'true';
+}
+
+export function writeKeeperNamesPreference(
+  storage: KeeperNamesStorage,
+  showNames: boolean,
+): void {
+  storage.setItem(KEEPER_NAMES_STORAGE_KEY, String(showNames));
+}
+
+export const keeperMarkerStyle = (point: MapPoint): MarkerStyle => ({
+  '--map-x': point.x,
+  '--map-y': point.y,
+  touchAction: 'none',
+});
+
+const floorName = (floor: FloorNumber): string => (
+  floor === 1 ? 'first' : 'second'
+);
+
+function clampMapCoordinate(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.round(Math.max(0, Math.min(100, value)) * 100) / 100;
+}
+
+function clampRoomCoordinate(value: number): number {
+  if (!Number.isFinite(value)) return 2;
+  return Math.round(Math.max(2, Math.min(98, value)) * 100) / 100;
+}
+
+export function keeperRoomPoint(
+  bounds: Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>,
+  clientX: number,
+  clientY: number,
+): MapPoint {
+  return {
+    x: bounds.width > 0
+      ? clampRoomCoordinate(((clientX - bounds.left) / bounds.width) * 100)
+      : 2,
+    y: bounds.height > 0
+      ? clampRoomCoordinate(((clientY - bounds.top) / bounds.height) * 100)
+      : 2,
+  };
+}
+
+export function moveKeeperRoomPoint(
+  point: MapPoint,
+  key: string,
+  largeStep: boolean,
+): MapPoint | null {
+  const moved = moveKeeperMapPoint(point, key, largeStep);
+  return moved ? {
+    x: clampRoomCoordinate(moved.x),
+    y: clampRoomCoordinate(moved.y),
+  } : null;
+}
+
+const keeperRoomMarkerStyle = (point: MapPoint): RoomMarkerStyle => ({
+  '--map-x': point.x,
+  '--map-y': point.y,
+  touchAction: 'none',
+});
+
+export function keeperMapPoint(
+  bounds: Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>,
+  clientX: number,
+  clientY: number,
+  box?: HouseBox,
+): MapPoint {
+  return {
+    x: bounds.width > 0
+      ? clampMapCoordinate(box
+        ? (box.x + (clientX - bounds.left) / bounds.width * box.w) / MAP_PLAN.canvas.width * 100
+        : ((clientX - bounds.left) / bounds.width) * 100)
+      : 0,
+    y: bounds.height > 0
+      ? clampMapCoordinate(box
+        ? (box.y + (clientY - bounds.top) / bounds.height * box.h) / MAP_PLAN.canvas.height * 100
+        : ((clientY - bounds.top) / bounds.height) * 100)
+      : 0,
+  };
+}
+
+export function moveKeeperMapPoint(
+  point: MapPoint,
+  key: string,
+  largeStep: boolean,
+): MapPoint | null {
+  const step = largeStep ? 5 : 1;
+  if (key === 'ArrowLeft') {
+    return { ...point, x: clampMapCoordinate(point.x - step) };
+  }
+  if (key === 'ArrowRight') {
+    return { ...point, x: clampMapCoordinate(point.x + step) };
+  }
+  if (key === 'ArrowUp') {
+    return { ...point, y: clampMapCoordinate(point.y - step) };
+  }
+  if (key === 'ArrowDown') {
+    return { ...point, y: clampMapCoordinate(point.y + step) };
+  }
+  return null;
+}
+
+export function keeperRoomCenter(
+  mapping: MapMapping,
+  roomId: string,
+): MapPoint | null {
+  const room = mapping.floors
+    .flatMap(({ rooms }) => rooms)
+    .find(({ id }) => id === roomId);
+  return room ? { x: room.cx, y: room.cy } : null;
+}
+
+export function keeperPlacementKey(
+  point: MapPoint,
+  key: string,
+  largeStep: boolean,
+):
+  | { kind: 'move'; point: MapPoint }
+  | { kind: 'commit'; point: MapPoint }
+  | { kind: 'cancel' }
+  | null {
+  const moved = moveKeeperMapPoint(point, key, largeStep);
+  if (moved) return { kind: 'move', point: moved };
+  if (key === 'Enter' || key === ' ') return { kind: 'commit', point };
+  if (key === 'Escape') return { kind: 'cancel' };
+  return null;
+}
+
+export function mapUnsortedDevices(
+  devices: readonly MapMappingDevice[],
+): MapMappingDevice[] {
+  return devices
+    .filter((device) => device.room === null)
+    .toSorted((left, right) => (
+      left.display_name.localeCompare(right.display_name)
+      || left.entity_id.localeCompare(right.entity_id)
+    ));
+}
+
+export type MapKindFilter = MapMappingDevice['kind'] | 'all';
+
+export const MAP_KIND_FILTERS: readonly {
+  kind: MapKindFilter;
+  label: string;
+}[] = [
+  { kind: 'all', label: 'All' },
+  { kind: 'light', label: 'Lights' },
+  { kind: 'switch', label: 'Switches' },
+  { kind: 'media', label: 'Media' },
+  { kind: 'camera', label: 'Cameras' },
+  { kind: 'door', label: 'Doors' },
+  { kind: 'motion', label: 'Motion' },
+  { kind: 'temp', label: 'Temps' },
+];
+
+export function matchesMapFilter(
+  device: Pick<MapMappingDevice, 'display_name' | 'entity_id' | 'kind'>,
+  query: string,
+  kind: MapKindFilter,
+): boolean {
+  const needle = query.trim().toLowerCase();
+  return (
+    (kind === 'all' || device.kind === kind)
+    && (
+      !needle
+      || device.display_name.toLowerCase().includes(needle)
+      || device.entity_id.toLowerCase().includes(needle)
+    )
+  );
+}
+
+export function filterMapDevices<
+  T extends Pick<MapMappingDevice, 'display_name' | 'entity_id' | 'kind'>,
+>(devices: readonly T[], query: string, kind: MapKindFilter): T[] {
+  return devices.filter((device) => matchesMapFilter(device, query, kind));
+}
+
+type MappingGeometry = Pick<MapMapping, 'floors' | 'roomArt'>;
+
+function cropContains(
+  crop: MapMapping['roomArt'][string]['crop'],
+  point: MapPoint,
+): boolean {
+  const artX = point.x * MAP_PLAN.canvas.width / 100;
+  const artY = point.y * MAP_PLAN.canvas.height / 100;
+  return (
+    artX >= crop.x && artX <= crop.x + crop.w
+    && artY >= crop.y && artY <= crop.y + crop.h
+  );
+}
+
+/**
+ * Which room owns a floor point? Inside the current room's crop the answer is
+ * always "stay" — a nudge must never re-room a mark deliberately sitting
+ * outside its own crop (the porch cameras live there). Outside it, the
+ * smallest same-floor crop containing the point wins. Null means keep current.
+ */
+export function deriveRoomAtPoint(
+  mapping: MappingGeometry,
+  floor: FloorNumber,
+  point: MapPoint,
+  currentRoomId: string | null,
+): string | null {
+  const currentCrop = currentRoomId
+    ? mapping.roomArt[currentRoomId]?.crop
+    : undefined;
+  if (currentCrop && cropContains(currentCrop, point)) return null;
+  const rooms = mapping.floors.find((f) => f.floor === floor)?.rooms ?? [];
+  const containing = rooms
+    .flatMap((room) => {
+      if (room.id === currentRoomId) return [];
+      const crop = mapping.roomArt[room.id]?.crop;
+      return crop && cropContains(crop, point)
+        ? [{ id: room.id, area: crop.w * crop.h }]
+        : [];
+    })
+    .toSorted((left, right) => left.area - right.area);
+  return containing[0]?.id ?? null;
+}
+
+/**
+ * The PATCH a floor drag commits: x/y always; room plus cleared room-sheet
+ * nudges only when the drag CROSSED into another room's crop. A drag that
+ * begins and ends over the same foreign crop (a porch camera drawn over the
+ * entry) is a nudge, not a move — its room must not change.
+ */
+export function composeDragPatch(
+  mapping: MappingGeometry,
+  device: Pick<MapMappingDevice, 'entity_id' | 'room' | 'floor'>,
+  point: MapPoint,
+  from?: MapPoint,
+): MapMappingPatch {
+  const patch: MapMappingPatch = {
+    entity_id: device.entity_id,
+    x: point.x,
+    y: point.y,
+  };
+  if (device.floor !== 1 && device.floor !== 2) return patch;
+  const derived = deriveRoomAtPoint(mapping, device.floor, point, device.room);
+  if (!derived || derived === device.room) return patch;
+  if (
+    from
+    && deriveRoomAtPoint(mapping, device.floor, from, device.room) === derived
+  ) {
+    return patch;
+  }
+  patch.room = derived;
+  patch.floor = device.floor;
+  patch.room_x = null;
+  patch.room_y = null;
+  return patch;
+}
+
+/** Convert a click on the cropped house plan into full-canvas map coordinates. */
+export function composeFloorPlacementPoint(
+  bounds: Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>,
+  clientX: number,
+  clientY: number,
+): MapPoint {
+  return keeperMapPoint(bounds, clientX, clientY, MAP_HOUSE_BOX);
+}
+
+/** Convert both ends of a floor drag through the same visible house crop. */
+export function composeFloorDragPatch(
+  mapping: MappingGeometry,
+  device: Pick<MapMappingDevice, 'entity_id' | 'room' | 'floor'>,
+  bounds: Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>,
+  fromClient: { x: number; y: number },
+  toClient: { x: number; y: number },
+): MapMappingPatch {
+  const from = keeperMapPoint(bounds, fromClient.x, fromClient.y, MAP_HOUSE_BOX);
+  const to = keeperMapPoint(bounds, toClient.x, toClient.y, MAP_HOUSE_BOX);
+  return composeDragPatch(mapping, device, to, from);
+}
+
+export function mapRoomLabel(
+  mapping: MappingGeometry,
+  roomId: string,
+): string {
+  return mapping.floors
+    .flatMap((floor) => floor.rooms)
+    .find((room) => room.id === roomId)?.label ?? roomId;
+}
+
+export function mapRefreshNotice(report: MapRefreshReport): string {
+  if (!report.inserted && !report.renamed && !report.missing.length) {
+    return 'The house answered: nothing new, every name agrees.';
+  }
+  const parts = [
+    `${report.inserted} new mark${report.inserted === 1 ? '' : 's'}`,
+    `${report.renamed} name${report.renamed === 1 ? '' : 's'} corrected`,
+  ];
+  if (report.missing.length) {
+    parts.push(
+      `${report.missing.length} the house no longer answers for`,
+    );
+  }
+  return `The house answered: ${parts.join(', ')}.`;
+}
+
+export function replaceMappedDevice(
+  mapping: MapMapping,
+  updated: MapMappingDevice,
+): MapMapping {
+  return {
+    ...mapping,
+    devices: mapping.devices.map((device) => (
+      device.entity_id === updated.entity_id ? updated : device
+    )),
+  };
+}
+
+export function applyMapMappingPatch(
+  mapping: MapMapping,
+  patch: MapMappingPatch,
+): MapMapping {
+  return {
+    ...mapping,
+    devices: mapping.devices.map((device) => {
+      if (device.entity_id !== patch.entity_id) return device;
+      const next = { ...device };
+      if ('room' in patch) next.room = patch.room ?? null;
+      if ('floor' in patch) next.floor = patch.floor ?? null;
+      if ('x' in patch) next.x = patch.x ?? null;
+      if ('y' in patch) next.y = patch.y ?? null;
+      if ('hero' in patch && patch.hero !== undefined) next.hero = patch.hero;
+      if ('room_x' in patch) next.room_x = patch.room_x ?? null;
+      if ('room_y' in patch) next.room_y = patch.room_y ?? null;
+      if ('hidden' in patch && patch.hidden !== undefined) next.hidden = patch.hidden;
+      if ('display_name' in patch && patch.display_name !== undefined) {
+        next.display_name = patch.display_name;
+      }
+      if ('drive_by' in patch && patch.drive_by !== undefined) {
+        next.drive_by = patch.drive_by;
+      }
+      return next;
+    }),
+  };
+}
+
+type MapDeviceActionsProps = {
+  device: MapMappingDevice;
+  renaming: boolean;
+  busyEntity: string | null;
+  onToggleHidden: (device: MapMappingDevice) => void;
+  onBeginRename: (device: MapMappingDevice) => void;
+  onToggleHero?: (device: MapMappingDevice) => void;
+  onOpenFineTune?: (device: MapMappingDevice) => void;
+  onSendToDrawer?: (device: MapMappingDevice) => void;
+};
+
+function MapDeviceActions({
+  device,
+  renaming,
+  busyEntity,
+  onToggleHidden,
+  onBeginRename,
+  onToggleHero,
+  onOpenFineTune,
+  onSendToDrawer,
+}: MapDeviceActionsProps) {
+  return (
+    <div className="ad-map-row-actions">
+      <button
+        className="ad-button btn btn-quiet"
+        type="button"
+        disabled={busyEntity !== null}
+        onClick={() => onToggleHidden(device)}
+      >
+        {device.hidden ? 'Show' : 'Hide'}
+      </button>
+      {!renaming ? (
+        <button
+          className="ad-button btn btn-quiet"
+          type="button"
+          disabled={busyEntity !== null}
+          onClick={() => onBeginRename(device)}
+        >
+          Rename
+        </button>
+      ) : null}
+      {device.room !== null && onToggleHero ? (
+        <button
+          className="ad-button btn btn-quiet"
+          type="button"
+          aria-pressed={device.hero === 1}
+          disabled={busyEntity !== null}
+          onClick={() => onToggleHero(device)}
+        >
+          {device.hero === 1 ? 'Remove hero' : 'Make hero'}
+        </button>
+      ) : null}
+      {device.room !== null && onOpenFineTune ? (
+        <button
+          className="ad-button btn btn-quiet"
+          type="button"
+          aria-label={`Fine-tune ${device.display_name} in its room`}
+          disabled={busyEntity !== null}
+          onClick={() => onOpenFineTune(device)}
+        >
+          Fine tune room
+        </button>
+      ) : null}
+      {device.room !== null && onSendToDrawer ? (
+        <button
+          className="ad-button btn btn-quiet"
+          type="button"
+          aria-label={`Send ${device.display_name} back to the unsorted drawer`}
+          disabled={busyEntity !== null}
+          onClick={() => onSendToDrawer(device)}
+        >
+          Send to drawer
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+type MapRenameProps = {
+  rename: RenameDraft;
+  busyEntity: string | null;
+  onRenameChange: (value: string) => void;
+  onSaveRename: () => void;
+  onCancelRename: () => void;
+};
+
+function MapRename({
+  rename,
+  busyEntity,
+  onRenameChange,
+  onSaveRename,
+  onCancelRename,
+}: MapRenameProps) {
+  return (
+    <div className="ad-map-rename">
+      <label className="ad-field">
+        <span>Map name</span>
+        <input
+          value={rename.value}
+          autoFocus
+          onChange={(event) => {
+            const value = event.currentTarget.value;
+            onRenameChange(value);
+          }}
+        />
+      </label>
+      <div className="ad-actions">
+        <button
+          className="ad-button ad-button-primary btn"
+          type="button"
+          disabled={!rename.value.trim() || busyEntity !== null}
+          onClick={onSaveRename}
+        >
+          Save name
+        </button>
+        <button
+          className="ad-button btn btn-quiet"
+          type="button"
+          disabled={busyEntity !== null}
+          onClick={onCancelRename}
+        >
+          Cancel
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function MapDriveByField({
+  device,
+  remoteCapable,
+  busyEntity,
+  onChange,
+}: {
+  device: MapMappingDevice;
+  remoteCapable: boolean;
+  busyEntity: string | null;
+  onChange: (device: MapMappingDevice, driveBy: MapRemoteDriveBy) => void;
+}) {
+  if (device.kind !== 'media' || !remoteCapable) return null;
+  return (
+    <label className="ad-field ad-map-drive">
+      <span>Who may drive</span>
+      <select
+        value={device.drive_by ?? 'adults'}
+        disabled={busyEntity !== null}
+        onChange={(event) => {
+          const driveBy = event.currentTarget.value as MapRemoteDriveBy;
+          onChange(device, driveBy);
+        }}
+      >
+        <option value="adults">Adults only</option>
+        <option value="all">Everyone</option>
+      </select>
+    </label>
+  );
+}
+
+function KeeperRoomFineTune({
+  mapping,
+  device,
+  previewPosition,
+  busyEntity,
+  onClose,
+  onToggleHero,
+  onReset,
+  onPointerDown,
+  onPointerMove,
+  onPointerUp,
+  onPointerCancel,
+  onLostPointerCapture,
+  onKeyDown,
+}: {
+  mapping: MapMapping;
+  device: MapMappingDevice;
+  previewPosition?: MapPoint;
+  busyEntity: string | null;
+  onClose: () => void;
+  onToggleHero: (device: MapMappingDevice) => void;
+  onReset: (device: MapMappingDevice) => void;
+  onPointerDown: (event: PointerEvent<HTMLButtonElement>, device: MapMappingDevice) => void;
+  onPointerMove: (event: PointerEvent<HTMLButtonElement>, device: MapMappingDevice) => void;
+  onPointerUp: (event: PointerEvent<HTMLButtonElement>, device: MapMappingDevice) => void;
+  onPointerCancel: (event: PointerEvent<HTMLButtonElement>, device: MapMappingDevice) => void;
+  onLostPointerCapture: (event: PointerEvent<HTMLButtonElement>, device: MapMappingDevice) => void;
+  onKeyDown: (event: KeyboardEvent<HTMLButtonElement>, device: MapMappingDevice) => void;
+}) {
+  const room = mapping.floors
+    .flatMap((floor) => floor.rooms)
+    .find((candidate) => candidate.id === device.room);
+  const roomArt = device.room ? mapping.roomArt[device.room] : undefined;
+  if (!room || !roomArt) return null;
+
+  const inventory = mapping.devices.flatMap((candidate) => {
+    if (candidate.room !== device.room) return [];
+    const coordinates = candidate.entity_id === device.entity_id && previewPosition
+      ? previewPosition
+      : roomDeviceCoords(candidate, roomArt.crop);
+    return coordinates ? [{ candidate, coordinates }] : [];
+  });
+  const selectedCoordinates = inventory.find(({ candidate }) => (
+    candidate.entity_id === device.entity_id
+  ))?.coordinates;
+
+  return (
+    <MapRoomFlapShell
+      roomLabel={`Fine-tune ${device.display_name}`}
+      art={roomArt.art}
+      planClassName="ad-map-room-plan"
+      planFineTuneId={device.entity_id}
+      closeLabel="Close room view"
+      onClose={onClose}
+      planChildren={inventory.map(({ candidate, coordinates }) => {
+        const className = [
+          'ad-map-room-marker',
+          `ad-map-room-marker-${candidate.kind}`,
+          candidate.hero === 1 ? 'ad-map-room-marker-hero' : '',
+          candidate.entity_id === device.entity_id
+            ? 'ad-map-room-marker-selected'
+            : '',
+        ].filter(Boolean).join(' ');
+        if (candidate.entity_id !== device.entity_id) {
+          return (
+            <span
+              key={candidate.entity_id}
+              className={className}
+              style={keeperRoomMarkerStyle(coordinates)}
+              data-room-entity-id={candidate.entity_id}
+              aria-hidden="true"
+            >
+              <MapDeviceGlyph kind={candidate.kind} />
+            </span>
+          );
+        }
+        return (
+          <button
+            key={candidate.entity_id}
+            className={className}
+            style={keeperRoomMarkerStyle(coordinates)}
+            data-room-entity-id={candidate.entity_id}
+            type="button"
+            aria-label={`Fine-tune ${candidate.display_name} inside ${room.label}`}
+            aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight"
+            disabled={busyEntity !== null}
+            onPointerDown={(event) => onPointerDown(event, candidate)}
+            onPointerMove={(event) => onPointerMove(event, candidate)}
+            onPointerUp={(event) => onPointerUp(event, candidate)}
+            onPointerCancel={(event) => onPointerCancel(event, candidate)}
+            onLostPointerCapture={(event) => onLostPointerCapture(event, candidate)}
+            onKeyDown={(event) => onKeyDown(event, candidate)}
+          >
+            <MapDeviceGlyph kind={candidate.kind} />
+          </button>
+        );
+      })}
+    >
+      <div className="ad-map-room-controls">
+        <p>
+          {selectedCoordinates
+            ? `${device.display_name} · ${selectedCoordinates.x}, ${selectedCoordinates.y}`
+            : device.display_name}
+        </p>
+        <div className="ad-actions">
+          <button
+            className="ad-button btn btn-quiet"
+            type="button"
+            aria-pressed={device.hero === 1}
+            disabled={busyEntity !== null}
+            onClick={() => onToggleHero(device)}
+          >
+            {device.hero === 1 ? 'Remove hero' : 'Make hero'}
+          </button>
+          <button
+            className="ad-button btn btn-quiet"
+            type="button"
+            disabled={busyEntity !== null || (device.room_x === null && device.room_y === null)}
+            onClick={() => onReset(device)}
+          >
+            Reset to floor position
+          </button>
+        </div>
+      </div>
+    </MapRoomFlapShell>
+  );
+}
+
+type KeeperMapEditorProps = {
+  mapping: MapMapping;
+  selectedFloor: FloorNumber;
+  roomChoices: Readonly<Record<string, string>>;
+  rename: RenameDraft | null;
+  placing?: Placement | null;
+  placementPoint?: MapPoint | null;
+  fineTuneEntityId?: string | null;
+  assetSources?: Partial<Record<FloorNumber, string>>;
+  previewPositions: Readonly<Record<string, MapPoint>>;
+  roomPreviewPositions?: Readonly<Record<string, MapPoint>>;
+  busyEntity: string | null;
+  notice: string;
+  query?: string;
+  kindFilter?: MapKindFilter;
+  showNames?: boolean;
+  refreshing?: boolean;
+  missingFromHouse?: ReadonlySet<string>;
+  remoteCapableEntityIds?: ReadonlySet<string>;
+  onQueryChange?: (value: string) => void;
+  onKindFilterChange?: (kind: MapKindFilter) => void;
+  onShowNamesChange?: (showNames: boolean) => void;
+  onRefresh?: () => void;
+  onSendToDrawer?: (device: MapMappingDevice) => void;
+  onFloorChange: (floor: FloorNumber) => void;
+  onRoomChoice: (device: MapMappingDevice, roomId: string) => void;
+  onBeginPlace: (device: MapMappingDevice) => void;
+  onCancelPlace?: () => void;
+  onPlanActivate?: (event: MouseEvent<HTMLButtonElement>) => void;
+  onPlanKeyDown?: (event: KeyboardEvent<HTMLButtonElement>) => void;
+  onMarkerPointerDown: (
+    event: PointerEvent<HTMLButtonElement>,
+    device: MapMappingDevice,
+  ) => void;
+  onMarkerPointerMove: (
+    event: PointerEvent<HTMLButtonElement>,
+    device: MapMappingDevice,
+  ) => void;
+  onMarkerPointerUp: (
+    event: PointerEvent<HTMLButtonElement>,
+    device: MapMappingDevice,
+  ) => void;
+  onMarkerPointerCancel: (
+    event: PointerEvent<HTMLButtonElement>,
+    device: MapMappingDevice,
+  ) => void;
+  onMarkerLostPointerCapture: (
+    event: PointerEvent<HTMLButtonElement>,
+    device: MapMappingDevice,
+  ) => void;
+  onMarkerKeyDown: (
+    event: KeyboardEvent<HTMLButtonElement>,
+    device: MapMappingDevice,
+  ) => void;
+  onToggleHero?: (device: MapMappingDevice) => void;
+  onOpenFineTune?: (device: MapMappingDevice) => void;
+  onCloseFineTune?: () => void;
+  onResetRoomPosition?: (device: MapMappingDevice) => void;
+  onRoomMarkerPointerDown?: (
+    event: PointerEvent<HTMLButtonElement>,
+    device: MapMappingDevice,
+  ) => void;
+  onRoomMarkerPointerMove?: (
+    event: PointerEvent<HTMLButtonElement>,
+    device: MapMappingDevice,
+  ) => void;
+  onRoomMarkerPointerUp?: (
+    event: PointerEvent<HTMLButtonElement>,
+    device: MapMappingDevice,
+  ) => void;
+  onRoomMarkerPointerCancel?: (
+    event: PointerEvent<HTMLButtonElement>,
+    device: MapMappingDevice,
+  ) => void;
+  onRoomMarkerLostPointerCapture?: (
+    event: PointerEvent<HTMLButtonElement>,
+    device: MapMappingDevice,
+  ) => void;
+  onRoomMarkerKeyDown?: (
+    event: KeyboardEvent<HTMLButtonElement>,
+    device: MapMappingDevice,
+  ) => void;
+  onToggleHidden: (device: MapMappingDevice) => void;
+  onBeginRename: (device: MapMappingDevice) => void;
+  onDriveByChange?: (device: MapMappingDevice, driveBy: MapRemoteDriveBy) => void;
+  onRenameChange: (value: string) => void;
+  onSaveRename: () => void;
+  onCancelRename: () => void;
+};
+
+export function KeeperMapEditor({
+  mapping,
+  selectedFloor,
+  roomChoices,
+  rename,
+  placing = null,
+  placementPoint = null,
+  fineTuneEntityId = null,
+  assetSources,
+  previewPositions,
+  roomPreviewPositions = {},
+  busyEntity,
+  notice,
+  query = '',
+  kindFilter = 'all',
+  showNames = false,
+  refreshing = false,
+  missingFromHouse,
+  remoteCapableEntityIds = new Set<string>(),
+  onQueryChange = () => undefined,
+  onKindFilterChange = () => undefined,
+  onShowNamesChange = () => undefined,
+  onRefresh,
+  onSendToDrawer,
+  onFloorChange,
+  onRoomChoice,
+  onBeginPlace,
+  onCancelPlace = () => undefined,
+  onPlanActivate = () => undefined,
+  onPlanKeyDown = () => undefined,
+  onMarkerPointerDown,
+  onMarkerPointerMove,
+  onMarkerPointerUp,
+  onMarkerPointerCancel,
+  onMarkerLostPointerCapture,
+  onMarkerKeyDown,
+  onToggleHero = () => undefined,
+  onOpenFineTune = () => undefined,
+  onCloseFineTune = () => undefined,
+  onResetRoomPosition = () => undefined,
+  onRoomMarkerPointerDown = () => undefined,
+  onRoomMarkerPointerMove = () => undefined,
+  onRoomMarkerPointerUp = () => undefined,
+  onRoomMarkerPointerCancel = () => undefined,
+  onRoomMarkerLostPointerCapture = () => undefined,
+  onRoomMarkerKeyDown = () => undefined,
+  onToggleHidden,
+  onBeginRename,
+  onDriveByChange = () => undefined,
+  onRenameChange,
+  onSaveRename,
+  onCancelRename,
+}: KeeperMapEditorProps) {
+  const selected = mapping.floors.find(({ floor }) => floor === selectedFloor);
+  const filterActive = query.trim() !== '' || kindFilter !== 'all';
+  const placed = mapping.devices.filter((device) => (
+    device.floor === selectedFloor
+    && device.room !== null
+    && device.x !== null
+    && device.y !== null
+  ));
+  const unsortedAll = mapUnsortedDevices(mapping.devices);
+  const unsorted = filterMapDevices(unsortedAll, query, kindFilter);
+  const mappedOnFloorAll = mapping.devices
+    .filter((device) => device.room !== null && device.floor === selectedFloor)
+    .toSorted((left, right) => (
+      left.display_name.localeCompare(right.display_name)
+      || left.entity_id.localeCompare(right.entity_id)
+    ));
+  const mappedOnFloor = filterMapDevices(mappedOnFloorAll, query, kindFilter);
+  const roomLabels = new globalThis.Map(
+    mapping.floors.flatMap(({ rooms }) => (
+      rooms.map((room) => [room.id, room.label] as const)
+    )),
+  );
+  const placingDevice = placing
+    ? mapping.devices.find(({ entity_id }) => entity_id === placing.entityId)
+    : undefined;
+  const fineTuneDevice = fineTuneEntityId
+    ? mapping.devices.find(({ entity_id }) => entity_id === fineTuneEntityId)
+    : undefined;
+
+  return (
+    <section className="ad-section ad-map" aria-labelledby="ad-map-heading">
+      <div className="ad-section-head">
+        <div>
+          <p className="label">The Marauder&apos;s Map</p>
+          <h1 id="ad-map-heading">Put every mark in its proper place</h1>
+        </div>
+        {onRefresh ? (
+          <button
+            className="ad-button btn btn-quiet"
+            type="button"
+            disabled={refreshing || busyEntity !== null}
+            onClick={onRefresh}
+          >
+            {refreshing ? 'Asking the house…' : 'Ask the house'}
+          </button>
+        ) : null}
+      </div>
+
+      <p className="ad-notice" role="status" aria-live="polite" aria-atomic="true">
+        {notice}
+      </p>
+
+      <div className="ad-map-floor-picker" role="group" aria-label="Map floor">
+        {([1, 2] as const).map((floor) => (
+          <button
+            key={floor}
+            type="button"
+            aria-pressed={selectedFloor === floor}
+            onClick={() => onFloorChange(floor)}
+          >
+            {floor === 1 ? 'First floor' : 'Second floor'}
+          </button>
+        ))}
+      </div>
+
+      <div className="card ad-card ad-map-filter">
+        <label className="ad-field ad-map-filter-search">
+          <span>Find a mark</span>
+          <input
+            type="search"
+            value={query}
+            placeholder="name or entity id…"
+            onChange={(event) => onQueryChange(event.currentTarget.value)}
+          />
+        </label>
+        <div
+          className="ad-map-filter-kinds"
+          role="group"
+          aria-label="Filter marks by kind"
+        >
+          {MAP_KIND_FILTERS.map(({ kind, label }) => (
+            <button
+              key={kind}
+              type="button"
+              aria-pressed={kindFilter === kind}
+              onClick={() => onKindFilterChange(kind)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="card ad-card ad-map-board">
+        <div className="ad-map-board-head">
+          <div>
+            <p className="label">{floorName(selectedFloor)} floor</p>
+            <h2>Drag a mark to move it</h2>
+          </div>
+          <div className="ad-map-board-note">
+            <p id="ad-map-placement-help">
+            {placing
+              ? `Choose a point for ${placingDevice?.display_name ?? 'this mark'}.`
+              : `${placed.length} placed on this floor`}
+            </p>
+            <button
+              className="ad-map-names-switch"
+              type="button"
+              role="switch"
+              aria-checked={showNames}
+              onClick={() => onShowNamesChange(!showNames)}
+            >
+              <span>Names</span>
+              <span className="ad-map-names-track" aria-hidden="true">
+                <span className="ad-map-names-knob" />
+              </span>
+            </button>
+            {placing ? (
+              <button
+                className="ad-button btn btn-quiet"
+                type="button"
+                disabled={busyEntity !== null}
+                onClick={onCancelPlace}
+              >
+                Cancel placement
+              </button>
+            ) : null}
+          </div>
+        </div>
+        <div
+          className="ad-map-plan"
+          style={{ aspectRatio: `${MAP_HOUSE_BOX.w} / ${MAP_HOUSE_BOX.h}` }}
+          data-map-floor={selectedFloor}
+          data-placing={placing ? 'true' : 'false'}
+        >
+          <div className="ad-map-plan-canvas" style={houseCanvasStyle(MAP_PLAN.canvas)}>
+          <img
+            src={assetSources?.[selectedFloor] ?? MAP_PLAN.floors[selectedFloor].image}
+            alt={`Illustrated ${floorName(selectedFloor)} floor map. Rooms: ${
+              selected?.rooms.map((room) => room.label).join(', ') ?? ''
+            }.`}
+            width={MAP_PLAN.canvas.width}
+            height={MAP_PLAN.canvas.height}
+          />
+          {placed.map((device) => {
+            const point = previewPositions[device.entity_id] ?? {
+              x: device.x!,
+              y: device.y!,
+            };
+            const dimmed =
+              filterActive && !matchesMapFilter(device, query, kindFilter);
+            return (
+              <Fragment key={device.entity_id}>
+                <button
+                  className={[
+                    'ad-map-marker',
+                    `ad-map-marker-${device.kind}`,
+                    device.hidden ? 'ad-map-marker-ghost' : '',
+                    dimmed ? 'ad-map-marker-dim' : '',
+                  ].filter(Boolean).join(' ')}
+                  type="button"
+                  style={keeperMarkerStyle(point)}
+                  data-entity-id={device.entity_id}
+                  aria-label={`Move ${device.display_name}${
+                    device.hidden ? ' (hidden from the family map)' : ''
+                  }. Use arrow keys for precise placement`}
+                  aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight"
+                  title={`${device.display_name} (${device.entity_id}) · drag to reposition`}
+                  disabled={busyEntity !== null}
+                  onPointerDown={(event) => onMarkerPointerDown(event, device)}
+                  onPointerMove={(event) => onMarkerPointerMove(event, device)}
+                  onPointerUp={(event) => onMarkerPointerUp(event, device)}
+                  onPointerCancel={(event) => onMarkerPointerCancel(event, device)}
+                  onLostPointerCapture={(event) => onMarkerLostPointerCapture(event, device)}
+                  onKeyDown={(event) => onMarkerKeyDown(event, device)}
+                >
+                  <MapDeviceGlyph kind={device.kind} />
+                </button>
+                {showNames ? (
+                  <span
+                    className={[
+                      'ad-map-marker-name',
+                      `ad-map-marker-name-${point.x >= 50 ? 'left' : 'right'}`,
+                      !device.hidden ? 'ad-map-marker-name-with-hero' : '',
+                      dimmed ? 'ad-map-marker-name-dim' : '',
+                    ].filter(Boolean).join(' ')}
+                    style={keeperMarkerStyle(point)}
+                    data-map-name-for={device.entity_id}
+                    aria-hidden="true"
+                  >
+                    {device.display_name}
+                  </span>
+                ) : null}
+                {!device.hidden ? (
+                  <button
+                    className={`ad-map-marker-hero-toggle ad-map-marker-hero-${point.x > 70 ? 'left' : 'right'}`}
+                    type="button"
+                    style={keeperMarkerStyle(point)}
+                    aria-label={`${device.hero === 1 ? 'Demote' : 'Promote'} ${device.display_name} ${device.hero === 1 ? 'from' : 'to'} hero`}
+                    aria-pressed={device.hero === 1}
+                    data-map-hero={device.hero === 1 ? 'true' : 'false'}
+                    disabled={busyEntity !== null}
+                    onClick={() => onToggleHero(device)}
+                  >
+                    Hero
+                  </button>
+                ) : null}
+              </Fragment>
+            );
+          })}
+          {placing && placementPoint && placingDevice ? (
+            <button
+              type="button"
+              className="ad-map-place-target"
+              aria-label={`Choose where to place ${placingDevice.display_name}`}
+              aria-describedby="ad-map-placement-help"
+              aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight Enter Space Escape"
+              autoFocus
+              disabled={busyEntity !== null}
+              onClick={onPlanActivate}
+              onKeyDown={onPlanKeyDown}
+            >
+              <span
+                className={[
+                  'ad-map-marker',
+                  `ad-map-marker-${placingDevice.kind}`,
+                  'ad-map-placement-cursor',
+                ].join(' ')}
+                style={keeperMarkerStyle(placementPoint)}
+                aria-hidden="true"
+              >
+                <MapDeviceGlyph kind={placingDevice.kind} />
+              </span>
+            </button>
+          ) : null}
+          </div>
+        </div>
+      </div>
+
+      <div className="card ad-card ad-map-placed">
+        <div className="ad-card-title">
+          <div>
+            <p className="label">Placed marks</p>
+            <h2>Marks on the {floorName(selectedFloor)} floor</h2>
+          </div>
+          <span className="ad-state">
+            {filterActive
+              ? `${mappedOnFloor.length} of ${mappedOnFloorAll.length} mapped`
+              : `${mappedOnFloorAll.length} mapped`}
+          </span>
+        </div>
+        <p className="ad-map-drawer-help">
+          Hidden marks stay here so a Keeper can show or rename them again.
+          Pick a different room and choose move to re-home a mark, or send it
+          back to the drawer. Arrow keys move a focused mark one step; hold
+          Shift for five.
+        </p>
+        <div className="ad-map-placed-list">
+          {mappedOnFloor.map((device) => {
+            const renaming = rename?.entityId === device.entity_id;
+            const choice = roomChoices[device.entity_id] ?? device.room ?? '';
+            return (
+              <article className="ad-map-placed-row" key={device.entity_id}>
+                <div className="ad-map-device-name">
+                  <span className={`ad-map-kind ad-map-kind-${device.kind}`} aria-hidden="true">
+                    <MapDeviceGlyph kind={device.kind} />
+                  </span>
+                  <span>
+                    <strong>{device.display_name}</strong>
+                    <small>
+                      {roomLabels.get(device.room!) ?? device.room}
+                      {' · '}
+                      {device.entity_id}
+                      {device.hidden ? ' · hidden from the family map' : ' · visible'}
+                      {missingFromHouse?.has(device.entity_id)
+                        ? ' · the house no longer answers'
+                        : ''}
+                    </small>
+                  </span>
+                  <MapDriveByField
+                    device={device}
+                    remoteCapable={remoteCapableEntityIds.has(device.entity_id)}
+                    busyEntity={busyEntity}
+                    onChange={onDriveByChange}
+                  />
+                </div>
+
+                <label className="ad-field ad-map-room">
+                  <span>Room</span>
+                  <select
+                    value={choice}
+                    disabled={busyEntity !== null}
+                    onChange={(event) => {
+                      const roomId = event.currentTarget.value;
+                      onRoomChoice(device, roomId);
+                    }}
+                  >
+                    {mapping.floors.flatMap((floor) => (
+                      floor.rooms.map((room) => (
+                        <option key={room.id} value={room.id}>
+                          {room.label} · {floorName(floor.floor)} floor
+                        </option>
+                      ))
+                    ))}
+                  </select>
+                </label>
+
+                <div className="ad-map-unsorted-actions">
+                  <button
+                    className="ad-button btn btn-quiet"
+                    type="button"
+                    disabled={!choice || busyEntity !== null}
+                    onClick={() => onBeginPlace(device)}
+                  >
+                    Move on map
+                  </button>
+                  <MapDeviceActions
+                    device={device}
+                    renaming={renaming}
+                    busyEntity={busyEntity}
+                    onToggleHidden={onToggleHidden}
+                    onBeginRename={onBeginRename}
+                    onToggleHero={onToggleHero}
+                    onOpenFineTune={onOpenFineTune}
+                    onSendToDrawer={onSendToDrawer}
+                  />
+                </div>
+
+                {renaming && rename ? (
+                  <MapRename
+                    rename={rename}
+                    busyEntity={busyEntity}
+                    onRenameChange={onRenameChange}
+                    onSaveRename={onSaveRename}
+                    onCancelRename={onCancelRename}
+                  />
+                ) : null}
+              </article>
+            );
+          })}
+          {mappedOnFloorAll.length === 0 ? (
+            <p className="meta">No marks belong to this floor yet.</p>
+          ) : mappedOnFloor.length === 0 ? (
+            <p className="meta">No marks on this floor match the filter.</p>
+          ) : null}
+        </div>
+      </div>
+
+      <div className="card ad-card ad-map-drawer">
+        <div className="ad-card-title">
+          <div>
+            <p className="label">Unsorted drawer</p>
+            <h2>Marks waiting for a room</h2>
+          </div>
+          <span className="ad-state">
+            {filterActive
+              ? `${unsorted.length} of ${unsortedAll.length} waiting`
+              : `${unsortedAll.length} waiting`}
+          </span>
+        </div>
+        <p className="ad-map-drawer-help">
+          Pick a room, choose place, then tap the right spot on that floor.
+          Hiding removes a mark from the family map without forgetting it.
+        </p>
+        <div className="ad-map-drawer-list">
+          {unsorted.map((device) => {
+            const choice = roomChoices[device.entity_id] ?? '';
+            const renaming = rename?.entityId === device.entity_id;
+            return (
+              <article className="ad-map-drawer-row" key={device.entity_id}>
+                <div className="ad-map-device-name">
+                  <span className={`ad-map-kind ad-map-kind-${device.kind}`} aria-hidden="true">
+                    <MapDeviceGlyph kind={device.kind} />
+                  </span>
+                  <span>
+                    <strong>{device.display_name}</strong>
+                    <small>
+                      {device.kind} · {device.entity_id}
+                      {device.hidden ? ' · hidden from the family map' : ''}
+                      {missingFromHouse?.has(device.entity_id)
+                        ? ' · the house no longer answers'
+                        : ''}
+                    </small>
+                  </span>
+                  <MapDriveByField
+                    device={device}
+                    remoteCapable={remoteCapableEntityIds.has(device.entity_id)}
+                    busyEntity={busyEntity}
+                    onChange={onDriveByChange}
+                  />
+                </div>
+
+                <label className="ad-field ad-map-room">
+                  <span>Room</span>
+                  <select
+                    value={choice}
+                    disabled={busyEntity !== null}
+                    onChange={(event) => {
+                      const roomId = event.currentTarget.value;
+                      onRoomChoice(device, roomId);
+                    }}
+                  >
+                    <option value="">Pick a room…</option>
+                    {mapping.floors.flatMap((floor) => (
+                      floor.rooms.map((room) => (
+                        <option key={room.id} value={room.id}>
+                          {room.label} · {floorName(floor.floor)} floor
+                        </option>
+                      ))
+                    ))}
+                  </select>
+                </label>
+
+                <div className="ad-map-unsorted-actions">
+                  <button
+                    className="ad-button ad-button-primary btn"
+                    type="button"
+                    disabled={!choice || busyEntity !== null}
+                    onClick={() => onBeginPlace(device)}
+                  >
+                    Place on map
+                  </button>
+                  <MapDeviceActions
+                    device={device}
+                    renaming={renaming}
+                    busyEntity={busyEntity}
+                    onToggleHidden={onToggleHidden}
+                    onBeginRename={onBeginRename}
+                  />
+                </div>
+
+                {renaming && rename ? (
+                  <MapRename
+                    rename={rename}
+                    busyEntity={busyEntity}
+                    onRenameChange={onRenameChange}
+                    onSaveRename={onSaveRename}
+                    onCancelRename={onCancelRename}
+                  />
+                ) : null}
+              </article>
+            );
+          })}
+          {unsortedAll.length === 0 ? (
+            <p className="meta">Every imported mark has a room.</p>
+          ) : unsorted.length === 0 ? (
+            <p className="meta">No waiting marks match the filter.</p>
+          ) : null}
+        </div>
+      </div>
+      {fineTuneDevice ? (
+        <KeeperRoomFineTune
+          mapping={mapping}
+          device={fineTuneDevice}
+          previewPosition={roomPreviewPositions[fineTuneDevice.entity_id]}
+          busyEntity={busyEntity}
+          onClose={onCloseFineTune}
+          onToggleHero={onToggleHero}
+          onReset={onResetRoomPosition}
+          onPointerDown={onRoomMarkerPointerDown}
+          onPointerMove={onRoomMarkerPointerMove}
+          onPointerUp={onRoomMarkerPointerUp}
+          onPointerCancel={onRoomMarkerPointerCancel}
+          onLostPointerCapture={onRoomMarkerLostPointerCapture}
+          onKeyDown={onRoomMarkerKeyDown}
+        />
+      ) : null}
+    </section>
+  );
+}
+
+export function KeeperSpellsManager({
+  spells,
+  zones,
+  candidates,
+  query,
+  busySpell,
+  notice,
+  onQueryChange,
+  onAdd,
+  onEdit,
+  onRemove,
+}: {
+  spells: readonly MapSpell[];
+  zones: readonly MapSpellZone[];
+  candidates: readonly MapSpellCandidate[];
+  query: string;
+  busySpell: number | string | null;
+  notice?: string;
+  onQueryChange: (value: string) => void;
+  onAdd: (candidate: MapSpellCandidate) => void;
+  onEdit: (spell: MapSpell, patch: MapSpellPatch) => void;
+  onRemove: (spell: MapSpell) => void;
+}) {
+  const registered = new Set(spells.map((spell) => spell.entity_id));
+  const needle = query.trim().toLowerCase();
+  const available = candidates.filter((candidate) => (
+    !registered.has(candidate.entity_id)
+    && (
+      !needle
+      || candidate.display_name.toLowerCase().includes(needle)
+      || candidate.entity_id.toLowerCase().includes(needle)
+    )
+  ));
+  const busy = busySpell !== null;
+
+  function submitEdit(event: FormEvent<HTMLFormElement>, spell: MapSpell) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const zone = String(data.get('zone') ?? '');
+    onEdit(spell, {
+      display_name: String(data.get('display_name') ?? ''),
+      glyph: String(data.get('glyph') ?? ''),
+      cast_by: data.get('cast_by') === 'all' ? 'all' : 'adults',
+      zone: zone === '' ? null : zone,
+    });
+  }
+
+  return (
+    <section className="card ad-card ad-map-spells" aria-labelledby="ad-map-spells-heading">
+      <div className="ad-card-title">
+        <div>
+          <p className="label">Spells</p>
+          <h2 id="ad-map-spells-heading">Curate the house spells</h2>
+        </div>
+        <span className="ad-state">{spells.length} in the book</span>
+      </div>
+      <p className="ad-map-spells-help">
+        Choose from the house&apos;s scenes, scripts, and automations. The family
+        will only see the spells kept in this book.
+      </p>
+      {notice ? <p className="ad-notice" role="status">{notice}</p> : null}
+
+      <div className="ad-map-spells-grid">
+        <div className="ad-map-spellbook" aria-label="Curated spells">
+          <h3>In the spellbook</h3>
+          {spells.map((spell, index) => (
+            <form
+              className="ad-map-spell-row"
+              key={`${spell.id}:${spell.display_name}:${spell.glyph}:${spell.cast_by}:${spell.zone ?? ''}`}
+              onSubmit={(event) => submitEdit(event, spell)}
+            >
+              <label className="ad-field ad-map-spell-glyph">
+                <span>Glyph</span>
+                <input
+                  name="glyph"
+                  defaultValue={spell.glyph}
+                  maxLength={8}
+                  aria-label={`Glyph for ${spell.display_name}`}
+                  disabled={busy}
+                />
+              </label>
+              <label className="ad-field ad-map-spell-name">
+                <span>Name</span>
+                <input
+                  name="display_name"
+                  defaultValue={spell.display_name}
+                  maxLength={80}
+                  disabled={busy}
+                />
+                <small>{spell.entity_id}</small>
+              </label>
+              <label className="ad-field ad-map-spell-audience">
+                <span>Who may cast</span>
+                <select name="cast_by" defaultValue={spell.cast_by} disabled={busy}>
+                  <option value="adults">Adults only</option>
+                  <option value="all">Everyone</option>
+                </select>
+              </label>
+              <label className="ad-field ad-map-spell-zone">
+                <span>Where it applies</span>
+                <select name="zone" defaultValue={spell.zone ?? ''} disabled={busy}>
+                  <option value="">The whole house</option>
+                  <optgroup label="Areas">
+                    {zones.filter((zone) => zone.kind === 'area').map((zone) => (
+                      <option key={zone.id} value={zone.id}>{zone.label}</option>
+                    ))}
+                  </optgroup>
+                  <optgroup label="Rooms">
+                    {zones.filter((zone) => zone.kind === 'room').map((zone) => (
+                      <option key={zone.id} value={zone.id}>{zone.label}</option>
+                    ))}
+                  </optgroup>
+                </select>
+              </label>
+              <div className="ad-map-spell-actions">
+                <button
+                  className="ad-button btn btn-quiet"
+                  type="button"
+                  aria-label={`Move ${spell.display_name} up`}
+                  disabled={busy || index === 0}
+                  onClick={() => onEdit(spell, { sort: index - 1 })}
+                >
+                  ↑
+                </button>
+                <button
+                  className="ad-button btn btn-quiet"
+                  type="button"
+                  aria-label={`Move ${spell.display_name} down`}
+                  disabled={busy || index === spells.length - 1}
+                  onClick={() => onEdit(spell, { sort: index + 1 })}
+                >
+                  ↓
+                </button>
+                <button className="ad-button ad-button-primary btn" type="submit" disabled={busy}>
+                  Save
+                </button>
+                <button
+                  className="ad-button btn btn-quiet btn-danger"
+                  type="button"
+                  aria-label={`Remove ${spell.display_name}`}
+                  disabled={busy}
+                  onClick={() => onRemove(spell)}
+                >
+                  Remove
+                </button>
+              </div>
+            </form>
+          ))}
+          {spells.length === 0 ? (
+            <p className="meta">The spellbook is waiting for its first spell.</p>
+          ) : null}
+        </div>
+
+        <div className="ad-map-spell-browser">
+          <h3>Browse the house</h3>
+          <label className="ad-field">
+            <span>Find a scene, script, or automation</span>
+            <input
+              type="search"
+              value={query}
+              placeholder="Search the house…"
+              onChange={(event) => onQueryChange(event.currentTarget.value)}
+            />
+          </label>
+          <div className="ad-map-spell-candidates">
+            {available.map((candidate) => (
+              <article className="ad-map-spell-candidate" key={candidate.entity_id}>
+                <span>
+                  <strong>{candidate.display_name}</strong>
+                  <small>{candidate.domain} · {candidate.entity_id}</small>
+                </span>
+                <button
+                  className="ad-button ad-button-primary btn"
+                  type="button"
+                  aria-label={`Add ${candidate.display_name}`}
+                  disabled={busy}
+                  onClick={() => onAdd(candidate)}
+                >
+                  Add
+                </button>
+              </article>
+            ))}
+            {available.length === 0 ? (
+              <p className="meta">
+                {candidates.length === 0
+                  ? 'Ask the house to reveal its available spells.'
+                  : 'No uncurated house spells match this search.'}
+              </p>
+            ) : null}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+export function KeeperMapArea({
+  assetSources,
+}: {
+  assetSources?: Partial<Record<FloorNumber, string>>;
+} = {}) {
+  // Only the mapping is kept. The live devices (the state read below) are never kept, so which rows are remote
+  // capable waits for the fresh answer and draws nothing until it arrives.
+  const [mapping, setMapping] = useState<MapMapping | null>(() => kept(() => api.mapMapping()) ?? null);
+  const [selectedFloor, setSelectedFloor] = useState<FloorNumber>(1);
+  const [roomChoices, setRoomChoices] = useState<Record<string, string>>({});
+  // The rename holds only what the Keeper typed; the field shows the device's name as the server has it until then
+  // (draft.ts), so a rename opened on the kept map follows the fresh one and no answer replaces typed letters.
+  const [renameEdit, setRenameEdit] = useState<{ entityId: string; edit: Edit<string> } | null>(null);
+  const [placing, setPlacing] = useState<Placement | null>(null);
+  const [placementPoint, setPlacementPoint] = useState<MapPoint | null>(null);
+  const [fineTuneEntityId, setFineTuneEntityId] = useState<string | null>(null);
+  const [previewPositions, setPreviewPositions] = useState<Record<string, MapPoint>>({});
+  const [roomPreviewPositions, setRoomPreviewPositions] = useState<Record<string, MapPoint>>({});
+  const [busyEntity, setBusyEntity] = useState<string | null>(null);
+  const [notice, setNotice] = useState('');
+  const [query, setQuery] = useState('');
+  const [kindFilter, setKindFilter] = useState<MapKindFilter>('all');
+  const [showNames, setShowNamesState] = useState(() => (
+    readKeeperNamesPreference(localStorage)
+  ));
+  const [refreshing, setRefreshing] = useState(false);
+  const [spellQuery, setSpellQuery] = useState('');
+  const [busySpell, setBusySpell] = useState<number | string | null>(null);
+  const [missingFromHouse, setMissingFromHouse] = useState<ReadonlySet<string>>(
+    new Set<string>(),
+  );
+  const [remoteCapableEntityIds, setRemoteCapableEntityIds] = useState<ReadonlySet<string>>(
+    new Set<string>(),
+  );
+  const busyRef = useRef(false);
+  // An answer to a map read sent before the last successful write here never lands: it is read again (draft.ts).
+  const saves = useRef(0);
+  const dragRef = useRef<DragState | null>(null);
+  const roomDragRef = useRef<DragState | null>(null);
+
+  function setShowNames(next: boolean) {
+    writeKeeperNamesPreference(localStorage, next);
+    setShowNamesState(next);
+  }
+
+  useEffect(() => {
+    let live = true;
+    readSince(saves, () => Promise.all([api.mapMapping(), api.mapState()]))
+      .then(([nextMapping, nextState]) => {
+        if (!live) return;
+        setMapping(nextMapping);
+        setRemoteCapableEntityIds(new Set(
+          nextState.devices.flatMap((device) => (
+            device.kind === 'media' && device.extra?.remote
+              ? [device.entity_id]
+              : []
+          )),
+        ));
+      })
+      .catch((error: unknown) => {
+        if (!live) return;
+        if (isRefusal(error)) setMapping(null);     // a refused page comes down; any other failure keeps it (ISC-94, ISC-36)
+        setNotice(mapKeeperMessage(error));
+      });
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  function clearPreview(entityId: string) {
+    setPreviewPositions((current) => {
+      if (!(entityId in current)) return current;
+      const next = { ...current };
+      delete next[entityId];
+      return next;
+    });
+  }
+
+  function clearRoomPreview(entityId: string) {
+    setRoomPreviewPositions((current) => {
+      if (!(entityId in current)) return current;
+      const next = { ...current };
+      delete next[entityId];
+      return next;
+    });
+  }
+
+  async function save(
+    patch: MapMappingPatch,
+    success: (updated: MapMappingDevice) => string,
+    rollback?: () => void,
+  ): Promise<MapMappingDevice | null> {
+    if (busyRef.current) return null;
+    const entityId = patch.entity_id;
+    const previous = mapping?.devices.find((device) => device.entity_id === entityId);
+    if (!previous) return null;
+    busyRef.current = true;
+    setBusyEntity(entityId);
+    setNotice('');
+    setMapping((current) => current ? applyMapMappingPatch(current, patch) : current);
+    // Counted as it is sent as well as when it lands: the map shows the change before the answer, and a read landing
+    // in between would take the change off the map until the answer put it back.
+    saveLanded(saves);
+    try {
+      const updated = await api.updateMapMapping(patch);
+      saveLanded(saves);
+      setMapping((current) => current ? replaceMappedDevice(current, updated) : current);
+      clearPreview(entityId);
+      clearRoomPreview(entityId);
+      setNotice(success(updated));
+      return updated;
+    } catch (error) {
+      setMapping((current) => current ? replaceMappedDevice(current, previous) : current);
+      clearPreview(entityId);
+      clearRoomPreview(entityId);
+      rollback?.();
+      setNotice(mapKeeperMessage(error));
+      return null;
+    } finally {
+      busyRef.current = false;
+      setBusyEntity(null);
+    }
+  }
+
+  function beginDrag(
+    event: PointerEvent<HTMLButtonElement>,
+    device: MapMappingDevice,
+  ) {
+    if (busyRef.current || placing) {
+      event.stopPropagation();
+      return;
+    }
+    const plan = event.currentTarget.closest<HTMLElement>('.ad-map-plan');
+    if (!plan) return;
+    const bounds = plan.getBoundingClientRect();
+    const pointerId = event.pointerId;
+    const startX = event.clientX;
+    const startY = event.clientY;
+    event.stopPropagation();
+    event.preventDefault();
+    try {
+      event.currentTarget.setPointerCapture(pointerId);
+    } catch {
+      // Pointer capture is a reliability aid, not a prerequisite. Synthetic
+      // pointers and older WebKit surfaces can reject it while still sending
+      // the move/up events needed to finish the drag.
+    }
+    dragRef.current = {
+      entityId: device.entity_id,
+      pointerId,
+      bounds,
+      startX,
+      startY,
+      moved: false,
+    };
+  }
+
+  function moveDrag(
+    event: PointerEvent<HTMLButtonElement>,
+    device: MapMappingDevice,
+  ) {
+    const drag = dragRef.current;
+    if (
+      !drag
+      || drag.entityId !== device.entity_id
+      || drag.pointerId !== event.pointerId
+    ) {
+      return;
+    }
+    const point = keeperMapPoint(drag.bounds, event.clientX, event.clientY, MAP_HOUSE_BOX);
+    const moved = (
+      Math.abs(event.clientX - drag.startX) > 2
+      || Math.abs(event.clientY - drag.startY) > 2
+    );
+    drag.moved = drag.moved || moved;
+    const entityId = device.entity_id;
+    event.stopPropagation();
+    event.preventDefault();
+    setPreviewPositions((current) => ({ ...current, [entityId]: point }));
+  }
+
+  function endDrag(
+    event: PointerEvent<HTMLButtonElement>,
+    device: MapMappingDevice,
+  ) {
+    const drag = dragRef.current;
+    if (
+      !drag
+      || drag.entityId !== device.entity_id
+      || drag.pointerId !== event.pointerId
+    ) {
+      return;
+    }
+    const point = keeperMapPoint(drag.bounds, event.clientX, event.clientY, MAP_HOUSE_BOX);
+    const moved = drag.moved;
+    const pointerId = drag.pointerId;
+    const entityId = device.entity_id;
+    dragRef.current = null;
+    event.stopPropagation();
+    releaseMapPointer(event.currentTarget, pointerId);
+    if (!moved) {
+      clearPreview(entityId);
+      return;
+    }
+    const patch = mapping
+      ? composeFloorDragPatch(
+          mapping,
+          device,
+          drag.bounds,
+          { x: drag.startX, y: drag.startY },
+          { x: event.clientX, y: event.clientY },
+        )
+      : { entity_id: entityId, x: point.x, y: point.y };
+    const movedInto = patch.room && mapping
+      ? mapRoomLabel(mapping, patch.room)
+      : null;
+    void save(
+      patch,
+      (updated) => (
+        movedInto
+          ? `${updated.display_name} moved into the ${movedInto}.`
+          : `${updated.display_name} is pinned in its new place.`
+      ),
+    );
+  }
+
+  function cancelDrag(
+    event: PointerEvent<HTMLButtonElement>,
+    device: MapMappingDevice,
+  ) {
+    const drag = dragRef.current;
+    if (!drag || drag.entityId !== device.entity_id) return;
+    const pointerId = drag.pointerId;
+    const entityId = device.entity_id;
+    dragRef.current = null;
+    event.stopPropagation();
+    releaseMapPointer(event.currentTarget, pointerId);
+    clearPreview(entityId);
+  }
+
+  function moveWithKeyboard(
+    event: KeyboardEvent<HTMLButtonElement>,
+    device: MapMappingDevice,
+  ) {
+    if (busyRef.current || placing || device.x === null || device.y === null) return;
+    const point = moveKeeperMapPoint(
+      { x: device.x, y: device.y },
+      event.key,
+      event.shiftKey,
+    );
+    if (!point) return;
+    event.preventDefault();
+    event.stopPropagation();
+    void save(
+      { entity_id: device.entity_id, x: point.x, y: point.y },
+      (updated) => `${updated.display_name} is pinned in its new place.`,
+    );
+  }
+
+  function beginRoomDrag(
+    event: PointerEvent<HTMLButtonElement>,
+    device: MapMappingDevice,
+  ) {
+    if (busyRef.current) return;
+    const plan = event.currentTarget.closest<HTMLElement>('.ad-map-room-plan');
+    if (!plan) return;
+    const pointerId = event.pointerId;
+    event.preventDefault();
+    try {
+      event.currentTarget.setPointerCapture(pointerId);
+    } catch {
+      // The room sheet keeps working when synthetic pointers or older WebKit
+      // decline capture, matching the floor-drag reliability contract.
+    }
+    roomDragRef.current = {
+      entityId: device.entity_id,
+      pointerId,
+      bounds: plan.getBoundingClientRect(),
+      startX: event.clientX,
+      startY: event.clientY,
+      moved: false,
+    };
+  }
+
+  function moveRoomDrag(
+    event: PointerEvent<HTMLButtonElement>,
+    device: MapMappingDevice,
+  ) {
+    const drag = roomDragRef.current;
+    if (
+      !drag
+      || drag.entityId !== device.entity_id
+      || drag.pointerId !== event.pointerId
+    ) return;
+    const point = keeperRoomPoint(drag.bounds, event.clientX, event.clientY);
+    drag.moved = drag.moved
+      || Math.abs(event.clientX - drag.startX) > 2
+      || Math.abs(event.clientY - drag.startY) > 2;
+    const entityId = device.entity_id;
+    event.preventDefault();
+    setRoomPreviewPositions((current) => ({ ...current, [entityId]: point }));
+  }
+
+  function endRoomDrag(
+    event: PointerEvent<HTMLButtonElement>,
+    device: MapMappingDevice,
+  ) {
+    const drag = roomDragRef.current;
+    if (
+      !drag
+      || drag.entityId !== device.entity_id
+      || drag.pointerId !== event.pointerId
+    ) return;
+    const point = keeperRoomPoint(drag.bounds, event.clientX, event.clientY);
+    const moved = drag.moved;
+    const pointerId = drag.pointerId;
+    roomDragRef.current = null;
+    releaseMapPointer(event.currentTarget, pointerId);
+    if (!moved) {
+      clearRoomPreview(device.entity_id);
+      return;
+    }
+    void save(
+      { entity_id: device.entity_id, room_x: point.x, room_y: point.y },
+      (updated) => `${updated.display_name} is placed on the room sheet.`,
+    );
+  }
+
+  function cancelRoomDrag(
+    event: PointerEvent<HTMLButtonElement>,
+    device: MapMappingDevice,
+  ) {
+    const drag = roomDragRef.current;
+    if (!drag || drag.entityId !== device.entity_id) return;
+    const pointerId = drag.pointerId;
+    roomDragRef.current = null;
+    releaseMapPointer(event.currentTarget, pointerId);
+    clearRoomPreview(device.entity_id);
+  }
+
+  function moveRoomWithKeyboard(
+    event: KeyboardEvent<HTMLButtonElement>,
+    device: MapMappingDevice,
+  ) {
+    if (busyRef.current || !mapping || !device.room) return;
+    const art = mapping.roomArt[device.room];
+    if (!art) return;
+    const current = roomPreviewPositions[device.entity_id]
+      ?? roomDeviceCoords(device, art.crop);
+    if (!current) return;
+    const point = moveKeeperRoomPoint(current, event.key, event.shiftKey);
+    if (!point) return;
+    event.preventDefault();
+    void save(
+      { entity_id: device.entity_id, room_x: point.x, room_y: point.y },
+      (updated) => `${updated.display_name} is placed on the room sheet.`,
+    );
+  }
+
+  function toggleHero(device: MapMappingDevice) {
+    void save(
+      { entity_id: device.entity_id, hero: device.hero === 1 ? 0 : 1 },
+      (updated) => (
+        updated.hero === 1
+          ? `${updated.display_name} is now a hero mark.`
+          : `${updated.display_name} stays inside its room.`
+      ),
+    );
+  }
+
+  function resetRoomPosition(device: MapMappingDevice) {
+    void save(
+      { entity_id: device.entity_id, room_x: null, room_y: null },
+      (updated) => `${updated.display_name} follows its floor position again.`,
+    );
+  }
+
+  function sendToDrawer(device: MapMappingDevice) {
+    setFineTuneEntityId((current) => (
+      current === device.entity_id ? null : current
+    ));
+    void save(
+      {
+        entity_id: device.entity_id,
+        room: null,
+        floor: null,
+        x: null,
+        y: null,
+        room_x: null,
+        room_y: null,
+      },
+      (updated) => `${updated.display_name} waits in the drawer.`,
+    );
+  }
+
+  async function askTheHouse() {
+    if (busyRef.current || refreshing) return;
+    setRefreshing(true);
+    setNotice('');
+    try {
+      const report = await api.refreshMapMapping();
+      const next = await api.mapMapping();
+      setMapping(next);
+      setMissingFromHouse(new Set(report.missing));
+      setNotice(mapRefreshNotice(report));
+    } catch (error) {
+      setNotice(mapKeeperMessage(error));
+    } finally {
+      setRefreshing(false);
+    }
+  }
+
+  function replaceSpell(updated: MapSpell) {
+    setMapping((current) => current ? {
+      ...current,
+      spells: current.spells
+        .map((spell) => spell.id === updated.id ? updated : spell)
+        .toSorted((left, right) => left.sort - right.sort || left.id - right.id),
+    } : current);
+  }
+
+  async function addSpell(candidate: MapSpellCandidate) {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusySpell(candidate.entity_id);
+    setNotice('');
+    try {
+      const spell = await api.addMapSpell({ entity_id: candidate.entity_id });
+      saveLanded(saves);
+      setMapping((current) => current ? {
+        ...current,
+        spells: [...current.spells, spell]
+          .toSorted((left, right) => left.sort - right.sort || left.id - right.id),
+      } : current);
+      setNotice(`${spell.display_name} is now in the spellbook.`);
+    } catch (error) {
+      setNotice(mapKeeperMessage(error));
+    } finally {
+      busyRef.current = false;
+      setBusySpell(null);
+    }
+  }
+
+  async function editSpell(spell: MapSpell, patch: MapSpellPatch) {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusySpell(spell.id);
+    setNotice('');
+    try {
+      const updated = await api.updateMapSpell(spell.id, patch);
+      saveLanded(saves);
+      replaceSpell(updated);
+      if ('sort' in patch) {
+        const refreshed = await api.mapMapping();
+        setMapping(refreshed);
+        setNotice(`${updated.display_name} moved in the spellbook.`);
+      } else {
+        setNotice(`${updated.display_name} has been updated.`);
+      }
+    } catch (error) {
+      setNotice(mapKeeperMessage(error));
+    } finally {
+      busyRef.current = false;
+      setBusySpell(null);
+    }
+  }
+
+  async function removeSpell(spell: MapSpell) {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusySpell(spell.id);
+    setNotice('');
+    try {
+      await api.removeMapSpell(spell.id);
+      saveLanded(saves);
+      setMapping((current) => current ? {
+        ...current,
+        spells: current.spells
+          .filter((candidate) => candidate.id !== spell.id)
+          .map((candidate, sort) => ({ ...candidate, sort })),
+      } : current);
+      setNotice(`${spell.display_name} has left the spellbook.`);
+    } catch (error) {
+      setNotice(mapKeeperMessage(error));
+    } finally {
+      busyRef.current = false;
+      setBusySpell(null);
+    }
+  }
+
+  function beginPlace(device: MapMappingDevice) {
+    const roomId = roomChoices[device.entity_id] ?? device.room ?? undefined;
+    const floor = mapping?.floors.find((candidate) => (
+      candidate.rooms.some((room) => room.id === roomId)
+    ))?.floor;
+    const point = mapping && roomId ? keeperRoomCenter(mapping, roomId) : null;
+    if (!roomId || !floor || !point) return;
+    setSelectedFloor(floor);
+    setPlacing({ entityId: device.entity_id, roomId });
+    setPlacementPoint(point);
+    setNotice(
+      `Choose a point on the ${floorName(floor)} floor for ${device.display_name}. `
+      + 'Use the arrow keys and Enter, or tap the art.',
+    );
+  }
+
+  function cancelPlacement() {
+    setPlacing(null);
+    setPlacementPoint(null);
+    setNotice('');
+  }
+
+  function commitPlacement(point: MapPoint) {
+    if (!mapping || !placing || busyRef.current) return;
+    const floor = mapping.floors.find(({ floor }) => floor === selectedFloor);
+    // The tapped point outranks the picked room: landing squarely inside a
+    // different room's crop places the mark THERE, so room never goes stale.
+    const derived = deriveRoomAtPoint(
+      mapping,
+      selectedFloor,
+      point,
+      placing.roomId,
+    );
+    const room = floor?.rooms.find(({ id }) => id === (derived ?? placing.roomId))
+      ?? floor?.rooms.find(({ id }) => id === placing.roomId);
+    if (!room) return;
+    const placement = placing;
+    setPlacing(null);
+    setPlacementPoint(null);
+    void save(
+      {
+        entity_id: placement.entityId,
+        room: room.id,
+        floor: selectedFloor,
+        x: point.x,
+        y: point.y,
+        room_x: null,
+        room_y: null,
+        hidden: false,
+      },
+      (updated) => `${updated.display_name} is now placed in ${room.label}.`,
+      () => {
+        setPlacing(placement);
+        setPlacementPoint(point);
+      },
+    );
+  }
+
+  function activatePlacement(event: MouseEvent<HTMLButtonElement>) {
+    if (!placementPoint) return;
+    if (event.detail === 0) {
+      commitPlacement(placementPoint);
+      return;
+    }
+    const plan = typeof event.currentTarget.closest === 'function'
+      ? event.currentTarget.closest<HTMLElement>('.ad-map-plan')
+      : null;
+    const bounds = (plan ?? event.currentTarget).getBoundingClientRect();
+    commitPlacement(composeFloorPlacementPoint(bounds, event.clientX, event.clientY));
+  }
+
+  function placeWithKeyboard(event: KeyboardEvent<HTMLButtonElement>) {
+    if (!placementPoint || busyRef.current) return;
+    const action = keeperPlacementKey(placementPoint, event.key, event.shiftKey);
+    if (!action) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (action.kind === 'move') {
+      setPlacementPoint(action.point);
+      setNotice(
+        `Position ${action.point.x}, ${action.point.y}. `
+        + 'Press Enter to place it or Escape to cancel.',
+      );
+      return;
+    }
+    if (action.kind === 'cancel') {
+      cancelPlacement();
+      return;
+    }
+    commitPlacement(action.point);
+  }
+
+  if (!mapping) {
+    return (
+      <section className="ad-section ad-map" aria-labelledby="ad-map-heading">
+        <div className="ad-section-head">
+          <div>
+            <p className="label">The Marauder&apos;s Map</p>
+            <h1 id="ad-map-heading">Put every mark in its proper place</h1>
+          </div>
+        </div>
+        {notice ? (
+          <p className="ad-notice" role="alert">{notice}</p>
+        ) : (
+          <p className="meta">Opening the map drawer…</p>
+        )}
+      </section>
+    );
+  }
+
+  const renamedDevice = renameEdit ? mapping.devices.find((device) => device.entity_id === renameEdit.entityId) : undefined;
+  const rename: RenameDraft | null = renameEdit
+    ? { entityId: renameEdit.entityId, value: shown(renameEdit.edit, renamedDevice?.display_name ?? '') }
+    : null;
+
+  return (
+    <Fragment>
+      <KeeperMapEditor
+      mapping={mapping}
+      selectedFloor={selectedFloor}
+      roomChoices={roomChoices}
+      rename={rename}
+      placing={placing}
+      placementPoint={placementPoint}
+      fineTuneEntityId={fineTuneEntityId}
+      assetSources={assetSources}
+      previewPositions={previewPositions}
+      roomPreviewPositions={roomPreviewPositions}
+      busyEntity={busyEntity ?? (busySpell !== null ? 'spell' : null)}
+      notice={notice}
+      query={query}
+      kindFilter={kindFilter}
+      showNames={showNames}
+      refreshing={refreshing}
+      missingFromHouse={missingFromHouse}
+      remoteCapableEntityIds={remoteCapableEntityIds}
+      onQueryChange={setQuery}
+      onKindFilterChange={setKindFilter}
+      onShowNamesChange={setShowNames}
+      onRefresh={() => void askTheHouse()}
+      onSendToDrawer={sendToDrawer}
+      onFloorChange={(floor) => {
+        setSelectedFloor(floor);
+        setFineTuneEntityId(null);
+        cancelPlacement();
+      }}
+      onRoomChoice={(device, roomId) => {
+        const entityId = device.entity_id;
+        setRoomChoices((current) => ({ ...current, [entityId]: roomId }));
+      }}
+      onBeginPlace={beginPlace}
+      onCancelPlace={cancelPlacement}
+      onPlanActivate={activatePlacement}
+      onPlanKeyDown={placeWithKeyboard}
+      onMarkerPointerDown={beginDrag}
+      onMarkerPointerMove={moveDrag}
+      onMarkerPointerUp={endDrag}
+      onMarkerPointerCancel={cancelDrag}
+      onMarkerLostPointerCapture={cancelDrag}
+      onMarkerKeyDown={moveWithKeyboard}
+      onToggleHero={toggleHero}
+      onOpenFineTune={(device) => setFineTuneEntityId(device.entity_id)}
+      onCloseFineTune={() => setFineTuneEntityId(null)}
+      onResetRoomPosition={resetRoomPosition}
+      onRoomMarkerPointerDown={beginRoomDrag}
+      onRoomMarkerPointerMove={moveRoomDrag}
+      onRoomMarkerPointerUp={endRoomDrag}
+      onRoomMarkerPointerCancel={cancelRoomDrag}
+      onRoomMarkerLostPointerCapture={cancelRoomDrag}
+      onRoomMarkerKeyDown={moveRoomWithKeyboard}
+      onToggleHidden={(device) => {
+        void save(
+          { entity_id: device.entity_id, hidden: !device.hidden },
+          (updated) => (
+            updated.hidden
+              ? `${updated.display_name} is hidden from the family map.`
+              : `${updated.display_name} is visible again.`
+          ),
+        );
+      }}
+      onBeginRename={(device) => {
+        setRenameEdit({ entityId: device.entity_id, edit: null });
+      }}
+      onDriveByChange={(device, driveBy) => {
+        void save(
+          { entity_id: device.entity_id, drive_by: driveBy },
+          (updated) => (
+            updated.drive_by === 'all'
+              ? `Everyone may drive ${updated.display_name}.`
+              : `Only adults may drive ${updated.display_name}.`
+          ),
+        );
+      }}
+      onRenameChange={(value) => {
+        setRenameEdit((current) => current ? { ...current, edit: edited(value) } : current);
+      }}
+      onSaveRename={() => {
+        if (!rename?.value.trim()) return;
+        const draft = rename;
+        const sent = renameEdit?.edit ?? null;
+        void save(
+          { entity_id: draft.entityId, display_name: draft.value.trim() },
+          (updated) => `${updated.display_name} has its new map name.`,
+        ).then((updated) => {
+          // Saved: the rename closes, unless the Keeper typed on while it was in flight.
+          if (updated) setRenameEdit((current) => current && current.edit === sent ? null : current);
+        });
+      }}
+      onCancelRename={() => setRenameEdit(null)}
+      />
+      <KeeperSpellsManager
+        spells={mapping.spells}
+        zones={mapping.spellZones}
+        candidates={mapping.spellEntities}
+        query={spellQuery}
+        busySpell={busySpell}
+        notice={notice}
+        onQueryChange={setSpellQuery}
+        onAdd={(candidate) => void addSpell(candidate)}
+        onEdit={(spell, patch) => void editSpell(spell, patch)}
+        onRemove={(spell) => void removeSpell(spell)}
+      />
+    </Fragment>
+  );
+}
+
+function mapKeeperMessage(error: unknown): string {
+  return error instanceof Error
+    ? error.message
+    : 'The map drawer did not answer.';
+}
+
+function releaseMapPointer(
+  target: HTMLButtonElement,
+  pointerId: number,
+): void {
+  try {
+    if (target.hasPointerCapture(pointerId)) target.releasePointerCapture(pointerId);
+  } catch {
+    // Capture may already be gone after pointercancel/lostpointercapture.
+  }
+}

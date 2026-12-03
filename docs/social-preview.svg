@@ -1,0 +1,132 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" width="1280" height="640">
+  <defs>
+    <radialGradient id="bgGlow" cx="50%" cy="42%" r="70%">
+      <stop offset="0%" stop-color="#6B1D1D" />
+      <stop offset="55%" stop-color="#3E1010" />
+      <stop offset="100%" stop-color="#1E0707" />
+    </radialGradient>
+    <linearGradient id="goldRule" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#C89D54" stop-opacity="0.15" />
+      <stop offset="20%" stop-color="#E5C178" stop-opacity="0.95" />
+      <stop offset="50%" stop-color="#FFF0C4" stop-opacity="1" />
+      <stop offset="80%" stop-color="#E5C178" stop-opacity="0.95" />
+      <stop offset="100%" stop-color="#C89D54" stop-opacity="0.15" />
+    </linearGradient>
+    <linearGradient id="cardPaper" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FAF3E3" />
+      <stop offset="100%" stop-color="#EFE2C6" />
+    </linearGradient>
+  </defs>
+
+  <!-- Jewel Ground -->
+  <rect width="1280" height="640" fill="url(#bgGlow)" />
+
+  <!-- Outer Ornate Frame -->
+  <rect x="28" y="28" width="1224" height="584" rx="14" fill="none" stroke="#C89D54" stroke-width="2" stroke-opacity="0.65" />
+  <rect x="38" y="38" width="1204" height="564" rx="10" fill="none" stroke="#E5C178" stroke-width="1" stroke-opacity="0.35" />
+
+  <!-- Corner Flourishes -->
+  <g stroke="#E5C178" stroke-width="2" fill="none" opacity="0.8">
+    <path d="M 28 68 L 68 28 M 28 84 L 84 28" />
+    <path d="M 1252 68 L 1212 28 M 1252 84 L 1196 28" />
+    <path d="M 28 572 L 68 612 M 28 556 L 84 612" />
+    <path d="M 1252 572 L 1212 612 M 1252 556 L 1196 612" />
+  </g>
+
+  <!-- Top Eyebrow Badge -->
+  <rect x="390" y="76" width="500" height="36" rx="18" fill="#2A0B0B" stroke="#C89D54" stroke-width="1.5" />
+  <text x="640" y="99" text-anchor="middle" fill="#E5C178" font-family="Georgia, 'Times New Roman', serif" font-size="14" font-weight="bold" letter-spacing="3.5">
+    NETWORKCHUCK · VIDEO 577 STARTER
+  </text>
+
+  <!-- Main Title -->
+  <text x="640" y="190" text-anchor="middle" fill="#FAF3E3" font-family="Georgia, 'Times New Roman', serif" font-size="68" font-weight="bold" letter-spacing="4">
+    THE BURROW
+  </text>
+
+  <!-- Subtitle -->
+  <text x="640" y="238" text-anchor="middle" fill="#E5C178" font-family="Georgia, 'Times New Roman', serif" font-size="24" letter-spacing="2.5">
+    THE BURROW · Open-Source Family Command Center
+  </text>
+
+  <!-- Gold Divider -->
+  <rect x="240" y="264" width="800" height="2" fill="url(#goldRule)" />
+  <polygon points="640,256 648,265 640,274 632,265" fill="#FFF0C4" />
+
+  <!-- Three Feature Cards -->
+  <!-- Card 1: Run Anywhere -->
+  <g transform="translate(96, 302)">
+    <rect width="336" height="196" rx="12" fill="url(#cardPaper)" stroke="#C89D54" stroke-width="2" />
+    <text x="24" y="38" fill="#7A1C1C" font-family="Georgia, serif" font-size="13" font-weight="bold" letter-spacing="2">
+      01 · RUN IT ANYWHERE
+    </text>
+    <text x="24" y="74" fill="#23170F" font-family="Georgia, serif" font-size="23" font-weight="bold">
+      30-Second Quickstart
+    </text>
+    <text x="24" y="106" fill="#4A3728" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="15">
+      Bun + React + SQLite or Docker.
+    </text>
+    <text x="24" y="130" fill="#4A3728" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="15">
+      Zero API keys required—boots with
+    </text>
+    <text x="24" y="154" fill="#4A3728" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="15">
+      interactive demo data out of the box.
+    </text>
+    <rect x="24" y="166" width="184" height="20" rx="4" fill="#23170F" />
+    <text x="34" y="180" fill="#FAF3E3" font-family="monospace" font-size="11">
+      docker compose up -d
+    </text>
+  </g>
+
+  <!-- Card 2: Any Screen, Any Stack -->
+  <g transform="translate(472, 302)">
+    <rect width="336" height="196" rx="12" fill="url(#cardPaper)" stroke="#C89D54" stroke-width="2" />
+    <text x="24" y="38" fill="#7A1C1C" font-family="Georgia, serif" font-size="13" font-weight="bold" letter-spacing="2">
+      02 · PUT IT ON ANY SCREEN
+    </text>
+    <text x="24" y="74" fill="#23170F" font-family="Georgia, serif" font-size="23" font-weight="bold">
+      Wall &amp; Family Portal
+    </text>
+    <text x="24" y="106" fill="#4A3728" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="15">
+      Calendar, Chores &amp; Burrow Koin,
+    </text>
+    <text x="24" y="130" fill="#4A3728" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="15">
+      Dinner, Note Pad, Daily Burrow,
+    </text>
+    <text x="24" y="154" fill="#4A3728" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="15">
+      and 2-Floor Marauder&apos;s Map.
+    </text>
+    <text x="24" y="180" fill="#7A1C1C" font-family="Georgia, serif" font-size="13" font-weight="bold">
+      iPad · Tablet · Browser · 27&quot; Touch Wall
+    </text>
+  </g>
+
+  <!-- Card 3: Built for AI Customization -->
+  <g transform="translate(848, 302)">
+    <rect width="336" height="196" rx="12" fill="url(#cardPaper)" stroke="#C89D54" stroke-width="2" />
+    <text x="24" y="38" fill="#7A1C1C" font-family="Georgia, serif" font-size="13" font-weight="bold" letter-spacing="2">
+      03 · SOFTWARE IS PERSONAL
+    </text>
+    <text x="24" y="74" fill="#23170F" font-family="Georgia, serif" font-size="23" font-weight="bold">
+      Make It Yours with AI
+    </text>
+    <text x="24" y="106" fill="#4A3728" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="15">
+      Ships with AGENTS.md &amp; PROMPTS.md
+    </text>
+    <text x="24" y="130" fill="#4A3728" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="15">
+      for Claude Code, Codex &amp; Cursor to
+    </text>
+    <text x="24" y="154" fill="#4A3728" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="15">
+      interview your family &amp; draw your home.
+    </text>
+    <rect x="24" y="166" width="196" height="20" rx="4" fill="#23170F" />
+    <text x="34" y="180" fill="#FAF3E3" font-family="monospace" font-size="11">
+      bun run verify-custom
+    </text>
+  </g>
+
+  <!-- Footer Strip -->
+  <text x="640" y="558" text-anchor="middle" fill="#FAF3E3" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="17" letter-spacing="1.5" opacity="0.9">
+    LOCAL-FIRST SQLITE · ZERO TELEMETRY · ZERO SUBSCRIPTIONS · MIT LICENSE
+  </text>
+</svg>

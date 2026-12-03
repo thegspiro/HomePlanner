@@ -1,0 +1,627 @@
+{
+  "from": "ten KJV verses in the Family Verses deck format: hand-made pile structure for each",
+  "verses": [
+    {
+      "reference": "Psalm 9:1",
+      "text": "I will praise thee, O LORD, with my whole heart; I will shew forth all thy marvellous works.",
+      "alex": [
+        {
+          "pile": "words",
+          "kind": "cloze",
+          "hides": [
+            "praise",
+            "LORD",
+            "whole",
+            "heart",
+            "shew",
+            "forth",
+            "marvellous",
+            "works"
+          ]
+        },
+        {
+          "pile": "phrases",
+          "kind": "cloze",
+          "hides": [
+            "I will praise thee",
+            "O LORD",
+            "my whole heart",
+            "I will shew forth all thy marvellous works"
+          ]
+        },
+        {
+          "pile": "phrases",
+          "kind": "cloze",
+          "hides": [
+            "I will praise thee, O LORD, with my whole heart",
+            "I will shew forth all thy marvellous works"
+          ]
+        },
+        {
+          "pile": "whole",
+          "kind": "basic_reversed",
+          "shape": "reference-and-verse"
+        },
+        {
+          "pile": "reversed",
+          "kind": "basic",
+          "shows": "I will praise thee, O LORD, with my whole heart",
+          "back": "Psalm 9:1"
+        },
+        {
+          "pile": "reversed",
+          "kind": "basic",
+          "shows": "I will shew forth all thy marvellous works",
+          "back": "Psalm 9:1"
+        }
+      ]
+    },
+    {
+      "reference": "Titus 2:2",
+      "text": "That the aged men be sober, grave, temperate, sound in faith, in charity, in patience.",
+      "alex": [
+        {
+          "pile": "words",
+          "kind": "cloze",
+          "hides": [
+            "aged",
+            "men",
+            "sober",
+            "grave",
+            "temperate",
+            "sound",
+            "faith",
+            "charity",
+            "patience"
+          ]
+        },
+        {
+          "pile": "phrases",
+          "kind": "cloze",
+          "hides": [
+            "aged men be sober",
+            "grave",
+            "temperate",
+            "sound in faith",
+            "charity",
+            "patience"
+          ]
+        },
+        {
+          "pile": "phrases",
+          "kind": "cloze",
+          "hides": [
+            "That the aged men be sober, grave",
+            "temperate, sound in faith, in charity, in patience"
+          ]
+        },
+        {
+          "pile": "whole",
+          "kind": "basic_reversed",
+          "shape": "reference-and-verse"
+        },
+        {
+          "pile": "reversed",
+          "kind": "basic",
+          "shows": "That the aged men be sober, grave",
+          "back": "Titus 2:2"
+        },
+        {
+          "pile": "reversed",
+          "kind": "basic",
+          "shows": "temperate, sound in faith, in charity, in patience",
+          "back": "Titus 2:2"
+        }
+      ]
+    },
+    {
+      "reference": "Psalm 19:14",
+      "text": "Let the words of my mouth, and the meditation of my heart, be acceptable in thy sight, O LORD, my strength, and my redeemer.",
+      "alex": [
+        {
+          "pile": "words",
+          "kind": "cloze",
+          "hides": [
+            "Let",
+            "words",
+            "mouth",
+            "meditation",
+            "heart",
+            "acceptable",
+            "sight",
+            "LORD",
+            "strength",
+            "redeemer"
+          ]
+        },
+        {
+          "pile": "phrases",
+          "kind": "cloze",
+          "hides": [
+            "Let the words of my mouth",
+            "meditation of my heart",
+            "be acceptable in thy sight",
+            "O LORD",
+            "my strength",
+            "my redeemer"
+          ]
+        },
+        {
+          "pile": "phrases",
+          "kind": "cloze",
+          "hides": [
+            "Let the words of my mouth, and the meditation of my heart",
+            "be acceptable in thy sight, O LORD, my strength, and my redeemer"
+          ]
+        },
+        {
+          "pile": "whole",
+          "kind": "basic_reversed",
+          "shape": "reference-and-verse"
+        },
+        {
+          "pile": "reversed",
+          "kind": "basic",
+          "shows": "Let the words of my mouth, and the meditation of my heart",
+          "back": "Psalm 19:14"
+        },
+        {
+          "pile": "reversed",
+          "kind": "basic",
+          "shows": "be acceptable in thy sight, O LORD, my strength, and my redeemer",
+          "back": "Psalm 19:14"
+        }
+      ]
+    },
+    {
+      "reference": "Joshua 1:8",
+      "text": "This book of the law shall not depart out of thy mouth; but thou shalt meditate therein day and night, that thou mayest observe to do according to all that is written therein: for then thou shalt make thy way prosperous, and then thou shalt have good success.",
+      "alex": [
+        {
+          "pile": "words",
+          "kind": "cloze",
+          "hides": [
+            "book",
+            "law",
+            "depart",
+            "mouth",
+            "shalt",
+            "meditate",
+            "therein",
+            "day",
+            "night",
+            "mayest",
+            "observe",
+            "according",
+            "written",
+            "therein",
+            "shalt",
+            "make",
+            "way",
+            "prosperous",
+            "shalt",
+            "good",
+            "success"
+          ]
+        },
+        {
+          "pile": "phrases",
+          "kind": "cloze",
+          "hides": [
+            "This book",
+            "law shall not depart out",
+            "thy mouth",
+            "thou shalt meditate therein day",
+            "night",
+            "thou mayest observe",
+            "do according",
+            "all that is written therein",
+            "thou shalt make thy way prosperous",
+            "thou shalt have good success"
+          ]
+        },
+        {
+          "pile": "phrases",
+          "kind": "cloze",
+          "hides": [
+            "This book of the law shall not depart out of thy mouth",
+            "but thou shalt meditate therein day and night",
+            "that thou mayest observe to do according to all that is written therein",
+            "for then thou shalt make thy way prosperous",
+            "and then thou shalt have good success"
+          ]
+        },
+        {
+          "pile": "whole",
+          "kind": "basic_reversed",
+          "shape": "reference-and-verse"
+        },
+        {
+          "pile": "reversed",
+          "kind": "basic",
+          "shows": "This book of the law shall not depart out of thy mouth; but thou shalt meditate therein day and night, that thou mayest observe to do according to all that is written therein",
+          "back": "Joshua 1:8"
+        },
+        {
+          "pile": "reversed",
+          "kind": "basic",
+          "shows": "for then thou shalt make thy way prosperous, and then thou shalt have good success",
+          "back": "Joshua 1:8"
+        }
+      ]
+    },
+    {
+      "reference": "Proverbs 3:5-6",
+      "text": "Trust in the LORD with all thine heart; and lean not unto thine own understanding. In all thy ways acknowledge him, and he shall direct thy paths.",
+      "alex": [
+        {
+          "pile": "words",
+          "kind": "cloze",
+          "hides": [
+            "Trust",
+            "LORD",
+            "thine",
+            "heart",
+            "lean",
+            "thine",
+            "understanding",
+            "ways",
+            "acknowledge",
+            "direct",
+            "paths"
+          ]
+        },
+        {
+          "pile": "phrases",
+          "kind": "cloze",
+          "hides": [
+            "Trust in the LORD",
+            "all thine heart",
+            "lean not",
+            "thine own understanding",
+            "all thy ways acknowledge him",
+            "he shall direct thy paths"
+          ]
+        },
+        {
+          "pile": "phrases",
+          "kind": "cloze",
+          "hides": [
+            "Trust in the LORD with all thine heart",
+            "and lean not unto thine own understanding",
+            "In all thy ways acknowledge him, and he shall direct thy paths"
+          ]
+        },
+        {
+          "pile": "whole",
+          "kind": "basic_reversed",
+          "shape": "reference-and-verse"
+        },
+        {
+          "pile": "reversed",
+          "kind": "basic",
+          "shows": "Trust in the LORD with all thine heart; and lean not unto thine own understanding",
+          "back": "Proverbs 3:5-6"
+        },
+        {
+          "pile": "reversed",
+          "kind": "basic",
+          "shows": "In all thy ways acknowledge him, and he shall direct thy paths",
+          "back": "Proverbs 3:5-6"
+        }
+      ]
+    },
+    {
+      "reference": "Psalm 86:11-12",
+      "text": "Teach me thy way, O LORD; I will walk in thy truth: unite my heart to fear thy name. I will praise thee, O Lord my God, with all my heart: and I will glorify thy name for evermore.",
+      "alex": [
+        {
+          "pile": "words",
+          "kind": "cloze",
+          "hides": [
+            "Teach",
+            "way",
+            "LORD",
+            "walk",
+            "truth",
+            "unite",
+            "heart",
+            "fear",
+            "name",
+            "praise",
+            "Lord",
+            "God",
+            "heart",
+            "glorify",
+            "name",
+            "evermore"
+          ]
+        },
+        {
+          "pile": "phrases",
+          "kind": "cloze",
+          "hides": [
+            "Teach me thy way",
+            "O LORD",
+            "I will walk in thy truth",
+            "unite my heart",
+            "fear thy name",
+            "I will praise thee",
+            "O Lord my God",
+            "all my heart",
+            "I will glorify thy name",
+            "evermore"
+          ]
+        },
+        {
+          "pile": "phrases",
+          "kind": "cloze",
+          "hides": [
+            "Teach me thy way, O LORD",
+            "I will walk in thy truth",
+            "unite my heart to fear thy name",
+            "I will praise thee, O Lord my God, with all my heart",
+            "and I will glorify thy name for evermore"
+          ]
+        },
+        {
+          "pile": "whole",
+          "kind": "basic_reversed",
+          "shape": "reference-and-verse"
+        },
+        {
+          "pile": "reversed",
+          "kind": "basic",
+          "shows": "Teach me thy way, O LORD; I will walk in thy truth: unite my heart to fear thy name",
+          "back": "Psalm 86:11-12"
+        },
+        {
+          "pile": "reversed",
+          "kind": "basic",
+          "shows": "I will praise thee, O Lord my God, with all my heart: and I will glorify thy name for evermore",
+          "back": "Psalm 86:11-12"
+        }
+      ]
+    },
+    {
+      "reference": "Proverbs 16:9",
+      "text": "A man's heart deviseth his way: but the LORD directeth his steps.",
+      "alex": [
+        {
+          "pile": "words",
+          "kind": "cloze",
+          "hides": [
+            "man's",
+            "heart",
+            "deviseth",
+            "way",
+            "LORD",
+            "directeth",
+            "steps"
+          ]
+        },
+        {
+          "pile": "phrases",
+          "kind": "cloze",
+          "hides": [
+            "man's heart deviseth his way",
+            "LORD directeth his steps"
+          ]
+        },
+        {
+          "pile": "phrases",
+          "kind": "cloze",
+          "hides": [
+            "A man's heart deviseth his way",
+            "but the LORD directeth his steps"
+          ]
+        },
+        {
+          "pile": "whole",
+          "kind": "basic_reversed",
+          "shape": "reference-and-verse"
+        },
+        {
+          "pile": "reversed",
+          "kind": "basic",
+          "shows": "A man's heart deviseth his way",
+          "back": "Proverbs 16:9"
+        },
+        {
+          "pile": "reversed",
+          "kind": "basic",
+          "shows": "but the LORD directeth his steps",
+          "back": "Proverbs 16:9"
+        }
+      ]
+    },
+    {
+      "reference": "Romans 3:23",
+      "text": "For all have sinned, and come short of the glory of God;",
+      "alex": [
+        {
+          "pile": "words",
+          "kind": "cloze",
+          "hides": [
+            "sinned",
+            "come",
+            "short",
+            "glory",
+            "God"
+          ]
+        },
+        {
+          "pile": "phrases",
+          "kind": "cloze",
+          "hides": [
+            "all have sinned",
+            "come short",
+            "glory of God"
+          ]
+        },
+        {
+          "pile": "phrases",
+          "kind": "cloze",
+          "hides": [
+            "For all have sinned",
+            "and come short of the glory of God"
+          ]
+        },
+        {
+          "pile": "whole",
+          "kind": "basic_reversed",
+          "shape": "reference-and-verse"
+        },
+        {
+          "pile": "reversed",
+          "kind": "basic",
+          "shows": "For all have sinned",
+          "back": "Romans 3:23"
+        },
+        {
+          "pile": "reversed",
+          "kind": "basic",
+          "shows": "and come short of the glory of God",
+          "back": "Romans 3:23"
+        }
+      ]
+    },
+    {
+      "reference": "John 15:5",
+      "text": "I am the vine, ye are the branches: He that abideth in me, and I in him, the same bringeth forth much fruit: for without me ye can do nothing.",
+      "alex": [
+        {
+          "pile": "words",
+          "kind": "cloze",
+          "hides": [
+            "vine",
+            "branches",
+            "abideth",
+            "same",
+            "bringeth",
+            "forth",
+            "much",
+            "fruit",
+            "without",
+            "nothing"
+          ]
+        },
+        {
+          "pile": "phrases",
+          "kind": "cloze",
+          "hides": [
+            "I am the vine",
+            "ye are the branches",
+            "He that abideth in me",
+            "I in him",
+            "same bringeth forth much fruit",
+            "without me ye can do nothing"
+          ]
+        },
+        {
+          "pile": "phrases",
+          "kind": "cloze",
+          "hides": [
+            "I am the vine, ye are the branches",
+            "He that abideth in me, and I in him",
+            "the same bringeth forth much fruit",
+            "for without me ye can do nothing"
+          ]
+        },
+        {
+          "pile": "whole",
+          "kind": "basic_reversed",
+          "shape": "reference-and-verse"
+        },
+        {
+          "pile": "reversed",
+          "kind": "basic",
+          "shows": "I am the vine, ye are the branches",
+          "back": "John 15:5"
+        },
+        {
+          "pile": "reversed",
+          "kind": "basic",
+          "shows": "He that abideth in me, and I in him, the same bringeth forth much fruit: for without me ye can do nothing",
+          "back": "John 15:5"
+        }
+      ]
+    },
+    {
+      "reference": "Hebrews 4:12",
+      "text": "For the word of God is quick, and powerful, and sharper than any twoedged sword, piercing even to the dividing asunder of soul and spirit, and of the joints and marrow, and is a discerner of the thoughts and intents of the heart.",
+      "alex": [
+        {
+          "pile": "words",
+          "kind": "cloze",
+          "hides": [
+            "word",
+            "God",
+            "quick",
+            "powerful",
+            "sharper",
+            "twoedged",
+            "sword",
+            "piercing",
+            "dividing",
+            "asunder",
+            "soul",
+            "spirit",
+            "joints",
+            "marrow",
+            "discerner",
+            "thoughts",
+            "intents",
+            "heart"
+          ]
+        },
+        {
+          "pile": "phrases",
+          "kind": "cloze",
+          "hides": [
+            "word",
+            "God is quick",
+            "powerful",
+            "sharper than any twoedged sword",
+            "piercing even",
+            "dividing asunder of soul",
+            "spirit",
+            "joints",
+            "marrow",
+            "discerner",
+            "thoughts",
+            "intents of the heart"
+          ]
+        },
+        {
+          "pile": "phrases",
+          "kind": "cloze",
+          "hides": [
+            "For the word of God is quick",
+            "and powerful, and sharper than any twoedged sword",
+            "piercing even to the dividing asunder of soul and spirit",
+            "and of the joints and marrow",
+            "and is a discerner of the thoughts and intents of the heart"
+          ]
+        },
+        {
+          "pile": "whole",
+          "kind": "basic_reversed",
+          "shape": "reference-and-verse"
+        },
+        {
+          "pile": "reversed",
+          "kind": "basic",
+          "shows": "For the word of God is quick, and powerful, and sharper than any twoedged sword, piercing even to the dividing asunder of soul and spirit",
+          "back": "Hebrews 4:12"
+        },
+        {
+          "pile": "reversed",
+          "kind": "basic",
+          "shows": "and of the joints and marrow, and is a discerner of the thoughts and intents of the heart",
+          "back": "Hebrews 4:12"
+        }
+      ]
+    }
+  ]
+}

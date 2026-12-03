@@ -1,0 +1,620 @@
+/* ═══════════════ THE HOUSE: the family's Map of the Burrow ═══════════════
+   Wall run ISA F6; run ISA burrow-wall-map, lane H (the view shell). The approved
+   mockup's sheet (mockups/previews/wall-map-v1.html) under the wall's own bar,
+   made bigger by ISC-18 (Alex, 2026-11-23: "I want the map bigger and the side
+   panel needs to be collabsable"): a slim one-row bar, then the sheet 1888x998 at
+   16,76 on the 1920x1080 stage, panels 560 | 664 | 664; the side panel folds to a
+   72 px strip and one floor fills what is left, turned sideways (ISC-19).
+   The parchment paints its own ground, so every word on it takes the --ink scale.
+   Colours are tokens only. Motion is opacity, transform, a clip and a stroke's
+   dash, run as animations; nothing is transitioned, least of all a colour. No text
+   here is drawn under 18 px (ISC-11). */
+
+/* THE HOUSE's own bar, one slim row (ISC-18): HOME and the door's name side by side in 64 px under a
+   6 px margin, where every other door keeps the shared two-line 104 px bar (WallViewBar.tsx, wall-views.css).
+   HOME stays a 64 px target. Scoped to this view only, so nothing else on the wall moves. */
+.wall-view-house > .wall-view-bar { gap: 28px; height: 64px; margin-top: 6px; margin-inline: 16px; }
+.wall-view-house > .wall-view-bar::after { bottom: -4px; }
+.wall-view-house .wall-home-btn { gap: 12px; min-width: 176px; min-height: 64px; padding: 0 22px; font-size: 26px; }
+.wall-view-house .wall-home-btn .wall-door-icon { width: 34px; height: 34px; }
+.wall-view-house .wall-view-name { gap: 14px; }
+.wall-view-house .wall-view-name .wall-door-icon { width: 40px; height: 40px; }
+.wall-view-house .wall-view-name > div { display: flex; align-items: baseline; gap: 22px; }
+.wall-view-house .wall-view-name h1 { font-size: 34px; }
+.wall-view-house .wall-view-name p { margin: 0; font-size: 21px; }
+
+/* The body under that bar is exactly the sheet: the bar ends at 70, so 6 above puts the sheet at 76,
+   and 16 a side and 6 below leave 1888x998 (WallMap.tsx WALL_MAP_SHEET). */
+.wall-view-body.wall-house { margin: 6px 16px 6px; }
+
+.wall-map-fit {
+  position: relative;
+  width: 1888px;
+  height: 998px;
+  transform-origin: 0 0;
+}
+.wall-map {
+  position: absolute;
+  inset: 0;
+  perspective: 2600px;
+  color: var(--ink);
+  font-family: var(--body);
+  user-select: none;
+}
+
+/* ── the leaf (the side panel) and the floors: each a sheet-sized layer that takes no finger itself,
+   with the sheet's own perspective so the panels still unfold in 3D as the ink draws in ── */
+.wall-map-leaf,
+.wall-map-floors { position: absolute; inset: 0; perspective: 2600px; pointer-events: none; }
+
+/* ── the three panels of the sheet ── */
+.wall-map-panel {
+  position: absolute;
+  top: 0;
+  height: 998px;
+  overflow: hidden;
+  background-image: url('/map/parchment.webp');
+  background-repeat: no-repeat;
+  background-size: 1888px 998px;
+  background-color: var(--surface-2);
+  box-shadow:
+    inset 0 0 60px color-mix(in srgb, var(--gold-ink) 32%, transparent),
+    0 18px 40px var(--wall-shade-2);
+  backface-visibility: hidden;
+  pointer-events: auto;
+}
+.wall-map-left { left: 0; width: 560px; background-position: 0 0; transform-origin: 100% 50%; border-radius: 6px 0 0 6px; }
+.wall-map-floor-1 { left: 560px; width: 664px; background-position: -560px 0; }
+.wall-map-floor-2 { left: 1224px; width: 664px; background-position: -1224px 0; transform-origin: 0 50%; border-radius: 0 6px 6px 0; }
+
+/* ── the fold (ISC-18): one tap folds the side panel to the strip, one tap on the strip brings it back ──
+   The leaf is wiped from its right edge to the strip's width, the strip fades in over it, and the one
+   sideways floor (ISC-19) is uncovered from the strip rightwards over the sheet that is left; unfolding, the
+   two upright floors fade back in, each exactly where it was. All on the slow motion token, as animations.
+   While it moves nothing on the sheet takes a finger, so no control slides under one. */
+.wall-map[data-wall-map-panel-moving] .wall-map-panel,
+.wall-map[data-wall-map-panel-moving] .wall-map-tab { pointer-events: none; }
+.wall-map-leaf.is-moving.is-folded { animation: wall-map-leaf-fold var(--motion-slow) var(--ease-in-out) both; }
+.wall-map-leaf.is-moving:not(.is-folded) { animation: wall-map-leaf-open var(--motion-slow) var(--ease-in-out) both; }
+@keyframes wall-map-leaf-fold { from { clip-path: inset(-40px calc(100% - 560px) -40px -40px); } to { clip-path: inset(-40px calc(100% - 72px) -40px -40px); } }
+@keyframes wall-map-leaf-open { from { clip-path: inset(-40px calc(100% - 72px) -40px -40px); } to { clip-path: inset(-40px calc(100% - 560px) -40px -40px); } }
+.wall-map[data-wall-map-panel-moving][data-wall-map-panel='folded'] .wall-map-floors { animation: wall-map-floors-fold var(--motion-slow) var(--ease-in-out) both; }
+.wall-map[data-wall-map-panel-moving][data-wall-map-panel='open'] .wall-map-floors { animation: wall-map-floors-open var(--motion-slow) var(--ease-in-out) both; }
+@keyframes wall-map-floors-fold { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes wall-map-floors-open { from { opacity: 0; } to { opacity: 1; } }
+/* folded, the cast moment is written in the column over the floor's name, its words wrapping to fit */
+.wall-map[data-wall-map-panel='folded'] .wall-map-cast { left: 84px; width: 404px; height: auto; min-height: 58px; }
+.wall-map[data-wall-map-panel='folded'] .wall-map-cast b { padding: 4px 22px 6px; font-size: 30px; text-align: center; white-space: normal; }
+/* A panel brought back by a tap is simply there: its words are not written in again (Draw it again does). */
+.wall-map:not([data-ink='out']) .wall-map-leaf.is-reopened .wall-map-left,
+.wall-map:not([data-ink='out']) .wall-map-leaf.is-reopened .wall-map-inkd,
+.wall-map:not([data-ink='out']) .wall-map-leaf.is-reopened .wall-map-ch,
+.wall-map:not([data-ink='out']) .wall-map-leaf.is-reopened .wall-map-late { animation: none; }
+
+/* the strip: the folded panel's tab, the sheet's whole left edge, told by its word and its chevrons */
+.wall-map-tab {
+  position: absolute;
+  left: 0px;
+  top: 0;
+  width: 72px;
+  height: 998px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px 0 0 6px;
+  background-image: url('/map/parchment.webp');
+  background-repeat: no-repeat;
+  background-size: 1888px 998px;
+  background-position: 0 0;
+  background-color: var(--surface-2);
+  box-shadow:
+    inset -2px 0 0 color-mix(in srgb, var(--ink-2) 45%, transparent),
+    inset 0 0 30px color-mix(in srgb, var(--gold-ink) 32%, transparent),
+    0 18px 40px var(--wall-shade-2);
+  color: var(--ink);
+  font: inherit;
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: .3em;
+  cursor: pointer;
+  touch-action: manipulation;
+  animation: wall-map-fadein var(--motion-slow) var(--ease-out) both;
+}
+.wall-map-tab span { writing-mode: vertical-rl; text-transform: uppercase; }
+.wall-map-tab svg,
+.wall-map-fold svg { flex: none; width: 34px; height: 34px; fill: none; stroke: var(--ink); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+
+/* the fold's own button, at the foot of the panel under the key */
+.wall-map-fold {
+  position: absolute;
+  left: 34px;
+  bottom: 22px;
+  width: 492px;
+  height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 0 24px;
+  border: 2px solid var(--ink-2);
+  border-radius: 32px;
+  background-color: color-mix(in srgb, var(--surface) 55%, transparent);
+  color: var(--ink);
+  font: inherit;
+  font-size: 24px;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.wall-map-crease {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -7px;
+  width: 14px;
+  pointer-events: none;
+  background-image: linear-gradient(90deg,
+    transparent,
+    color-mix(in srgb, var(--ink-2) 20%, transparent) 45%,
+    color-mix(in srgb, var(--surface) 35%, transparent) 55%,
+    transparent);
+}
+
+/* ── the cartouche ── */
+.wall-map-cart { position: absolute; left: 34px; top: 26px; width: 492px; height: 246px; text-align: center; color: var(--ink); }
+.wall-map-frame { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.wall-map-frame path { fill: none; stroke: var(--ink-2); }
+.wall-map-l1 { position: absolute; left: 30px; right: 30px; top: 26px; margin: 0; font-size: 21px; letter-spacing: .16em; line-height: 1.2; color: var(--ink-2); }
+.wall-map-l2 { position: absolute; left: 10px; right: 10px; top: 58px; margin: 0; font-size: 52px; font-style: italic; font-weight: 400; line-height: 1.05; color: var(--ink); }
+.wall-map-l3 { position: absolute; left: 30px; right: 30px; top: 124px; margin: 0; font-size: 22px; font-style: italic; color: var(--ink-2); }
+.wall-map-wd { display: inline-block; white-space: nowrap; }
+.wall-map-ch { display: inline-block; }
+.wall-map-replay {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 64px;
+  padding: 0 28px;
+  border: 2px solid var(--ink-2);
+  border-radius: 32px;
+  background-color: color-mix(in srgb, var(--surface) 60%, transparent);
+  color: var(--ink);
+  font: inherit;
+  font-size: 24px;
+  white-space: nowrap;
+  translate: -50% 0;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.wall-map-replay svg { width: 28px; height: 28px; fill: none; stroke: var(--ink); stroke-width: 2.6; stroke-linecap: round; }
+
+/* ── the left panel's sections: spells, the key ── */
+.wall-map-sec { position: absolute; left: 34px; width: 492px; color: var(--ink); }
+.wall-map-sec h3 {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin: 0;
+  padding-bottom: 6px;
+  border-bottom: 1.5px solid color-mix(in srgb, var(--ink-2) 35%, transparent);
+  color: var(--gold-ink);
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: .26em;
+}
+.wall-map-sec h3 em { color: var(--ink-2); font-size: 20px; font-weight: 400; letter-spacing: .02em; }
+.wall-map-spells { top: 296px; }
+.wall-map-none { margin: 16px 0 0; color: var(--ink-2); font-size: 24px; font-style: italic; }
+.wall-map-spell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  width: 492px;
+  height: 82px;
+  margin-top: 12px;
+  padding: 0 20px;
+  border: 2px solid var(--ink-2);
+  border-radius: 12px;
+  background-color: color-mix(in srgb, var(--surface) 55%, transparent);
+  box-shadow:
+    inset 0 0 0 5px color-mix(in srgb, var(--surface) 40%, transparent),
+    inset 0 0 0 6.5px color-mix(in srgb, var(--ink-2) 30%, transparent);
+  color: var(--ink);
+  font: inherit;
+  font-size: 30px;
+  line-height: 1.1;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.wall-map-spell svg { flex: none; width: 40px; height: 40px; fill: var(--gold); stroke: var(--ink-2); stroke-width: 1.2; }
+.wall-map-spell i { margin-left: auto; color: var(--ink-2); font-size: 21px; white-space: nowrap; }
+/* Casting is told by its word ("casting…") and a heavier frame, not by colour alone. */
+.wall-map-spell.is-casting { border-width: 4px; background-color: var(--surface); }
+.wall-map-spell:disabled { cursor: default; }
+.wall-map-spell:active:not(:disabled) { scale: .98; }
+.wall-map-spell-page {
+  display: block;
+  width: 492px;
+  min-height: 64px;
+  margin-top: 12px;
+  border: 2px dashed var(--ink-2);
+  border-radius: 12px;
+  background-color: color-mix(in srgb, var(--surface) 55%, transparent);
+  color: var(--ink);
+  font: inherit;
+  font-size: 22px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.wall-map-key { top: 638px; }
+.wall-map-rows { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; margin-top: 12px; }
+.wall-map-row { display: flex; align-items: center; gap: 12px; height: 46px; color: var(--ink); font-size: 22px; white-space: nowrap; }
+.wall-map-g { position: relative; flex: none; display: grid; place-items: center; width: 40px; height: 46px; }
+.wall-map-key-candle { overflow: visible; }
+.wall-map-key-candle .line { fill: none; stroke: var(--ink); stroke-width: 2.4; stroke-linecap: round; }
+.wall-map-key-candle .halo { fill: var(--candle-halo); }
+.wall-map-key-candle .flame { fill: var(--candle); stroke: var(--ink); stroke-width: 2; }
+.wall-map-key-candle .dish { fill: var(--gold); stroke: var(--ink); stroke-width: 2.4; }
+.wall-map-key-candle .stick { fill: var(--surface); stroke: var(--ink); stroke-width: 2.4; }
+.wall-map-key-candle.is-na .dish,
+.wall-map-key-candle.is-na .stick { fill: none; stroke-dasharray: 4 3; }
+.wall-map-key-prints { position: absolute; inset: 0; }
+.wall-map-key-prints svg { position: absolute; }
+.wall-map-key-prints path { fill: var(--ink); }
+.wall-map-key-eye .lid { fill: var(--surface); stroke: var(--ink); stroke-width: 2.4; }
+.wall-map-key-eye .iris { fill: var(--ink); }
+.wall-map-key-gramo * { fill: none; stroke: var(--ink); stroke-width: 2.4; stroke-linejoin: round; }
+.wall-map-key-gramo .bell { fill: var(--candle); }
+.wall-map-key-dogs { display: inline-block; width: 48px; height: 24px; }
+.wall-map-key-dogs .wmf-dogs-gl, .wall-map-key-dogs .wmf-dogs-gl svg { width: 48px; height: 24px; }
+
+/* ── the problem lines' one fixed place (ISC-10): over the foot of the key, above the fold's button, drawn
+   on their own card, so a line coming or going moves nothing and covers no control; with the panel folded,
+   at the sheet's foot beside the strip, so the house's reason is on screen either way ── */
+.wall-map-lines {
+  position: absolute;
+  z-index: 12;
+  left: 34px;
+  bottom: 108px;
+  width: 492px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  pointer-events: none;
+}
+/* With a line up, the key's rows under it are covered whole, never peeking between two lines. */
+.wall-map-lines:not(:empty) {
+  left: 24px;
+  bottom: 98px;
+  width: 512px;
+  padding: 10px;
+  border-radius: 12px;
+  background-color: var(--surface-2);
+}
+.wall-map[data-wall-map-panel='folded'] .wall-map-lines { left: 94px; bottom: 22px; width: 384px; }
+.wall-map[data-wall-map-panel='folded'] .wall-map-lines:not(:empty) { left: 84px; bottom: 12px; width: 404px; }
+.wall-map-line {
+  margin: 0;
+  padding: 12px 18px;
+  border: 2px solid var(--ink-2);
+  border-radius: 10px;
+  background-color: var(--surface);
+  box-shadow: 0 8px 18px var(--wall-shade-1);
+  color: var(--ink);
+  font-size: 26px;
+  line-height: 1.25;
+}
+/* A refusal is told by its heavier frame as well as its words. */
+.wall-map-refusal { border-width: 4px; font-style: italic; }
+
+/* ── the floors: their headings, and the box each floor draws in ── */
+.wall-map-fhead {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 18px;
+  margin: 0;
+  color: var(--ink);
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: .24em;
+  text-align: center;
+  white-space: nowrap;
+}
+.wall-map-fhead em { display: inline-block; color: var(--ink-2); font-size: 24px; font-style: italic; font-weight: 400; letter-spacing: .04em; }
+.wall-map-floor-box { position: absolute; }
+
+/* ── folded (ISC-19): one floor fills the frame right of the strip, turned sideways (WallMap.tsx
+   WALL_MAP_SIDE_BOX), beside a column holding its name and candles, the Ground Floor / Upstairs switch
+   and Draw it again; the house's problem lines keep the column's foot. Nothing in the column moves when
+   the floor changes: the heading is a fixed two-line block, the switch sits under it. ── */
+.wall-map-side { top: 0; border-radius: 0 6px 6px 0; }
+.wall-map-side-col { position: absolute; top: 0; bottom: 0; }
+.wall-map-side-head {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 22px;
+  height: 104px;
+  margin: 0;
+  color: var(--ink);
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: .14em;
+  line-height: 1.3;
+  text-align: center;
+  white-space: nowrap;
+}
+.wall-map-side-head em { display: block; margin-top: 6px; color: var(--ink-2); font-size: 24px; font-style: italic; font-weight: 400; letter-spacing: .04em; }
+.wall-map-switch { position: absolute; left: 0; right: 0; top: 150px; display: flex; flex-direction: column; gap: 16px; }
+.wall-map-switch-btn {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 88px;
+  padding: 0 22px;
+  border: 2px solid var(--ink-2);
+  border-radius: 12px;
+  background-color: color-mix(in srgb, var(--surface) 45%, transparent);
+  color: var(--ink);
+  font: inherit;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: .12em;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+/* the floor shown: a heavier, doubled frame and a filled diamond, against the other's thin frame and hollow one */
+.wall-map-switch-btn.is-shown {
+  border: 4px solid var(--ink);
+  box-shadow: inset 0 0 0 3px var(--surface), inset 0 0 0 5px var(--ink-2);
+  background-color: var(--surface);
+  cursor: default;
+}
+.wall-map-switch-btn svg { flex: none; width: 30px; height: 30px; }
+.wall-map-switch-btn path { stroke: var(--ink); stroke-width: 2.4; stroke-linejoin: round; }
+.wall-map-switch-btn path.is-hollow { fill: none; }
+.wall-map-switch-btn path.is-filled { fill: var(--ink); }
+.wall-map-side-replay {
+  position: absolute;
+  left: 50%;
+  top: 382px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 64px;
+  padding: 0 28px;
+  border: 2px solid var(--ink-2);
+  border-radius: 32px;
+  background-color: color-mix(in srgb, var(--surface) 60%, transparent);
+  color: var(--ink);
+  font: inherit;
+  font-size: 24px;
+  white-space: nowrap;
+  translate: -50% 0;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.wall-map-side-replay svg { width: 28px; height: 28px; fill: none; stroke: var(--ink); stroke-width: 2.6; stroke-linecap: round; }
+/* a floor picked on the switch inks itself in quickly, uncovered across from the switch's side */
+.wall-map:not([data-ink='out']) .wall-map-side-floor { animation: wall-map-side-floor-in .4s ease-out backwards; }
+@keyframes wall-map-side-floor-in { from { clip-path: inset(0 100% 0 0); opacity: .2; } to { clip-path: inset(0 0 0 0); opacity: 1; } }
+
+/* ── the card a mark opens: a room's lamps, the music, a camera's still ── */
+.wall-map-card-place { position: absolute; z-index: 20; }
+.wall-map-card {
+  padding: 22px 26px 24px;
+  border-radius: 12px;
+  background-color: var(--surface);
+  box-shadow: 0 0 0 2px var(--ink-2), 0 22px 50px var(--wall-shade-2);
+  color: var(--ink);
+}
+/* The name, the speaker's sentence (a long track title or artist) and the reason are held to two lines
+   each, so the card's height is bounded and its Close stays on the sheet wherever wallMapCardAt puts it. */
+.wall-map-card b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-size: 28px; line-height: 1.25; }
+.wall-map-card p { margin: 8px 0 0; color: var(--ink-2); font-size: 22px; line-height: 1.3; }
+.wall-map-card-says { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+/* The house's reason inside the card, told as the Map's own refusal line is: a heavier frame and italic words. */
+.wall-map-card .wall-map-card-refusal { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; margin-top: 12px; padding: 8px 12px; border: 4px solid var(--ink-2); border-radius: 10px; color: var(--ink); font-style: italic; }
+.wall-map-card-lamps { margin: 10px 0 0; padding: 0; list-style: none; }
+/* Each lamp's row is at least 76 px tall, so no two of its buttons sit closer than 64 px. */
+.wall-map-card-lamps li {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 76px;
+  border-bottom: 1.5px solid color-mix(in srgb, var(--ink-2) 30%, transparent);
+}
+.wall-map-card-lamps li > span { display: flex; flex-direction: column; min-width: 0; }
+.wall-map-card-lamps strong { font-size: 24px; font-weight: 700; }
+.wall-map-card-lamps em { color: var(--ink-2); font-size: 20px; }
+.wall-map-card-lamps button,
+.wall-map-card-action,
+.wall-map-card-close {
+  min-width: 140px;
+  min-height: 64px;
+  padding: 0 22px;
+  border: 2px solid var(--ink-2);
+  border-radius: 32px;
+  background-color: var(--surface-2);
+  color: var(--ink);
+  font: inherit;
+  font-size: 24px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.wall-map-card-lamps button { margin-left: auto; }
+.wall-map-card-action { display: block; margin-top: 16px; }
+.wall-map-card-controls { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+.wall-map-card-ctrl {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 64px;
+  min-height: 64px;
+  padding: 0 18px;
+  border: 2px solid var(--ink-2);
+  border-radius: 32px;
+  background-color: var(--surface-2);
+  color: var(--ink);
+  font: inherit;
+  font-size: 24px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.wall-map-card-ctrl:disabled { cursor: default; border-style: dashed; }
+.wall-map-ctrl-icon { width: 28px; height: 28px; flex: none; fill: currentColor; }
+.wall-map-card-ctrl-next { flex: 1; }
+.wall-map-card-close { display: block; margin-top: 16px; }
+
+/* ── the TV remote card (run ISA burrow-wall-map ISC-23): the pad beside Menu, Home, Play / Pause ──
+   Every key is 64 px or more and keys stand 8 px apart, so no two centres are closer than 72 px.
+   The marks are drawn in the ink token; a disabled key is told by its note in words, not by its tone. */
+.wall-remote-body { display: flex; gap: 20px; align-items: flex-start; margin-top: 14px; }
+.wall-remote-pad { display: grid; grid-template-columns: repeat(3, 68px); grid-template-rows: repeat(3, 68px); gap: 8px; }
+.wall-remote-side { display: flex; flex: 1; flex-direction: column; gap: 8px; min-width: 0; }
+.wall-remote-key,
+.wall-remote-word {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 68px;
+  min-height: 68px;
+  padding: 0 14px;
+  border: 2px solid var(--ink-2);
+  border-radius: 14px;
+  background-color: var(--surface-2);
+  color: var(--ink);
+  font: inherit;
+  font-size: 24px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.wall-remote-key { padding: 0; }
+.wall-remote-key:disabled,
+.wall-remote-word:disabled { cursor: default; border-style: dashed; }
+.wall-remote-mark { width: 28px; height: 28px; flex: none; fill: currentColor; }
+.wall-remote-word .wall-remote-mark { width: 30px; height: 22px; }
+.wall-map-card .wall-remote-note { font-size: 20px; font-style: italic; }
+/* The still is held to a fixed 240 px frame and drawn whole inside it (a portrait still is narrower,
+   never taller), so the camera card is the same height for every picture and its Close stays on the
+   sheet wherever the card is placed (wallMapCardAt puts its top no lower than 420 px of 912). */
+.wall-map-card-shot {
+  display: grid;
+  place-items: center;
+  height: 240px;
+  margin-top: 14px;
+  border: 2px dashed var(--ink-2);
+  border-radius: 8px;
+  overflow: clip;
+}
+.wall-map-card-shot img { display: block; width: 100%; height: 100%; max-height: 240px; object-fit: contain; }
+.wall-map-card-shot p { margin: 0; font-size: 22px; font-style: italic; }
+
+/* ── the cast moment (the mockup's castSpell): a spell the house accepted, for WALL_MAP_CAST_MS ──
+   Over the two floor headings, in the 70 px strip above the floors where no mark's button can reach
+   (a mark's button starts at 70 px), and it takes no pointer: it moves nothing and covers no control. */
+.wall-map-cast {
+  position: absolute;
+  z-index: 15;
+  left: 572px;
+  width: 1288px;
+  top: 6px;
+  height: 58px;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  animation: wall-map-cast-life 2.5s var(--ease-out) both;
+}
+.wall-map-cast b {
+  position: relative;
+  padding: 4px 40px 6px;
+  border: 2px solid var(--ink-2);
+  border-radius: 6px;
+  background-color: var(--surface);
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--surface) 60%, transparent), 0 12px 30px var(--wall-shade-2);
+  color: var(--ink);
+  font-size: 34px;
+  font-style: italic;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.wall-map-cast-ring {
+  position: absolute;
+  inset: 0 18%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center,
+    transparent 0 40%,
+    color-mix(in srgb, var(--candle) 70%, transparent) 55%,
+    color-mix(in srgb, var(--surface) 80%, transparent) 60%,
+    color-mix(in srgb, var(--candle) 35%, transparent) 66%,
+    transparent 72%);
+  animation: wall-map-cast-ring 1.5s var(--ease-out) .2s both;
+}
+.wall-map-cast-stars { position: absolute; inset: 0; }
+.wall-map-cast-star {
+  position: absolute;
+  left: calc(30% + var(--i) * 6.5%);
+  bottom: 4px;
+  width: 22px;
+  height: 22px;
+  fill: var(--candle);
+  stroke: var(--gold-ink);
+  stroke-width: 1;
+  opacity: 0;
+  animation: wall-map-cast-star 1.2s var(--ease-out) both;
+  animation-delay: calc(var(--i) * 90ms + .3s);
+}
+@keyframes wall-map-cast-life { 0% { opacity: 0; transform: scaleX(.6); } 8% { opacity: 1; transform: none; } 82% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes wall-map-cast-ring { from { opacity: 0; transform: scale(.4); } 30% { opacity: 1; } to { opacity: 0; transform: scale(1.04); } }
+@keyframes wall-map-cast-star { 0% { opacity: 0; transform: translateY(0) scale(.4); } 30% { opacity: 1; } 100% { opacity: 0; transform: translateY(-40px) scale(.9) rotate(160deg); } }
+/* Under reduced motion the banner only fades; the ring and the stars stay still and out of sight. */
+@media (prefers-reduced-motion: reduce) {
+  .wall-map-cast { animation: wall-map-fadein var(--motion-slow) var(--ease-out) both; }
+  .wall-map-cast-ring, .wall-map-cast-stars { display: none; }
+}
+
+/* ── the ink's life: 'in' draws, 'rest' holds (the same animations, already finished), 'out' wipes ──
+   Every delay below ends by 2.2 s, WALL_MAP_DRAW_MS. */
+.wall-map-inkd { stroke-dasharray: 1 1.02; }
+.wall-map:not([data-ink='out']) .wall-map-inkd { animation: wall-map-inkin .6s ease-out both; animation-delay: var(--d); }
+.wall-map:not([data-ink='out']) .wall-map-ch { animation: wall-map-write .35s ease-out both; animation-delay: var(--d); }
+.wall-map:not([data-ink='out']) .wall-map-late { animation: wall-map-fadein .4s ease-out both; animation-delay: var(--d); }
+.wall-map:not([data-ink='out']) .wall-map-left { animation: wall-map-unfold-left .8s cubic-bezier(.2,.8,.3,1) both; }
+.wall-map:not([data-ink='out']) .wall-map-floor-2 { animation: wall-map-unfold-right .8s cubic-bezier(.2,.8,.3,1) both; }
+.wall-map:not([data-ink='out']) .wall-map-floor-1 { animation: wall-map-settle .55s ease-out both; }
+
+/* Leaving: the words and the frame go in .45 s, then the sheet folds away by .7 s, WALL_MAP_WIPE_MS. */
+.wall-map[data-ink='out'] .wall-map-inkd { animation: wall-map-inkout .45s ease-in both; }
+.wall-map[data-ink='out'] .wall-map-cart > p,
+.wall-map[data-ink='out'] .wall-map-cart > h2,
+.wall-map[data-ink='out'] .wall-map-replay,
+.wall-map[data-ink='out'] .wall-map-sec,
+.wall-map[data-ink='out'] .wall-map-fhead,
+.wall-map[data-ink='out'] .wall-map-side-col,
+.wall-map[data-ink='out'] .wall-map-lines,
+.wall-map[data-ink='out'] .wall-map-card-place,
+.wall-map[data-ink='out'] .wall-map-cast { animation: wall-map-fadeout .45s ease-in both; }
+.wall-map[data-ink='out'] .wall-map-panel,
+.wall-map[data-ink='out'] .wall-map-tab { animation: wall-map-fadeout .25s ease-in .45s both; }
+
+@keyframes wall-map-inkin { from { stroke-dashoffset: 1; opacity: 0; } 15% { opacity: 1; } to { stroke-dashoffset: 0; opacity: 1; } }
+@keyframes wall-map-inkout { from { stroke-dashoffset: 0; opacity: 1; } 85% { opacity: 1; } to { stroke-dashoffset: -1; opacity: 0; } }
+@keyframes wall-map-write { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+@keyframes wall-map-fadein { from { opacity: 0; } to { opacity: 1; } }
+@keyframes wall-map-fadeout { to { opacity: 0; } }
+@keyframes wall-map-unfold-left { from { transform: rotateY(96deg); opacity: 0; } 30% { opacity: 1; } to { transform: none; opacity: 1; } }
+@keyframes wall-map-unfold-right { from { transform: rotateY(-96deg); opacity: 0; } 30% { opacity: 1; } to { transform: none; opacity: 1; } }
+@keyframes wall-map-settle { from { transform: scale(.94); opacity: 0; } to { transform: none; opacity: 1; } }

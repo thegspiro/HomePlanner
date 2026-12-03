@@ -1,0 +1,101 @@
+{
+  "houseName": "The Burrow",
+  "dailyTitle": "The Daily Burrow",
+  "coinName": "Burrow Koin",
+  "members": [
+    {
+      "name": "Alex",
+      "username": "alex",
+      "role": "admin",
+      "glyph": "🧭",
+      "birthday": "1991-04-12",
+      "blurb": "Parent",
+      "sort": 1,
+      "deck": true,
+      "pronoun": "him",
+      "called": "Daddy"
+    },
+    {
+      "name": "Sam",
+      "username": "sam",
+      "role": "admin",
+      "glyph": "🌿",
+      "birthday": "1992-08-20",
+      "blurb": "Parent",
+      "sort": 2,
+      "deck": true,
+      "pronoun": "her",
+      "called": "Mommy"
+    },
+    {
+      "name": "Maya",
+      "username": "maya",
+      "role": "member",
+      "glyph": "🦊",
+      "birthday": "2014-05-10",
+      "blurb": "Explorer",
+      "sort": 10,
+      "deck": true,
+      "pronoun": "her",
+      "pin": "1111",
+      "earnsKoin": true
+    },
+    {
+      "name": "Leo",
+      "username": "leo",
+      "role": "member",
+      "glyph": "🦡",
+      "birthday": "2016-10-03",
+      "blurb": "Builder",
+      "sort": 20,
+      "deck": true,
+      "pronoun": "him",
+      "pin": "2222",
+      "earnsKoin": true
+    },
+    {
+      "name": "Nora",
+      "username": "nora",
+      "role": "member",
+      "glyph": "🐈",
+      "birthday": "2018-01-19",
+      "blurb": "Artist",
+      "sort": 30,
+      "deck": true,
+      "pronoun": "her",
+      "pin": "3333",
+      "earnsKoin": true
+    },
+    {
+      "name": "Eli",
+      "username": "eli",
+      "role": "member",
+      "glyph": "🐝",
+      "birthday": "2021-06-15",
+      "blurb": "Little one",
+      "sort": 40,
+      "deck": false,
+      "pronoun": "him",
+      "pin": "4444",
+      "earnsKoin": true
+    }
+  ],
+  "zones": [
+    ["Kitchen", ["Maya"]],
+    ["Living Room", ["Leo"]],
+    ["Dining Room", ["Nora"]],
+    ["Playroom", ["Eli"]],
+    ["Entry & Porch", ["Maya"]],
+    ["Study", ["Leo"]]
+  ],
+  "habits": [
+    ["Make your bed", 1, 2],
+    ["Brush your teeth", 2, 2],
+    ["Read 20 minutes", 1, 5]
+  ],
+  "shop": [
+    ["Movie night pick", 15],
+    ["Stay up 30 min late", 20],
+    ["Ice cream outing", 35]
+  ]
+}

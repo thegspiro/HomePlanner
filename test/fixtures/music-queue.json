@@ -1,0 +1,90 @@
+{
+  "queue_id": "RINCON_00000000000001400",
+  "active": true,
+  "name": "Living Room",
+  "items": 95,
+  "shuffle_enabled": false,
+  "repeat_mode": "off",
+  "current_index": 0,
+  "elapsed_time": 0,
+  "current_item": {
+    "queue_item_id": "00000000000000000000000000000101",
+    "name": "Warm Hearth Trio - Sunday Morning Jazz",
+    "duration": 239,
+    "media_item": {
+      "media_type": "track",
+      "uri": "spotify--sample://track/0000000000000000000101",
+      "name": "Sunday Morning Jazz",
+      "version": "",
+      "image": "https://i.scdn.co/image/ab67616d0000b273000000000000000000000101",
+      "favorite": false,
+      "explicit": false,
+      "artists": [
+        {
+          "media_type": "artist",
+          "uri": "spotify--sample://artist/0000000000000000000201",
+          "name": "Warm Hearth Trio",
+          "version": "",
+          "image": null,
+          "favorite": false,
+          "explicit": null,
+          "fanart_image": null
+        }
+      ],
+      "album": {
+        "media_type": "album",
+        "uri": "spotify--sample://album/0000000000000000000301",
+        "name": "Coffee & Sunlight",
+        "version": "",
+        "image": "https://i.scdn.co/image/ab67616d0000b273000000000000000000000101"
+      }
+    },
+    "stream_title": null
+  },
+  "next_item": {
+    "queue_item_id": "00000000000000000000000000000102",
+    "name": "Porchlight Collective - Golden Hour",
+    "duration": 169,
+    "media_item": {
+      "media_type": "track",
+      "uri": "spotify--sample://track/0000000000000000000102",
+      "name": "Golden Hour",
+      "version": "",
+      "image": "https://i.scdn.co/image/ab67616d0000b273000000000000000000000102",
+      "favorite": false,
+      "explicit": false,
+      "artists": [
+        {
+          "media_type": "artist",
+          "uri": "spotify--sample://artist/0000000000000000000202",
+          "name": "Porchlight Collective",
+          "version": "",
+          "image": null,
+          "favorite": false,
+          "explicit": null,
+          "fanart_image": null
+        }
+      ],
+      "album": {
+        "media_type": "album",
+        "uri": "library://album/1",
+        "name": "Acoustic Evenings",
+        "version": "",
+        "image": "https://i.scdn.co/image/ab67616d0000b273000000000000000000000102",
+        "favorite": false,
+        "explicit": null,
+        "discart_image": null,
+        "artists": [
+          {
+            "media_type": "artist",
+            "uri": "library://artist/20",
+            "name": "Porchlight Collective",
+            "version": "",
+            "image": null
+          }
+        ]
+      }
+    },
+    "stream_title": null
+  }
+}

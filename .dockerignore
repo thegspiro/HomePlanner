@@ -1,0 +1,13 @@
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+var
+export
+node_modules
+client/dist
+.harness
+*.log
+*.sqlite*
+data/family.local.json

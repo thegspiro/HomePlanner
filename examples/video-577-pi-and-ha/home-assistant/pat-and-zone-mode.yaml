@@ -1,0 +1,179 @@
+# ============================================================================
+# The Burrow — Optional Home Assistant Configuration (Video 577 Reference)
+# ============================================================================
+# NOTE: Home Assistant is 100% OPTIONAL. The Burrow works standalone out of
+# the box with built-in demo providers and local SQLite.
+#
+# If you run Home Assistant and want to wire up:
+#   1. Pat's 3 voice webhook doors (Dinner, Countdowns, Calendar Events) plus
+#      Zone Mode (`/api/m/tasks/zone-mode/start` using the parent-bound
+#      `tasks:keeper` token with `{"via": "voice"}`)
+#   2. Whole-house Zone Mode chore timer cues (`script.zone_mode`)
+#
+# Copy the sections below into your Home Assistant `configuration.yaml` /
+# `scripts.yaml` / `automations.yaml`, and add `burrow_pat_token` and
+# `burrow_zone_token` to your Home Assistant `secrets.yaml`.
+# ============================================================================
+
+# ----------------------------------------------------------------------------
+# 1. REST Commands: Pat Voice Doors -> The Burrow
+# ----------------------------------------------------------------------------
+# Mint two agent tokens in The Burrow (/admin):
+# - `burrow_pat_token`: bound to guest user `pat` with scopes `calendar:write`, `grocery:write`
+#   (and set BURROW_PAT_USERNAME=pat and BURROW_PAT_TOKEN_ID=<id> in The Burrow's .env)
+# - `burrow_zone_token`: bound to a parent account with scopes `tasks:read`, `tasks:write`, `tasks:keeper`
+rest_command:
+  burrow_dinner_voice:
+    url: "http://192.168.1.1:7780/api/m/grocery/dinner/voice"
+    method: POST
+    headers:
+      Authorization: !secret burrow_pat_token
+      Content-Type: "application/json"
+    payload: '{"dish": {{ dish | to_json }}}'
+    timeout: 10
+
+  burrow_countdown_voice:
+    url: "http://192.168.1.1:7780/api/m/calendar/countdowns/voice"
+    method: POST
+    headers:
+      Authorization: !secret burrow_pat_token
+      Content-Type: "application/json"
+    payload: '{"name": {{ name | to_json }}, "day": {{ day | to_json }}}'
+    timeout: 10
+
+  burrow_calendar_event_voice:
+    url: "http://192.168.1.1:7780/api/m/calendar/events/voice"
+    method: POST
+    headers:
+      Authorization: !secret burrow_pat_token
+      Content-Type: "application/json"
+    payload: '{"key": "pat-event-{{ now().strftime(''%Y%m%d%H%M%S'') }}-{{ range(1000, 9999) | random }}", "title": {{ title | to_json }}, "day": {{ (day | default(now().strftime(''%Y-%m-%d''))) | to_json }}, "start": {{ (start | default(''09:00'')) | to_json }}, "end": {{ (end | default(''10:00'')) | to_json }}}'
+    timeout: 10
+
+  burrow_zone_mode:
+    url: "http://192.168.1.1:7780/api/m/tasks/zone-mode/start"
+    method: POST
+    headers:
+      Authorization: !secret burrow_zone_token
+      Content-Type: "application/json"
+    payload: '{"via": "voice"}'
+    timeout: 10
+
+# ----------------------------------------------------------------------------
+# 2. Zone Mode House Script (`script.zone_mode`)
+# ----------------------------------------------------------------------------
+# When BURROW_ZONE_MODE_SCRIPT=script.zone_mode is set in The Burrow's .env,
+# The Burrow calls `script.zone_mode` once per chore-timer transition with:
+#   - cue: "start" | "halfway" | "two_minute" | "buzzer" | "sweep" | "stop" | "lock" | "unlock"
+#   - message: spoken announcement string (empty on lock/unlock)
+#   - music: boolean (whether upbeat chore music should play)
+script:
+  zone_mode:
+    alias: "Burrow Zone Mode House Cues"
+    mode: queued
+    fields:
+      cue:
+        description: "Lifecycle cue sent by The Burrow"
+        example: "start"
+      message:
+        description: "Spoken announcement text"
+        example: "Zone Mode started! Fifteen minutes on the clock."
+      music:
+        description: "Whether to start or stop upbeat zone music"
+        example: true
+    sequence:
+      - choose:
+          - conditions: "{{ cue == 'start' }}"
+            sequence:
+              - action: tts.speak
+                target:
+                  entity_id: tts.home_assistant_cloud
+                data:
+                  media_player_entity_id: media_player.kitchen_speaker
+                  message: "{{ message }}"
+          - conditions: "{{ cue in ['halfway', 'two_minute', 'sweep'] }}"
+            sequence:
+              - action: tts.speak
+                target:
+                  entity_id: tts.home_assistant_cloud
+                data:
+                  media_player_entity_id: media_player.kitchen_speaker
+                  message: "{{ message }}"
+          - conditions: "{{ cue == 'buzzer' }}"
+            sequence:
+              # NOTE: Buzzer announces time is up, but NEVER lifts a held house lock.
+              - action: tts.speak
+                target:
+                  entity_id: tts.home_assistant_cloud
+                data:
+                  media_player_entity_id: media_player.kitchen_speaker
+                  message: "{{ message }}"
+          - conditions: "{{ cue == 'stop' }}"
+            sequence:
+              - action: media_player.media_stop
+                target:
+                  entity_id: media_player.kitchen_speaker
+          - conditions: "{{ cue == 'lock' }}"
+            sequence:
+              # Optional: pause downstairs TV or gaming devices while chores run
+              - action: media_player.media_pause
+                target:
+                  entity_id: media_player.living_room_tv
+          - conditions: "{{ cue == 'unlock' }}"
+            sequence:
+              - stop: "Zone Mode lock lifted"
+
+# ----------------------------------------------------------------------------
+# 3. Example Assist Sentence Triggers
+# ----------------------------------------------------------------------------
+automation:
+  - id: burrow_dinner_by_voice
+    alias: "Pat Voice: Set Tonight's Dinner"
+    trigger:
+      - platform: conversation
+        command:
+          - "Set dinner tonight to {dish}"
+          - "Tonight's dinner is {dish}"
+    action:
+      - action: rest_command.burrow_dinner_voice
+        data:
+          dish: "{{ trigger.slots.dish }}"
+      - set_conversation_response: "Got it. I put {{ trigger.slots.dish }} on the board for dinner tonight."
+
+  - id: burrow_countdown_by_voice
+    alias: "Pat Voice: Add a Family Countdown"
+    trigger:
+      - platform: conversation
+        command:
+          - "Add a countdown for {name} on {day}"
+    action:
+      - action: rest_command.burrow_countdown_voice
+        data:
+          name: "{{ trigger.slots.name }}"
+          day: "{{ trigger.slots.day }}"
+      - set_conversation_response: "Countdown added for {{ trigger.slots.name }}."
+
+  - id: burrow_calendar_event_by_voice
+    alias: "Pat Voice: Add a Family Calendar Event"
+    trigger:
+      - platform: conversation
+        command:
+          - "Add {title} to the family calendar on {day}"
+    action:
+      - action: rest_command.burrow_calendar_event_voice
+        data:
+          title: "{{ trigger.slots.title }}"
+          day: "{{ trigger.slots.day }}"
+      - set_conversation_response: "Added {{ trigger.slots.title }} to the calendar. Tap Undo on the wall if you need to change it."
+
+  - id: zone_mode_by_voice_burrow
+    alias: "Pat Voice: Start Zone Mode"
+    trigger:
+      - platform: conversation
+        command:
+          - "Start Zone Mode"
+          - "Turn on Zone Mode"
+          - "Time for Zone Mode"
+    action:
+      - action: rest_command.burrow_zone_mode
+      - set_conversation_response: "Zone Mode is starting now!"

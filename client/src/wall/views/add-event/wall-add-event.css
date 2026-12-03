@@ -1,0 +1,123 @@
+/* ============================================================
+   THE KITCHEN WALL — adding an event (run ISA wall-kit
+   F7; approved mockup beats-5-add-event and its six captures).
+
+   Drawn inside THE DAY's body (1832 by 880 under the door's bar), so
+   nothing scrolls: the event card (150), the steps (40) and one step's
+   piece of the kit (668, the kit's own box). A step's state is a word
+   ("done", "now", "next"), never a colour alone. Touch only: no hover
+   rule; tokens only; nothing changes a colour over time. Cream boxes
+   take --ink*, words on the ground take --on-*.
+   ============================================================ */
+
+.wall-add { display: flex; flex-direction: column; gap: 8px; width: 100%; height: 100%; overflow: clip; }
+.wall-add-card {
+  flex: none; display: flex; align-items: center; gap: 28px; height: 150px; padding: 0 28px; overflow: clip;
+  border: 3px solid var(--gold); border-radius: 18px; background: var(--surface); color: var(--ink); box-shadow: var(--shadow);
+}
+/* Whose event it is: the rings its title names (people/EventPeople.tsx), or the family's mark, at the card's size. */
+.wall-add-ring { flex: none; display: flex; align-items: center; justify-content: center; min-width: 112px; height: 112px; }
+.wall-add-ring .wall-kring[data-size] { --s: 108px; }
+.wall-add-ring .wall-kring[data-size] > b { font-size: 52px; }
+.wall-add-ring .wall-kring[data-size="small"] { --s: 92px; }
+.wall-add-ring .wall-kring[data-size="small"] > b { font-size: 44px; }
+.wall-add-what { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.wall-add-what small, .wall-add-by small, .wall-add-kept small, .wall-add-sheet > small {
+  font-size: 22px; font-weight: 700; letter-spacing: .26em; text-transform: uppercase; color: var(--gold-ink); white-space: nowrap;
+}
+.wall-add-what strong { font-size: 46px; font-weight: 500; line-height: 1.2; white-space: nowrap; overflow: clip; text-overflow: ellipsis; }
+.wall-add-what strong.is-empty { font-style: italic; color: var(--ink-2); }
+.wall-add-what span { font-size: 30px; color: var(--ink-2); white-space: nowrap; overflow: clip; text-overflow: ellipsis; }
+.wall-add-by { flex: none; display: flex; flex-direction: column; gap: 6px; width: 240px; padding-left: 24px; border-left: 2px solid var(--line-soft); }
+.wall-add-by span { font-size: 32px; white-space: nowrap; overflow: clip; text-overflow: ellipsis; }
+.wall-add-actions { flex: none; display: flex; align-items: center; gap: 16px; }
+
+.wall-add-btn {
+  display: flex; align-items: center; justify-content: center; min-width: 160px; min-height: 96px; padding: 0 28px;
+  border: 3px solid var(--gold); border-radius: 16px; background: var(--surface-2); color: var(--ink);
+  font: inherit; font-size: 30px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase;
+  cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none;
+}
+.wall-add-btn.is-go { background: var(--accent); color: var(--surface); border-color: var(--line); }
+.wall-add-btn.is-big { min-width: 480px; min-height: 160px; font-size: 44px; }
+.wall-add-btn.is-wide { align-self: flex-start; }
+.wall-add-btn:disabled { opacity: .45; cursor: default; }
+.wall-add-btn:focus-visible { outline: 3px solid var(--on-accent); outline-offset: 4px; }
+
+.wall-add-steps { flex: none; display: flex; align-items: center; gap: 36px; height: 40px; margin: 0; padding: 0 8px; list-style: none; color: var(--on-bg-2); font-size: 24px; }
+.wall-add-steps li[data-state='now'] { color: var(--on-accent); text-decoration: underline; text-underline-offset: 6px; }
+.wall-add-steps li[data-state='done'] b { text-decoration: line-through; }
+.wall-add-steps .wall-add-stop { margin-left: auto; color: var(--on-accent); font-style: italic; }
+
+.wall-add-body { flex: none; display: flex; justify-content: center; height: 668px; overflow: clip; }
+.wall-add-who { display: flex; gap: 40px; width: 100%; }
+.wall-add-people { flex: 1; display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.wall-add-faces { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+.wall-add-face {
+  display: flex; flex-direction: column; align-items: center; gap: 8px; min-height: 172px; padding: 12px 6px;
+  border: 3px solid transparent; border-radius: 18px; background: none; color: var(--on-bg); font: inherit;
+  cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none;
+}
+.wall-add-face.is-on { border-color: var(--on-accent); }
+/* The person's gold ring; inside it the person mark draws her chosen face, or her letter as before. */
+.wall-add-mark {
+  position: relative; display: flex; align-items: center; justify-content: center; width: 104px; height: 104px; border-radius: 50%; overflow: clip;
+  border: 7px solid var(--gold); background: var(--surface); color: var(--ink); font-family: var(--display); font-size: 56px; font-style: normal; font-weight: 600;
+}
+.wall-add-mark > i { font-style: normal; }
+.wall-add-mark > .wall-ring-pic { position: absolute; inset: 0; border-radius: 50%; overflow: clip; }
+.wall-add-face > span { font-size: 30px; font-weight: 600; white-space: nowrap; }
+.wall-add-note, .wall-add-pick { margin: 0; font-size: 26px; color: var(--on-bg-2); }
+.wall-add-pick { align-self: center; width: 842px; text-align: center; font-size: 36px; color: var(--on-bg); }
+
+.wall-add-list { display: flex; flex-direction: column; gap: 14px; width: 1400px; }
+.wall-add-row {
+  display: flex; flex-direction: column; justify-content: center; gap: 4px; min-height: 96px; padding: 0 28px; text-align: left;
+  border: 3px solid var(--gold); border-radius: 16px; background: var(--surface); color: var(--ink); font: inherit;
+  cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none;
+}
+.wall-add-row strong { font-size: 34px; font-weight: 600; white-space: nowrap; overflow: clip; text-overflow: ellipsis; }
+.wall-add-row span { font-size: 24px; color: var(--ink-2); white-space: nowrap; overflow: clip; text-overflow: ellipsis; }
+/* Back, where the page is, and Earlier or Later on one row, so five rows and the foot fit the body. */
+.wall-add-list-foot { display: flex; align-items: center; gap: 24px; }
+
+.wall-add-choose { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; align-content: center; gap: 40px; width: 1400px; }
+.wall-add-ask { flex-basis: 100%; margin: 0; text-align: center; font-size: 40px; color: var(--on-bg); }
+
+.wall-add-busy { margin: auto; font-size: 48px; color: var(--on-bg); }
+
+.wall-add-result { align-items: center; justify-content: center; }
+.wall-add-sheet {
+  display: flex; flex-direction: column; gap: 18px; width: 1400px; padding: 40px 56px; overflow: clip;
+  border: 3px solid var(--gold); border-radius: 22px; background: var(--surface); color: var(--ink); box-shadow: var(--shadow);
+}
+.wall-add-result[data-outcome='refused'] .wall-add-sheet, .wall-add-result[data-outcome='unsure'] .wall-add-sheet { border-style: dashed; }
+.wall-add-sheet h2 { margin: 0; font-family: var(--display); font-size: 72px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+.wall-add-words { margin: 0; font-size: 34px; color: var(--ink-2); }
+.wall-add-kept { display: flex; flex-direction: column; gap: 6px; padding: 20px 28px; border: 2px solid var(--line-soft); border-radius: 16px; background: var(--surface-2); }
+.wall-add-kept strong { font-size: 48px; font-weight: 500; white-space: nowrap; overflow: clip; text-overflow: ellipsis; }
+.wall-add-kept span { font-size: 30px; color: var(--ink-2); }
+.wall-add-sheet .wall-add-actions { justify-content: flex-end; flex-wrap: wrap; }
+
+.wall-add-open { gap: 14px; font-size: 30px; font-weight: 600; letter-spacing: .08em; }
+.wall-add-icon { flex: none; width: 44px; height: 44px; fill: none; stroke: currentColor; stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---------- What: "Put a face on it" over the keyboard (mockup ?state=title) ----------
+   The chips' row (72) and a gap (24) over the keyboard's 518, inside the body's 668.
+   Each chip sits on the jewel ground and paints the jewel, so its words are --on-*.
+   "In it" is a word and a heavier keyline, never a colour alone. */
+.wall-add-type { display: flex; flex-direction: column; align-items: center; gap: 24px; width: 100%; }
+.wall-add-chips { display: flex; align-items: center; justify-content: safe center; gap: 12px; height: 72px; max-width: 1832px; overflow: clip; }
+.wall-add-chips > .wall-kit-ask { margin-right: 14px; }
+.wall-add-chip {
+  display: inline-flex; align-items: center; gap: 10px; box-sizing: border-box; height: 68px; min-width: 64px; padding: 0 20px 0 8px;
+  border: 2px solid var(--line); border-radius: 999px; background: var(--bg-2); color: var(--on-bg); box-shadow: var(--shadow);
+  font: inherit; font-size: 26px; font-weight: 600; white-space: nowrap;
+  cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none;
+}
+.wall-add-chip[data-in='true'] { border-width: 4px; border-color: var(--on-accent); padding: 0 18px 0 6px; }
+.wall-add-chip > em { font-size: 20px; font-style: normal; font-weight: 400; color: var(--on-accent); margin-left: 2px; }
+.wall-add-chip:focus-visible { outline: 3px solid var(--on-accent); outline-offset: 4px; }
+/* Too wide (every chip "in it", long names): the label goes (the row keeps its aria-label) and the chips close up. */
+.wall-add-chips[data-tight='true'] { gap: 8px; }
+.wall-add-chips[data-tight='true'] > .wall-kit-ask { display: none; }

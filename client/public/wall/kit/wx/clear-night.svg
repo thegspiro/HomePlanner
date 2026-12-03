@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Clear night">
+<title>Clear night</title>
+<g stroke-linecap="round" stroke-linejoin="round">
+<path d="M 25.2 13.0A21 21 0 1 0 47.8 41.7A18 18 0 0 1 25.5 13.1 Z" fill="#e4b445" transform="translate(0.7 0.55)"/>
+<path d="M 25.2 13.0A21 21 0 1 0 47.8 41.7A18 18 0 0 1 25.5 13.1 Z" fill="none" stroke="#2a1420" stroke-width="2.4"/>
+<path d="M 15.2 36.1Q17.8 38.0 21.0 35.8" fill="none" stroke="#2a1420" stroke-width="1.5"/>
+<path d="M 50.3 6.7L52.2 11.4L56.5 11.7L53.1 15.1L54.3 19.6L50.2 17.1L46.1 19.5L46.9 14.7L43.3 11.7L48.2 11.7 Z" fill="#f6db8e" transform="translate(0.7 0.55)"/>
+<path d="M 50.3 6.7L52.2 11.4L56.5 11.7L53.1 15.1L54.3 19.6L50.2 17.1L46.1 19.5L46.9 14.7L43.3 11.7L48.2 11.7 Z" fill="none" stroke="#2a1420" stroke-width="1.6"/>
+<path d="M 53.3 34.3Q54.0 39.1 58.3 40.1Q54.2 41.3 53.3 45.8Q52.1 41.0 47.6 39.8Q52.1 38.6 53.1 34.3 Z" fill="#f6db8e" transform="translate(0.7 0.55)"/>
+<path d="M 53.3 34.3Q54.0 39.1 58.3 40.1Q54.2 41.3 53.3 45.8Q52.1 41.0 47.6 39.8Q52.1 38.6 53.1 34.3 Z" fill="none" stroke="#2a1420" stroke-width="1.4"/>
+</g>
+</svg>

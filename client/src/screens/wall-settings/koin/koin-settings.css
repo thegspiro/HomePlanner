@@ -1,0 +1,61 @@
+/* Burrow Koin on the parents' phone pages (run ISA wall-kit F9;
+   approved mockup beats-9-parents.html). Tokens only. A picked or switched-on
+   control is said in words and drawn with a heavier border, never by colour alone. */
+.koin-page { display: grid; gap: var(--section-gap); padding: 0 var(--page-gutter); }
+.koin-head { display: flex; align-items: center; gap: 12px; }
+.koin-head .page-title { margin: 0; }
+.koin-sub { margin: 0; color: var(--on-bg-2); }
+.koin-back { min-height: 48px; min-width: 64px; }
+
+.koin-girls { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.koin-girl { display: grid; justify-items: center; gap: 2px; min-height: 96px; padding: 8px 4px; border: 2px solid var(--line); border-radius: var(--radius); }
+.koin-girl[aria-pressed="true"] { border: 4px solid var(--gold); }
+.koin-ring { display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--radius-pill); border: 2px solid var(--gold); font-weight: 700; }
+.koin-girl-note, .koin-picked { font-size: 20px; }
+.koin-picked { font-weight: 700; }
+
+.koin-card { display: grid; gap: 12px; }
+.koin-switch { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 64px; padding: 8px 12px; border: 2px solid var(--line); border-radius: var(--radius); text-align: left; }
+.koin-switch[aria-pressed="true"] { border: 4px solid var(--gold); }
+.koin-switch-word { font-size: 22px; }
+.koin-switch-has { display: block; color: var(--ink-2); }
+
+.koin-pay { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line-soft); }
+.koin-pay:last-of-type { border-bottom: 0; }
+.koin-pay-text { flex: 1; min-width: 0; display: grid; }
+.koin-pay-text b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.koin-pay-text span { color: var(--ink-2); }
+.koin-zone { margin-right: 6px; padding: 0 6px; border: 1px solid var(--line); border-radius: var(--radius-sm); font-size: 20px; text-transform: uppercase; }
+.koin-step { display: flex; align-items: center; gap: 6px; }
+.koin-step .btn { min-width: 64px; min-height: 64px; }
+.koin-value { min-width: 40px; text-align: center; font-size: 24px; font-weight: 700; }
+
+.koin-choice { display: flex; flex-wrap: wrap; gap: 8px; }
+.koin-choice .btn { min-width: 64px; min-height: 56px; border: 2px solid var(--line); }
+.koin-choice .btn[aria-pressed="true"] { border: 4px solid var(--gold); font-weight: 700; }
+.koin-send { min-height: 64px; }
+.koin-after, .koin-why, .koin-note, .koin-empty, .koin-message { margin: 0; }
+.koin-why { font-weight: 700; }
+.koin-history ul { margin: 8px 0 0; padding-left: 20px; }
+/* A line straight on the page's ground takes the ground's ink; inside a card it keeps the card's. */
+.koin-page > .koin-message, .koin-page > .koin-empty, .koin-page > [role="status"] { color: var(--on-bg); }
+
+/* ---------- the shop's price list and the asks (release G4; beats-9-parents screens 2, 5 and 6) ---------- */
+.koin-picture-box { flex: none; width: 64px; height: 64px; border-radius: 50%; }
+.koin-picture-box > .wall-kit-picture { display: block; }
+.koin-shoprow { display: flex; align-items: center; gap: 12px; min-height: 84px; padding: 8px 12px; border-bottom: 1px solid var(--line-soft); text-align: left; }
+.koin-shoprow b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.koin-shoprow-price { font-weight: 700; color: var(--gold-ink); }
+.koin-shoprow-go { font-size: 20px; color: var(--ink-2); }
+.koin-label { display: flex; justify-content: space-between; margin: 0; font-weight: 700; }
+.koin-label span { font-weight: 400; color: var(--ink-2); }
+.koin-pictures { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.koin-picture { display: grid; justify-items: center; gap: 4px; min-height: 96px; padding: 6px 4px; border: 2px solid var(--line); border-radius: var(--radius); font-size: 20px; }
+.koin-picture[aria-pressed="true"] { border: 4px solid var(--gold); font-weight: 700; }
+.koin-ask-card .koin-choice .btn { flex: 1; min-height: 64px; }
+.koin-ask-who, .koin-ask-after, .koin-answered-line { margin: 0; }
+.koin-ask-item { display: flex; justify-content: space-between; gap: 12px; margin: 0; font-size: 24px; }
+.koin-ask-item span { font-weight: 700; color: var(--gold-ink); }
+.koin-ask-after { color: var(--ink-2); }
+.koin-answered-line { display: grid; gap: 2px; padding: 6px 0; border-bottom: 1px solid var(--line-soft); }
+.koin-answered-line span { color: var(--ink-2); }

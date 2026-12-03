@@ -1,0 +1,4 @@
+{"t":0,"event":"snapshot","data":{"muted":false,"volume":1,"volume_muted":false,"ha_connected":true,"button_controls_locked":false,"last_stt_text":null,"last_tts_text":null}}
+{"t":6738,"event":"listening","data":{}}
+{"t":45477,"event":"muted","data":{"muted":true}}
+{"t":159080,"event":"_feed_closed","data":{"reason":"feed closed"}}

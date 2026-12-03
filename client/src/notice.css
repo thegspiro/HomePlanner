@@ -1,0 +1,57 @@
+/* The page notice (smooth pass). The words Tasks, Groceries, the Margins and Prayer show when a tick does
+   not save, or when the page's own read or action fails: one small card of the app's own, the same on all four pages.
+   It floats in view wherever the page is scrolled, never in the flow, so it never slices a row or a card:
+   - the foot of the window, just above the phone bar (71 px plus the bottom inset), centred on the page column at
+     desk; as wide as its words need, and never wider than the page less twice the gutter (32 px a side on the
+     phone, clear of the safe areas), so even a long message sits inside the cards' edges as a card of its own and
+     never lines up with the cards under it;
+   - the top edge instead (data-edge="top", set by notice.ts) when the row just tapped sits where the foot place would
+     land, under the owl's row on the phone (the inset plus the owl's 44 px) so the owl stays clear too.
+   It paints its own cream ground, so it takes the --ink scale (CLAUDE.md, "Two ink scales"). It never takes a tap:
+   the rows under it, the bar, the More sheet and the owl stay live. Nothing on it animates. Inside .shell (z-index 2)
+   its rank sits above the pages' own sticky parts and under the prayer sheets (20). */
+.page-notice {
+  position: fixed;
+  z-index: 15;
+  left: calc(env(safe-area-inset-left) + var(--sp-6));
+  right: calc(env(safe-area-inset-right) + var(--sp-6));
+  bottom: calc(71px + env(safe-area-inset-bottom) + var(--sp-3));
+  width: fit-content;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: var(--sp-3) var(--sp-4);
+  background-color: var(--surface);
+  border: var(--border) solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+  font-family: var(--body);
+  font-size: 16px;
+  line-height: 1.4;
+  text-align: center;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+.page-notice[data-edge="top"] {
+  top: calc(env(safe-area-inset-top) + var(--tap-target) + var(--sp-2));
+  bottom: auto;
+}
+/* The shell's own line at the top of the window (a kept page's "earlier copy", a refused sign-out: family-shell.css,
+   up to three lines) owns the top: while it shows, the top place starts under it, at any width. */
+:root:has(:is(.earlier-copy, .signout-failed)) .page-notice[data-edge="top"] {
+  top: calc(env(safe-area-inset-top) + var(--sp-7) * 2);
+}
+@media (min-width: 1100px) {
+  .page-notice {
+    left: calc(var(--side-width) + var(--sp-5));
+    right: var(--sp-5);
+    bottom: calc(env(safe-area-inset-bottom) + var(--sp-5));
+  }
+  .page-notice[data-edge="top"] { top: calc(env(safe-area-inset-top) + var(--sp-5)); }
+}
+/* While a notice shows, the page's foot gains room for it, so the last row can scroll clear of the card. */
+.main:has(.page-notice)::after {
+  content: '';
+  display: block;
+  height: calc(var(--sp-7) * 2 + var(--sp-3));
+}

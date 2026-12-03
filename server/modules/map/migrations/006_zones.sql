@@ -1,0 +1,1 @@
+ALTER TABLE map_spells ADD COLUMN zone TEXT;

@@ -1,0 +1,56 @@
+/* ============================================================
+   THE KITCHEN WALL — dinner, one line a day
+   (run ISA wall-kit F10, ISC-92, ISC-93; lane D10;
+   approved mockups beats-1-home.html, beats-2-week.html).
+
+   .wall-dinner fills the home board's dinner place (home/places.ts,
+   WALL_PLACES.dinner: 636 by 66, its top 12 px the place's rule and
+   padding), so its own box is 636 by 54 and nothing here may grow it.
+   .wall-day-dinner is one line in the box another lane gives it.
+
+   Every box clips. The home board's dish steps down to 24 px and then
+   takes two lines; it ends in an ellipsis only past two. Tokens only, nothing
+   transitions a colour, no text under 20 px. The word Dinner names the
+   line, so nothing is told by the mark or by colour alone.
+   ============================================================ */
+
+/* ---------- the home board's Today card: tonight's dinner ---------- */
+.wall-dinner {
+  display: flex; align-items: center; gap: 14px;
+  width: 100%; height: 54px; min-width: 0; margin: 0;
+  overflow: clip; color: var(--ink);
+}
+/* The kit's dinner mark, drawn by KitPicture at the box's size; with no such picture in the kit the box stays empty. */
+.wall-dinner-mark { flex: none; width: 50px; height: 50px; }
+.wall-dinner-mark > .wall-kit-picture { display: block; }
+.wall-dinner-word {
+  flex: none; font-size: 21px; line-height: 1; font-weight: 700;
+  letter-spacing: .24em; text-transform: uppercase; color: var(--gold-ink);
+}
+/* 32 px, stepped down to 24 px by DinnerLine when the dish is long. */
+.wall-dinner-dish {
+  flex: 1 1 auto; min-width: 0; font-size: 32px; line-height: 1.25; font-weight: 600;
+  white-space: nowrap; overflow: clip; text-overflow: ellipsis;
+}
+/* Still too long at 24 px: two lines, as the approved mockup sets its longest dish. Two lines of 24 px at
+   1.08 are 51.84 px, inside the line's 54. The clamp is the backstop; 60 letters fit in two lines. */
+.wall-dinner-dish[data-lines="2"] {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  white-space: normal; line-height: 1.08; overflow: hidden; text-wrap: balance; overflow-wrap: anywhere;
+}
+
+/* ---------- any day: the Week page and the front page ---------- */
+.wall-day-dinner {
+  display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%;
+  font-size: 22px; line-height: 1.2; white-space: nowrap; overflow: clip;
+}
+.wall-day-dinner[data-on="card"] { color: var(--ink); }
+.wall-day-dinner[data-on="ground"] { color: var(--on-bg); }
+.wall-day-dinner-mark { flex: none; width: 28px; height: 28px; }
+.wall-day-dinner-mark > .wall-kit-picture { display: block; }
+.wall-day-dinner-word {
+  flex: none; font-size: 20px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase;
+}
+.wall-day-dinner[data-on="card"] .wall-day-dinner-word { color: var(--gold-ink); }
+.wall-day-dinner[data-on="ground"] .wall-day-dinner-word { color: var(--on-bg-2); }
+.wall-day-dinner-dish { flex: 1 1 auto; min-width: 0; font-style: italic; overflow: clip; text-overflow: ellipsis; }

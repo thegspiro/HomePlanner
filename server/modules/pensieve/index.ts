@@ -1,0 +1,219 @@
+/**
+ * PENSIEVE — the family's photos, in the house, in the Burrow.
+ *
+ * Machine id `pensieve`. A read-only window onto the family photo library in
+ * the house Immich: today's memories on the home row and
+ * the kitchen wall, and a page where anyone in the family finds a photo by
+ * what is in it. Run ISA: `MEMORY/WORK/burrow-pensieve/ISA.md`.
+ *
+ * THE SHAPE OF THIS MODULE, against the house rule that shared content
+ * carries per-person interaction: the shared content is Immich's and stays
+ * there. The Burrow owns one thing, who is who (`pensieve_people`), and that
+ * is the only thing it exports. Removing this module loses no photo.
+ *
+ * The key lives only in the server's environment (`deploy/pensieve-key.sh`);
+ * `immich.ts` is the one file that uses it, and only in a header.
+ */
+
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { getUser } from '../../actor.ts';
+import { audit } from '../../audit.ts';
+import type { DB } from '../../db.ts';
+import { badRequest, forbidden, json, notFound } from '../../lib/http.ts';
+import { firstPanelAnswer, laneFiles, laneList, unclaimedFiles, withLaneFields } from '../../lib/lane-seams.ts';
+import { inNets } from '../../lib/nets.ts';
+import type { TextNormalization } from '../../lib/text.ts';
+import type { BurrowModule, Ctx, ExportFile, PanelApiCtx, RestorePeople } from '../../module.ts';
+import * as faces from './faces.ts';
+import * as front from './front.ts';
+import * as motion from './motion.ts';
+import { assetImageResponse, faceResponse, videoResponse } from './bytes.ts';
+import { uuid } from './items.ts';
+import { exportMapping, familyPerson, mappingRows, requireParent, restoreMapping, setMapping } from './mapping.ts';
+import { startPensieve } from './sync.ts';
+import {
+  dayView, libraryView, mappingView, memoriesView, panelView, peopleList, peopleView, personView, searchView, slidesView, todayView, wallDayHolds,
+  wallDayView, wallImageIds, widgetView, yearView,
+} from './view.ts';
+import { demoFacePath, demoImageResponse, demoPhotoPath, isPensieveDemo } from '../../demo/index.ts';
+
+/**
+ * Pensieve is for the family (C2). The router already refuses a guest, who
+ * can never hold `pensieve:read`; this is the same answer inside the handler,
+ * for a person or for the agent bound to one, read live on every request.
+ */
+function familyViewer(ctx: Ctx): string {
+  const id = ctx.actor.kind === 'user' ? ctx.actor.user.id : ctx.actor.kind === 'agent' ? ctx.actor.user_id : null;
+  const person = id ? getUser(ctx.db, id) : null;
+  if (!person || person.disabled_at || person.role === 'guest') throw forbidden('Pensieve is for the family.');
+  return person.id;
+}
+
+const now = () => Date.now();
+
+/**
+ * The wall's doors, all GET, none with a login.
+ *
+ * Anyone the wall answers gets a preview of a photo in today's slide set,
+ * and nothing else (C22). The wall's own networks, the ones named in
+ * `BURROW_WALL_NETS`, also get the memories viewer (wall memories ISA,
+ * ISC-20, ISC-21, ISC-30): the stored set's photos by year, a preview or a
+ * thumbnail of any of them, and, one year at a time, every photo of that
+ * year's day (ISC-31, ISC-36) with its bytes. Unset, or from any other
+ * address, those answer 404 and the viewer works on the slides. Every picture is still
+ * visibility-checked, so a photo archived since the last poll stays hidden,
+ * and a video's poster is never served as a photo.
+ */
+async function wallPhotosApi({ db, req, ip, method, subPath }: PanelApiCtx): Promise<Response | null> {
+  if (method !== 'GET') return null;
+  const demo = isPensieveDemo(db);
+  const wide = demo || inNets(ip, process.env.BURROW_WALL_NETS);
+  if (subPath === '/memories') return wide ? json(memoriesView(db, now())) : null;
+  const wholeDay = /^\/memories\/(\d{4})$/.exec(subPath);
+  if (wholeDay) return wide ? json(await wallDayView(db, wholeDay[1], now())) : null;
+  const match = /^\/asset\/([^/]+)\/(preview|thumb)$/.exec(subPath);
+  if (!match) return null;
+  if (demo) {
+    const p = demoPhotoPath(match[1]!);
+    if (p) return demoImageResponse(p);
+  }
+  const id = uuid(match[1]);
+  const size = match[2] === 'thumb' ? 'thumbnail' : 'preview';
+  const slide = size === 'preview' && !!id && slidesView(db).ids.has(id);
+  if (!id || !(slide || (wide && (wallImageIds(db).has(id) || await wallDayHolds(db, id, now()))))) throw notFound('no such photo');
+  return assetImageResponse(db, id, size, req.signal, { wall: true });
+}
+
+/**
+ * THE SEAMS (run ISA wall-kit, foundation A-R1). Faces
+ * (`faces.ts`), the front page's settings (`front.ts`) and the moving half of
+ * a Live Photo (`motion.ts`) are lane stubs, each off until its lane sets
+ * `READY` (`server/lib/lane-seams.ts`). Off, they add no migration, route,
+ * panel field, wall route or export file, and Pensieve answers as before.
+ */
+function exportPensieve(db: DB, text?: TextNormalization): ExportFile[] {
+  return [
+    ...exportMapping(db),
+    ...(faces.READY ? faces.exportFaces(db, text) : []),
+    ...(front.READY ? front.exportFront(db, text) : []),
+  ];
+}
+
+/** Each lane reads exactly the files it names, the people list reads the rest, all in one transaction. */
+function restorePensieve(db: DB, files: readonly ExportFile[], people: RestorePeople, text: TextNormalization): void {
+  const faceFiles = laneFiles(files, faces, faces.FILES);
+  const frontFiles = laneFiles(files, front, front.FILES);
+  const rest = unclaimedFiles(files, [faceFiles, frontFiles]);
+  db.transaction(() => {
+    restoreMapping(db, rest, people);
+    if (faces.READY) faces.restoreFaces(db, faceFiles, people, text);
+    if (front.READY) front.restoreFront(db, frontFiles, people, text);
+  })();
+}
+
+export const pensieve: BurrowModule = {
+  id: 'pensieve',
+  title: 'Pensieve',
+  nav: { label: 'Pensieve', glyph: '🌀', href: '/pensieve', order: 77 },
+  migrations: [
+    { name: 'pensieve/001_schema.sql', sql: readFileSync(join(import.meta.dir, 'schema.sql'), 'utf8') },
+    ...laneList(faces, faces.MIGRATIONS),
+    ...laneList(front, front.MIGRATIONS),
+    ...laneList(motion, motion.MIGRATIONS),
+  ],
+  routes: [
+    { method: 'GET', path: '/today', scope: 'pensieve:read', handler: ctx => {
+      return todayView(ctx.db, now(), familyViewer(ctx));
+    } },
+    // "+N more" on a chapter: every photo of that year on the day (C43).
+    { method: 'GET', path: '/today/:year', scope: 'pensieve:read', handler: ctx => {
+      return dayView(ctx.db, ctx.params.year, now(), familyViewer(ctx), ctx.req.signal);
+    } },
+    // The year rail: every year in the library, from the last sync (C42).
+    { method: 'GET', path: '/years', scope: 'pensieve:read', handler: ctx => {
+      familyViewer(ctx);
+      return libraryView(ctx.db, now());
+    } },
+    // One year of the library, newest first, a page at a time (C42).
+    { method: 'GET', path: '/year/:year', scope: 'pensieve:read', handler: ctx => {
+      return yearView(ctx.db, ctx.params.year, ctx.url.searchParams.get('page'), familyViewer(ctx), ctx.req.signal);
+    } },
+    { method: 'GET', path: '/search', scope: 'pensieve:read', handler: ctx => {
+      return searchView(ctx.db, ctx.url.searchParams.get('q'), familyViewer(ctx), ctx.req.signal);
+    } },
+    { method: 'GET', path: '/people', scope: 'pensieve:read', handler: ctx => {
+      return peopleView(ctx.db, now(), familyViewer(ctx));
+    } },
+    { method: 'GET', path: '/person/:id', scope: 'pensieve:read', handler: ctx => {
+      return personView(ctx.db, ctx.params.id, familyViewer(ctx), ctx.req.signal);
+    } },
+    { method: 'GET', path: '/person/:id/face', scope: 'pensieve:read', handler: ctx => {
+      familyViewer(ctx);
+      if (isPensieveDemo(ctx.db)) {
+        const p = demoFacePath(ctx.params.id ?? '');
+        if (p) return demoImageResponse(p);
+      }
+      return faceResponse(ctx.db, ctx.params.id, ctx.req.signal);
+    } },
+    { method: 'GET', path: '/asset/:id/thumb', scope: 'pensieve:read', handler: ctx => {
+      familyViewer(ctx);
+      if (isPensieveDemo(ctx.db)) {
+        const p = demoPhotoPath(ctx.params.id ?? '');
+        if (p) return demoImageResponse(p);
+      }
+      return assetImageResponse(ctx.db, ctx.params.id, 'thumbnail', ctx.req.signal);
+    } },
+    { method: 'GET', path: '/asset/:id/preview', scope: 'pensieve:read', handler: ctx => {
+      familyViewer(ctx);
+      if (isPensieveDemo(ctx.db)) {
+        const p = demoPhotoPath(ctx.params.id ?? '');
+        if (p) return demoImageResponse(p);
+      }
+      return assetImageResponse(ctx.db, ctx.params.id, 'preview', ctx.req.signal);
+    } },
+    { method: 'GET', path: '/asset/:id/video', scope: 'pensieve:read', handler: ctx => {
+      familyViewer(ctx);
+      return videoResponse(ctx.db, ctx.params.id, ctx.req);
+    } },
+    { method: 'GET', path: '/mapping', scope: 'pensieve:read', admin: true, handler: ctx => {
+      requireParent(ctx);
+      return mappingView(ctx.db);
+    } },
+    { method: 'PUT', path: '/mapping/:personId', scope: 'pensieve:write', admin: true, handler: async ctx => {
+      requireParent(ctx);
+      const personId = uuid(ctx.params.personId);
+      if (!personId) throw notFound('no such person');
+      const body = await ctx.body<unknown>();
+      if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).join(',') !== 'userId') {
+        throw badRequest('Send { userId }: someone in the family, or null to clear.');
+      }
+      const wanted = (body as { userId: unknown }).userId;
+      const target = wanted === null ? null : familyPerson(ctx.db, wanted)?.id;
+      if (target === undefined) throw badRequest('Choose someone in the family.');
+      const immichName = peopleList(ctx.db, null).find(person => person.id === personId)?.immichName
+        ?? mappingRows(ctx.db).find(row => row.person_id === personId)?.immich_name;
+      if (!immichName) throw notFound('no such person');
+      ctx.db.transaction(() => {
+        setMapping(ctx.db, personId, target, immichName);
+        audit(ctx.db, ctx.actor, 'pensieve.mapping.set', personId, { userId: target });
+      }).immediate();
+      return { ok: true };
+    } },
+    ...laneList(faces, faces.ROUTES),
+    ...laneList(front, front.ROUTES),
+  ],
+  widget: ctx => widgetView(ctx.db, ctx.today.getTime(), ctx.userId),
+  panel: ctx => withLaneFields(panelView(ctx.db, ctx.today.getTime()), [
+    ['people', faces, () => faces.panelPeople(ctx)],
+    ['front', front, () => front.panelFront(ctx)],
+  ]),
+  /** The wall's photo doors (`wallPhotosApi`), then each lane's that is on: the face read, the motion read. */
+  panelApi: ctx => firstPanelAnswer(ctx, wallPhotosApi, [
+    [faces, faces.facesPanelApi],
+    [motion, motion.motionPanelApi],
+  ]),
+  exportContent: exportPensieve,
+  restore: restorePensieve,
+  start: startPensieve,
+};

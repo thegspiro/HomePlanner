@@ -1,0 +1,246 @@
+/* One floor of the wall's Map (WallMapFloor.tsx; run ISA burrow-wall-map lane F).
+   The look (ISC-15, Alex 2026-11-23): a flat, hand-inked plan on the parchment. No painted
+   floor, no room glow: the plan's own strokes are the drawing, walls on a heavy nib and the
+   furniture on a fine one, in the iron-gall ink tokens, wavered once by a static SVG filter.
+   Every colour is a token (design/tokens.css) and none is transitioned: motion here is
+   CSS animation only, and at rest only transform and opacity move. The ink's draw-in
+   animates stroke-dashoffset on each plan stroke (the mockup's inkin/inkout); its times
+   come from the floor as custom properties, inside WALL_MAP_DRAW_MS and WALL_MAP_WIPE_MS.
+   ISC-17 (Alex, 2026-11-23: "The room names are way too big. The candles are way too big. The
+   footsteps are way too big and the map doesn't have enough detail"): under the strokes lies the
+   house's drawn detail as flat etched ink (.wmf-etch, /map/ink-f{n}.webp), unwavered, coming down
+   the floor with the strokes; the room names are 15 to 17 px (ISC-11 as amended), the candles,
+   eyes, gramophones and switches about 57% of their first size inside the same 64 px buttons (ISC-18
+   takes them to about 70% of that: "Candles are still too big"), the footprints half, the dogs 60%. Every other word on a floor stays at 18 px or more.
+   Marks sit on the card (the parchment), so text is --ink*. */
+
+.wmf {
+  position: relative;
+  font-family: var(--wall-serif);
+  color: var(--ink);
+  -webkit-user-select: none;
+  user-select: none;
+}
+.wmf:not(.is-sideways) {
+  transform: scale(0.785);
+  transform-origin: 50% 45%;
+}
+
+/* ---------------------------------------------------------------- the paper: the drawing and the ink */
+.wmf-paper { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+/* the traced drawing, on the whole plan canvas (the floor box shows the house); the paper crops it */
+.wmf-etch { position: absolute; max-width: none; user-select: none; }
+.wmf-ink-in .wmf-etch { animation: wmf-etch-in var(--wmf-etch-dur) ease-in-out var(--wmf-etch-d) both; }
+.wmf-ink-out .wmf-etch { animation: wmf-etch-out var(--wmf-etch-out) ease-in both; }
+@keyframes wmf-etch-in { from { clip-path: inset(0 0 100% 0); opacity: 0; } 25% { opacity: 1; } to { clip-path: inset(0 0 0 0); opacity: 1; } }
+@keyframes wmf-etch-out { from { clip-path: inset(0 0 0 0); opacity: 1; } to { clip-path: inset(0 0 100% 0); opacity: 0; } }
+.wmf-ink { position: absolute; overflow: visible; }
+/* Each drawing is its own layer (Alex, 2026-11-23: "it is slow to open and it's not smooth"): on the
+   wall's Pi a flickering candle repainted the wavered ink beside it every frame, 300 ms at a time. */
+.wmf-etch, .wmf-still, .wmf-ink { will-change: transform; }
+/* the still plan (plan-still.ts: the furniture's hair lines and the stair rails) comes with the etch
+   and goes with the wipe, as one picture */
+.wmf-still { position: absolute; max-width: none; user-select: none; }
+.wmf-ink-in .wmf-still { animation: wmf-fadein var(--wmf-etch-dur) ease-out var(--wmf-etch-d) both; }
+.wmf-ink-out .wmf-still { animation: wmf-fadeout var(--wmf-fade-out) ease-in both; }
+.wmf-stroke { fill: none; stroke-linejoin: round; }
+.wmf-tone-wall { stroke: var(--map-ink); }
+.wmf-tone-window { stroke: var(--map-ink); }
+.wmf-filled.wmf-tone-wall { fill: var(--map-ink); }
+/* the rails, the furniture's hair lines and the faint detail are drawn in the still picture
+   (plan-still.ts, ISC-22), in the same two ink tokens: furniture at .4, faint at .3 */
+
+.wmf-stroke.wmf-draw { stroke-dasharray: 1 1.02; animation: wmf-inkin var(--dur) ease-out var(--d) both; }
+.wmf-stroke.wmf-wipe { stroke-dasharray: 1 1.02; animation: wmf-inkout var(--dur) ease-in var(--dx) both; }
+@keyframes wmf-inkin { from { stroke-dashoffset: 1; opacity: 0; } 15% { opacity: 1; } to { stroke-dashoffset: 0; opacity: 1; } }
+@keyframes wmf-inkout { from { stroke-dashoffset: 0; opacity: 1; } 85% { opacity: 1; } to { stroke-dashoffset: -1; opacity: 0; } }
+@keyframes wmf-fadein { from { opacity: 0; } to { opacity: 1; } }
+@keyframes wmf-fadeout { to { opacity: 0; } }
+
+/* ---------------------------------------------------------------- room names, on ink ribbons */
+.wmf-names { position: absolute; inset: 0; pointer-events: none; }
+.wmf-label {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  white-space: nowrap;
+  line-height: 1.05;
+  color: var(--map-ink);
+}
+.wmf-label.is-rot { transform: translate(-50%, -50%) rotate(-90deg); }
+/* the ribbon's body paints its own parchment, so its name is a card ink; the tails tuck behind it */
+.wmf-scroll {
+  position: relative;
+  display: inline-block;
+  vertical-align: top;
+  padding: 0 2px;
+  border-top: 1.5px solid var(--map-ink);
+  border-bottom: 1.5px solid var(--map-ink);
+  background: var(--surface);
+}
+/* a tail that would land on a mark or another name is not drawn; the ribbon is cut square there */
+.wmf-scroll.is-cut-left { border-left: 1.5px solid var(--map-ink); }
+.wmf-scroll.is-cut-right { border-right: 1.5px solid var(--map-ink); }
+/* the body's height dropped 3 px: an svg sizes itself from its viewBox, so the height is said outright */
+.wmf-scroll-end { position: absolute; z-index: -1; top: 2px; width: 8px; height: calc(100% + 2px); overflow: visible; }
+.wmf-scroll-end.is-left { left: -8px; }
+.wmf-scroll-end.is-right { right: -8px; transform: scaleX(-1); }
+.wmf-scroll-tail { fill: var(--surface-3); stroke: var(--map-ink); stroke-width: 1.2; stroke-linejoin: round; }
+.wmf-scroll-fold { fill: var(--map-ink-fine); fill-opacity: .55; stroke: var(--map-ink); stroke-width: 1; stroke-linejoin: round; }
+.wmf-label b { display: block; font-weight: 700; letter-spacing: var(--wmf-ls); padding-left: var(--wmf-ls); }
+.wmf-scroll b { font-style: italic; }
+.wmf-label-big b { font-size: 17px; --wmf-ls: .12em; }
+.wmf-label-mid b { font-size: 16px; --wmf-ls: .1em; }
+.wmf-label-small b { font-size: 15px; --wmf-ls: .07em; }
+.wmf-label.is-hand b { --wmf-ls: .05em; }
+.wmf-label em {
+  display: block; margin-top: 1px; font-size: 15px; letter-spacing: .02em; color: var(--ink-2);
+  text-shadow: 0 0 3px var(--surface), 0 0 6px var(--surface), 0 0 10px var(--surface);
+}
+.wmf-ink-in .wmf-label { animation: wmf-fadein var(--wmf-label-dur) ease-out var(--d) both; }
+.wmf-ink-out .wmf-label { animation: wmf-fadeout var(--wmf-fade-out) ease-in both; }
+
+/* ---------------------------------------------------------------- marks: HTML buttons, 64 px */
+.wmf-mark {
+  position: absolute;
+  width: 64px;
+  height: 64px;
+  margin: -32px 0 0 -32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  display: grid;
+  place-items: center;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 20px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.wmf-mark:disabled { cursor: default; }
+.wmf-ink-in .wmf-mark { animation: wmf-pop var(--wmf-mark-dur) cubic-bezier(.3, 1.6, .5, 1) var(--d) both; }
+.wmf-ink-out .wmf-mark { animation: wmf-fadeout var(--wmf-fade-out) ease-in both; }
+@keyframes wmf-pop { from { opacity: 0; transform: scale(.3); } to { opacity: 1; transform: none; } }
+
+/* every glyph is about 40% of its first size (ISC-17 took it to 57%; ISC-18, Alex 2026-11-23:
+   "Candles are still too big", to 70% of that), centred in its 64 x 64 button, so the whole button
+   stays the touch target. svg strokes are in viewBox units and shrink with the glyph, so at this
+   size each stroke is drawn heavier in viewBox units, about 1/0.7, to keep the ink line, the flame,
+   the smoke and the dashes about as thick on the wall as they were at 26 x 32 */
+.wmf-gl { position: relative; display: block; width: 18px; height: 22px; pointer-events: none; }
+.wmf-gl > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+
+/* candles, one per lamp (ISC-16): lit = flame + rays + halo; asleep = snuffed wick; out of reach = dashed */
+.wmf-halo {
+  position: absolute; left: -16px; top: -17px; width: 50px; height: 50px; border-radius: 50%; opacity: 0;
+  background: radial-gradient(circle,
+    color-mix(in srgb, var(--candle) 85%, transparent) 0,
+    color-mix(in srgb, var(--candle) 45%, transparent) 30%,
+    color-mix(in srgb, var(--candle) 12%, transparent) 58%,
+    transparent 70%);
+}
+.wmf-gl.is-on > .wmf-halo { opacity: 1; animation: wmf-halo 3.2s ease-in-out infinite; }
+@keyframes wmf-halo { 50% { opacity: .62; } }
+.wmf-stick { fill: var(--surface); stroke: var(--ink); stroke-width: 3.7; }
+.wmf-dish { fill: var(--gold); stroke: var(--ink); stroke-width: 3.4; }
+.wmf-wick, .wmf-rays { fill: none; stroke: var(--ink); stroke-width: 3.7; stroke-linecap: round; }
+.wmf-snuff { fill: none; stroke: var(--ink); stroke-width: 4; stroke-linecap: round; }
+.wmf-flame { position: absolute; width: 8px; height: 12px; transform-origin: 50% 100%; animation: wmf-flick 1.9s ease-in-out infinite; }
+.wmf-flame svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.wmf-flame-outer { fill: var(--candle); stroke: var(--ink); stroke-width: 3; }
+.wmf-flame-inner { fill: var(--surface); }
+@keyframes wmf-flick {
+  0%, 100% { transform: scale(1) rotate(0); }
+  25% { transform: scale(.94, 1.06) rotate(-4deg); }
+  55% { transform: scale(1.05, .95) rotate(3deg); }
+  80% { transform: scale(.97, 1.04) rotate(-2deg); }
+}
+.wmf-smoke { position: absolute; top: -16px; width: 10px; height: 17px; opacity: 0; animation: wmf-puff 1.4s ease-out both; }
+.wmf-smoke svg { width: 100%; height: 100%; overflow: visible; }
+.wmf-smoke path { fill: none; stroke: var(--ink-2); stroke-width: 4.2; stroke-linecap: round; }
+@keyframes wmf-puff { 0% { opacity: 0; transform: translateY(2px); } 20% { opacity: .9; } 100% { opacity: 0; transform: translateY(-11px) scale(1.2); } }
+.wmf-candle.is-na { opacity: .6; }
+.wmf-candle.is-na .wmf-stick, .wmf-candle.is-na .wmf-dish { fill: none; stroke-dasharray: 7 5.5; }
+
+/* a switch that is not a lamp: lever up = on, lever down = off */
+.wmf-plate { fill: var(--surface); stroke: var(--ink); stroke-width: 3.7; }
+.wmf-switch.is-na .wmf-plate { stroke-dasharray: 7 5.5; }
+.wmf-pivot { fill: var(--ink); }
+.wmf-lever { stroke: var(--ink); stroke-width: 6; stroke-linecap: round; }
+.wmf-knob { fill: var(--gold); stroke: var(--ink); stroke-width: 3.4; }
+
+/* a camera: an open eye that looks about; shut with lashes when out of reach */
+.wmf-eye { width: 20px; height: 13px; }
+.wmf-lid { fill: var(--surface); stroke: var(--ink); stroke-width: 4; }
+.wmf-iris { fill: var(--ink); transform-box: fill-box; transform-origin: center; animation: wmf-look 7s ease-in-out infinite; }
+.wmf-shut { fill: none; stroke: var(--ink); stroke-width: 4; stroke-linecap: round; }
+.wmf-eye.is-shut { opacity: .65; }
+@keyframes wmf-look { 0%, 40%, 100% { transform: translateX(0); } 50%, 62% { transform: translateX(-5px); } 72%, 85% { transform: translateX(5px); } }
+
+/* a speaker or TV: a gramophone; notes rise while it plays, a word says when it does not */
+.wmf-gramophone { width: 21px; height: 21px; }
+.wmf-gramophone::before {
+  content: ""; position: absolute; left: -4px; top: -4px; width: 29px; height: 29px; border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--surface) 90%, transparent) 0 55%, transparent 72%);
+}
+.wmf-gramophone > svg * { fill: none; stroke: var(--ink); stroke-width: 3.7; stroke-linejoin: round; }
+.wmf-gramophone > svg .wmf-bell { fill: var(--candle); }
+.wmf-note { position: absolute; left: 15px; top: -4px; width: 8px; height: 11px; opacity: 0; animation: wmf-note 3s ease-out infinite; }
+.wmf-note svg { width: 100%; height: 100%; overflow: visible; }
+.wmf-note path { fill: none; stroke: var(--ink); stroke-width: 2.8; }
+.wmf-note ellipse { fill: var(--ink); }
+.wmf-note-1 { left: 19px; animation-delay: 1s; }
+.wmf-note-2 { left: 13px; animation-delay: 2s; }
+@keyframes wmf-note { 0% { opacity: 0; transform: translate(0, 0) rotate(-8deg); } 20% { opacity: 1; } 100% { opacity: 0; transform: translate(12px, -24px) rotate(12deg); } }
+/* the word starts below the 21 px gramophone (centred in the 64 px button, it ends at 42.5 px) and ends inside the button */
+.wmf-word {
+  position: absolute; left: 50%; top: 44px; transform: translateX(-50%);
+  padding: 0 3px; border-radius: 9px; background: color-mix(in srgb, var(--surface) 90%, transparent);
+  color: var(--ink); font-size: 18px; line-height: 1; font-style: italic; white-space: nowrap; pointer-events: none;
+}
+
+/* a command is out: a dashed ring turns round the glyph */
+.wmf-pending { position: absolute; inset: 12px; pointer-events: none; animation: wmf-spin 1.6s linear infinite; }
+.wmf-pending svg { width: 100%; height: 100%; }
+.wmf-pending circle { fill: none; stroke: var(--ink); stroke-width: 4; stroke-dasharray: 10 8; }
+@keyframes wmf-spin { to { transform: rotate(360deg); } }
+
+/* ---------------------------------------------------------------- footprints: no name, ever */
+.wmf-prints { position: absolute; inset: 0; pointer-events: none; }
+.wmf-print {
+  position: absolute; width: 11px; height: 18px; margin: -9px 0 0 -5.5px; opacity: 0;
+  animation: wmf-step 3.6s ease-in-out infinite;
+  animation-delay: calc(var(--step) * 600ms + var(--wmf-decor-d));
+}
+.wmf-print svg { display: block; width: 100%; height: 100%; }
+.wmf-print path { fill: var(--ink); }
+@keyframes wmf-step { 0% { opacity: 0; } 8% { opacity: .9; } 45% { opacity: .8; } 70%, 100% { opacity: 0; } }
+.wmf-ink-in .wmf-prints, .wmf-ink-in .wmf-dogs { animation: wmf-fadein var(--wmf-decor-dur) ease-out var(--wmf-decor-d) both; }
+.wmf-ink-out .wmf-prints, .wmf-ink-out .wmf-dogs { animation: wmf-fadeout var(--wmf-fade-out) ease-in both; }
+
+/* ---------------------------------------------------------------- the dogs: 60% of their first size,
+   inside the 120 x 70 room the layout keeps for them (marks.ts DOGS_BOX) */
+.wmf-dogs { position: absolute; width: 72px; height: 36px; margin: -18px 0 0 -36px; pointer-events: none; }
+.wmf-dogs-gl { position: relative; display: block; width: 72px; height: 36px; }
+.wmf-dogs-gl svg { display: block; width: 72px; height: 36px; overflow: visible; }
+.wmf-dog { fill: var(--gold); stroke: var(--ink); stroke-width: 2.6; transform-box: fill-box; transform-origin: 50% 100%; }
+.wmf-dog-two { fill: var(--ink-2); }
+.is-resting .wmf-dog { animation: wmf-breathe 3.6s ease-in-out infinite; }
+.is-resting .wmf-dog-two { animation-delay: 1.3s; }
+@keyframes wmf-breathe { 50% { transform: scale(1.04, 1.07); } }
+.wmf-zz { position: absolute; color: var(--ink); font-size: 18px; line-height: 1; font-style: italic; opacity: 0; animation: wmf-zz 3.4s ease-out infinite; }
+.wmf-zz-0 { left: 58px; top: -9px; }
+.wmf-zz-1 { left: 63px; top: -14px; animation-delay: 1.7s; }
+@keyframes wmf-zz { 0% { opacity: 0; transform: translate(0, 0); } 25% { opacity: .9; } 100% { opacity: 0; transform: translate(11px, -24px); } }
+/* the ribbon hangs 22 px under the dogs' spot (the element's top is 18 px above it) */
+.wmf-ribbon {
+  position: absolute; left: 50%; top: 40px; transform: translateX(-50%);
+  padding: 1px 10px 2px; border: 1.5px solid var(--ink-2); border-radius: 3px; background: var(--surface);
+  color: var(--ink-2); font-size: 18px; line-height: 1.2; letter-spacing: .06em; white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wmf *, .wmf *::before { animation: none !important; }
+  .wmf-print { opacity: .85; }
+}

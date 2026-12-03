@@ -1,0 +1,46 @@
+import type { TasksBoard } from '../../api.ts';
+import { TASK_PART_LABEL } from '../../tasks-client.ts';
+
+/**
+ * One ring per child on the home board (ISC-17, ISC-18). A ring counts exactly
+ * what the Burrow's tasks board counts for her: every item on her list today,
+ * done or not ("<left> left · of <total> today" there, "<done> of <total>" here),
+ * so the home board and the board behind FAMILY never disagree.
+ */
+export type TaskRing = {
+  id: string;
+  name: string;
+  /** Her initial: the Pi had no emoji face, so the glyph is never drawn. */
+  initial: string;
+  done: number;
+  total: number;
+  /** 0 to 100, rounded. */
+  pct: number;
+  finished: boolean;
+  /** "2 of 4", "All done!", or "Nothing today". */
+  words: string;
+};
+
+export function taskRings(board: TasksBoard): TaskRing[] {
+  return board.lists.map((list) => {
+    const total = list.items.length;
+    const done = list.items.filter((item) => item.done).length;
+    const finished = total > 0 && done === total;
+    return {
+      id: list.id,
+      name: list.name,
+      initial: (Array.from(list.name.trim())[0] ?? '?').toUpperCase(),
+      done,
+      total,
+      pct: total === 0 ? 0 : Math.round((done / total) * 100),
+      finished,
+      words: total === 0 ? 'Nothing today' : finished ? 'All done!' : `${done} of ${total}`,
+    };
+  });
+}
+
+/** The card's small label: the count covers the whole day; the part of the day that is now, when the board has one. */
+export function tasksPartLine(board: TasksBoard): string {
+  if (board.current_part === 'anytime') return 'today';
+  return `today · ${TASK_PART_LABEL[board.current_part].toLowerCase()} now`;
+}
