@@ -6,7 +6,7 @@
  * loops on with no rest and no end, holds for Pat and a turn, gives up for good on an error, and
  * lets its decoder go when it leaves. Every address is made up; nothing reaches a network.
  */
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import { act, createElement } from 'react';
 import type { PensieveSlide } from '../client/src/api.ts';
 import { installTinyDom, TinyElement, type TinyDom } from './fixtures/tiny-dom.ts';
@@ -52,7 +52,12 @@ class FakeVideo extends TinyElement {
   }
 }
 
-/** A clock turned by hand: the clip's timers wait here until the test moves time on. */
+/**
+ * A clock turned by hand: the clip's timers wait here until the test moves time on.
+ * `Date.now()` reads this clock too (beforeEach): LeadPhoto stamps a failure and
+ * measures its cooldown with `Date.now()`, so a wall clock ticking between the two
+ * would set the retry timer a millisecond short and fire it early.
+ */
 function handClock() {
   let now = 0;
   let next = 1;
@@ -61,6 +66,7 @@ function handClock() {
     setTimeout: (fn: () => void, ms: number) => { const id = next++; timers.set(id, { at: now + ms, fn }); return id; },
     clearTimeout: (id: number) => { timers.delete(id); },
     pending: () => [...timers.values()].map((timer) => timer.at - now),
+    now: () => now,
     advance(ms: number) {
       now += ms;
       for (const [id, timer] of [...timers]) if (timer.at <= now) { timers.delete(id); timer.fn(); }
@@ -70,6 +76,9 @@ function handClock() {
 
 let dom: TinyDom;
 let clock: ReturnType<typeof handClock>;
+let dateNow: ReturnType<typeof spyOn>;
+/** Where the hand clock's zero sits on the wall clock. */
+const EPOCH = Date.UTC(2026, 0, 1, 12);
 let videos: FakeVideo[];
 let root: { render: (node: unknown) => void; unmount: () => void };
 
@@ -91,6 +100,7 @@ async function mount(reduced: boolean) {
 
 beforeEach(async () => {
   clock = handClock();
+  dateNow = spyOn(Date, 'now').mockImplementation(() => EPOCH + clock.now());
   await mount(false);
 });
 
@@ -98,6 +108,7 @@ afterEach(() => {
   act(() => root.unmount());
   dom.restore();
   refusedClips.clear();
+  dateNow.mockRestore();
 });
 
 const draw = (shown: LeadEntry, coming: LeadEntry | null = null, held = false) => act(() => root.render(createElement(LeadPhoto, { shown, coming, held, onOpen: () => {} })));
