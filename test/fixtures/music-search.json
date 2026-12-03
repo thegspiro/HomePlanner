@@ -1,0 +1,212 @@
+{
+  "changed_states": [],
+  "service_response": {
+    "artists": [
+      {
+        "media_type": "artist",
+        "uri": "spotify--sample://artist/0000000000000000000201",
+        "name": "Warm Hearth Trio",
+        "version": "",
+        "image": "https://i.scdn.co/image/ab6761610000e5eb000000000000000000000201",
+        "favorite": false,
+        "explicit": null,
+        "fanart_image": null
+      },
+      {
+        "media_type": "artist",
+        "uri": "spotify--sample://artist/0000000000000000000202",
+        "name": "Porchlight Collective",
+        "version": "",
+        "image": "https://i.scdn.co/image/ab6761610000e5eb000000000000000000000202",
+        "favorite": false,
+        "explicit": null,
+        "fanart_image": null
+      },
+      {
+        "media_type": "artist",
+        "uri": "spotify--sample://artist/0000000000000000000203",
+        "name": "Meadow Ensemble",
+        "version": "",
+        "image": "https://i.scdn.co/image/ab6761610000e5eb000000000000000000000203",
+        "favorite": false,
+        "explicit": null,
+        "fanart_image": null
+      }
+    ],
+    "albums": [
+      {
+        "media_type": "album",
+        "uri": "spotify--sample://album/0000000000000000000303",
+        "name": "Kitchen Coffee",
+        "version": "Deluxe Edition",
+        "image": "https://i.scdn.co/image/ab67616d0000b273000000000000000000000303",
+        "favorite": false,
+        "explicit": null,
+        "discart_image": null,
+        "artists": [
+          {
+            "media_type": "artist",
+            "uri": "spotify--sample://artist/0000000000000000000201",
+            "name": "Warm Hearth Trio",
+            "version": "",
+            "image": null,
+            "favorite": false,
+            "explicit": null,
+            "fanart_image": null
+          }
+        ]
+      },
+      {
+        "media_type": "album",
+        "uri": "spotify--sample://album/0000000000000000000302",
+        "name": "Morning Light",
+        "version": "",
+        "image": "https://i.scdn.co/image/ab67616d0000b273000000000000000000000302",
+        "favorite": false,
+        "explicit": null,
+        "discart_image": null,
+        "artists": [
+          {
+            "media_type": "artist",
+            "uri": "spotify--sample://artist/0000000000000000000201",
+            "name": "Warm Hearth Trio",
+            "version": "",
+            "image": null,
+            "favorite": false,
+            "explicit": null,
+            "fanart_image": null
+          }
+        ]
+      }
+    ],
+    "tracks": [
+      {
+        "media_type": "track",
+        "uri": "spotify--sample://track/0000000000000000000103",
+        "name": "Morning Light",
+        "version": "",
+        "image": "https://i.scdn.co/image/ab67616d0000b273000000000000000000000103",
+        "favorite": false,
+        "explicit": false,
+        "artists": [
+          {
+            "media_type": "artist",
+            "uri": "spotify--sample://artist/0000000000000000000201",
+            "name": "Warm Hearth Trio",
+            "version": "",
+            "image": null,
+            "favorite": false,
+            "explicit": null,
+            "fanart_image": null
+          }
+        ],
+        "album": {
+          "media_type": "album",
+          "uri": "spotify--sample://album/0000000000000000000302",
+          "name": "Morning Light",
+          "version": "",
+          "image": "https://i.scdn.co/image/ab67616d0000b273000000000000000000000302",
+          "favorite": false,
+          "explicit": null,
+          "discart_image": null,
+          "artists": [
+            {
+              "media_type": "artist",
+              "uri": "spotify--sample://artist/0000000000000000000201",
+              "name": "Warm Hearth Trio",
+              "version": "",
+              "image": null,
+              "favorite": false,
+              "explicit": null,
+              "fanart_image": null
+            }
+          ]
+        }
+      },
+      {
+        "media_type": "track",
+        "uri": "spotify--sample://track/0000000000000000000104",
+        "name": "Kitchen Coffee",
+        "version": "",
+        "image": "https://i.scdn.co/image/ab67616d0000b273000000000000000000000104",
+        "favorite": false,
+        "explicit": false,
+        "artists": [
+          {
+            "media_type": "artist",
+            "uri": "spotify--sample://artist/0000000000000000000201",
+            "name": "Warm Hearth Trio",
+            "version": "",
+            "image": null,
+            "favorite": false,
+            "explicit": null,
+            "fanart_image": null
+          }
+        ],
+        "album": {
+          "media_type": "album",
+          "uri": "spotify--sample://album/0000000000000000000303",
+          "name": "Kitchen Coffee",
+          "version": "Deluxe Edition",
+          "image": "https://i.scdn.co/image/ab67616d0000b273000000000000000000000303",
+          "favorite": false,
+          "explicit": null,
+          "discart_image": null,
+          "artists": [
+            {
+              "media_type": "artist",
+              "uri": "spotify--sample://artist/0000000000000000000201",
+              "name": "Warm Hearth Trio",
+              "version": "",
+              "image": null,
+              "favorite": false,
+              "explicit": null,
+              "fanart_image": null
+            }
+          ]
+        }
+      }
+    ],
+    "playlists": [
+      {
+        "media_type": "playlist",
+        "uri": "spotify--sample://playlist/0000000000000000000401",
+        "name": "Family Favorites",
+        "version": "",
+        "image": "https://i.scdn.co/image/ab67616d00001e02000000000000000000000401",
+        "favorite": false,
+        "explicit": null
+      },
+      {
+        "media_type": "playlist",
+        "uri": "spotify--sample://playlist/0000000000000000000402",
+        "name": "Morning Acoustic",
+        "version": "",
+        "image": "https://i.scdn.co/image/ab67616d00001e02000000000000000000000402",
+        "favorite": false,
+        "explicit": null
+      },
+      {
+        "media_type": "playlist",
+        "uri": "spotify--sample://playlist/0000000000000000000403",
+        "name": "Sunday Instrumental",
+        "version": "",
+        "image": "https://i.scdn.co/image/ab67616d00001e02000000000000000000000403",
+        "favorite": false,
+        "explicit": null
+      },
+      {
+        "media_type": "playlist",
+        "uri": "spotify--sample://playlist/0000000000000000000404",
+        "name": "Study LoFi",
+        "version": "",
+        "image": "https://i.scdn.co/image/ab67616d00001e02000000000000000000000404",
+        "favorite": false,
+        "explicit": null
+      }
+    ],
+    "radio": [],
+    "audiobooks": [],
+    "podcasts": []
+  }
+}

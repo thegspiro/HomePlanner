@@ -1,0 +1,45 @@
+/* ============================================================
+   THE KITCHEN WALL — the nearest countdown
+   (run ISA wall-kit F4, ISC-37, ISC-106; lane D4;
+   approved mockup beats-1-home.html).
+
+   .wall-countdown fills the home board's countdown place
+   (home/places.ts, WALL_PLACES.countdown: 496 by 62, its top 15.5 px
+   the place's rule and padding), so its own box is 496 by 46.5 and
+   nothing here may grow it. It sits on the cream Tasks card, so its
+   words take the --ink scale.
+
+   Every box clips; the name ends in an ellipsis. Tokens only, nothing
+   transitions a colour, no text under 20 px, and the time left, the
+   line read from across the kitchen, is 32 px. The one shown among
+   several is told by its shape (a long dot) and in its spoken label.
+   ============================================================ */
+
+.wall-countdown {
+  display: flex; align-items: center; gap: 10px;
+  width: 100%; height: 100%; min-width: 0; margin: 0;
+  overflow: clip; color: var(--ink);
+}
+/* The kit's countdown mark (KitPicture, mark/countdown on the card); a kit without it leaves the box empty. */
+.wall-countdown-mark { flex: none; width: 46px; height: 46px; }
+.wall-countdown-mark > .wall-kit-picture { display: block; }
+/* 32 px, stepped down to 26 px by CountdownLine when the name is long. */
+.wall-countdown-name {
+  flex: 0 1 auto; min-width: 0; font-size: 32px; line-height: 1.2; font-weight: 600;
+  white-space: nowrap; overflow: clip; text-overflow: ellipsis;
+}
+/* Still too long at 26 px: two lines at 22 px (set by CountdownLine), as the approved mockup wraps a long
+   name. Two lines at 1.05 are 46.2 px, inside the line's 46.5. The clamp is the backstop past two lines. */
+.wall-countdown-name[data-lines="2"] {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  white-space: normal; line-height: 1.05; overflow: hidden; text-wrap: balance; overflow-wrap: anywhere;
+}
+.wall-countdown-left {
+  flex: none; font-size: 32px; line-height: 1.2; font-weight: 700; white-space: nowrap; color: var(--gold-ink);
+}
+.wall-countdown-dots { flex: none; display: flex; align-items: center; gap: 6px; margin-left: auto; padding-left: 6px; }
+.wall-countdown-dots i { display: block; width: 12px; height: 12px; border-radius: 6px; border: 2px solid var(--gold-ink); }
+.wall-countdown-dots i[data-shown="true"] { width: 26px; background: var(--gold-ink); }
+.wall-countdown-of {
+  flex: none; margin-left: auto; padding-left: 6px; font-size: 20px; line-height: 1.2; white-space: nowrap; color: var(--ink-2);
+}

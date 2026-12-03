@@ -1,0 +1,200 @@
+{
+  "changed_states": [],
+  "service_response": {
+    "items": [
+      {
+        "media_type": "playlist",
+        "uri": "library://playlist/4",
+        "name": "500 Random tracks (from library)",
+        "version": "",
+        "image": "http://ma.fixture.invalid/imageproxy/generated?size=0",
+        "favorite": false,
+        "explicit": null
+      },
+      {
+        "media_type": "playlist",
+        "uri": "library://playlist/1",
+        "name": "All favorited tracks",
+        "version": "",
+        "image": "http://ma.fixture.invalid/imageproxy/generated?size=0",
+        "favorite": false,
+        "explicit": null
+      },
+      {
+        "media_type": "playlist",
+        "uri": "library://playlist/16",
+        "name": "Study LoFi",
+        "version": "",
+        "image": "https://i.scdn.co/image/ab67616d00001e02000000000000000000000016",
+        "favorite": false,
+        "explicit": null
+      },
+      {
+        "media_type": "playlist",
+        "uri": "library://playlist/14",
+        "name": "Evening Acoustic",
+        "version": "",
+        "image": "https://i.scdn.co/image/ab67616d00001e02000000000000000000000014",
+        "favorite": false,
+        "explicit": null
+      },
+      {
+        "media_type": "playlist",
+        "uri": "library://playlist/19",
+        "name": "Weekend Folk",
+        "version": "",
+        "image": null,
+        "favorite": false,
+        "explicit": null
+      },
+      {
+        "media_type": "playlist",
+        "uri": "library://playlist/21",
+        "name": "Acoustic Sessions",
+        "version": "",
+        "image": "https://i.scdn.co/image/ab67616d00001e02000000000000000000000021",
+        "favorite": false,
+        "explicit": null
+      },
+      {
+        "media_type": "playlist",
+        "uri": "library://playlist/17",
+        "name": "Kitchen Singalong",
+        "version": "",
+        "image": "https://i.scdn.co/image/ab67616d00001e02000000000000000000000017",
+        "favorite": false,
+        "explicit": null
+      },
+      {
+        "media_type": "playlist",
+        "uri": "library://playlist/8",
+        "name": "Infinite Mix (favorites)",
+        "version": "",
+        "image": "http://ma.fixture.invalid/imageproxy/generated?size=0",
+        "favorite": false,
+        "explicit": null
+      },
+      {
+        "media_type": "playlist",
+        "uri": "library://playlist/7",
+        "name": "Infinite Mix (library)",
+        "version": "",
+        "image": "http://ma.fixture.invalid/imageproxy/generated?size=0",
+        "favorite": false,
+        "explicit": null
+      },
+      {
+        "media_type": "playlist",
+        "uri": "library://playlist/9",
+        "name": "Family Favorites",
+        "version": "",
+        "image": "https://misc.scdn.co/liked-songs/liked-songs-64.png",
+        "favorite": false,
+        "explicit": null
+      },
+      {
+        "media_type": "playlist",
+        "uri": "library://playlist/13",
+        "name": "Road Trip Mix",
+        "version": "",
+        "image": "https://i.scdn.co/image/ab67616d00001e02000000000000000000000013",
+        "favorite": false,
+        "explicit": null
+      },
+      {
+        "media_type": "playlist",
+        "uri": "library://playlist/12",
+        "name": "Morning Acoustic",
+        "version": "",
+        "image": "https://i.scdn.co/image/ab67616d00001e02000000000000000000000012",
+        "favorite": false,
+        "explicit": null
+      },
+      {
+        "media_type": "playlist",
+        "uri": "library://playlist/20",
+        "name": "Quiet Piano",
+        "version": "",
+        "image": "https://i.scdn.co/image/ab67616d00001e02000000000000000000000020",
+        "favorite": false,
+        "explicit": null
+      },
+      {
+        "media_type": "playlist",
+        "uri": "library://playlist/3",
+        "name": "Random Album (from library)",
+        "version": "",
+        "image": "http://ma.fixture.invalid/imageproxy/generated?size=0",
+        "favorite": false,
+        "explicit": null
+      },
+      {
+        "media_type": "playlist",
+        "uri": "library://playlist/2",
+        "name": "Random Artist (from library)",
+        "version": "",
+        "image": "http://ma.fixture.invalid/imageproxy/generated?size=0",
+        "favorite": false,
+        "explicit": null
+      },
+      {
+        "media_type": "playlist",
+        "uri": "library://playlist/6",
+        "name": "Recently added tracks",
+        "version": "",
+        "image": "http://ma.fixture.invalid/imageproxy/generated?size=0",
+        "favorite": false,
+        "explicit": null
+      },
+      {
+        "media_type": "playlist",
+        "uri": "library://playlist/5",
+        "name": "Recently played tracks",
+        "version": "",
+        "image": "http://ma.fixture.invalid/imageproxy/generated?size=0",
+        "favorite": false,
+        "explicit": null
+      },
+      {
+        "media_type": "playlist",
+        "uri": "library://playlist/18",
+        "name": "Sunday Instrumental",
+        "version": "",
+        "image": "https://i.scdn.co/image/ab67616d00001e02000000000000000000000018",
+        "favorite": false,
+        "explicit": null
+      },
+      {
+        "media_type": "playlist",
+        "uri": "library://playlist/10",
+        "name": "The Zone Mode",
+        "version": "",
+        "image": "https://i.scdn.co/image/ab67616d00001e02000000000000000000000010",
+        "favorite": false,
+        "explicit": null
+      },
+      {
+        "media_type": "playlist",
+        "uri": "library://playlist/15",
+        "name": "Bedtime Lullabies",
+        "version": "",
+        "image": "https://i.scdn.co/image/ab67616d00001e02000000000000000000000015",
+        "favorite": false,
+        "explicit": null
+      },
+      {
+        "media_type": "playlist",
+        "uri": "library://playlist/11",
+        "name": "Zone Mode",
+        "version": "",
+        "image": "https://i.scdn.co/image/ab67616d00001e02000000000000000000000011",
+        "favorite": false,
+        "explicit": null
+      }
+    ],
+    "limit": 100,
+    "offset": 0,
+    "order_by": "name",
+    "media_type": "playlist"
+  }
+}

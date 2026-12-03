@@ -1,0 +1,721 @@
+/* Phase 12 family-shell additions. Every colour resolves through Burrow tokens.
+
+   The phone bar (2026-09-26 redesign) paints the deeper --bg-2 ground, so it
+   takes the --on-* scale. Four places and More, one short word each. */
+
+@media (max-width: 1099px) {
+  .family-mobile-nav {
+    z-index: 20;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 0;
+    padding: 8px 4px calc(10px + env(safe-area-inset-bottom));
+    background-color: var(--bg-2);
+    border-top: 1px solid var(--line);
+  }
+
+  .family-mobile-nav .family-mobile-nav-item {
+    position: relative;
+    min-width: 0;
+    min-height: 52px;
+    display: grid;
+    place-items: center;
+    align-content: center;
+    gap: 4px;
+    padding: 3px 1px;
+    appearance: none;
+    cursor: pointer;
+    background-color: transparent;
+    border: 0;
+    border-radius: var(--radius-sm);
+    color: var(--on-bg-3);
+    font-family: var(--display);
+    text-align: center;
+    text-decoration: none;
+  }
+
+  /* Where you are: brighter ink AND a bar over the icon AND heavier type. */
+  .family-mobile-nav .family-mobile-nav-item.on {
+    color: var(--on-accent);
+    font-weight: 600;
+  }
+
+  .family-mobile-nav .family-mobile-nav-item.on::before {
+    position: absolute;
+    top: -8px;
+    left: 50%;
+    width: 28px;
+    height: 3px;
+    background-color: var(--on-accent);
+    border-radius: 2px;
+    content: '';
+    transform: translateX(-50%);
+  }
+
+  .family-mobile-nav .family-mobile-nav-item:focus-visible {
+    outline: 2px solid var(--on-accent);
+    outline-offset: 1px;
+  }
+
+  .family-mobile-nav svg.ico {
+    width: 22px;
+    height: 22px;
+  }
+
+  .family-mobile-nav .nm {
+    max-width: 100%;
+    margin: 0;
+    overflow: hidden;
+    font-size: 11px;
+    letter-spacing: .04em;
+    line-height: 1.15;
+    text-overflow: ellipsis;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  .family-more-layer {
+    position: fixed;
+    z-index: 50;
+    inset: 0;
+    min-height: 100dvh;
+    display: grid;
+    align-items: end;
+    isolation: isolate;
+  }
+
+  .family-more-backdrop {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    width: 100%;
+    min-height: 100dvh;
+    padding: 0;
+    cursor: pointer;
+    background-color: var(--bg);
+    border: 0;
+    opacity: .78;
+  }
+
+  .family-more-sheet {
+    width: 100%;
+    max-height: min(78dvh, 620px);
+    padding: 5px 14px calc(18px + env(safe-area-inset-bottom));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background-color: var(--surface);
+    background-image: linear-gradient(180deg, var(--surface), var(--surface-2));
+    border: var(--border) solid var(--line);
+    border-bottom: 0;
+    border-radius: var(--radius) var(--radius) 0 0;
+    box-shadow: var(--shadow);
+    color: var(--ink);
+  }
+
+  .family-more-sheet:focus {
+    outline: none;
+  }
+
+  .family-more-sheet:focus-visible {
+    outline: 3px solid var(--accent);
+    outline-offset: -5px;
+  }
+
+  .family-more-handle {
+    width: 100%;
+    min-height: 36px;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    touch-action: pan-y;
+    cursor: pointer;
+    background-color: transparent;
+    border: 0;
+  }
+
+  .family-more-handle span {
+    width: 46px;
+    height: 4px;
+    background-color: var(--line);
+    border-radius: 999px;
+  }
+
+  .family-more-handle:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -3px;
+  }
+
+  .family-more-sheet h2 {
+    margin: 0 0 4px;
+    color: var(--ink);
+    font-family: var(--display);
+    font-size: 18px;
+    font-weight: 400;
+    letter-spacing: .08em;
+    text-align: center;
+  }
+
+  .family-more-group-title {
+    margin: 14px 2px 6px;
+    color: var(--ink-2);
+    font-family: var(--display);
+    font-size: 11px;
+    letter-spacing: .22em;
+    text-transform: uppercase;
+  }
+
+  .family-more-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .family-more-list a {
+    min-width: 0;
+    min-height: 52px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 11px;
+    background-color: var(--surface);
+    border: 1px solid var(--line-soft);
+    border-radius: var(--radius-sm);
+    color: var(--ink-2);
+    font-family: var(--display);
+    font-size: 11px;
+    letter-spacing: .08em;
+    line-height: 1.2;
+    text-decoration: none;
+    text-transform: uppercase;
+  }
+
+  .family-more-list a.on {
+    background-color: var(--surface-3);
+    border-color: var(--accent);
+    color: var(--accent-ink);
+  }
+
+  .family-more-list a:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .family-more-list svg.ico {
+    width: 20px;
+    height: 20px;
+    color: var(--gold-ink);
+  }
+
+  .family-more-list a.on svg.ico {
+    color: var(--accent-ink);
+  }
+}
+
+@media (max-width: 360px) {
+  .family-more-list {
+    grid-template-columns: 1fr;
+  }
+}
+
+.rm-growing-progress {
+  width: clamp(160px, 24vw, 240px);
+  display: grid;
+  justify-self: end;
+  gap: var(--sp-1);
+}
+
+.rm-growing-track {
+  display: flex;
+  gap: var(--sp-1);
+  width: 100%;
+}
+
+.rm-growing-segment {
+  position: relative;
+  height: var(--sp-2);
+  flex: 1 1 0;
+  overflow: hidden;
+  background-color: var(--surface-3);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+}
+
+.rm-growing-segment::after {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--rm-growing-fill);
+  background-color: var(--gold-ink);
+  content: '';
+}
+
+@media (max-width: 620px) {
+  .rm-growing-progress {
+    width: 100%;
+    justify-self: stretch;
+  }
+}
+
+/* scramble review */
+.scramble-card,
+.scramble-reveal,
+.scramble-preview {
+  min-width: 0;
+  max-width: 100%;
+  color: var(--ink);
+}
+
+.scramble-instruction,
+.scramble-answer-empty,
+.scramble-disabled,
+.scramble-readonly,
+.scramble-zone-label {
+  max-width: 100%;
+  margin: 0;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.scramble-instruction {
+  margin-bottom: var(--sp-4);
+  font-family: var(--display);
+  color: var(--ink-2);
+}
+
+.scramble-answer-empty {
+  flex: 1 1 100%;
+}
+
+.scramble-readonly {
+  margin-bottom: var(--sp-4);
+}
+
+.scramble-zone + .scramble-zone {
+  margin-top: var(--sp-3);
+}
+
+.scramble-zone-label {
+  margin-bottom: var(--sp-2);
+  font-family: var(--display);
+  font-size: 13px;
+  text-align: left;
+}
+
+.scramble-answer,
+.scramble-tray {
+  min-width: 0;
+  max-width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+}
+
+.scramble-answer {
+  min-height: 70px;
+  align-content: center;
+  background-color: var(--surface-2);
+}
+
+.scramble-tray {
+  background-color: var(--surface-3);
+}
+
+.scramble-item {
+  min-width: 44px;
+  max-width: 100%;
+  display: flex;
+  flex: 1 1 132px;
+}
+
+.scramble-chip {
+  min-height: 44px;
+  min-width: 44px;
+  max-width: 100%;
+  width: 100%;
+  flex: none;
+  padding: var(--sp-2) var(--sp-3);
+  cursor: pointer;
+  background-color: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  color: var(--ink-2);
+  font-family: var(--body);
+  font-size: 14px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.scramble-chip-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: default;
+}
+
+.scramble-chip-placed {
+  background-color: var(--surface-2);
+  border-color: var(--accent);
+  color: var(--ink);
+}
+
+.scramble-chip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.scramble-chip:disabled {
+  cursor: default;
+  opacity: .62;
+}
+
+.scramble-feedback {
+  min-width: 0;
+  max-width: 100%;
+  display: grid;
+  gap: var(--sp-2);
+  margin: var(--sp-4) 0 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+
+.scramble-result {
+  min-width: 0;
+  max-width: 100%;
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  gap: var(--sp-1) var(--sp-2);
+  padding: var(--sp-2);
+  background-color: var(--surface-2);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.scramble-result-position {
+  grid-row: 1 / 3;
+  align-self: center;
+  color: var(--ink-2);
+  font-family: var(--display);
+  text-align: center;
+}
+
+.scramble-result-actual {
+  min-width: 0;
+  color: var(--ink);
+}
+
+.scramble-result-note {
+  min-width: 0;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+.scramble-result-correct {
+  border-color: var(--accent-2);
+}
+
+.scramble-result-correct .scramble-result-note {
+  color: var(--accent-2);
+}
+
+.scramble-result-different {
+  border-color: var(--accent);
+}
+
+@media (max-width: 390px) {
+  .scramble-answer,
+  .scramble-tray {
+    padding: var(--sp-2);
+  }
+
+  .scramble-item {
+    flex-basis: 112px;
+  }
+}
+/* end scramble review */
+
+/* family wellness */
+.fc-wellness {
+  margin-top: var(--sp-4);
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--line-soft);
+  color: var(--ink);
+}
+
+.fc-wellness-heading {
+  margin: 0 0 var(--sp-2);
+  color: var(--ink-2);
+  font-family: var(--display);
+  font-size: 11px;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+}
+
+.fc-wellness-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fc-wellness-chip {
+  min-width: 0;
+  flex: 1 1 108px;
+  display: grid;
+  gap: var(--sp-1);
+  padding: var(--sp-2);
+  background-color: var(--surface-2);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.fc-wellness-chip > span {
+  color: var(--ink-2);
+  font-family: var(--display);
+  font-size: 11px;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+
+.fc-wellness-chip > strong {
+  color: var(--ink);
+  font-family: var(--display);
+  font-size: 16px;
+  font-weight: 400;
+}
+
+.fc-wellness-chip > small {
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 1.3;
+}
+/* end family wellness */
+
+/* family activity */
+.ad-activity-note {
+  max-width: 68ch;
+  margin: 0 0 var(--sp-4);
+  color: var(--on-bg-2);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.ad-activity-people {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-4);
+}
+
+.ad-activity-people > .meta {
+  color: var(--on-bg-2);
+}
+
+.ad-activity-person {
+  min-width: 0;
+}
+
+.ad-activity-person > header {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-3);
+}
+
+.ad-activity-person > header h2 {
+  margin: 0;
+}
+
+.ad-activity-weeks {
+  display: grid;
+  gap: var(--sp-2);
+}
+
+.ad-activity-week {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) 24px;
+  align-items: center;
+  gap: var(--sp-2);
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+.ad-activity-week strong {
+  color: var(--ink);
+  text-align: right;
+}
+
+.ad-activity-track {
+  height: 9px;
+  overflow: clip;
+  background-color: var(--surface-3);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-pill);
+}
+
+.ad-activity-track i {
+  width: var(--ad-activity-fill);
+  height: 100%;
+  display: block;
+  background-color: var(--accent);
+  border-radius: inherit;
+}
+
+.ad-activity-mix {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin: var(--sp-4) 0 0;
+  padding: var(--sp-3) 0 0;
+  border-top: 1px solid var(--line-soft);
+  list-style: none;
+}
+
+.ad-activity-mix li {
+  flex: 1 1 112px;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+.ad-activity-mix strong {
+  display: block;
+  color: var(--ink);
+  font-family: var(--display);
+  font-size: 16px;
+  font-weight: 400;
+}
+
+.ad-activity-log {
+  margin-top: var(--sp-4);
+}
+
+.ad-activity-log .ad-button {
+  min-height: 44px;
+}
+
+.ad-activity-feed {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ad-activity-feed li {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-3) 0;
+  border-bottom: 1px solid var(--line-soft);
+  color: var(--ink);
+}
+
+.ad-activity-feed p {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.ad-activity-feed li:last-child { border-bottom: 0; }
+
+.ad-activity-feed time {
+  color: var(--ink-2);
+  font-size: 12px;
+  text-align: right;
+}
+
+.fc-activity-list {
+  display: grid;
+  gap: var(--sp-2);
+  margin: 0;
+  padding-left: var(--sp-5);
+  color: var(--ink);
+}
+
+.fc-activity-prayer {
+  margin: var(--sp-3) 0 0;
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--line-soft);
+  color: var(--ink-2);
+}
+
+@media (max-width: 760px) {
+  .ad-activity-people {
+    grid-template-columns: 1fr;
+  }
+
+  .ad-activity-feed li {
+    grid-template-columns: 28px minmax(0, 1fr);
+  }
+
+  .ad-activity-feed time {
+    grid-column: 2;
+    text-align: left;
+  }
+}
+/* end family activity */
+
+/* smooth pass: the shell (CONTRACT §6.1 and §5).
+   The hold: a first or partly kept visit stays unpainted and untouchable for at most 300 ms while its reads arrive,
+   so no waiting line flashes (ISC-28). The sidebar, the phone bar, the More sheet and the Perch sit outside .main
+   and stay live. Never transitioned: it goes on and comes off in one frame. */
+.main[data-settling] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* The earlier-copy line (ISC-36): a kept page whose re-read failed says so in words, at the top of the window.
+   A sign-out the server refused or never answered says so in the same place (ISA S9). */
+.earlier-copy,
+.signout-failed {
+  position: fixed;
+  z-index: 60;
+  top: calc(env(safe-area-inset-top) + var(--sp-2));
+  left: var(--sp-4);
+  right: var(--sp-4);
+  max-width: 560px;
+  margin: 0 auto;
+  padding: var(--sp-2) var(--sp-3);
+  background-color: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 1.35;
+  text-align: center;
+  pointer-events: none;
+}
+/* end smooth pass shell */
+
+/* smooth pass: the page change (CONTRACT §9.1; ISC-50 to ISC-58, ISC-100).
+   Alex's pick in the feel lab, "Fade in": the old page is gone on the first frame and the entering page fades in
+   where it sits, over --motion-base on --ease-out. page-region.tsx puts data-enter on .main for one entry and takes
+   it off at animationend. Only the routed screen (.main > *) animates, never .main, the sidebar, the phone bar, the
+   Perch or a sheet layer. Opacity only, so nothing fixed to the window inside the page moves or re-anchors. Fill
+   mode backwards, never both, so nothing stays behind once it ends; no transition is added anywhere. Fade does not
+   use direction: the two keyframes are the lab's forward and back, which are the same. */
+@keyframes burrow-page-fade-forward { from { opacity: 0; } }
+@keyframes burrow-page-fade-back { from { opacity: 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  .main[data-enter="fade-forward"] > * {
+    animation: burrow-page-fade-forward var(--motion-base) var(--ease-out) backwards;
+  }
+  .main[data-enter="fade-back"] > * {
+    animation: burrow-page-fade-back var(--motion-base) var(--ease-out) backwards;
+  }
+}
+/* While a page enters it is its own stacking layer; the desk sidebar is lifted above it so not one of its pixels
+   changes (the View Transitions probe, vt-spike.md Q4). */
+.side:has(~ .main[data-enter]) { z-index: 1; }
+/* end smooth pass page change */

@@ -1,0 +1,66 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+# (runtime DB is covered by the *.sqlite* patterns below — seed data in data/ IS tracked)
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+
+# Interceptor writes captures to CWD; they are review artifacts, not source
+design/interceptor-screenshot-*.png
+*.png
+!docs/**/*.png
+# Local exports (bun run export) hold personal family data; keep untracked in public forks
+export/
+__pycache__/
+*.pyc
+
+# runtime state (database, WAL, generated credentials)
+var/
+
+# Personal family roster (kept untracked so public GitHub forks never commit real children's names, birthdays, or PINs)
+data/family.local.json
+
+# Anki runtime roots in this checkout. Production roots live outside the repo;
+# custom development paths belong under sidecar/ or var/, never client/.
+/collections/
+/uploads/
+/sidecar/collections/
+/sidecar/uploads/
+/sidecar/backups/
+/sidecar/config.json
+/sidecar/**/*.anki2*
+/sidecar/**/*.colpkg
+/sidecar/**/*.apkg
+/sidecar/**/*.media/
+/sidecar/**/*.media.db2*
+/sidecar/**/collection.lock
+/sidecar/**/hkeys.json
+/sidecar/**/hkeys.json.lock
+/sidecar/**/.hkeys-*
+/sidecar/**/proxy.secret
+/sidecar/**/proxy-secret*
+/sidecar/**/secret-config.json
+/sidecar/**/__pycache__/
+/sidecar/**/*.pyc
+
+# Anki data is private even at a custom path or when force-staged.
+*.anki2*
+*.anki21*
+*.colpkg
+*.apkg
+*.media/
+*.media.db2*
+**/collection.lock
+/backups/
+**/anki-backups/
+**/anki-sync/
+**/sync-server/
+**/burrow-anki-sync/
+
+# Claude Code harness scratch (agent worktrees live here) — never tracked
+.claude/

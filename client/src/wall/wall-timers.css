@@ -1,0 +1,199 @@
+/* ==========================================================================
+   TIMERS ON THE WALL — the pills in the header, the "Timer set" card, the
+   list, the done card and the quiet notice (run ISA burrow-wall-command-center,
+   F8). The approved look is the timer mockup (wall-timers-v1.html, Alex's yes
+   2026-11-21), drawn here in the wall's own tokens and type.
+
+   Ink: the pills paint the jewel ground, so their words take --on-*; the
+   cards paint cream, so theirs take --ink*; Stop paints the accent, so its
+   word takes the cream. Every colour is a token. Nothing transitions a
+   colour; the only motion is transform and opacity: a pill in its last
+   minute nudges, a ringing bell swings and the light round the screen
+   throbs, each beside a word that says the same (ISC-126). No rule here
+   sits under a theme selector, so a theme changes colour and never layout.
+
+   Stacking, on the stage: the quiet notice is no layer at all, it sits in the
+   header row (ISC-155); the list (45) sits under Pat's layer (50); the
+   "Timer set" card (110) and the done card (120) sit
+   over everything the stage paints, a door's own pop-ups included, so
+   nothing covers the done card while it rings (ISC-125).
+   ========================================================================== */
+
+/* The layer itself takes no space, paints nothing and lets every touch through. */
+.wall-timers { position: absolute; inset: 0; pointer-events: none; }
+
+/* ---------- the pills in the header (ISC-113 to ISC-115) ---------- */
+.wall-header > .wall-word,
+.wall-header > .wall-when { flex: none; }
+/* The strip cannot clip what it draws: after each draw the page measures the row and gives up a pill until what is
+   left fits (nextPillFit), and at the narrowest room the real header leaves it (the lost-the-house line, the widest
+   date and clock: 786 px inside on the Mac's face, 827 on the Pi's) the quiet notice at its 440 px cap and the count
+   pill take about 605 px, measured in Chrome 2026-11-22 (ISC-202). */
+.wall-timer-pills {
+  flex: 1; min-width: 0; display: flex; justify-content: center; align-items: center;
+  gap: 14px; padding: 0 18px; overflow: clip;
+}
+.wall-timer-pill {
+  flex: none; display: flex; align-items: center; gap: 12px;
+  height: 76px; min-width: 64px; margin: 0; padding: 0 22px 0 12px;
+  border-radius: 999px; border: 2px solid var(--line); cursor: pointer; touch-action: manipulation;
+  background: linear-gradient(180deg, var(--wall-speck-1), var(--wall-shade-3)), var(--bg-2);
+  color: var(--on-bg); white-space: nowrap;
+  box-shadow: inset 0 0 0 5px var(--wall-shade-4), 0 8px 18px var(--wall-shade-2);
+}
+.wall-timer-pill.wall-timer-more { padding: 0 22px; font-size: 28px; }
+.wall-timer-ring {
+  --p: 0;
+  position: relative; flex: none; width: 50px; height: 50px; border-radius: 50%;
+  background: conic-gradient(var(--on-accent) calc(var(--p) * 1%), color-mix(in srgb, var(--on-bg) 20%, transparent) 0);
+}
+.wall-timer-ring::before { content: ""; position: absolute; inset: 8px; border-radius: 50%; background: var(--bg-2); }
+/* A pill cuts its name at 150 px on purpose, to keep the row to its pills: the list is where a whole name is read (ISC-209). */
+.wall-timer-name { font-size: 29px; font-weight: 600; max-width: 150px; overflow: clip; text-overflow: ellipsis; }
+.wall-timer-soon { font-size: 24px; font-style: italic; color: var(--on-bg-2); }
+.wall-timer-left { min-width: 92px; text-align: right; font-size: 40px; font-variant-numeric: tabular-nums; color: var(--on-accent); }
+/* The last minute: a brighter rim, the word "soon" in the pill, and a nudge where motion is welcome. */
+.wall-timer-pill[data-soon="true"] { border-color: var(--wall-foil); }
+
+/* ---------- the card that drops in when a timer is set (ISC-112) ---------- */
+.wall-timer-pop {
+  position: absolute; z-index: 110; top: 150px; left: 0; right: 0; margin: 0 auto;
+  box-sizing: border-box; width: max-content; min-width: 640px; max-width: 1400px; padding: 26px 60px 30px;
+  border-radius: 18px; text-align: center; pointer-events: none;
+  background: var(--surface); color: var(--ink);
+  box-shadow: 0 0 0 3px var(--line), 0 0 0 11px var(--wall-shade-3), 0 30px 70px var(--wall-shade-2);
+  animation: wall-timer-drop .35s ease-out;
+}
+.wall-timer-pop-label { display: block; font-size: 24px; letter-spacing: .3em; text-transform: uppercase; color: var(--gold-ink); font-weight: 700; }
+.wall-timer-pop-name { display: block; margin-top: 6px; font-size: 64px; font-weight: 600; line-height: 1.1; overflow-wrap: anywhere; }
+.wall-timer-pop-time { display: block; font-style: normal; font-size: 132px; line-height: 1; font-variant-numeric: tabular-nums; color: var(--accent-ink); }
+
+/* ---------- the list of every timer (ISC-117, ISC-118) ----------
+   The card hugs its rows and sits centred on the stage, as the approved
+   mockup's does: three timers make a card of 30 + 80 + 3 x 118 + 20 + 80 + 34
+   = 598 px, with the header's pills and clock showing above it. Rows are a
+   fixed height and a page holds six, so a full page is 952 px, inside the
+   card's 960 px cap and the stage. Nothing scrolls. */
+.wall-timer-list { position: absolute; inset: 0; z-index: 45; display: grid; place-items: center; pointer-events: auto; }
+.wall-timer-backdrop {
+  position: absolute; inset: 0; margin: 0; padding: 0; border: 0; background: var(--backdrop);
+  cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+.wall-timer-list-card {
+  position: relative; box-sizing: border-box; width: 1240px; max-height: 960px;
+  padding-top: 30px; padding-bottom: 34px; padding-left: 48px; padding-right: 48px;
+  border-radius: 18px; overflow: clip; background: var(--surface); color: var(--ink);
+  box-shadow: 0 0 0 3px var(--line), 0 0 0 11px var(--wall-shade-3), 0 30px 70px var(--wall-shade-2);
+}
+.wall-timer-list-head {
+  display: flex; align-items: center; gap: 22px; height: 80px;
+  font-size: 30px; letter-spacing: .3em; text-transform: uppercase; color: var(--gold-ink); font-weight: 700;
+}
+.wall-timer-list-title { flex: 1; }
+.wall-timer-list-page { letter-spacing: .06em; text-transform: none; font-weight: 400; color: var(--ink-2); }
+.wall-timer-list-button {
+  height: 72px; min-width: 120px; margin: 0; padding: 0 30px; border-radius: 999px;
+  border: 2px solid var(--gold); background: var(--surface-2); color: var(--ink); cursor: pointer; touch-action: manipulation;
+  font-size: 30px; font-weight: 600; letter-spacing: normal; text-transform: none;
+}
+.wall-timer-list-button:disabled { opacity: .45; cursor: default; }
+.wall-timer-rows { max-height: 708px; overflow: clip; }
+.wall-timer-row { box-sizing: border-box; height: 118px; display: flex; align-items: center; gap: 28px; border-bottom: 1.5px solid var(--surface-3); }
+.wall-timer-row:last-child { border-bottom: 0; }
+.wall-timer-row b { flex: 1; min-width: 0; font-size: 54px; font-weight: 600; white-space: nowrap; overflow: clip; text-overflow: ellipsis; }
+/* A name too long for that one line (the page measures it, ISC-209) takes two lines at a smaller size, then its
+   ellipsis: 2 x 1.15 x 38 = 87 px, inside the row's 118. The max-height is the same two lines, for a browser that
+   ignores the clamp. */
+.wall-timer-row b[data-long="true"] {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; max-height: 2.3em;
+  font-size: 38px; line-height: 1.15; white-space: normal; overflow-wrap: anywhere;
+}
+.wall-timer-row i { font-style: normal; font-size: 84px; line-height: 1; font-variant-numeric: tabular-nums; color: var(--accent-ink); }
+.wall-timer-row em { flex: none; width: 200px; font-style: normal; font-size: 30px; white-space: nowrap; color: var(--ink-2); }
+.wall-timer-row-cancel {
+  flex: none; height: 72px; min-width: 140px; margin: 0; padding: 0 26px; border-radius: 999px;
+  border: 2px solid var(--gold); background: var(--surface-2); color: var(--ink);
+  font-size: 28px; font-weight: 600; cursor: pointer; touch-action: manipulation;
+}
+.wall-timer-row-cancel:disabled { opacity: .45; cursor: default; }
+.wall-timer-ring.wall-timer-ring-big {
+  width: 76px; height: 76px;
+  background: conic-gradient(var(--accent) calc(var(--p) * 1%), var(--surface-3) 0);
+}
+.wall-timer-ring.wall-timer-ring-big::before { inset: 11px; background: var(--surface); }
+.wall-timer-hint { box-sizing: border-box; margin-top: 20px; margin-bottom: 0; height: 80px; overflow: clip; font-size: 28px; line-height: 1.25; text-align: center; color: var(--ink-2); }
+
+/* ---------- a timer is done: the whole screen until it is stopped (ISC-120, ISC-125) ----------
+   It comes and goes by mounting: no exit fade can hold it past Stop's 500 ms. */
+.wall-timer-done { position: absolute; inset: 0; z-index: 120; display: grid; place-items: center; pointer-events: auto; }
+.wall-timer-done-scrim { position: absolute; inset: 0; background: var(--backdrop); }
+.wall-timer-done-light { position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 0 18px var(--pat-glow-2), inset 0 0 160px 40px var(--pat-wash); }
+.wall-timer-done-card {
+  position: relative; box-sizing: border-box; width: 1240px; max-height: 1000px; overflow: clip;
+  padding: 40px 60px 44px; border-radius: 22px; text-align: center; background: var(--surface); color: var(--ink);
+  box-shadow: 0 0 0 4px var(--line), 0 0 0 14px var(--wall-shade-1), 0 40px 90px var(--wall-shade-2);
+  animation: wall-timer-arrive .3s ease-out;
+}
+.wall-timer-bell {
+  display: block; margin: 0 auto; width: 116px; height: 116px; transform-origin: 50% 10%;
+  fill: none; stroke: var(--gold-ink); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round;
+}
+/* The names are what gives way, never STOP (ISC-186): at most three lines (four at the long size), cut with an
+   ellipsis. The max-height is the same lines, so a browser that ignores the clamp still cuts them there. With the
+   names at their tallest, the bell, the words, STOP and two lines of "or say Stop" still fit the card's 1000 px. */
+.wall-timer-done-name {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; max-height: 3.15em; overflow: clip;
+  font-size: 116px; font-weight: 600; line-height: 1.05; overflow-wrap: anywhere;
+}
+.wall-timer-done-name[data-long="true"] { font-size: 76px; -webkit-line-clamp: 4; max-height: 4.2em; }
+.wall-timer-done-is { display: block; margin-top: 4px; font-size: 60px; line-height: 1.2; color: var(--ink-2); }
+.wall-timer-stop {
+  display: block; margin: 28px auto 0; width: 640px; height: 176px; padding: 0;
+  border-radius: 22px; border: 3px solid var(--line); background: var(--accent); color: var(--surface);
+  font-size: 84px; font-weight: 600; letter-spacing: .22em; cursor: pointer; touch-action: manipulation;
+  box-shadow: inset 0 0 0 8px var(--wall-shade-1), 0 14px 30px var(--wall-shade-2);
+}
+.wall-timer-done-say { margin: 18px 0 0; font-size: 34px; line-height: 1.2; color: var(--ink-2); }
+
+/* ---------- the quiet notice after an alarm nobody stopped (ISC-141, ISC-155) ----------
+   A cream tag in the header row, first in line before the pills and the
+   pills' own height, so it covers no card. It paints cream, so its words take
+   the ink; its still bell and the word "finished" tell it from a running
+   timer, never its colour alone. No dimming, no light, nothing that moves.
+   The whole tag is the control that puts it away. */
+.wall-timer-missed {
+  flex: none; box-sizing: border-box; height: 76px; min-height: 76px; max-width: 440px; margin: 0; padding: 0 22px 0 14px;
+  display: flex; align-items: center; gap: 12px; text-align: left; white-space: nowrap;
+  border: 2px solid var(--line); border-radius: 14px; cursor: pointer; touch-action: manipulation;
+  background: var(--surface); color: var(--ink);
+  box-shadow: inset 0 0 0 4px var(--surface-2), 0 8px 18px var(--wall-shade-2);
+}
+.wall-timer-mark { flex: none; width: 44px; height: 44px; fill: none; stroke: var(--gold-ink); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.wall-timer-missed-words { display: block; min-width: 0; overflow: clip; }
+/* Only the name gives way: it is cut with an ellipsis before the word "finished", which never shrinks (ISC-212). */
+.wall-timer-missed-name { display: flex; column-gap: .25em; font-size: 26px; font-weight: 600; line-height: 1.15; }
+.wall-timer-missed-who { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: clip; text-overflow: ellipsis; }
+.wall-timer-missed-done { flex: none; white-space: nowrap; }
+.wall-timer-missed-when { display: block; font-size: 20px; line-height: 1.2; color: var(--ink-2); overflow: clip; text-overflow: ellipsis; }
+
+.wall-timer-pill:focus-visible,
+.wall-timer-stop:focus-visible,
+.wall-timer-missed:focus-visible,
+.wall-timer-list-button:focus-visible,
+.wall-timer-row-cancel:focus-visible { outline: 3px solid var(--gold); outline-offset: 4px; }
+
+/* ---------- motion, only for those who have not asked for less ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  .wall-timer-pill[data-soon="true"] { animation: wall-timer-nudge 1s ease-in-out infinite; }
+  .wall-timer-bell { animation: wall-timer-swing .5s ease-in-out infinite alternate; }
+  .wall-timer-done-light { animation: wall-timer-throb .55s ease-in-out infinite alternate; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wall-timer-pop,
+  .wall-timer-done-card { animation: none; }
+}
+@keyframes wall-timer-drop { from { opacity: 0; transform: translateY(-30px); } }
+@keyframes wall-timer-arrive { from { opacity: 0; transform: scale(.96); } }
+@keyframes wall-timer-nudge { 50% { transform: scale(1.05); } }
+@keyframes wall-timer-swing { from { transform: rotate(-16deg); } to { transform: rotate(16deg); } }
+@keyframes wall-timer-throb { to { opacity: .25; } }

@@ -1,0 +1,5 @@
+# The nightly backup commits export/ (prayer, letters, narrations, scriptorium, tasks, telly, audio): the family's
+# data, not source. Marking it generated keeps it out of the independent review's diff (LifeOS Review.ts honors
+# linguist-generated through `git check-attr`), so the reviewer never reads it and a finding in an export can
+# never block a deploy. Code paths stay reviewed.
+export/** linguist-generated=true

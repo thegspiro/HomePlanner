@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Wind">
+<title>Wind</title>
+<g stroke-linecap="round" stroke-linejoin="round">
+<path d="M 5.0 22.0L34.2 21.7C44.1 22.0 44.8 9.7 37.1 9.8C31.1 9.9 30.8 17.0 35.7 16.9" fill="none" stroke="#2a1420" stroke-width="4.4"/>
+<path d="M 5.0 22.0L34.2 21.7C44.1 22.0 44.8 9.7 37.1 9.8C31.1 9.9 30.8 17.0 35.7 16.9" fill="none" stroke="#4fa79b" stroke-width="2.2"/>
+<path d="M 2.7 33.8L46.2 33.7C58.2 33.9 58.1 47.9 48.2 48.2C42.1 47.7 41.8 41.2 47.2 41.0" fill="none" stroke="#2a1420" stroke-width="4.4"/>
+<path d="M 2.7 33.8L46.2 33.7C58.2 33.9 58.1 47.9 48.2 48.2C42.1 47.7 41.8 41.2 47.2 41.0" fill="none" stroke="#4fa79b" stroke-width="2.2"/>
+<path d="M 8.7 46.0L26.8 45.7C35.0 46.1 34.7 55.9 29.3 56.2" fill="none" stroke="#2a1420" stroke-width="4.4"/>
+<path d="M 8.7 46.0L26.8 45.7C35.0 46.1 34.7 55.9 29.3 56.2" fill="none" stroke="#4fa79b" stroke-width="2.2"/>
+<path d="M 46.1 9.3C53.7 2.7 62.3 6.2 59.0 14.7C56.3 21.7 47.0 20.8 45.8 8.7 Z" fill="#d39a55" transform="translate(0.7 0.55)"/>
+<path d="M 46.1 9.3C53.7 2.7 62.3 6.2 59.0 14.7C56.3 21.7 47.0 20.8 45.8 8.7 Z" fill="none" stroke="#2a1420" stroke-width="1.8"/>
+<path d="M 47.3 11.3C51.2 12.8 53.9 14.1 58.2 13.0" fill="none" stroke="#7d4a22" stroke-width="1.2"/>
+<path d="M 55.7 24.6Q56.4 27.6 59.5 28.2Q56.5 29.0 56.3 31.2Q55.5 28.5 52.7 28.0Q55.1 27.5 56.3 24.9 Z" fill="#e4b445" transform="translate(0.7 0.55)"/>
+<path d="M 55.7 24.6Q56.4 27.6 59.5 28.2Q56.5 29.0 56.3 31.2Q55.5 28.5 52.7 28.0Q55.1 27.5 56.3 24.9 Z" fill="none" stroke="#2a1420" stroke-width="1"/>
+</g>
+</svg>

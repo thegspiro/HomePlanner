@@ -1,0 +1,77 @@
+/* ============================================================
+   THE KITCHEN WALL — the home board's new places
+   (run ISA wall-kit, build plan A-R2, ISC-102;
+   approved mockup beats-1-home.html at ?state=fullest).
+
+   Every rule here applies only to a place a lane has switched on: a
+   .wall-place box exists only then, and the board names the places that
+   are on in the stage's data-places. While every lane is off nothing here matches,
+   and the board is exactly as wall.css draws it. The numbers are
+   home/places.ts's, and test/wall-beats-places.test.ts holds the two
+   to each other.
+
+   A place is a fixed box its lane fills. It clips what overflows it,
+   with a margin for a pill's keyline and shadow. Tokens only; nothing
+   transitions a colour; no text set here is under 20 px.
+   ============================================================ */
+
+.wall-place { display: block; min-width: 0; overflow: clip; overflow-clip-margin: 12px; }
+
+/* ---------- the header: the Timer control and the weather ---------- */
+/* The gap only while a place is in the row: a weather that has stepped out for the timers (two or more running, or
+   the quiet notice, weather/HeaderRoom.tsx) leaves the header exactly as with no weather on. */
+.wall:is([data-places~="weather"], [data-places~="timer"]) .wall-header:has(> .wall-place) { gap: 22px; }
+.wall-header > .wall-place[data-place="timer"] {
+  flex: none; display: flex; align-items: center; min-width: 80px; max-width: 240px; height: 80px;
+}
+.wall-header > .wall-place[data-place="weather"] {
+  flex: none; display: flex; align-items: center; width: 340px; height: 104px;
+}
+/* With the weather on and timers running, the house date sits under THE BURROW in its capitals. */
+.wall[data-places~="weather"] .wall-word small:not(.wall-lost) { text-transform: uppercase; }
+
+/* ---------- Today: the faces in each row, the dinner at the foot ---------- */
+.wall[data-places~="people"] .wall-ev { gap: 16px; align-items: center; }
+.wall-ev > .wall-place[data-place="people"] { flex: none; display: flex; align-items: center; width: 120px; height: 54px; }
+.wall-ev-past > .wall-place[data-place="people"] { height: 48px; }
+/* The dinner sits over the Today card's foot, inside its padding; the card's rows end above it. */
+.wall[data-places~="dinner"] .wall-today { padding-bottom: 92px; }
+.wall-home > .wall-place[data-place="dinner"] {
+  position: absolute; left: 76px; top: 460px; width: 636px; height: 66px; display: flex; align-items: center; padding-top: 12px;
+  border-top: 1.5px solid var(--surface-3);
+}
+
+/* ---------- Tasks: each child's Burrow Koin, the countdown at the foot ---------- */
+/* With her balance under her name the ring is a little smaller and her count rides on a ribbon over its foot. */
+.wall-tasks[data-koin="true"] { padding: 24px 22px 20px; }
+.wall-tasks[data-koin="true"] .wall-label { padding: 0 10px; }
+.wall-tasks[data-koin="true"] .wall-girls { gap: 16px 0; margin-top: 16px; }
+.wall-tasks[data-koin="true"] .wall-ring { width: 132px; height: 132px; margin-bottom: 0; }
+.wall-tasks[data-koin="true"] .wall-ring::before { inset: 9px; }
+.wall-tasks[data-koin="true"] .wall-girl-count {
+  order: 1; position: relative; z-index: 1; display: flex; align-items: center; height: 34px; margin-top: -22px; padding: 0 14px;
+  border-radius: 6px; background: var(--surface); box-shadow: 0 0 0 2px var(--gold); font-size: 22px; line-height: 1; white-space: nowrap;
+}
+.wall-tasks[data-koin="true"] .wall-girl b { order: 2; margin-top: 6px; line-height: 1.1; }
+.wall-tasks[data-koin="true"] .wall-girl > .wall-place[data-place="koin"] {
+  order: 3; display: flex; justify-content: center; align-items: center; width: 160px; height: 52px; margin-top: 6px;
+}
+/* While her coins arrive they fall from over her ring, as the approved mockup draws them (the lead's call,
+   2026-11-22 15:41): for the arrival alone her Koin place stops clipping and sits above the ring. Outside an
+   arrival it clips as every place does, and nothing else is unclipped. */
+.wall-tasks[data-koin="true"] .wall-girl > .wall-place[data-place="koin"]:has(.wall-koin-arrive) { overflow: visible; position: relative; z-index: 2; }
+.wall-tasks > .wall-place[data-place="countdown"] {
+  flex: none; display: flex; align-items: center; height: 62px; margin-top: auto; padding-top: 14px;
+  border-top: 1.5px solid var(--surface-3);
+}
+
+/* ---------- the note, pinned beside the photo, which narrows to make room ---------- */
+.wall-home > .wall-place[data-place="note"] {
+  position: absolute; left: 1342px; top: 182px; width: 228px; height: 270px; transform: rotate(-2.4deg);
+  overflow-clip-margin: 24px;
+}
+.wall[data-places~="note"] .wall-photo { left: 1584px; top: 156px; width: 292px; height: 376px; transform: rotate(1.6deg); }
+.wall[data-places~="note"] .wall-pic { inset: 14px 14px 88px; }
+.wall[data-places~="note"] .wall-cap { display: block; left: 18px; right: 14px; bottom: 14px; }
+.wall[data-places~="note"] .wall-cap b { display: block; line-height: 1.1; }
+.wall[data-places~="note"] .wall-cap span { display: block; font-size: 22px; }

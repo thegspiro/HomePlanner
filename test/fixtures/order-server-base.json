@@ -1,0 +1,24 @@
+{
+  "source": "feature/recitation at 4d06d43, recaptured with renamed rehearsal fixture in fix round 2; esc:1 header added per export-text-escaping brief approved by orchestrator",
+  "plan": {
+    "rows": [
+      {
+        "note_id": "note_aaa_family",
+        "card_id": "card_e071479f9aa9a43609d9",
+        "template": "read",
+        "level": 0,
+        "max_level": 5,
+        "state": 0,
+        "leech": 0,
+        "deck_id": "deck_d34a569ab7aaa54dacd7"
+      }
+    ],
+    "fresh": 1,
+    "review": 0,
+    "backlog": 0,
+    "leeches": 0,
+    "used": 1,
+    "budgetSpent": true
+  },
+  "ordinaryExport": "# Order-server rehearsal fixture\n\n\n\n<!-- esc:1 -->\n<!-- kind:verse deck-slug:order-server-rehearsal-fixture -->\n\n## She Walks in Beauty · stanza 1\n\n<!-- kind:verse masks:W1sxOF0sWzE4LDM5XSxbMSwxOCwzOV0sWzEsOSwxOCwzOV0sWzMwLDMxLDMyLDMzLDM0LDM1LDM2LDM3LDM4LDM5XSxbMjAsMjEsMjIsMjMsMjQsMjUsMjYsMjcsMjgsMjksMzAsMzEsMzIsMzMsMzQsMzUsMzYsMzcsMzgsMzldLFs4LDksMTAsMTEsMTIsMTMsMTQsMTUsMTYsMTcsMTgsMTksMjAsMjEsMjIsMjMsMjQsMjUsMjYsMjcsMjgsMjksMzAsMzEsMzIsMzMsMzQsMzUsMzYsMzcsMzgsMzldXQ -->\n\nShe walks in beauty, like the night\nOf cloudless climes and starry skies;\nAnd all that's best of dark and bright\nMeet in her aspect and her eyes;\nThus mellowed to that tender light\nWhich heaven to gaudy day denies.\n\n## She Walks in Beauty · stanza 2\n\n<!-- kind:verse masks:W1syMV0sWzEsMjFdLFsxLDIxLDM2XSxbMSwxMiwyMSwzNl0sWzI4LDI5LDMwLDMxLDMyLDMzLDM0LDM1LDM2XSxbMTgsMTksMjAsMjEsMjIsMjMsMjQsMjUsMjYsMjcsMjgsMjksMzAsMzEsMzIsMzMsMzQsMzUsMzZdLFs3LDgsOSwxMCwxMSwxMiwxMywxNCwxNSwxNiwxNywxOCwxOSwyMCwyMSwyMiwyMywyNCwyNSwyNiwyNywyOCwyOSwzMCwzMSwzMiwzMywzNCwzNSwzNl1d -->\n\nOne shade the more, one ray the less,\nHad half impaired the nameless grace\nWhich waves in every raven tress,\nOr softly lightens o'er her face;\nWhere thoughts serenely sweet express,\nHow pure, how dear their dwelling-place.\n\n## She Walks in Beauty · stanza 3\n\n<!-- kind:verse masks:W1syM10sWzIzLDQxXSxbMywyMyw0MV0sWzMsMjMsMzIsNDFdLFszMSwzMiwzMywzNCwzNSwzNiwzNywzOCwzOSw0MCw0MV0sWzIxLDIyLDIzLDI0LDI1LDI2LDI3LDI4LDI5LDMwLDMxLDMyLDMzLDM0LDM1LDM2LDM3LDM4LDM5LDQwLDQxXSxbOCw5LDEwLDExLDEyLDEzLDE0LDE1LDE2LDE3LDE4LDE5LDIwLDIxLDIyLDIzLDI0LDI1LDI2LDI3LDI4LDI5LDMwLDMxLDMyLDMzLDM0LDM1LDM2LDM3LDM4LDM5LDQwLDQxXV0 -->\n\nAnd on that cheek, and o'er that brow,\nSo soft, so calm, yet eloquent,\nThe smiles that win, the tints that glow,\nBut tell of days in goodness spent,\nA mind at peace with all below,\nA heart whose love is innocent!\n"
+}

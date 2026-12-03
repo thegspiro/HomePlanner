@@ -1,0 +1,155 @@
+/* ============================================================
+   THE KITCHEN WALL — starting a timer by touch (run ISA
+   wall-kit F11; approved mockups beats-1-home.html,
+   the header's TIMER, and beats-8-timer.html, the sheet).
+
+   The header button paints the jewel ground in the pills' own look, so
+   its word takes --on-*; the sheet paints cream, so its words take
+   --ink*. A chosen name is a thicker rim, a lift and a tick badge, with
+   the words at the top saying it too, never a colour alone. Every colour
+   is a token; nothing transitions a colour; no text is under 20 px;
+   everything a finger presses is 64 px or more.
+
+   Stacking, on the stage: the scrim (43) and the sheet (44) sit under the
+   timers' list (45), Pat (50) and the "Timer set" and done cards (110,
+   120), so a ringing timer always shows over the sheet.
+   ============================================================ */
+
+/* ---------- the header button ---------- */
+.wall-ts-button {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 12px;
+  width: 240px; height: 80px; margin: 0; padding: 0 22px 0 14px; position: relative;
+  border-radius: 999px; border: 2px solid var(--line); cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+  background: linear-gradient(180deg, var(--wall-speck-1), var(--wall-shade-3)), var(--bg-2);
+  color: var(--on-bg); font: inherit; white-space: nowrap; user-select: none;
+  box-shadow: inset 0 0 0 5px var(--wall-shade-4), 0 8px 18px var(--wall-shade-2);
+}
+.wall-ts-button > b { font-size: 30px; font-weight: 600; letter-spacing: .14em; }
+.wall-ts-button[data-beside="true"] { width: 80px; padding: 0; gap: 0; }
+.wall-ts-plus {
+  position: absolute; right: 4px; bottom: 4px; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%;
+  background: var(--on-accent); color: var(--bg-2); box-shadow: 0 0 0 2px var(--bg-2);
+  font-family: var(--wall-serif); font-size: 28px; font-style: normal; font-weight: 700; line-height: 1;
+}
+.wall-ts-button:focus-visible { outline: 3px solid var(--on-accent); outline-offset: 4px; }
+
+/* ---------- the sheet over the board ---------- */
+.wall-ts { position: absolute; inset: 0; z-index: 43; pointer-events: auto; }
+.wall-ts-scrim {
+  position: absolute; inset: 0; margin: 0; padding: 0; border: 0; background-color: var(--backdrop);
+  cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+.wall-ts-sheet {
+  position: absolute; z-index: 44; left: 96px; top: 154px; width: 1728px; height: 878px; box-sizing: border-box;
+  display: flex; flex-direction: column; padding: 30px 48px; overflow: clip;
+  border-radius: 16px; background: var(--surface); color: var(--ink); font-family: var(--wall-serif);
+  box-shadow: 0 0 0 3px var(--line), 0 0 0 11px var(--wall-shade-3), 0 30px 70px var(--wall-shade-2);
+}
+.wall-ts-sheet::before {
+  content: ""; position: absolute; inset: 10px; border: 1.5px solid var(--line-soft); border-radius: 10px; pointer-events: none;
+}
+/* No weight of its own (:where), so each button's own rule below sets its size. */
+.wall-ts-sheet :where(button) { font: inherit; margin: 0; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none; }
+.wall-ts-sheet :where(button:disabled) { cursor: default; }
+
+.wall-ts-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 24px; height: 76px; }
+.wall-ts-title {
+  min-width: 0; display: flex; align-items: center; gap: 18px; margin: 0;
+  font-size: 34px; font-weight: 700; letter-spacing: .3em; text-transform: uppercase; color: var(--gold-ink); white-space: nowrap;
+}
+.wall-ts-title > em { min-width: 0; font-style: normal; font-size: 26px; font-weight: 400; letter-spacing: .02em; text-transform: none; color: var(--ink-2); }
+.wall-ts-title > em.wall-ts-problem {
+  display: flex; align-items: center; gap: 12px; white-space: normal; font-size: 24px; line-height: 1.15; color: var(--ink);
+}
+.wall-ts-problem-mark {
+  flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%;
+  border: 3px solid var(--accent-ink); color: var(--accent-ink); font-size: 26px; font-weight: 700; letter-spacing: 0;
+}
+.wall-ts-close {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 14px; min-width: 72px; min-height: 72px; padding: 0 32px;
+  border: 3px solid var(--gold); border-radius: 16px; background: var(--surface-2); color: var(--ink);
+  font-size: 30px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase;
+}
+.wall-ts-close svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 3.4; stroke-linecap: round; }
+
+.wall-ts-body { flex: 1; min-height: 0; display: flex; gap: 40px; margin-top: 14px; }
+.wall-ts-left { flex: none; width: 1040px; display: flex; flex-direction: column; }
+.wall-ts-step {
+  display: flex; align-items: baseline; gap: 14px; margin: 0;
+  font-size: 24px; font-weight: 700; letter-spacing: .26em; text-transform: uppercase; color: var(--gold-ink); white-space: nowrap;
+}
+.wall-ts-step > i {
+  flex: none; align-self: center; display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 50%;
+  background: var(--gold-ink); color: var(--surface); font-style: normal; font-size: 24px; letter-spacing: 0;
+}
+.wall-ts-step > em { font-style: normal; font-size: 24px; font-weight: 400; letter-spacing: .02em; text-transform: none; color: var(--ink-2); }
+.wall-ts-grid { display: grid; grid-template-columns: repeat(5, 196px); gap: 14px 15px; margin-top: 14px; }
+.wall-ts-gap { flex: none; height: 28px; }
+
+/* a name: its picture and its word */
+.wall-ts-name {
+  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  height: 122px; padding: 0 8px; border-radius: 18px; border: 2px solid var(--line-soft); background: var(--surface-2); color: var(--ink);
+}
+.wall-ts-name .wall-kit-picture { flex: none; width: 66px; height: 66px; }
+.wall-ts-name > b { font-size: 27px; font-weight: 600; line-height: 1.1; white-space: nowrap; }
+.wall-ts-name[aria-pressed="true"] {
+  border: 4px solid var(--accent-ink); background: var(--surface); top: -4px; box-shadow: 0 8px 16px var(--wall-shade-1);
+}
+.wall-ts-tick {
+  position: absolute; right: -10px; top: -10px; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%;
+  background: var(--accent); border: 2px solid var(--surface);
+}
+.wall-ts-tick::before {
+  content: ""; width: 42%; height: 22%; border: solid var(--surface); border-width: 0 0 3px 3px; transform: rotate(-45deg) translate(1px, -1px);
+}
+
+/* a length: a little clock face filled to it, and its number */
+.wall-ts-length {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; height: 150px;
+  border-radius: 20px; border: 3px solid var(--gold); background: var(--surface); color: var(--ink);
+  box-shadow: inset 0 -5px 0 color-mix(in srgb, var(--gold-ink) 12%, transparent), 0 4px 10px var(--wall-shade-1);
+}
+.wall-ts-length > b { font-size: 50px; font-weight: 600; line-height: 1; font-variant-numeric: lining-nums; white-space: nowrap; }
+.wall-ts-length > b small { margin-left: 6px; font-size: 26px; font-weight: 600; color: var(--ink-2); }
+.wall-ts-dial { display: block; flex: none; width: 62px; height: 62px; }
+.wall-ts-dial-face { fill: var(--surface-2); stroke: var(--gold-ink); stroke-width: 2.4; }
+.wall-ts-dial-fill { fill: var(--gold); }
+.wall-ts-dial-tick { stroke: var(--gold-ink); stroke-width: 2.2; stroke-linecap: round; }
+.wall-ts-dial-more { fill: none; stroke: var(--gold-ink); stroke-width: 2.4; stroke-dasharray: 4 4; }
+.wall-ts-sheet :is(.wall-ts-name, .wall-ts-length):disabled { opacity: .55; }
+.wall-ts-sheet :is(.wall-ts-name, .wall-ts-length, .wall-ts-start, .wall-ts-close):focus-visible { outline: 3px solid var(--accent-ink); outline-offset: 4px; }
+
+/* typing a length: the wall's number pad, fitted to the column (its keys 76 px tall, three across, as the mockup's) */
+.wall-ts-right {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: stretch; padding: 18px 28px 16px;
+  border-radius: 20px; background: var(--surface-2); box-shadow: inset 0 0 0 2px var(--line-soft);
+}
+.wall-ts-right .wall-kit-pad {
+  width: 100%; height: auto; padding: 0; align-items: stretch; border-radius: 0; background: none; box-shadow: none;
+}
+.wall-ts-right .wall-kit-pad::before { display: none; }
+.wall-ts-right .wall-kit-pad-head { font-size: 24px; line-height: 1.2; }
+.wall-ts-right .wall-kit-number {
+  justify-content: center; height: 108px; margin: 12px 0 0; padding-top: 6px; box-sizing: border-box; align-items: center;
+  border-radius: 16px; background: var(--surface); box-shadow: inset 0 0 0 2px var(--gold);
+}
+.wall-ts-right .wall-kit-number b { font-size: 76px; line-height: 1; }
+.wall-ts-right .wall-kit-number span { font-size: 32px; }
+.wall-ts-right .wall-kit-pad-keys { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 76px; column-gap: 12px; row-gap: 12px; margin-top: 14px; }
+.wall-ts-right .wall-kit-pad-key { height: 76px; font-size: 40px; font-weight: 600; background: var(--surface); }
+.wall-ts-right .wall-kit-pad-key.is-word { font-size: 24px; letter-spacing: .06em; }
+.wall-ts-right .wall-kit-pad-note { min-height: 0; margin: 6px 0 0; font-size: 22px; }
+.wall-ts-right .wall-kit-pad-note:empty { display: none; }
+.wall-ts-start {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; width: 100%; min-height: 104px; margin-top: 12px; padding: 0 20px;
+  border-radius: 20px; border: 3px dashed var(--gold); background: transparent; color: var(--ink-2); line-height: 1.05;
+}
+.wall-ts-start > b { font-size: 34px; font-weight: 700; letter-spacing: .14em; }
+.wall-ts-start > span { font-size: 26px; font-weight: 600; letter-spacing: .02em; white-space: nowrap; }
+.wall-ts-start[data-go="true"] {
+  border: 3px solid var(--line); background: var(--accent); color: var(--surface); box-shadow: inset 0 0 0 4px var(--wall-shade-4);
+}
+.wall-ts-start[data-go="true"] > b { font-size: 44px; letter-spacing: .2em; }
+.wall-ts-start[data-go="true"]:disabled { opacity: .7; }
+.wall-ts-hint { margin: 10px 0 0; font-size: 22px; line-height: 1.25; color: var(--ink-2); text-align: center; }

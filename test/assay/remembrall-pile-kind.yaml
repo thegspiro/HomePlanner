@@ -1,0 +1,259 @@
+# ISC-62: for ten verses Alex piled by hand in the Family Verses deck file,
+# the pile the Burrow's builder makes is judged the same kind of pile as his for
+# at least eight. Generated from test/fixtures/remembrall-pile-kind.json and the builder
+# (server/modules/scriptorium/study/pile.ts) at the commit that wrote it; regenerate both together.
+# The deterministic half is test/remembrall-pile-kind.test.ts. His first-letters card is left out
+# and so are meaning cards (P7b).
+name: remembrall-pile-kind
+type: capability
+pass_threshold: 0.8
+trials: 1
+system_prompt: |
+  You compare two piles of memory cards made for one Bible verse. A pile is the same kind as another when
+  it is built the same way: one cloze note blanking single words one card at a time, one blanking short
+  phrases, usually one blanking bigger pieces (clauses or half-sentences), a reference-to-verse card with
+  its reverse, and one or two "What verse is this?" cards showing part of the verse. Exact words and
+  exact counts do not matter; a missing kind of card, a blank that splits a word, or a card that hides
+  only a joining word (the, of, and, a, to, in, for, but, or) does. Answer with one word first, SAME or
+  DIFFERENT, then one sentence why.
+cases:
+  - id: psalm-9-1
+    prompt: |
+      Verse: Psalm 9:1: I will praise thee, O LORD, with my whole heart; I will shew forth all thy marvellous works.
+      
+      Alex's hand-made pile:
+      - cloze note (words), one card per blank: [praise] [LORD] [whole] [heart] [shew] [forth] [marvellous] [works]
+      - cloze note (phrases), one card per blank: [I will praise thee] [O LORD] [my whole heart] [I will shew forth all thy marvellous works]
+      - cloze note (phrases), one card per blank: [I will praise thee, O LORD, with my whole heart] [I will shew forth all thy marvellous works]
+      - the reference (with a picture) on the front, the verse on the back, and its reverse card
+      - "What verse is this?" showing: I will praise thee, O LORD, with my whole heart
+      - "What verse is this?" showing: I will shew forth all thy marvellous works
+      
+      The Burrow's built pile:
+      - cloze note (words), one card per blank: [praise] [LORD] [whole] [heart] [shew] [forth] [marvellous] [works]
+      - cloze note (phrases), one card per blank: [I will praise thee] [O LORD] [my whole heart] [I will shew forth all thy marvellous works]
+      - cloze note (phrases), one card per blank: [I will praise thee, O LORD, with my whole heart] [I will shew forth all thy marvellous works]
+      - the reference (with a picture) on the front, the verse on the back, and its reverse card
+      - "What verse is this?" showing: I will praise thee, O LORD, with my whole heart
+      - "What verse is this?" showing: I will shew forth all thy marvellous works
+      
+      Is the Burrow's pile the same kind of pile as Alex's?
+    assert:
+      - type: starts-with
+        value: "SAME"
+  - id: titus-2-2
+    prompt: |
+      Verse: Titus 2:2: That the aged men be sober, grave, temperate, sound in faith, in charity, in patience.
+      
+      Alex's hand-made pile:
+      - cloze note (words), one card per blank: [aged] [men] [sober] [grave] [temperate] [sound] [faith] [charity] [patience]
+      - cloze note (phrases), one card per blank: [aged men be sober] [grave] [temperate] [sound in faith] [charity] [patience]
+      - cloze note (phrases), one card per blank: [That the aged men be sober, grave] [temperate, sound in faith, in charity, in patience]
+      - the reference (with a picture) on the front, the verse on the back, and its reverse card
+      - "What verse is this?" showing: That the aged men be sober, grave
+      - "What verse is this?" showing: temperate, sound in faith, in charity, in patience
+      
+      The Burrow's built pile:
+      - cloze note (words), one card per blank: [aged] [men] [sober] [grave] [temperate] [sound] [faith] [charity] [patience]
+      - cloze note (phrases), one card per blank: [aged men be sober] [grave] [temperate] [sound in faith] [charity] [patience]
+      - cloze note (phrases), one card per blank: [That the aged men be sober, grave] [temperate, sound in faith, in charity, in patience]
+      - the reference (with a picture) on the front, the verse on the back, and its reverse card
+      - "What verse is this?" showing: That the aged men be sober, grave
+      - "What verse is this?" showing: temperate, sound in faith, in charity, in patience
+      
+      Is the Burrow's pile the same kind of pile as Alex's?
+    assert:
+      - type: starts-with
+        value: "SAME"
+  - id: psalm-19-14
+    prompt: |
+      Verse: Psalm 19:14: Let the words of my mouth, and the meditation of my heart, be acceptable in thy sight, O LORD, my strength, and my redeemer.
+      
+      Alex's hand-made pile:
+      - cloze note (words), one card per blank: [Let] [words] [mouth] [meditation] [heart] [acceptable] [sight] [LORD] [strength] [redeemer]
+      - cloze note (phrases), one card per blank: [Let the words of my mouth] [meditation of my heart] [be acceptable in thy sight] [O LORD] [my strength] [my redeemer]
+      - cloze note (phrases), one card per blank: [Let the words of my mouth, and the meditation of my heart] [be acceptable in thy sight, O LORD, my strength, and my redeemer]
+      - the reference (with a picture) on the front, the verse on the back, and its reverse card
+      - "What verse is this?" showing: Let the words of my mouth, and the meditation of my heart
+      - "What verse is this?" showing: be acceptable in thy sight, O LORD, my strength, and my redeemer
+      
+      The Burrow's built pile:
+      - cloze note (words), one card per blank: [Let] [words] [mouth] [meditation] [heart] [acceptable] [sight] [LORD] [strength] [redeemer]
+      - cloze note (phrases), one card per blank: [Let the words of my mouth] [meditation of my heart] [be acceptable in thy sight] [O LORD] [my strength] [my redeemer]
+      - cloze note (phrases), one card per blank: [Let the words of my mouth, and the meditation of my heart] [be acceptable in thy sight, O LORD, my strength, and my redeemer]
+      - the reference (with a picture) on the front, the verse on the back, and its reverse card
+      - "What verse is this?" showing: Let the words of my mouth, and the meditation of my heart
+      - "What verse is this?" showing: be acceptable in thy sight, O LORD, my strength, and my redeemer
+      
+      Is the Burrow's pile the same kind of pile as Alex's?
+    assert:
+      - type: starts-with
+        value: "SAME"
+  - id: joshua-1-8
+    prompt: |
+      Verse: Joshua 1:8: This book of the law shall not depart out of thy mouth; but thou shalt meditate therein day and night, that thou mayest observe to do according to all that is written therein: for then thou shalt make thy way prosperous, and then thou shalt have good success.
+      
+      Alex's hand-made pile:
+      - cloze note (words), one card per blank: [book] [law] [depart] [mouth] [shalt] [meditate] [therein] [day] [night] [mayest] [observe] [according] [written] [therein] [shalt] [make] [way] [prosperous] [shalt] [good] [success]
+      - cloze note (phrases), one card per blank: [This book] [law shall not depart out] [thy mouth] [thou shalt meditate therein day] [night] [thou mayest observe] [do according] [all that is written therein] [thou shalt make thy way prosperous] [thou shalt have good success]
+      - cloze note (phrases), one card per blank: [This book of the law shall not depart out of thy mouth] [but thou shalt meditate therein day and night] [that thou mayest observe to do according to all that is written therein] [for then thou shalt make thy way prosperous] [and then thou shalt have good success]
+      - the reference (with a picture) on the front, the verse on the back, and its reverse card
+      - "What verse is this?" showing: This book of the law shall not depart out of thy mouth; but thou shalt meditate therein day and night, that thou mayest observe to do according to all that is written therein
+      - "What verse is this?" showing: for then thou shalt make thy way prosperous, and then thou shalt have good success
+      
+      The Burrow's built pile:
+      - cloze note (words), one card per blank: [book] [law] [depart] [mouth] [shalt] [meditate] [therein] [day] [night] [mayest] [observe] [according] [written] [therein] [shalt] [make] [way] [prosperous] [shalt] [good] [success]
+      - cloze note (phrases), one card per blank: [This book] [law shall not depart out] [thy mouth] [thou shalt meditate therein day] [night] [thou mayest observe] [do according] [all that is written therein] [thou shalt make thy way prosperous] [thou shalt have good success]
+      - cloze note (phrases), one card per blank: [This book of the law shall not depart out of thy mouth] [but thou shalt meditate therein day and night] [that thou mayest observe to do according to all that is written therein] [for then thou shalt make thy way prosperous] [and then thou shalt have good success]
+      - the reference (with a picture) on the front, the verse on the back, and its reverse card
+      - "What verse is this?" showing: This book of the law shall not depart out of thy mouth; but thou shalt meditate therein day and night, that thou mayest observe to do according to all that is written therein
+      - "What verse is this?" showing: for then thou shalt make thy way prosperous, and then thou shalt have good success
+      
+      Is the Burrow's pile the same kind of pile as Alex's?
+    assert:
+      - type: starts-with
+        value: "SAME"
+  - id: proverbs-3-5-6
+    prompt: |
+      Verse: Proverbs 3:5-6: Trust in the LORD with all thine heart; and lean not unto thine own understanding. In all thy ways acknowledge him, and he shall direct thy paths.
+      
+      Alex's hand-made pile:
+      - cloze note (words), one card per blank: [Trust] [LORD] [thine] [heart] [lean] [thine] [understanding] [ways] [acknowledge] [direct] [paths]
+      - cloze note (phrases), one card per blank: [Trust in the LORD] [all thine heart] [lean not] [thine own understanding] [all thy ways acknowledge him] [he shall direct thy paths]
+      - cloze note (phrases), one card per blank: [Trust in the LORD with all thine heart] [and lean not unto thine own understanding] [In all thy ways acknowledge him, and he shall direct thy paths]
+      - the reference (with a picture) on the front, the verse on the back, and its reverse card
+      - "What verse is this?" showing: Trust in the LORD with all thine heart; and lean not unto thine own understanding
+      - "What verse is this?" showing: In all thy ways acknowledge him, and he shall direct thy paths
+      
+      The Burrow's built pile:
+      - cloze note (words), one card per blank: [Trust] [LORD] [thine] [heart] [lean] [thine] [understanding] [ways] [acknowledge] [direct] [paths]
+      - cloze note (phrases), one card per blank: [Trust in the LORD] [all thine heart] [lean not] [thine own understanding] [all thy ways acknowledge him] [he shall direct thy paths]
+      - cloze note (phrases), one card per blank: [Trust in the LORD with all thine heart] [and lean not unto thine own understanding] [In all thy ways acknowledge him, and he shall direct thy paths]
+      - the reference (with a picture) on the front, the verse on the back, and its reverse card
+      - "What verse is this?" showing: Trust in the LORD with all thine heart; and lean not unto thine own understanding
+      - "What verse is this?" showing: In all thy ways acknowledge him, and he shall direct thy paths
+      
+      Is the Burrow's pile the same kind of pile as Alex's?
+    assert:
+      - type: starts-with
+        value: "SAME"
+  - id: psalm-86-11-12
+    prompt: |
+      Verse: Psalm 86:11-12: Teach me thy way, O LORD; I will walk in thy truth: unite my heart to fear thy name. I will praise thee, O Lord my God, with all my heart: and I will glorify thy name for evermore.
+      
+      Alex's hand-made pile:
+      - cloze note (words), one card per blank: [Teach] [way] [LORD] [walk] [truth] [unite] [heart] [fear] [name] [praise] [Lord] [God] [heart] [glorify] [name] [evermore]
+      - cloze note (phrases), one card per blank: [Teach me thy way] [O LORD] [I will walk in thy truth] [unite my heart] [fear thy name] [I will praise thee] [O Lord my God] [all my heart] [I will glorify thy name] [evermore]
+      - cloze note (phrases), one card per blank: [Teach me thy way, O LORD] [I will walk in thy truth] [unite my heart to fear thy name] [I will praise thee, O Lord my God, with all my heart] [and I will glorify thy name for evermore]
+      - the reference (with a picture) on the front, the verse on the back, and its reverse card
+      - "What verse is this?" showing: Teach me thy way, O LORD; I will walk in thy truth: unite my heart to fear thy name
+      - "What verse is this?" showing: I will praise thee, O Lord my God, with all my heart: and I will glorify thy name for evermore
+      
+      The Burrow's built pile:
+      - cloze note (words), one card per blank: [Teach] [way] [LORD] [walk] [truth] [unite] [heart] [fear] [name] [praise] [Lord] [God] [heart] [glorify] [name] [evermore]
+      - cloze note (phrases), one card per blank: [Teach me thy way] [O LORD] [I will walk in thy truth] [unite my heart] [fear thy name] [I will praise thee] [O Lord my God] [all my heart] [I will glorify thy name] [evermore]
+      - cloze note (phrases), one card per blank: [Teach me thy way, O LORD] [I will walk in thy truth] [unite my heart to fear thy name] [I will praise thee, O Lord my God, with all my heart] [and I will glorify thy name for evermore]
+      - the reference (with a picture) on the front, the verse on the back, and its reverse card
+      - "What verse is this?" showing: Teach me thy way, O LORD; I will walk in thy truth: unite my heart to fear thy name
+      - "What verse is this?" showing: I will praise thee, O Lord my God, with all my heart: and I will glorify thy name for evermore
+      
+      Is the Burrow's pile the same kind of pile as Alex's?
+    assert:
+      - type: starts-with
+        value: "SAME"
+  - id: proverbs-16-9
+    prompt: |
+      Verse: Proverbs 16:9: A man's heart deviseth his way: but the LORD directeth his steps.
+      
+      Alex's hand-made pile:
+      - cloze note (words), one card per blank: [man's] [heart] [deviseth] [way] [LORD] [directeth] [steps]
+      - cloze note (phrases), one card per blank: [man's heart deviseth his way] [LORD directeth his steps]
+      - cloze note (phrases), one card per blank: [A man's heart deviseth his way] [but the LORD directeth his steps]
+      - the reference (with a picture) on the front, the verse on the back, and its reverse card
+      - "What verse is this?" showing: A man's heart deviseth his way
+      - "What verse is this?" showing: but the LORD directeth his steps
+      
+      The Burrow's built pile:
+      - cloze note (words), one card per blank: [man's] [heart] [deviseth] [way] [LORD] [directeth] [steps]
+      - cloze note (phrases), one card per blank: [man's heart deviseth his way] [LORD directeth his steps]
+      - cloze note (phrases), one card per blank: [A man's heart deviseth his way] [but the LORD directeth his steps]
+      - the reference (with a picture) on the front, the verse on the back, and its reverse card
+      - "What verse is this?" showing: A man's heart deviseth his way
+      - "What verse is this?" showing: but the LORD directeth his steps
+      
+      Is the Burrow's pile the same kind of pile as Alex's?
+    assert:
+      - type: starts-with
+        value: "SAME"
+  - id: romans-3-23
+    prompt: |
+      Verse: Romans 3:23: For all have sinned, and come short of the glory of God;
+      
+      Alex's hand-made pile:
+      - cloze note (words), one card per blank: [sinned] [come] [short] [glory] [God]
+      - cloze note (phrases), one card per blank: [all have sinned] [come short] [glory of God]
+      - cloze note (phrases), one card per blank: [For all have sinned] [and come short of the glory of God]
+      - the reference (with a picture) on the front, the verse on the back, and its reverse card
+      - "What verse is this?" showing: For all have sinned
+      - "What verse is this?" showing: and come short of the glory of God
+      
+      The Burrow's built pile:
+      - cloze note (words), one card per blank: [sinned] [come] [short] [glory] [God]
+      - cloze note (phrases), one card per blank: [all have sinned] [come short] [glory of God]
+      - cloze note (phrases), one card per blank: [For all have sinned] [and come short of the glory of God]
+      - the reference (with a picture) on the front, the verse on the back, and its reverse card
+      - "What verse is this?" showing: For all have sinned
+      - "What verse is this?" showing: and come short of the glory of God
+      
+      Is the Burrow's pile the same kind of pile as Alex's?
+    assert:
+      - type: starts-with
+        value: "SAME"
+  - id: john-15-5
+    prompt: |
+      Verse: John 15:5: I am the vine, ye are the branches: He that abideth in me, and I in him, the same bringeth forth much fruit: for without me ye can do nothing.
+      
+      Alex's hand-made pile:
+      - cloze note (words), one card per blank: [vine] [branches] [abideth] [same] [bringeth] [forth] [much] [fruit] [without] [nothing]
+      - cloze note (phrases), one card per blank: [I am the vine] [ye are the branches] [He that abideth in me] [I in him] [same bringeth forth much fruit] [without me ye can do nothing]
+      - cloze note (phrases), one card per blank: [I am the vine, ye are the branches] [He that abideth in me, and I in him] [the same bringeth forth much fruit] [for without me ye can do nothing]
+      - the reference (with a picture) on the front, the verse on the back, and its reverse card
+      - "What verse is this?" showing: I am the vine, ye are the branches
+      - "What verse is this?" showing: He that abideth in me, and I in him, the same bringeth forth much fruit: for without me ye can do nothing
+      
+      The Burrow's built pile:
+      - cloze note (words), one card per blank: [vine] [branches] [abideth] [same] [bringeth] [forth] [much] [fruit] [without] [nothing]
+      - cloze note (phrases), one card per blank: [I am the vine] [ye are the branches] [He that abideth in me] [I in him] [same bringeth forth much fruit] [without me ye can do nothing]
+      - cloze note (phrases), one card per blank: [I am the vine, ye are the branches] [He that abideth in me, and I in him] [the same bringeth forth much fruit] [for without me ye can do nothing]
+      - the reference (with a picture) on the front, the verse on the back, and its reverse card
+      - "What verse is this?" showing: I am the vine, ye are the branches
+      - "What verse is this?" showing: He that abideth in me, and I in him, the same bringeth forth much fruit: for without me ye can do nothing
+      
+      Is the Burrow's pile the same kind of pile as Alex's?
+    assert:
+      - type: starts-with
+        value: "SAME"
+  - id: hebrews-4-12
+    prompt: |
+      Verse: Hebrews 4:12: For the word of God is quick, and powerful, and sharper than any twoedged sword, piercing even to the dividing asunder of soul and spirit, and of the joints and marrow, and is a discerner of the thoughts and intents of the heart.
+      
+      Alex's hand-made pile:
+      - cloze note (words), one card per blank: [word] [God] [quick] [powerful] [sharper] [twoedged] [sword] [piercing] [dividing] [asunder] [soul] [spirit] [joints] [marrow] [discerner] [thoughts] [intents] [heart]
+      - cloze note (phrases), one card per blank: [word] [God is quick] [powerful] [sharper than any twoedged sword] [piercing even] [dividing asunder of soul] [spirit] [joints] [marrow] [discerner] [thoughts] [intents of the heart]
+      - cloze note (phrases), one card per blank: [For the word of God is quick] [and powerful, and sharper than any twoedged sword] [piercing even to the dividing asunder of soul and spirit] [and of the joints and marrow] [and is a discerner of the thoughts and intents of the heart]
+      - the reference (with a picture) on the front, the verse on the back, and its reverse card
+      - "What verse is this?" showing: For the word of God is quick, and powerful, and sharper than any twoedged sword, piercing even to the dividing asunder of soul and spirit
+      - "What verse is this?" showing: and of the joints and marrow, and is a discerner of the thoughts and intents of the heart
+      
+      The Burrow's built pile:
+      - cloze note (words), one card per blank: [word] [God] [quick] [powerful] [sharper] [twoedged] [sword] [piercing] [dividing] [asunder] [soul] [spirit] [joints] [marrow] [discerner] [thoughts] [intents] [heart]
+      - cloze note (phrases), one card per blank: [word] [God is quick] [powerful] [sharper than any twoedged sword] [piercing even] [dividing asunder of soul] [spirit] [joints] [marrow] [discerner] [thoughts] [intents of the heart]
+      - cloze note (phrases), one card per blank: [For the word of God is quick] [and powerful, and sharper than any twoedged sword] [piercing even to the dividing asunder of soul and spirit] [and of the joints and marrow] [and is a discerner of the thoughts and intents of the heart]
+      - the reference (with a picture) on the front, the verse on the back, and its reverse card
+      - "What verse is this?" showing: For the word of God is quick, and powerful, and sharper than any twoedged sword, piercing even to the dividing asunder of soul and spirit
+      - "What verse is this?" showing: and of the joints and marrow, and is a discerner of the thoughts and intents of the heart
+      
+      Is the Burrow's pile the same kind of pile as Alex's?
+    assert:
+      - type: starts-with
+        value: "SAME"

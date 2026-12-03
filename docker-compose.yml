@@ -1,0 +1,24 @@
+services:
+  burrow:
+    build: .
+    container_name: the-burrow
+    user: "${UID:-1000}:${GID:-1000}"
+    ports:
+      - "7780:7780"
+    volumes:
+      - burrow-data:/app/var
+      # If you prefer a host bind mount instead of a named Docker volume:
+      # run `mkdir -p var` first (so Docker does not create a root-owned directory on Linux), then use:
+      # - ./var:/app/var
+    environment:
+      BURROW_TZ: ${BURROW_TZ:-America/Chicago}
+      BURROW_WALL_NETS: ${BURROW_WALL_NETS:-127.0.0.1,::1,private}
+    # Optional: copy .env.example to .env when connecting live integrations.
+    # Works out of the box with zero .env file (in-memory demo mode).
+    env_file:
+      - path: .env
+        required: false
+    restart: unless-stopped
+
+volumes:
+  burrow-data:

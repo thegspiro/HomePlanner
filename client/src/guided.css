@@ -1,0 +1,64 @@
+/* Guided scripture: cream work surface, ground ink on every surrounding line. */
+.app.guided-review { min-height: 100dvh; color: var(--on-bg); }
+.guided-inner { width: 100%; max-width: 744px; margin: 0 auto; padding: 24px 32px 40px; }
+.guided-review .review-masthead { grid-template-columns: 48px minmax(0, 1fr) 48px; padding: 0; }
+.guided-review .masthead { min-width: 0; padding: 22px 8px 12px; overflow-wrap: anywhere; }
+.guided-review .review-leave { min-width: 48px; min-height: 48px; }
+.guided-session-line { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; margin: 24px 0 12px; font-size: 14px; }
+.guided-session-line > :last-child, .guided-context { color: var(--on-bg-2); }
+.guided-context { margin: 0 0 16px; font-size: 15px; }
+.guided-card { background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius); padding: 28px 32px; overflow-wrap: anywhere; }
+.guided-reference { font-size: 13px; letter-spacing: .16em; text-transform: uppercase; color: var(--ink-2); margin: 0 0 18px; }
+.guided-instruction { font: 400 18px/1.4 var(--body); margin: 0 0 16px; }
+.guided-scripture { font: 400 28px/1.6 var(--display); margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.guided-blank { display: inline-block; border-bottom: 2px solid var(--accent); color: var(--accent-ink); min-width: 4ch; text-align: center; line-height: 1.15; font-family: var(--body); }
+.guided-answer-word { color: var(--accent-ink); text-decoration: underline; text-underline-offset: .2em; }
+.guided-support-label { font-size: 15px; margin: 0 0 12px; color: var(--ink-2); }
+.guided-recall-space { font-size: 25px; line-height: 1.5; min-height: 64px; margin: 16px 0; }
+.guided-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 20px; }
+.guided-button, .guided-settings-button { font: 600 17px/1.5 var(--body); min-height: 50px; min-width: 48px; border: 1px solid var(--line-soft); border-radius: var(--radius); padding: 12px 22px; background: var(--accent); color: var(--surface); cursor: pointer; overflow-wrap: anywhere; }
+.guided-actions > .guided-button { flex: 1; }
+.guided-outline { background: transparent; color: var(--on-bg); border-color: var(--on-bg-2); font-weight: 400; }
+.guided-feedback { margin: 18px 0 0; color: var(--on-bg); border-left: 2px solid var(--on-bg-2); padding-left: 14px; font-size: 16px; }
+.guided-text-button { display: flex; width: 100%; align-items: center; justify-content: center; font: inherit; background: transparent; color: var(--on-bg); border: 0; min-height: 48px; min-width: 48px; padding: 8px 4px; text-decoration: underline; text-underline-offset: .22em; cursor: pointer; }
+.guided-finish { margin: 12px 0 0; }
+.guided-footer { margin-top: 28px; text-align: center; font-size: 14px; color: var(--on-bg-2); }
+.guided-summary-heading { font: 400 28px/1.25 var(--display); margin: 0 0 16px; }
+.guided-summary-copy { margin: 12px 0; font-size: 18px; }
+.guided-small-copy { font-size: 14px; color: var(--ink-2); margin: 16px 0 0; }
+.guided-status, .guided-error { color: var(--on-bg); }
+.guided-review button:focus-visible, .guided-review a:focus-visible, .guided-error:focus { outline: 3px solid var(--on-accent); outline-offset: 4px; }
+.guided-review h2:focus { outline: none; }
+.guided-review button:hover, .guided-review a:hover, .guided-settings-button:hover { text-decoration: underline; text-underline-offset: .2em; }
+.guided-review button:disabled, .guided-settings-button:disabled { cursor: default; text-decoration: none; }
+.guided-settings { color: var(--ink); border-bottom: 1px solid var(--line-soft); padding-bottom: 20px; margin-bottom: 20px; min-width: 0; }
+.card .guided-settings .label { color: var(--ink-2); }
+.guided-settings-form { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin-top: 16px; }
+.guided-settings-form label { display: grid; gap: 6px; min-width: 0; }
+.guided-settings input { width: 100%; min-width: 0; max-width: 12em; min-height: 48px; font: inherit; padding: 8px 12px; color: var(--ink); background: var(--surface-2); border: 1px solid var(--ink-2); border-radius: var(--radius); }
+.guided-settings-button { background: var(--surface-2); color: var(--ink); border-color: var(--ink-2); }
+.guided-settings button:focus-visible, .guided-settings input:focus-visible { outline: 3px solid var(--ink); outline-offset: 4px; }
+@media (max-width: 639px) {
+  .guided-inner { padding: 18px 16px 28px; }
+  .guided-card { padding: 24px; }
+  .guided-scripture { font-size: 24px; }
+  .guided-actions { flex-direction: column; }
+  .guided-button { width: 100%; }
+  .guided-settings-form { flex-direction: column; align-items: stretch; }
+  /* Guided study protects its child-sized read-aloud lesson and settings hierarchy. */
+  .guided-settings-button { max-width: 100%; }
+}
+
+/* Desk pass (2026-10-31), at every width since the phone pass (2026-11-01,
+   A-11; the desk's exact values, so the desk does not move): the guided
+   buttons wear the shared .btn face (13 px spaced capitals, 44 px, the small
+   corner) like every other call to action in the house; the review screen
+   keeps its no-sidebar focus. */
+.guided-button, .guided-settings-button {
+  min-height: 44px;
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--radius-sm);
+  font: 400 13px/1.3 var(--display);
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}

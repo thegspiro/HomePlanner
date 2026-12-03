@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Rain">
+<title>Rain</title>
+<g fill="#fff8ea" stroke="#fff8ea" stroke-linecap="round" stroke-linejoin="round"><path d="M 13.3 39.7C5.0 40.1 4.3 28.7 11.8 26.8C11.0 17.9 21.2 13.1 28.2 18.3C31.1 9.1 45.3 8.0 47.9 18.1C55.7 16.0 60.8 23.8 57.0 30.8C62.0 33.7 59.0 41.2 52.1 40.9 Z" stroke-width="7.9"/><path d="M 19.9 32.1C18.8 25.7 27.1 25.3 28.3 29.2C28.5 31.9 24.7 33.3 23.8 30.5" stroke-width="7.1" fill="none"/><path d="M 37.9 21.2C39.8 17.1 46.0 18.0 47.2 22.1" stroke-width="7.1" fill="none"/><path d="M 19.2 44.2Q23.5 51.1 19.2 53.5Q14.9 51.1 19.3 44.0 Z" stroke-width="7.3"/><path d="M 32.2 48.2Q36.1 55.0 31.8 57.7Q27.8 55.2 32.3 48.0 Z" stroke-width="7.3"/><path d="M 45.2 43.9Q49.7 51.2 44.7 53.2Q40.7 50.7 45.0 43.7 Z" stroke-width="7.3"/></g>
+<g stroke-linecap="round" stroke-linejoin="round">
+<path d="M 13.3 39.7C5.0 40.1 4.3 28.7 11.8 26.8C11.0 17.9 21.2 13.1 28.2 18.3C31.1 9.1 45.3 8.0 47.9 18.1C55.7 16.0 60.8 23.8 57.0 30.8C62.0 33.7 59.0 41.2 52.1 40.9 Z" fill="#fff8ea" transform="translate(0.7 0.55)"/>
+<path d="M 13.3 39.7C5.0 40.1 4.3 28.7 11.8 26.8C11.0 17.9 21.2 13.1 28.2 18.3C31.1 9.1 45.3 8.0 47.9 18.1C55.7 16.0 60.8 23.8 57.0 30.8C62.0 33.7 59.0 41.2 52.1 40.9 Z" fill="none" stroke="#2a1420" stroke-width="2.4"/>
+<path d="M 19.9 32.1C18.8 25.7 27.1 25.3 28.3 29.2C28.5 31.9 24.7 33.3 23.8 30.5" fill="none" stroke="#17605c" stroke-width="1.6"/>
+<path d="M 37.9 21.2C39.8 17.1 46.0 18.0 47.2 22.1" fill="none" stroke="#17605c" stroke-width="1.6"/>
+<path d="M 19.2 44.2Q23.5 51.1 19.2 53.5Q14.9 51.1 19.3 44.0 Z" fill="#4fa79b" transform="translate(0.7 0.55)"/>
+<path d="M 19.2 44.2Q23.5 51.1 19.2 53.5Q14.9 51.1 19.3 44.0 Z" fill="none" stroke="#2a1420" stroke-width="1.8"/>
+<path d="M 32.2 48.2Q36.1 55.0 31.8 57.7Q27.8 55.2 32.3 48.0 Z" fill="#4fa79b" transform="translate(0.7 0.55)"/>
+<path d="M 32.2 48.2Q36.1 55.0 31.8 57.7Q27.8 55.2 32.3 48.0 Z" fill="none" stroke="#2a1420" stroke-width="1.8"/>
+<path d="M 45.2 43.9Q49.7 51.2 44.7 53.2Q40.7 50.7 45.0 43.7 Z" fill="#4fa79b" transform="translate(0.7 0.55)"/>
+<path d="M 45.2 43.9Q49.7 51.2 44.7 53.2Q40.7 50.7 45.0 43.7 Z" fill="none" stroke="#2a1420" stroke-width="1.8"/>
+</g>
+</svg>

@@ -1,0 +1,2 @@
+#!/bin/sh
+exec "${BUN:-$HOME/.bun/bin/bun}" tools/check-private-files.ts

@@ -1,0 +1,150 @@
+.mu-music{min-height:100dvh;max-width:760px;margin:0 auto;padding:0 12px 180px;color:var(--on-bg);overflow-x:clip;font-family:var(--body)}
+.mu-music button,.mu-overlay button,.mu-home button,.mu-keeper select{font:inherit;cursor:pointer;min-height:44px;min-width:44px}
+.mu-music button:disabled,.mu-overlay button:disabled,.mu-home button:disabled{cursor:default;opacity:.6}
+.mu-music button:focus-visible,.mu-home button:focus-visible,.mu-keeper select:focus-visible{outline:3px solid var(--on-accent);outline-offset:2px}
+.mu-overlay button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.mu-top{display:flex;gap:10px;align-items:center;padding:16px 0 4px}
+.mu-top>div{flex:1;min-width:0}.mu-top h1{font:400 30px var(--display);margin:3px 0;color:var(--on-bg)}
+.mu-top small{font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:var(--on-bg-2)}
+.mu-avatar{border:2px solid var(--line);border-radius:50%;width:38px;height:38px;display:grid;place-items:center;background:var(--surface);color:var(--ink)}
+.mu-feedback{min-height:24px;font-size:13px;color:var(--on-bg-2);margin:8px 0}
+.mu-music h2{font:400 12px var(--display);letter-spacing:.16em;text-transform:uppercase;color:var(--on-accent);margin:24px 0 12px}
+.mu-music p{font-size:14px;line-height:1.5}.mu-search{display:flex;align-items:center;gap:8px;min-height:46px;padding:0 8px 0 12px;background:var(--surface);border:2px solid var(--line);border-radius:var(--radius);color:var(--ink);box-shadow:var(--shadow)}
+.mu-search input{flex:1;min-width:0;border:0;background:var(--surface);color:var(--ink);font:inherit;font-size:16px;height:44px}
+.mu-search input::placeholder{color:var(--ink-2)}.mu-search button{color:var(--ink-2);border:0;background:var(--surface);font-size:12px}
+.mu-filters{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0}.mu-filters button,.mu-ground-chip{border:1px solid var(--on-bg-2);background:var(--bg);color:var(--on-bg);padding:8px;border-radius:99px;font-size:13px}
+.mu-filters button[aria-pressed=true]{background:var(--surface);color:var(--ink);border:2px solid var(--line);text-decoration:underline;text-underline-offset:4px}
+.mu-tiles{display:flex;gap:12px;overflow:auto;max-width:100%;padding:0 0 10px;scroll-snap-type:x proximity}
+.mu-tile{flex:0 0 124px;width:124px;text-align:left;background:none;border:0;color:var(--on-bg);padding:0;scroll-snap-align:start}
+.mu-tile .mu-art{width:124px;height:124px;border:1px solid var(--line);box-shadow:var(--shadow)}
+.mu-tile b,.mu-tile small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:7px;font-weight:400;font-size:14px}.mu-tile small{font-size:12px;color:var(--on-bg-2);margin-top:3px}
+.mu-art{width:44px;height:44px;border-radius:var(--radius-sm);flex:0 0 auto;overflow:hidden;background:linear-gradient(150deg,var(--accent-2),var(--bg-2));color:var(--on-bg);display:grid;place-items:center;font:20px var(--display)}
+.mu-art img{width:100%;height:100%;object-fit:cover}.mu-art-large{width:100%;height:auto;aspect-ratio:1;font-size:64px;box-shadow:var(--shadow);border:1px solid var(--line)}
+.mu-list{background:var(--surface);border:2px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);color:var(--ink);margin-bottom:12px}
+.mu-list:empty{display:none}.mu-row{display:flex;align-items:center;min-height:60px;gap:0;position:relative;padding:4px 4px 4px 10px}
+.mu-row+.mu-row{border-top:1px solid var(--line-soft)}.mu-item{display:flex;align-items:center;gap:10px;flex:1;min-width:0!important;text-align:left;border:0;background:none;color:var(--ink);padding:0}
+.mu-text{display:block;min-width:0;flex:1}.mu-text b,.mu-text small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mu-text b{font-size:15px;font-weight:400}.mu-text small{font-size:12px;color:var(--ink-2);margin-top:3px}
+.mu-icon{width:44px;flex:0 0 44px;border:0;background:none;color:inherit;padding:0;font-size:20px}.mu-icon[aria-pressed=true]{color:var(--accent)}
+.mu-menu{position:absolute;right:6px;top:55px;z-index:7;border:2px solid var(--line);background:var(--surface);color:var(--ink);box-shadow:var(--shadow);min-width:190px;border-radius:var(--radius)}
+.mu-menu button{display:block;width:100%;padding:10px 16px;text-align:left;border:0;border-bottom:1px solid var(--line-soft);background:var(--surface);color:var(--ink)}
+.mu-state{display:inline-flex;align-items:center;gap:5px;font:10px var(--display);letter-spacing:.1em;text-transform:uppercase;padding:4px 7px;border:1px solid var(--ink-2);border-radius:var(--radius-sm);color:var(--ink-2);background:var(--surface);white-space:nowrap}
+.mu-state[data-state=Playing]{background:var(--accent-2);color:var(--surface);border-color:var(--accent-2)}
+.mu-state[data-state=Idle]{border-style:dashed}.mu-state[data-state="TV audio"]{border:3px double var(--gold-ink);color:var(--gold-ink)}
+.mu-state[data-state=Offline]{border-style:dotted;background:var(--surface-3)}
+.mu-mini{position:fixed;bottom:calc(71px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:calc(100% - 20px);max-width:736px;z-index:40;display:flex;gap:5px;align-items:center;padding:10px 7px 8px;background:var(--surface);color:var(--ink);border:2px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow)}
+.mu-mini progress{position:absolute;top:0;left:0;width:100%;height:3px;border:0;appearance:none;background:var(--surface-3);color:var(--gold-ink)}
+.mu-mini progress::-webkit-progress-bar{background:var(--surface-3)}
+.mu-mini progress::-webkit-progress-value{background:var(--gold-ink)}
+.mu-mini progress::-moz-progress-bar{background:var(--gold-ink)}
+.mu-mini-song{display:flex;gap:8px;align-items:center;text-align:left;flex:1;min-width:0!important;background:none;border:0;color:var(--ink);padding:0}
+.mu-mini .mu-art{width:38px;height:38px}.mu-mini .mu-text b{font-size:14px}.mu-mini .mu-text small{font-size:10px}
+.mu-chip{border:1.5px solid var(--gold-ink);border-radius:99px;color:var(--ink);background:var(--surface-2);max-width:140px;min-width:44px;padding:5px 9px;font-size:12px!important;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex-shrink:0}
+.mu-mini .mu-chip{max-width:120px}
+.mu-play{width:44px;height:44px;border-radius:50%;background:var(--accent);color:var(--surface);border:0;font-size:18px!important;flex:0 0 44px;padding:0}
+.mu-play-large{width:64px;height:64px;flex-basis:64px;font-size:24px!important}
+.mu-play{display:grid;place-items:center}.mu-play svg.i{width:20px;height:20px;fill:currentColor;stroke-width:2.4}.mu-play-large svg.i{width:28px;height:28px}
+.mu-overlay{position:fixed;inset:0 0 calc(76px + env(safe-area-inset-bottom));z-index:100;background:color-mix(in srgb,var(--bg-2) 85%,transparent);display:flex;justify-content:center;align-items:flex-end;font-family:var(--body)}
+.mu-sheet{width:100%;max-width:760px;max-height:calc(100dvh - 100px - env(safe-area-inset-bottom));overflow:auto;padding:8px 12px 24px;background:var(--surface);color:var(--ink);border:2px solid var(--line);border-radius:12px 12px 0 0;box-sizing:border-box}
+.mu-sheet h2{color:var(--ink);font:400 24px var(--display);letter-spacing:0;text-transform:none;margin:12px 0}.mu-overlay p{font-size:14px;line-height:1.5}.mu-grab{height:4px;width:36px;border-radius:4px;background:var(--line-soft);margin:0 auto 10px}
+.mu-sheet-head{display:flex;align-items:center;justify-content:space-between}.mu-sheet p{color:var(--ink-2)}.mu-sheet .mu-who{color:var(--ink);font-size:18px}.mu-note{border:1px dashed var(--line-soft);padding:12px}
+.mu-cta,.mu-cancel{width:100%;padding:12px;border:2px solid var(--accent);border-radius:var(--radius);background:var(--accent);color:var(--surface);margin-top:8px}
+.mu-cancel{background:var(--surface);color:var(--ink);border-color:var(--line-soft)}
+.mu-room-song b,.mu-room-song span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;font-size:13px;font-weight:400}.mu-room-song span{color:var(--ink-2);font-size:12px}
+.mu-room-row{display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:6px;align-items:center;border:1px solid var(--line-soft);border-radius:var(--radius-sm);padding:6px;margin-top:6px;min-height:64px;background:var(--surface);color:var(--ink)}
+.mu-room-row .mu-art{width:36px;height:36px}.mu-room-text{min-width:0}.mu-room-heading{display:flex;align-items:center;gap:6px;min-width:0}.mu-room-heading>b{flex:1;min-width:0;font:14px var(--display);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mu-room-text .mu-state{flex-shrink:0;font-size:8px;padding:3px 4px;letter-spacing:.03em}
+.mu-room-details{display:flex;align-items:center;gap:6px;min-width:0}.mu-room-details>.mu-room-song{flex:1;min-width:0}.mu-room-details>.mu-volume{flex:0 0 80px;width:80px}
+.mu-room-row .mu-room-song{font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:3px 0 0;color:var(--ink-2)}
+.mu-room-action,.mu-done,.mu-everywhere button,.mu-room-group header button,.mu-group-tools button{border:1px solid var(--accent);border-radius:var(--radius-sm);background:var(--surface);color:var(--accent);padding:5px 8px;font:10px var(--display)!important;letter-spacing:.04em;max-width:82px}
+.mu-room-action[aria-pressed=true]{background:var(--accent);color:var(--surface)}.mu-room-row:has(.mu-state[data-state="TV audio"]) .mu-room-action{border-style:dashed;color:var(--gold-ink);border-color:var(--gold-ink)}
+.mu-room-row:has(.mu-state[data-state=Offline]){border-style:dashed;background:var(--surface-2);grid-template-columns:36px minmax(0,1fr) auto}.mu-room-row:has(.mu-state[data-state=Offline]) .mu-room-action{border-style:dotted;color:var(--ink-2);border-color:var(--ink-2)}
+.mu-room-group{border:3px double var(--gold-ink);border-radius:var(--radius);padding:6px;margin-top:8px;background:var(--surface-2);color:var(--ink)}
+.mu-room-group header,.mu-room-group footer{display:flex;align-items:center;justify-content:space-between;gap:8px}.mu-room-group header>b{font:11px var(--display);letter-spacing:.07em;color:var(--gold-ink)}.mu-room-group footer{padding-top:6px}.mu-room-group footer>span{font-size:12px;color:var(--ink-2);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mu-room-group .mu-room-row{grid-template-columns:36px minmax(0,1fr)}
+.mu-room-group:has(.mu-group-pick) .mu-room-row{grid-template-columns:36px minmax(0,1fr) auto}
+.mu-sheet-head p{font-size:11px;margin:0 0 12px}.mu-done{max-width:none;padding:0 12px;font-size:11px!important;align-self:center}
+.mu-everywhere{display:flex;align-items:center;gap:10px;border:1px solid var(--line-soft);border-radius:var(--radius-sm);padding:6px;margin-bottom:8px}.mu-everywhere>span{width:36px;height:36px;border:1px solid var(--gold-ink);border-radius:50%;display:grid;place-items:center;color:var(--gold-ink)}.mu-everywhere>div{flex:1;min-width:0}.mu-everywhere b,.mu-everywhere small{display:block}.mu-everywhere b{font:15px var(--display)}.mu-everywhere small{font-size:10px;color:var(--ink-2);margin-top:3px}
+.mu-group-tools{display:flex;gap:8px;margin-top:12px}.mu-group-tools button{max-width:none}.mu-group-pick{display:flex;align-items:center;min-height:44px;font-size:10px;gap:3px}.mu-group-pick input{width:24px;height:44px;accent-color:var(--accent-2)}
+.mu-volume{display:flex;align-items:center;gap:8px;font-size:12px;margin-top:10px;min-height:44px}.mu-volume input{flex:1;min-width:0;min-height:44px;accent-color:var(--gold-ink);touch-action:pan-y}.mu-volume output{min-width:24px;text-align:right}
+.mu-volume-compact{margin:0;gap:3px;font-size:10px;min-width:0}.mu-volume-compact output{min-width:16px}.mu-volume-compact input{width:100%;margin:0}
+.mu-actions{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}.mu-actions button{border:1px solid var(--line);border-radius:var(--radius);color:var(--ink);background:var(--surface);padding:10px 12px;font-size:14px}.mu-actions button[aria-pressed=true]{text-decoration:underline}.mu-actions .mu-primary{background:var(--accent);color:var(--surface);border-color:var(--accent)}
+.mu-collection{display:flex;gap:16px;align-items:flex-end;margin:16px 0}.mu-collection .mu-art{width:45%;flex:0 0 45%}.mu-collection>div:not(.mu-art){min-width:0}.mu-collection h2{font-size:28px;letter-spacing:0;text-transform:none;color:var(--on-bg);margin:8px 0;overflow-wrap:anywhere}.mu-collection p{color:var(--on-bg-2)}
+.mu-now-art{width:min(100%,224px);margin:8px auto 20px}.mu-now-title{text-align:left;position:relative}.mu-now-title h2{font-size:26px;letter-spacing:0;text-transform:none;color:var(--on-bg);margin:18px 0 4px;overflow-wrap:anywhere}.mu-now-title p{color:var(--on-bg-2);margin:4px 0}.mu-now-meta{display:flex;align-items:center;justify-content:space-between;gap:10px}.mu-saved{border:1px solid var(--line);border-radius:99px;background:var(--surface);color:var(--ink);font:11px var(--display)!important;padding:0 12px}
+.mu-seek{display:block;font-size:12px;margin-top:20px;color:var(--on-bg-2)}.mu-seek input{display:block;width:100%;min-height:44px;accent-color:var(--on-accent)}.mu-times{display:flex;justify-content:space-between;font-size:12px;color:var(--on-bg-2)}
+.mu-transport{display:flex;align-items:center;justify-content:center;gap:34px;margin:12px 0}.mu-transport>button:not(.mu-play){background:none;border:0;color:var(--on-bg);font-size:24px;padding:0;max-width:64px}
+.mu-toggles{display:flex;gap:8px;margin-top:10px}.mu-toggles button{flex:1;background:transparent;border:1.5px dashed var(--on-bg-3);border-radius:var(--radius-sm);color:var(--on-bg-2);padding:0 10px;font:11px var(--display);text-transform:uppercase;letter-spacing:.06em}.mu-toggles button>b{border:1px solid var(--on-bg-3);border-radius:2px;padding:1px 5px;font-size:10px;margin-left:5px}.mu-toggles button[aria-pressed=true]{background:var(--surface);border:1.5px solid var(--line);color:var(--ink)}.mu-toggles button[aria-pressed=true]>b{background:var(--accent-2);border-color:var(--accent-2);color:var(--surface)}
+.mu-now-volume{display:flex;align-items:center;gap:12px;margin:10px 0 18px}.mu-now-volume .mu-volume{flex:1;min-width:0;margin:0;color:var(--on-bg-2)}.mu-now-volume .mu-volume input{accent-color:var(--on-accent)}
+.mu-up-next{background:var(--surface);border:2px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);color:var(--ink);padding:0 12px;margin:12px 0}.mu-up-next h2{color:var(--ink-2);margin:12px 0;font-size:11px}.mu-up-next p{color:var(--ink-2);font-size:12px}.mu-up-next .mu-queue-row{padding:8px 0}.mu-up-next .mu-text b{font-size:15px}
+.mu-queue-row{display:flex;gap:12px;align-items:center;padding:12px;border-bottom:1px solid var(--line-soft)}.mu-queue-row b{font-weight:400;overflow-wrap:anywhere;min-width:0}
+.mu-home{padding:16px;background:var(--surface);color:var(--ink);border:2px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);margin:0 0 18px;min-width:0;font-family:var(--body)}
+.mu-home header,.mu-home footer{display:flex;align-items:center;justify-content:space-between;gap:8px}.mu-home h2{font:12px var(--display);letter-spacing:.14em;text-transform:uppercase;color:var(--ink-2);margin:0 0 12px}.mu-home-row{display:flex;align-items:center;gap:12px}.mu-home .mu-art{width:64px;height:64px}.mu-home h3{font:22px var(--display);margin:0;color:var(--ink)}.mu-home p{font-size:13px;color:var(--ink-2);margin:4px 0}.mu-home footer{margin-top:10px;font-size:12px;color:var(--ink-2)}.mu-home footer button{background:none;border:0;color:var(--accent);padding:0}
+.mu-keeper label{display:flex;align-items:center;gap:12px;margin:12px 0;flex-wrap:wrap}.mu-keeper select{max-width:100%;padding:8px;background:var(--surface);color:var(--ink);border:1px solid var(--line)}
+.mu-home-room{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(min-width:1100px){.mu-mini{bottom:24px;left:calc(50% + 110px);max-width:min(736px,calc(100% - 270px))}.mu-overlay{bottom:0}.mu-sheet{margin-bottom:24px;border-radius:12px;max-height:90dvh}.mu-music{padding-top:16px}}
+/* Desk pass (2026-10-31). Music sits on the shared frame under the shared
+   masthead. The mini player is anchored to that frame: centred on the main
+   column (the window's centre plus half the menu) and as wide as the frame.
+   The page keeps room under its last row for the player (24 px off the
+   bottom, about 64 px tall), not the phone's 180 px. The phone's "‹ Back to
+   Home" chevron goes: the menu is the way home at desk width; "Back to
+   browse" inside Music stays. */
+@media(min-width:1100px){
+  .mu-music{padding:0 0 40px}
+  .mu-mini{left:calc(50% + var(--side-width) / 2);width:calc(100% - var(--side-width) - 96px);max-width:var(--frame-width)}
+  .mu-top .mu-icon[aria-label="Back to Home"]{display:none}
+}
+/* Desk pass, lane 2a. Music's content takes the 16 px gutter the other pages
+   keep inside the frame, and the mini player spans that same content column.
+   The page no longer holds a phone-height minimum (that was the empty scroll
+   under a short page); its bottom padding is the room the player needs, so
+   the last row is never under it. (Its 12 px mini player line, the disabled
+   Play and the head row's padding moved to every width, below.) */
+@media(min-width:1100px){
+  .mu-music{min-height:0;padding:0 var(--sp-4) 104px}
+  .mu-mini{width:calc(100% - var(--side-width) - 96px - 2 * var(--sp-4));max-width:calc(var(--frame-width) - 2 * var(--sp-4))}
+}
+/* The desk pass's Music fixes at every width since the 2026-11-01 phone
+   pass, with the desk's exact values, so the desk does not move: the head
+   row holds only the way back, with no padding of its own; the mini
+   player's line reads at 12 px (P02); a Play button that cannot play yet
+   shows the shared disabled look instead of fading to 60 %, which fell to
+   2.6 : 1 in the Halloween look (P01, C-20). */
+.mu-top{padding:0}
+.mu-mini .mu-text small{font-size:12px}
+:is(.mu-music,.mu-home,.mu-mini,.mu-overlay) .mu-play:disabled{opacity:1;background-color:var(--disabled-bg);color:var(--disabled-ink);border:1px dashed var(--disabled-line)}
+/* Phone pass (2026-11-01), lane 2a: Music below the desk. */
+@media(max-width:1099px){
+  /* The way back is the shared .back (C-07, C-21), its ‹ at the Calendar
+     arrows' 22 px. */
+  .mu-top .mu-icon{display:inline-grid;place-items:center;border:1px solid var(--on-bg-3);border-radius:var(--radius-sm);background:transparent;color:var(--on-bg-2);font:22px/1 var(--display)}
+  /* Section labels are the shared label: 11 px spaced capitals in the
+     ground's label ink (C-17). Today's Music card label is the shared card
+     label and the card wears the 1 px sheet border, as home.css does at desk
+     (A-05, A-10); its title splits evenly, never "ready" alone (A-20). */
+  .mu-music>section:not(.mu-up-next)>h2{font:400 11px var(--display);letter-spacing:var(--track);color:var(--on-bg-3)}
+  .home-right .mu-home h2{font-size:11px;letter-spacing:var(--track)}
+  .home-right .mu-home{border-width:1px}
+  .mu-home h3{text-wrap:balance}
+  /* The mini player sits on the page gutter (C-22: it was 10..380) in two
+     rows, the song beside its Play button and the room under the song, so
+     the title has the row's width (it was cut to "Choose something…"). */
+  .mu-mini{width:calc(100% - 2 * var(--sp-4));display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"song play" "chip play";column-gap:var(--sp-2);row-gap:6px;padding:10px var(--sp-2) 8px}
+  .mu-mini-song{grid-area:song}
+  .mu-mini .mu-chip{grid-area:chip;justify-self:start;max-width:100%}
+  .mu-mini .mu-play{grid-area:play;align-self:center}
+  .mu-music{padding-bottom:calc(214px + env(safe-area-inset-bottom))}
+  /* The rooms sheet clears the status bar (P3), and no line in it reads
+     under 12 px (11 px for spaced capitals). */
+  .mu-sheet{max-height:calc(100dvh - 100px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
+  .mu-state,.mu-room-text .mu-state{font-size:11px;letter-spacing:.1em;padding:3px 6px}
+  .mu-room-row .mu-room-song,.mu-room-action,.mu-done,.mu-everywhere button,.mu-room-group header button,.mu-group-tools button,.mu-everywhere small,.mu-group-pick,.mu-volume-compact,.mu-sheet-head p,.mu-saved,.mu-room-group header>b{font-size:12px!important}
+  .mu-room-action{max-width:96px}
+  .mu-toggles button>b{font-size:11px}
+  /* The Keeper's Desk Music area is a cream card like every other area, its
+     title in the card-title face, every speaker select on one left edge in
+     the desk's tan field (E-06): the desk pass's card, with a name column
+     sized for the phone. */
+  .ad-page .ad-work .mu-keeper{display:grid;gap:var(--sp-3);padding:var(--card-padding);background-color:var(--surface);background-image:linear-gradient(180deg,var(--surface),var(--surface-2));border:var(--border) solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);color:var(--ink)}
+  .ad-page .ad-work .mu-keeper>*{margin:0}
+  .ad-page .ad-work .mu-keeper h2{font:400 19px var(--display);color:var(--ink)}
+  .ad-page .ad-work .mu-keeper label{display:grid;grid-template-columns:4.5rem minmax(0,1fr);align-items:center;gap:var(--sp-3)}
+  .ad-page .ad-work .mu-keeper select{width:100%;min-height:44px;border-radius:var(--radius-sm);background-color:var(--surface-2);border:1px solid var(--line-soft);font-size:16px}
+}

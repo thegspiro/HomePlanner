@@ -1,0 +1,19 @@
+.map-music-backdrop { position: fixed; inset: 0; z-index: 110; display: grid; place-items: center; padding: 1rem; background: var(--wax-lo); }
+.map-music-dialog { position: relative; width: min(38rem, 100%); max-height: 90dvh; overflow: auto; overscroll-behavior: contain; padding: 1.5rem; background: var(--surface); color: var(--ink); border: 2px solid var(--gold); border-radius: 1rem; box-shadow: var(--shadow); }
+.map-music-dialog h2 { padding-right: 2rem; }
+.map-music-dialog p { color: var(--ink-2); }
+.map-music-dialog label { display: grid; gap: .4rem; margin-block: 1rem; }
+.map-music-dialog input, .map-music-dialog select, .map-music-dialog button { min-height: 44px; border: 1px solid var(--line-soft); border-radius: .4rem; padding: .6rem .8rem; font: inherit; background: var(--surface); color: var(--ink); }
+.map-music-dialog button { cursor: pointer; }
+.map-music-dialog button:disabled { opacity: .55; cursor: default; }
+.map-music-dialog button:focus-visible, .map-music-dialog input:focus-visible, .map-music-dialog select:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.map-music-close { position: absolute; right: .6rem; top: .6rem; }
+.map-music-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.map-music-results { list-style: none; padding: 0; display: grid; gap: .5rem; max-height: 18rem; overflow: auto; }
+.map-music-results button { display: grid; gap: .3rem; width: 100%; text-align: left; }
+.map-music-results button[aria-pressed="true"] { border: 3px solid var(--gold); }
+.map-music-results span { color: var(--ink-2); }
+.map-music-dialog .map-music-tv { display: flex; align-items: center; }
+.map-music-tv input { width: 1.4rem; }
+.map-music-dialog .map-music-submit { width: 100%; background: var(--accent); color: var(--on-bg); }
+.map-music-destinations { color: var(--ink-2); }

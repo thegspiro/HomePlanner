@@ -1,0 +1,68 @@
+{"t":0,"event":"snapshot","data":{"muted":false,"volume":1,"volume_muted":false,"ha_connected":true,"button_controls_locked":false,"last_stt_text":null,"last_tts_text":null}}
+{"t":0,"event":"idle","data":{}}
+{"t":2693,"event":"listening","data":{}}
+{"t":9508,"event":"stt_text","data":{"text":"the quick brown owl reads."}}
+{"t":9508,"event":"thinking","data":{}}
+{"t":12806,"event":"tts_text","data":{"text":"the quick brown owl reads a page by t"}}
+{"t":12806,"event":"tts_speaking","data":{}}
+{"t":15876,"event":"tts_finished","data":{}}
+{"t":15876,"event":"idle","data":{}}
+{"t":26803,"event":"listening","data":{}}
+{"t":34475,"event":"stt_text","data":{"text":"the quick brown owl reads a page by the"}}
+{"t":34475,"event":"thinking","data":{}}
+{"t":35874,"event":"tts_text","data":{"text":"the quick brown owl reads a page by the warm"}}
+{"t":35875,"event":"tts_speaking","data":{}}
+{"t":39004,"event":"tts_finished","data":{}}
+{"t":39004,"event":"idle","data":{}}
+{"t":50636,"event":"listening","data":{}}
+{"t":57896,"event":"stt_text","data":{"text":"the quick brown owl reads a page by the w"}}
+{"t":57896,"event":"thinking","data":{}}
+{"t":64720,"event":"tts_speaking","data":{}}
+{"t":64989,"event":"tts_text","data":{"text":"the quick brown owl reads a page by the warm kitchen fire and then sleeps the quick brown owl re"}}
+{"t":71950,"event":"tts_finished","data":{}}
+{"t":71950,"event":"idle","data":{}}
+{"t":83187,"event":"listening","data":{}}
+{"t":90320,"event":"stt_text","data":{"text":"the quick brown owl reads a page by."}}
+{"t":90320,"event":"thinking","data":{}}
+{"t":96361,"event":"tts_speaking","data":{}}
+{"t":96534,"event":"tts_text","data":{"text":"the quick brown owl reads a page by the warm kitchen fire and then sleeps the quick brown owl r"}}
+{"t":102892,"event":"tts_finished","data":{}}
+{"t":102892,"event":"idle","data":{}}
+{"t":114541,"event":"listening","data":{}}
+{"t":121512,"event":"stt_text","data":{"text":"the quick brown owl reads a p"}}
+{"t":121512,"event":"thinking","data":{}}
+{"t":122985,"event":"tts_speaking","data":{}}
+{"t":123365,"event":"tts_text","data":{"text":"the quick brown owl reads a page by the warm kitchen fire and then sleeps the quick brown owl reads"}}
+{"t":131268,"event":"tts_finished","data":{}}
+{"t":131268,"event":"idle","data":{}}
+{"t":142966,"event":"listening","data":{}}
+{"t":150582,"event":"stt_text","data":{"text":"the quick brown owl reads a page by the warm ki"}}
+{"t":150582,"event":"thinking","data":{}}
+{"t":152885,"event":"tts_text","data":{"text":"the quick brown owl reads a page by the warm kitchen."}}
+{"t":152885,"event":"tts_speaking","data":{}}
+{"t":156999,"event":"tts_finished","data":{}}
+{"t":157000,"event":"idle","data":{}}
+{"t":168767,"event":"listening","data":{}}
+{"t":176648,"event":"stt_text","data":{"text":"the quick brown owl reads a page by the warm k"}}
+{"t":176648,"event":"thinking","data":{}}
+{"t":178162,"event":"tts_speaking","data":{}}
+{"t":178644,"event":"tts_text","data":{"text":"the quick brown owl reads a page by the warm kitchen fire and then sleeps the quick brown owl reads a page by the warm kitchen fire and then slee"}}
+{"t":188135,"event":"tts_finished","data":{}}
+{"t":188136,"event":"idle","data":{}}
+{"t":199872,"event":"listening","data":{}}
+{"t":207472,"event":"stt_text","data":{"text":"the quick brown owl reads a page by the warm kitche"}}
+{"t":207472,"event":"thinking","data":{}}
+{"t":213406,"event":"tts_speaking","data":{}}
+{"t":213667,"event":"tts_text","data":{"text":"the quick brown owl reads a page by the warm kitchen fire and then slee"}}
+{"t":218917,"event":"tts_finished","data":{}}
+{"t":218917,"event":"idle","data":{}}
+{"t":229887,"event":"listening","data":{}}
+{"t":237175,"event":"stt_text","data":{"text":"the quick brown owl reads a page by the."}}
+{"t":237175,"event":"thinking","data":{}}
+{"t":238633,"event":"tts_speaking","data":{}}
+{"t":238837,"event":"tts_text","data":{"text":"the quick brown owl reads a page by the warm kitchen fire and then."}}
+{"t":242729,"event":"tts_finished","data":{}}
+{"t":242729,"event":"listening","data":{}}
+{"t":258552,"event":"pipeline_error","data":{}}
+{"t":258552,"event":"tts_finished","data":{}}
+{"t":259530,"event":"idle","data":{}}

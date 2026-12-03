@@ -1,0 +1,232 @@
+/* THE CALENDAR — today, in the home page's house card and on the kitchen wall.
+
+   Two ink scales, and which one applies is decided by whether the element
+   paints its own background:
+
+     *-card      sits inside the home page's house card, which paints cream,
+                 so it uses the --ink* scale.
+     .cal-panel  sits directly on the jewel ground of the wall panel, so
+                 everything inside it uses the --on-* scale.
+
+   Feed colour comes from Lane B's tokens (--cal-family / --cal-work on cream,
+   --on-cal-family / --on-cal-work on the ground). Each carries the fallback it
+   was derived from, so this stylesheet renders correctly on its own.
+
+   No colour or background transition lives in this file: every colour here is
+   selected by an attribute (data-cal-pill, data-cal-feed), and a transitioned
+   attribute-driven colour pins at its old value forever. */
+
+.cal-panel:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ---------------- the pill line ----------------
+   Read across a room by a six-year-old, so it is the largest thing in either
+   surface and never shrinks below a legible size on a 320px phone. */
+
+.cal-pill {
+  display: block;
+  min-width: 0;
+  width: 100%;
+  margin: 0;
+  font-family: var(--display);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.cal-pill-card {
+  font-size: 22px;
+}
+
+.cal-pill-ground {
+  font-size: 36px;
+}
+
+/* Busy comes FROM the work feed, and it paints the work feed's ink — not raw
+   --accent. Measured: --accent under Halloween is pumpkin, which is 4.54:1 on
+   --surface and 4.10:1 on the --surface-2 half of the .card gradient, under
+   the floor on the largest line either surface prints. --cal-work is the
+   contrast-corrected value (6.58:1 base, 6.05:1 Halloween, both worst-end). */
+.cal-pill-card[data-cal-pill='busy'] {
+  color: var(--cal-work, var(--accent));
+}
+
+.cal-pill-card[data-cal-pill='free'] {
+  color: var(--accent-2);
+}
+
+.cal-pill-card[data-cal-pill='unknown'] {
+  color: var(--ink-2);
+}
+
+/* Same reasoning on the ground. The two values happen to be identical in both
+   themes today; naming the feed token means the pill tracks it if it retunes. */
+.cal-pill-ground[data-cal-pill='busy'] {
+  color: var(--on-cal-work, var(--on-accent));
+}
+
+.cal-pill-ground[data-cal-pill='free'] {
+  color: var(--on-ok);
+}
+
+.cal-pill-ground[data-cal-pill='unknown'] {
+  color: var(--on-bg-3);
+}
+
+/* ---------------- the day's events ---------------- */
+
+.cal-events {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  width: 100%;
+  min-width: 0;
+}
+
+.cal-event {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-2);
+  width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.cal-when {
+  flex: none;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.cal-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.cal-feed-label {
+  min-width: 0;
+  font-size: .82em;
+  letter-spacing: .06em;
+  overflow-wrap: anywhere;
+}
+
+.cal-event-card {
+  font-size: 15px;
+}
+
+.cal-event-ground {
+  font-size: 26px;
+}
+
+.cal-event-card .cal-when {
+  color: var(--ink-2);
+}
+
+.cal-event-ground .cal-when {
+  color: var(--on-bg-3);
+}
+
+.cal-event-card[data-cal-feed='family'] .cal-title {
+  color: var(--cal-family, var(--accent-2));
+}
+
+.cal-event-card[data-cal-feed='work'] .cal-title,
+.cal-event-card[data-cal-feed='work'] .cal-feed-label {
+  color: var(--cal-work, var(--accent));
+}
+
+.cal-event-ground[data-cal-feed='family'] .cal-title {
+  color: var(--on-cal-family, var(--on-ok));
+}
+
+.cal-event-ground[data-cal-feed='work'] .cal-title,
+.cal-event-ground[data-cal-feed='work'] .cal-feed-label {
+  color: var(--on-cal-work, var(--on-accent));
+}
+
+/* ---------------- the honest quiet states ---------------- */
+
+.cal-empty,
+.cal-quiet,
+.cal-sync {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.cal-empty-card,
+.cal-quiet-card {
+  color: var(--ink-2);
+  font-size: 15px;
+}
+
+.cal-empty-ground,
+.cal-quiet-ground {
+  color: var(--on-bg-2);
+  font-size: 26px;
+}
+
+.cal-sync-card {
+  color: var(--ink-2);
+  font-size: 12px;
+  letter-spacing: .04em;
+}
+
+.cal-sync-ground {
+  color: var(--on-bg-3);
+  font-size: 17px;
+  letter-spacing: .04em;
+}
+
+/* ---------------- the kitchen wall ---------------- */
+
+.panel .cal-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-3);
+  width: min(100%, 980px);
+  min-width: 0;
+  margin: var(--sp-7) auto 0;
+  padding-top: var(--sp-5);
+  border-top: 1px solid var(--line-soft);
+  text-align: center;
+}
+
+.panel .cal-panel .label {
+  margin: 0;
+  color: var(--on-accent);
+}
+
+.panel .cal-panel .cal-events {
+  align-items: center;
+  max-width: 760px;
+}
+
+.panel .cal-panel .cal-event {
+  justify-content: center;
+}
+
+/* ---------------- phones ----------------
+   The day is the only thing on a 320px screen wide enough to push the page
+   sideways, so every part of it wraps rather than reserving width. */
+
+@media (max-width: 430px) {
+  .cal-pill-card {
+    font-size: 19px;
+  }
+
+  .cal-event-card {
+    font-size: 14px;
+  }
+
+  .cal-event {
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+}
+

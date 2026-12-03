@@ -1,0 +1,52 @@
+/* ============================================================
+   THE KITCHEN WALL — faces in gold rings
+   (run ISA wall-kit F1, ISC-10 to ISC-16;
+   approved mockups beats-1-home.html and beats-9-parents.html,
+   their kit.css .kring and .faces).
+
+   A person is a gold ring holding their chosen face or their letter;
+   the whole family is a ring holding the house's mark. Rings on one
+   event overlap in the title's order. The sizes are FaceRing.tsx's
+   RING_PX: 54 on a Today row, 48 for three on a row or a struck row,
+   44 in a FAMILY row. Tokens only; nothing here changes a colour over
+   time; no text under 20 px, and a letter on a row ahead is 32 px.
+   ============================================================ */
+
+.wall-faces { display: inline-flex; align-items: center; flex: none; }
+.wall-faces > .wall-kring + .wall-kring { margin-left: calc(var(--s) * -0.28); }
+.wall-ev-past .wall-faces { opacity: 0.55; }
+
+.wall-kring {
+  --s: 54px;
+  position: relative; flex: none; box-sizing: border-box; display: inline-grid; place-items: center;
+  width: var(--s); height: var(--s); padding: calc(var(--s) * 0.065); border-radius: 50%;
+  background: linear-gradient(180deg, var(--wall-foil), var(--line) 55%, var(--gold));
+  box-shadow: 0 0 0 1.5px var(--kit-ring-dark), var(--shadow-sm);
+}
+.wall-kring[data-size="small"], .wall-kring[data-size="past"] { --s: 48px; }
+.wall-kring[data-size="avatar"] { --s: 44px; }
+
+.wall-kring > b, .wall-kring-pic {
+  grid-area: 1 / 1; box-sizing: border-box; width: 100%; height: 100%; border-radius: 50%; overflow: clip;
+}
+.wall-kring > b {
+  display: grid; place-items: center; background: var(--surface); color: var(--ink);
+  font-size: 32px; font-weight: 600; font-style: normal; line-height: 1; text-decoration: none;
+  box-shadow: inset 0 0 0 2px var(--line-soft);
+}
+.wall-kring[data-size="past"] > b, .wall-kring[data-size="avatar"] > b { font-size: 26px; }
+.wall-kring-more > b { font-size: 26px; letter-spacing: -0.02em; }
+
+/* A chosen face: the picture's box; the person mark (PersonMark.tsx) draws the face inside it. */
+.wall-kring-pic { display: block; background: var(--surface-2); box-shadow: inset 0 0 0 2px var(--line-soft); }
+
+/* The whole family: the kit's root picture `family` filling its ring (FaceRing.tsx). */
+.wall-kring-family > .wall-kring-pic { background: radial-gradient(circle at 50% 34%, var(--accent), var(--bg-2)); box-shadow: none; }
+.wall-kring-family .wall-kit-picture { display: block; width: 100%; height: 100%; border-radius: 50%; }
+
+/* In a girl's progress ring on the home board, her face sits where her letter sat. */
+.wall-ring > .wall-ring-pic {
+  position: absolute; inset: 13px; border-radius: 50%; background: var(--surface-2);
+  box-shadow: inset 0 0 0 2px var(--line-soft), 0 0 0 2px var(--gold);
+}
+.wall-tasks[data-koin="true"] .wall-ring > .wall-ring-pic { inset: 9px; }

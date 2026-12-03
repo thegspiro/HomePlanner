@@ -1,0 +1,524 @@
+/* ============================================================
+   THE REMEMBRALL, LIKE ANKI — ak-* rules
+   Ported from the approved mockups' kit (design/remembrall/kit.css §4).
+   Anki's layout and Anki's words; the Burrow's fonts, colours, seasons.
+
+   - Tokens only: every colour reads design/tokens.css. No transitions.
+   - Two ink scales: an element that paints its own cream ground uses
+     --ink*; one sitting on the jewel ground uses --on-*.
+   - Anki tells New / Learn / Due apart by colour; here every number
+     carries its word (ISC-24). The current card's
+     number is underlined; Good's heavier rule and the cloze answer's bold
+     carry their meaning without colour.
+   - Every control is at least 44 px (--tap-target).
+   ============================================================ */
+
+/* the phone bar and the owl's row, which the study screen keeps clear of */
+.ak-decks-screen, .ak-study, .ak-stub { --ak-bar-h: 0px; --ak-perch-h: 0px; }
+@media (max-width: 1099px) {
+  .ak-decks-screen, .ak-study, .ak-stub { --ak-bar-h: calc(71px + env(safe-area-inset-bottom)); --ak-perch-h: 44px; }
+}
+
+/* -- the deck list (Anki's deck browser) -- */
+.ak-decks-screen { display: grid; gap: var(--sp-4); min-width: 0; }
+.ak-topbar { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--sp-1) var(--sp-3); }
+.ak-decklist { padding: 0; overflow: hidden; }
+.ak-decks { width: 100%; border-collapse: collapse; color: var(--ink); font-family: var(--display); }
+.ak-decks th {
+  padding: var(--sp-3) var(--sp-2);
+  color: var(--ink-2);
+  font: 400 var(--type-caption)/1.2 var(--display); letter-spacing: .16em; text-transform: uppercase;
+  text-align: right;
+  border-bottom: 1px solid var(--line);
+}
+.ak-decks th:first-child { text-align: left; padding-left: var(--card-padding); }
+.ak-decks th:last-child, .ak-decks td:last-child { padding-right: var(--card-padding); }
+.ak-decks th.ak-n, .ak-decks td.ak-n { width: 58px; }
+.ak-decks th.ak-n { letter-spacing: .08em; }
+.ak-deck { position: relative; }
+.ak-deck + .ak-deck td { border-top: 1px dotted var(--line-soft); }
+.ak-deck td { padding: 0 var(--sp-2); height: 56px; vertical-align: middle; }
+.ak-deck td:first-child { padding-left: var(--card-padding); }
+/* a deck's name breaks only between words; the number columns give way */
+.ak-deck-name { display: flex; align-items: center; min-height: 56px; color: var(--ink); font-size: 18px; text-decoration: none; overflow-wrap: break-word; }
+/* the whole row is the tap target: one tap on a deck shows its first card */
+.ak-deck-name::after { content: ''; position: absolute; inset: 0; }
+.ak-deck-name:focus-visible { outline: none; }
+.ak-deck:has(.ak-deck-name:focus-visible) { outline: 3px solid var(--accent-ink); outline-offset: -3px; }
+.ak-deck td.ak-n { text-align: right; font-size: 18px; font-variant-numeric: tabular-nums; font-weight: 600; color: var(--ink); }
+.ak-deck td.ak-n.is-zero { font-weight: 400; color: var(--ink-2); }
+.ak-deck.is-done .ak-deck-name { color: var(--ink-2); }
+.ak-empty-wrap { padding: 0; }
+.ak-empty { margin: 0; padding: var(--card-padding); color: var(--ink); font: 17px/1.45 var(--display); }
+.ak-empty a { display: inline-block; min-height: var(--tap-target); line-height: var(--tap-target); color: var(--accent-ink); text-underline-offset: .2em; }
+.ak-stub .ak-empty { color: var(--on-bg); padding-inline: 0; }
+
+/* the actions beneath the list: Create Deck (and Import File once it exists) */
+.ak-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.ak-create { display: grid; gap: var(--sp-2); width: 100%; }
+.ak-create-error { margin: 0; color: var(--ink); font: 15px/1.4 var(--display); }
+@media (max-width: 400px) {
+  .ak-decks th.ak-n, .ak-decks td.ak-n { width: 48px; }
+  .ak-actions .ak-btn { padding-inline: var(--sp-2); white-space: nowrap; }
+}
+
+/* -- Anki-style buttons (cream: they paint their own ground, so --ink*) -- */
+.ak-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2);
+  min-height: var(--tap-target); min-width: var(--tap-target); max-width: 100%;
+  padding: var(--sp-2) var(--sp-4);
+  background-color: var(--surface); background-image: linear-gradient(180deg, var(--surface), var(--surface-2));
+  border: 1px solid var(--line); border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-sm);
+  color: var(--ink); font: 15px/1.25 var(--display); text-align: center; text-decoration: none;
+  cursor: pointer; touch-action: manipulation;
+}
+.ak-btn.primary { background-color: var(--accent); background-image: none; border-color: var(--accent); color: var(--surface); }
+.ak-btn:focus-visible { outline: 3px solid var(--on-accent); outline-offset: 2px; }
+.card .ak-btn:focus-visible { outline-color: var(--accent-ink); }
+.ak-btn:disabled { background-image: none; background-color: var(--disabled-bg); color: var(--disabled-ink); border: 1px dashed var(--disabled-line); box-shadow: none; cursor: default; }
+/* a plain text control on the ground (Undo, Edit, More, Browse, Stats): --on-* ink */
+.ak-link {
+  display: inline-flex; align-items: center; gap: var(--sp-1);
+  min-height: var(--tap-target); min-width: var(--tap-target); padding: 0 var(--sp-2);
+  background: none; border: 0; cursor: pointer;
+  color: var(--on-bg-2); font: 14px/1.2 var(--display); text-decoration: underline; text-underline-offset: .2em;
+  touch-action: manipulation;
+}
+.card .ak-link { color: var(--ink-2); }
+.ak-link:focus-visible { outline: 2px solid var(--on-accent); outline-offset: 1px; }
+/* nothing to do: no underline and the quietest ink; the underline is the live mark */
+.ak-link:disabled { color: var(--on-bg-3); text-decoration: none; cursor: default; }
+.card .ak-link:disabled { color: var(--ink-2); }
+
+/* -- the study screen (Anki's reviewer) -- */
+.ak-study { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; min-height: calc(100dvh - var(--ak-perch-h) - var(--ak-bar-h) - 44px); }
+.ak-study-top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--sp-1) var(--sp-3); padding-top: var(--sp-2); }
+.ak-study-deck { margin: 0; min-width: 0; color: var(--on-bg); font: 400 15px/1.3 var(--display); letter-spacing: .14em; text-transform: uppercase; overflow-wrap: anywhere; }
+/* the three counts, each with its word; the current card's queue is underlined (Anki underlines it) */
+.ak-counts { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); margin: 0; padding: 0; list-style: none; color: var(--on-bg-2); font: 14px/1.3 var(--display); }
+.ak-count b { color: var(--on-bg); font-weight: 600; font-variant-numeric: tabular-nums; margin-right: .25em; }
+.ak-count.is-current { color: var(--on-bg); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: .25em; }
+
+/* the card: the work surface carries no ornament (tokens contract §4) */
+.ak-card {
+  flex: 1 0 auto;
+  min-width: 0;
+  padding: var(--sp-6) var(--sp-5);
+  background-color: var(--surface);
+  border: var(--border) solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+  font: 21px/1.55 var(--display);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.ak-card img { display: block; max-width: 100%; max-height: 42vh; height: auto; margin: var(--sp-3) auto 0; border: 1px solid var(--line-soft); border-radius: var(--radius-sm); }
+.ak-card audio { display: block; width: 100%; max-width: 320px; height: 44px; margin: var(--sp-3) auto 0; }
+.ak-card sup { font-size: .6em; color: var(--ink-2); }
+.ak-card hr { height: 0; margin: var(--sp-5) 0; border: 0; border-top: 1px solid var(--line); }
+/* cloze: the front's [...] and the back's hidden words are BOLD, never colour alone */
+.ak-card .cloze { font-weight: 700; color: var(--accent-ink); }
+@media (max-width: 600px) { .ak-card { padding: var(--sp-5) var(--sp-4); font-size: 19px; } }
+
+/* the answer bar: sticky above the phone bar, on the deeper ground */
+.ak-bar {
+  position: sticky; bottom: var(--ak-bar-h); z-index: 10;
+  padding: var(--sp-3);
+  background-color: var(--bg-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--on-bg-2);
+}
+@media (min-width: 1100px) { .ak-bar { padding-inline: var(--sp-4); } }
+.ak-show { width: 100%; min-height: 56px; font-size: 17px; }
+.ak-grades { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-2); }
+.ak-grade {
+  display: grid; align-content: center; justify-items: center; gap: 2px;
+  min-height: 60px; min-width: var(--tap-target); padding: var(--sp-2) 2px;
+  background-color: var(--surface); background-image: linear-gradient(180deg, var(--surface), var(--surface-2));
+  border: 1px solid var(--line); border-radius: var(--radius-sm); box-shadow: var(--shadow-sm);
+  color: var(--ink); font-family: var(--display); cursor: pointer; touch-action: manipulation;
+}
+.ak-grade:disabled { cursor: default; }
+/* Anki prints the interval above each button; here it sits inside, same order: time, then word */
+.ak-grade .ak-time { color: var(--ink-2); font-size: 13px; font-variant-numeric: tabular-nums; }
+.ak-grade .ak-ease { color: var(--ink); font-size: 16px; }
+.ak-grade:focus-visible { outline: 3px solid var(--on-accent); outline-offset: 2px; }
+.ak-grade[data-ease="3"] { border-width: 2px; }   /* Good is the default key: a heavier rule, not a colour */
+.ak-tray { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); margin-top: var(--sp-2); }
+.ak-tray-side { display: flex; align-items: center; gap: var(--sp-2); }
+.ak-failed { margin: 0 0 var(--sp-2); color: var(--on-bg); font: 15px/1.4 var(--display); }
+.ak-loading { margin: 0; color: var(--on-bg-2); font: 15px/1.4 var(--display); }
+
+/* the More menu: four card actions, a cream popover (--ink*) */
+.ak-more { position: relative; }
+.ak-more > .ak-link[aria-expanded="true"] { color: var(--on-bg); font-weight: 600; }
+.ak-menu {
+  position: absolute; right: 0; bottom: calc(100% + var(--sp-2)); z-index: 30; min-width: 220px; max-width: calc(100vw - 2 * var(--page-gutter));
+  margin: 0; padding: var(--sp-1); list-style: none;
+  background-color: var(--surface); border: var(--border) solid var(--line); border-radius: var(--radius-sm); box-shadow: var(--shadow); color: var(--ink);
+}
+.ak-menu button { display: flex; align-items: center; width: 100%; min-height: 48px; padding: 0 var(--sp-3); background: none; border: 0; border-bottom: 1px dotted var(--line-soft); color: var(--ink); font: 16px/1.2 var(--display); text-align: left; cursor: pointer; }
+.ak-menu li:last-child button { border-bottom: 0; }
+.ak-menu button:focus-visible { outline: 3px solid var(--accent-ink); outline-offset: -3px; }
+
+/* the congratulations screen */
+.ak-congrats { text-align: center; padding: var(--sp-6) var(--sp-5); margin-top: var(--sp-6); }
+.ak-congrats-line { margin: 0; color: var(--ink); font: 22px/1.4 var(--display); }
+
+/* -- forms (Anki's deck options; the Create Deck name) -- */
+.ak-form { display: grid; gap: var(--sp-4); }
+.ak-section { padding: 0; }
+.ak-section > h2, .ak-section-title { margin: 0; padding: var(--sp-3) var(--card-padding); border-bottom: 1px solid var(--line); color: var(--ink); font: 400 17px/1.3 var(--display); }
+.ak-field { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--sp-2) var(--sp-3); min-height: 56px; padding: var(--sp-2) var(--card-padding); border-bottom: 1px dotted var(--line-soft); color: var(--ink); }
+.ak-field:last-child { border-bottom: 0; }
+.ak-field > label, .ak-field-label { font-size: 16px; color: var(--ink); }
+.ak-input, .ak-select {
+  min-height: var(--tap-target); width: 7.5em; max-width: 100%; padding: 0 var(--sp-3);
+  background-color: var(--surface); border: 1px solid var(--gold-ink); border-radius: var(--radius-sm);
+  color: var(--ink); font: 16px/1.2 var(--display); text-align: right; font-variant-numeric: tabular-nums;
+}
+.ak-input.wide, textarea.ak-input { width: 100%; text-align: left; }
+textarea.ak-input { min-height: 96px; padding: var(--sp-2) var(--sp-3); line-height: 1.5; resize: vertical; }
+.ak-input:focus-visible, .ak-select:focus-visible { outline: 3px solid var(--accent-ink); outline-offset: 1px; }
+.ak-check { width: 26px; height: 26px; margin: 9px; accent-color: var(--accent); }
+.ak-form-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--sp-2); }
+
+/* -- lists (verse order, the pile, drafts) -- */
+.ak-list { margin: 0; padding: 0; list-style: none; }
+.ak-row { position: relative; display: flex; align-items: center; gap: var(--sp-3); min-height: 56px; padding: var(--sp-2) var(--card-padding); border-bottom: 1px dotted var(--line-soft); color: var(--ink); }
+.ak-row:last-child { border-bottom: 0; }
+.ak-row .ak-pos { flex: none; width: 2.2em; color: var(--ink-2); font: 14px/1 var(--display); font-variant-numeric: tabular-nums; text-align: right; }
+.ak-row .ak-title { flex: 1 1 auto; min-width: 0; font: 17px/1.3 var(--display); overflow-wrap: anywhere; }
+.ak-row .ak-sub { display: block; color: var(--ink-2); font: 13px/1.35 var(--body); }
+.ak-handle { flex: none; display: grid; place-items: center; width: var(--tap-target); height: var(--tap-target); background: none; border: 1px solid var(--line-soft); border-radius: var(--radius-sm); color: var(--ink-2); cursor: grab; }
+/* a word tag: the word carries the meaning, the box only frames it */
+.ak-tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border: 1px solid var(--line); border-radius: var(--radius-pill); color: var(--ink-2); font: 11px/1.4 var(--display); letter-spacing: .12em; text-transform: uppercase; white-space: nowrap; }
+.ak-tag.draft { border-style: dashed; color: var(--accent-ink); }
+.ak-tag.ok { border-color: var(--accent-2); color: var(--accent-2); }
+.ak-tag.ok::before { content: '✓'; }
+
+/* a small two-sided preview of one card (pile editor, drafts) */
+.ak-mini { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--sp-2); width: 100%; }
+.ak-mini > div { min-width: 0; padding: var(--sp-2) var(--sp-3); background-color: var(--surface-2); border: 1px solid var(--line-soft); border-radius: var(--radius-sm); color: var(--ink); font: 14px/1.45 var(--display); overflow-wrap: anywhere; }
+.ak-mini > div::before { display: block; margin-bottom: 2px; color: var(--ink-2); font: 10px/1.2 var(--display); letter-spacing: .16em; text-transform: uppercase; }
+.ak-mini > .ak-mini-front::before { content: 'Front'; }
+.ak-mini > .ak-mini-back::before { content: 'Back'; }
+.ak-mini img { max-width: 100%; max-height: 90px; display: block; margin-top: 4px; }
+.ak-mini hr { border: 0; border-top: 1px solid var(--line-soft); margin: 6px 0; }
+.ak-mini .cloze { font-weight: 700; color: var(--accent-ink); }
+@media (max-width: 560px) { .ak-mini { grid-template-columns: minmax(0, 1fr); } }
+
+/* ============================================================
+   ADD A VERSE, ANKI'S ADD, WAITING FOR A PARENT (P8c)
+   Ported from design/remembrall/pile-editor.html and meaning-approval.html.
+   Heads and the pile's own line sit on the ground (--on-*); every card,
+   the picker and the forms paint their own cream (--ink*). A pressed
+   control carries a heavier rule, bold and a check mark, never colour alone.
+   ============================================================ */
+.ak-add-screen, .ak-mean-screen { --ak-bar-h: 0px; display: grid; gap: var(--sp-3); min-width: 0; }
+@media (max-width: 1099px) {
+  .ak-add-screen, .ak-mean-screen { --ak-bar-h: calc(71px + env(safe-area-inset-bottom)); }
+}
+.ak-add-screen > *, .ak-mean-screen > * { min-width: 0; }
+.ak-add-screen .ak-empty, .ak-mean-screen > .ak-empty { color: var(--on-bg); padding-inline: 0; }
+
+/* the page head, on the ground */
+.pe-head { padding-top: var(--sp-4); }
+.pe-head h1 { margin: 0; color: var(--on-bg); font-size: 28px; line-height: 1.2; }
+.pe-crumbs { margin: 0 0 var(--sp-1); color: var(--on-bg-3); font: 400 var(--type-caption)/1.5 var(--display); letter-spacing: .2em; text-transform: uppercase; overflow-wrap: anywhere; }
+.pe-crumbs a { color: var(--on-bg-2); display: inline-flex; align-items: center; min-height: var(--tap-target); }
+.pe-lede { margin: var(--sp-1) 0 0; color: var(--on-bg-2); font-size: 15px; line-height: 1.45; max-width: 62ch; }
+
+/* the pasted verse */
+.pe-paste { display: grid; gap: var(--sp-3); }
+.pe-label { display: block; margin: 0 0 var(--sp-1); color: var(--ink-2); font: 400 12px/1.3 var(--display); letter-spacing: .14em; text-transform: uppercase; }
+.pe-paste .ak-input, .pe-add .ak-input { text-align: left; }
+.pe-paste-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
+.pe-paste-foot .meta { flex: 1 1 14em; margin: 0; font-size: 13px; line-height: 1.4; }
+.pe-deck { color: var(--ink); font: 16px/1.3 var(--display); }
+.pe-verse-top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--sp-1) var(--sp-3); }
+.pe-verse-ref { margin: 0; color: var(--ink); font: 600 20px/1.3 var(--display); }
+.pe-deck-sm { color: var(--ink-2); font: 13px/1.3 var(--display); letter-spacing: .12em; text-transform: uppercase; }
+.pe-verse-text { margin: 0; color: var(--ink); font: 17px/1.55 var(--display); overflow-wrap: anywhere; }
+.pe-confirm { display: grid; gap: var(--sp-2); padding: var(--sp-3); background-color: var(--surface-3); border: 1px dashed var(--line); border-radius: var(--radius-sm); }
+.pe-confirm p { margin: 0; color: var(--ink); font-size: 15px; }
+
+/* the pile's head, on the ground */
+.pe-pilehead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); margin-top: var(--sp-3); color: var(--on-bg); }
+.pe-pilehead h2 { margin: 0; font-size: 22px; color: var(--on-bg); }
+.pe-pilecount { color: var(--on-bg-2); font: 17px/1.3 var(--display); }
+.pe-pilecount b { color: var(--on-bg); font-weight: 600; font-variant-numeric: tabular-nums; }
+/* ak-tag is cream-scale ink; on the ground it takes the --on-* scale (the ink trap) */
+.pe-tag-ground { color: var(--on-bg-2); border-color: var(--on-bg-3); }
+.pe-tag-ground.draft { color: var(--on-accent); border-color: var(--on-accent); border-style: dashed; }
+.pe-tag-ground.ok { color: var(--on-ok); border-color: var(--on-ok); }
+.pe-pilenote { margin: 0; color: var(--on-bg-2); font-size: 14px; line-height: 1.45; }
+.pe-gone { margin: 0; color: var(--on-bg-2); font-size: 14px; font-style: italic; }
+
+/* each group of the pile is a cream card that opens and closes */
+.pe-group { padding: 0; overflow: hidden; }
+.pe-group > summary { display: flex; align-items: center; gap: var(--sp-2); min-height: 52px; padding: var(--sp-2) var(--card-padding); color: var(--ink); font: 17px/1.3 var(--display); cursor: pointer; list-style: none; }
+.pe-group > summary::-webkit-details-marker { display: none; }
+.pe-group > summary::before { content: '▸'; flex: none; width: 1em; color: var(--ink-2); }
+.pe-group[open] > summary::before { content: '▾'; }
+.pe-group > summary .pe-sum-title { flex: 1 1 auto; min-width: 0; }
+.pe-group > summary .pe-sum-n { flex: none; color: var(--ink-2); font-size: 14px; font-variant-numeric: tabular-nums; }
+.pe-group-why { margin: 0; padding: 0 var(--card-padding) var(--sp-3); color: var(--ink-2); font-size: 14px; line-height: 1.45; }
+.pe-cards { margin: 0; padding: 0; list-style: none; }
+.pe-card { padding: var(--sp-3) var(--card-padding) var(--sp-4); border-top: 1px dotted var(--line-soft); color: var(--ink); min-width: 0; }
+@media (min-width: 1100px) {
+  .pe-cards.cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pe-cards.cols > .pe-card:nth-child(even) { border-left: 1px dotted var(--line-soft); }
+}
+.pe-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); }
+.pe-n { color: var(--ink-2); font: 600 13px/1.2 var(--display); letter-spacing: .08em; text-transform: uppercase; font-variant-numeric: tabular-nums; }
+.pe-front { margin: var(--sp-2) 0 var(--sp-1); color: var(--ink); font: 17px/1.55 var(--display); overflow-wrap: anywhere; }
+.pe-front .cloze, .pe-hides b, .pe-preview .cloze { font-weight: 700; color: var(--accent-ink); }
+.pe-hides { margin: 0 0 var(--sp-3); color: var(--ink-2); font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
+.pe-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-3); }
+.pe-card .ak-mini { margin-top: var(--sp-2); }
+.pe-card .ak-mini > div { font-size: 15px; }
+
+/* the whole-verse card's picture: Accept, Repaint, Remove */
+.pe-pic { display: block; width: 100%; max-width: 360px; height: auto; margin-top: var(--sp-1); border: 1px solid var(--line-soft); border-radius: var(--radius-sm); }
+.ak-mini .pe-pic { width: 144px; max-width: 100%; }
+.pe-nopic { display: grid; place-items: center; min-height: 64px; margin-top: var(--sp-1); padding: var(--sp-2); border: 1px dashed var(--ink-2); border-radius: var(--radius-sm); color: var(--ink-2); font-size: 13px; text-align: center; }
+.pe-picture { margin-top: var(--sp-3); padding: var(--sp-3); background-color: var(--surface-2); border: 1px solid var(--line-soft); border-radius: var(--radius-sm); }
+.pe-picture-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-1) var(--sp-2); margin-bottom: var(--sp-2); }
+.pe-picture-top .pe-label { margin: 0; }
+.pe-picture .meta { margin: var(--sp-2) 0; font-size: 13px; line-height: 1.4; }
+.pe-three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-2); max-width: 420px; }
+.pe-three .ak-btn { padding-inline: var(--sp-2); }
+
+/* pressed controls: heavier rule, bold and a check, never colour alone */
+.ak-add-screen .ak-btn[aria-pressed="true"] { border: 2px solid var(--ink); font-weight: 700; }
+.ak-add-screen .ak-btn[aria-pressed="true"]::before { content: '✓'; }
+
+/* the word picker: a card hides whole words only, so a blank never splits a word */
+.pe-picker { margin-top: var(--sp-3); padding: var(--sp-3); background-color: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.pe-picker > .pe-label { margin-bottom: var(--sp-2); }
+.pe-words { display: flex; flex-wrap: wrap; gap: 6px; }
+.pe-word { min-height: var(--tap-target); min-width: var(--tap-target); max-width: 100%; padding: 0 10px; background-color: var(--surface); border: 1px solid var(--line-soft); border-radius: var(--radius-sm); color: var(--ink); font: 17px/1 var(--display); overflow-wrap: anywhere; cursor: pointer; touch-action: manipulation; }
+.pe-word[aria-pressed="true"] { background-color: var(--surface-3); border: 2px solid var(--ink); font-weight: 700; }
+.pe-word[aria-pressed="true"]::before { content: '['; }
+.pe-word[aria-pressed="true"]::after { content: ']'; }
+.pe-word:focus-visible, .pe-type:focus-visible { outline: 3px solid var(--accent-ink); outline-offset: 1px; }
+.pe-preview { margin: var(--sp-3) 0 var(--sp-2); color: var(--ink); font: 15px/1.5 var(--display); overflow-wrap: anywhere; }
+.pe-preview .pe-label { display: inline; margin-right: var(--sp-1); }
+.pe-warn { margin: var(--sp-2) 0; padding: var(--sp-1) 0 var(--sp-1) var(--sp-2); border-left: 3px solid var(--accent-ink); color: var(--ink); font-size: 14px; line-height: 1.4; }
+.pe-problem .pe-warn { border-left-color: var(--on-accent); color: var(--on-bg); }
+.pe-done { margin: 0; color: var(--ink); font-size: 15px; }
+.pe-done::before { content: '✓ '; }
+
+/* Add a card (and Anki's Add) */
+.pe-add { display: grid; gap: var(--sp-3); }
+.pe-add h2 { margin: 0; color: var(--ink); font-size: 20px; }
+.pe-types { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); }
+@media (min-width: 600px) { .pe-types { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.pe-type { justify-content: flex-start; text-align: left; }
+@media (min-width: 600px) { .pe-type { justify-content: center; text-align: center; } }
+.pe-fieldrow { display: grid; gap: var(--sp-3); }
+@media (min-width: 760px) { .pe-fieldrow.two { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.pe-add textarea.ak-input { min-height: 76px; }
+.pe-hint { margin: 0; font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
+.pe-add-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
+.pe-add-foot .meta { flex: 1 1 14em; margin: 0; font-size: 13px; }
+
+.pe-meaning { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
+.pe-meaning p { flex: 1 1 16em; margin: 0; color: var(--ink); font-size: 15px; line-height: 1.45; }
+.pe-meaning .meta { display: block; margin-top: 2px; font-size: 13px; }
+
+/* the Save bar (Anki's answer bar shape, on the deeper ground: --on-*) */
+.pe-savebar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2) var(--sp-3); }
+.pe-savecount { flex: 1 1 12em; min-width: 0; margin: 0; color: var(--on-bg-2); font: 16px/1.35 var(--display); }
+.pe-savecount b { color: var(--on-bg); font-weight: 600; font-variant-numeric: tabular-nums; }
+.pe-savecount .pe-changes { display: block; color: var(--on-bg-3); font-size: 13px; }
+.pe-savebtns { display: flex; align-items: center; gap: var(--sp-2); margin-left: auto; }
+.pe-savebtns .ak-btn.primary { min-width: 120px; min-height: 52px; font-size: 17px; }
+.pe-saved { flex: 1 1 16em; margin: 0; color: var(--on-bg); font: 16px/1.4 var(--display); }
+.pe-saved::before { content: '✓ '; color: var(--on-ok); }
+.pe-saved a { color: var(--on-accent); display: inline-flex; align-items: center; min-height: var(--tap-target); }
+
+/* Waiting for a parent */
+.ma-back { justify-self: start; margin-left: calc(-1 * var(--sp-2)); }
+.ma-head { padding: 0 0 var(--sp-2); }
+.ma-head h1 { margin: 0; color: var(--on-bg); font-size: 28px; line-height: 1.2; }
+.ma-deck { margin: 0 0 var(--sp-1); color: var(--on-bg-2); font: 13px/1.3 var(--display); letter-spacing: .2em; text-transform: uppercase; overflow-wrap: anywhere; }
+.ma-rule { margin: 0; color: var(--on-bg-2); font-size: 14px; line-height: 1.5; }
+.ma-section-title { margin: var(--sp-4) 0 var(--sp-3); color: var(--on-bg); font: 400 15px/1.3 var(--display); letter-spacing: .12em; text-transform: uppercase; overflow-wrap: anywhere; }
+.ma-list { display: grid; gap: var(--sp-3); margin: 0; padding: 0; list-style: none; }
+.ma-draft { display: grid; gap: var(--sp-3); min-width: 0; }
+.ma-draft-top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.ma-draft-top .ma-n { color: var(--ink-2); font: 13px/1.2 var(--display); letter-spacing: .12em; text-transform: uppercase; }
+.ma-draft-top .ma-kind { color: var(--ink-2); font-size: 13px; }
+.ma-q { margin: 0; color: var(--ink); font: 18px/1.4 var(--display); overflow-wrap: anywhere; }
+.ak-mini .ma-q { display: block; font-size: 17px; }
+.ak-mini-front .ma-ref { display: block; margin-bottom: var(--sp-1); color: var(--ink-2); font-size: 11px; letter-spacing: .14em; text-transform: uppercase; }
+.ma-acts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-2); }
+.ma-acts .ak-btn { width: 100%; padding-inline: var(--sp-2); }
+.ma-why { margin: 0; color: var(--ink-2); font-size: 13px; line-height: 1.45; }
+.ma-edit { display: grid; gap: var(--sp-3); }
+.ma-edit label { display: block; margin-bottom: 4px; color: var(--ink-2); font: 11px/1.2 var(--display); letter-spacing: .16em; text-transform: uppercase; }
+.ma-edit .ak-input { text-align: left; }
+.ma-edit-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--sp-2); }
+.ma-confirm { display: grid; gap: var(--sp-2); padding: var(--sp-3); background-color: var(--surface-3); border: 1px dashed var(--line); border-radius: var(--radius-sm); }
+.ma-confirm p { margin: 0; color: var(--ink); font-size: 15px; }
+.ma-confirm .ma-edit-acts { justify-content: flex-start; }
+.ma-done { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); }
+.ma-done .ma-q { flex: 1 1 14em; font-size: 16px; }
+.ma-done .ma-why { flex: 1 1 100%; }
+.ma-empty { display: grid; justify-items: center; gap: var(--sp-3); text-align: center; padding: var(--sp-6) var(--sp-5); }
+.ma-empty p { margin: 0; color: var(--ink); font: 19px/1.45 var(--display); }
+.ma-empty .meta { font-size: 14px; }
+@media (min-width: 1100px) {
+  .ak-mean-screen { max-width: 760px; }
+  .ma-acts { grid-template-columns: repeat(3, minmax(0, 150px)); justify-content: end; }
+}
+
+/* -- tables (the parents' page): scroll inside their card, never the page -- */
+.ak-scroll { max-width: 100%; overflow-x: auto; }
+.ak-table { border-collapse: collapse; min-width: 100%; color: var(--ink); font: 14px/1.3 var(--display); font-variant-numeric: tabular-nums; }
+.ak-table th, .ak-table td { padding: var(--sp-2) var(--sp-2); border-bottom: 1px dotted var(--line-soft); text-align: right; white-space: nowrap; }
+.ak-table th { color: var(--ink-2); font: 400 var(--type-caption)/1.2 var(--display); letter-spacing: .12em; text-transform: uppercase; border-bottom: 1px solid var(--line); }
+.ak-table th:first-child, .ak-table td:first-child { position: sticky; left: 0; z-index: 1; text-align: left; background-color: var(--surface); }
+@media (max-width: 1099px) { .ak-handle.desk-only { display: none; } }
+
+/* ============================================================
+   P8b: Browse, Deck options, Verse order, the parents' page.
+   Ported from the approved mockups' page styles (deck-options.html,
+   verse-order.html, parents-page.html). Tokens only, no transitions.
+   ============================================================ */
+
+/* -- a page on the ground: its head uses --on-*, its cards --ink* -- */
+.ak-page { display: grid; gap: var(--sp-4); min-width: 0; padding-bottom: var(--sp-6); }
+.ak-page-head { display: grid; gap: var(--sp-1); padding-top: var(--sp-2); min-width: 0; }
+.ak-back { justify-self: start; margin-left: calc(-1 * var(--sp-2)); }
+.ak-back::before { content: '‹'; font-size: 18px; text-decoration: none; }
+.ak-page-title { margin: 0; color: var(--on-bg); font: 400 24px/1.25 var(--display); text-wrap: balance; overflow-wrap: anywhere; }
+.ak-ground-meta { margin: 0; color: var(--on-bg-2); font: 14px/1.45 var(--body); }
+.ak-ground-meta b { color: var(--on-bg); font-weight: 600; }
+.ak-field-note { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-2); margin: 0; font-size: 13px; }
+.ak-field.is-bad .ak-input { border-width: 2px; border-style: dashed; }
+.ak-field.is-bad .ak-field-note { color: var(--ink); font-weight: 600; }
+.ak-refuse { display: grid; gap: var(--sp-3); justify-items: start; padding: var(--sp-6) var(--sp-5); }
+.ak-refuse p { margin: 0; }
+.ak-refuse .meta { font-size: 14px; }
+.ak-refuse-line { color: var(--ink); font: 19px/1.4 var(--display); }
+
+/* -- Browse: every house deck, its word and its one control -- */
+.ak-browse { padding: 0; }
+.ak-browse-row { flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); padding-block: var(--sp-3); }
+.ak-browse-row .ak-title { flex: 1 1 14em; }
+.ak-browse-row .ak-tag { margin-left: var(--sp-2); vertical-align: 2px; }
+.ak-browse-doors { display: flex; flex-wrap: wrap; gap: 0 var(--sp-1); margin-left: calc(-1 * var(--sp-2)); flex: 1 1 100%; order: 3; }
+.ak-browse-start { flex: none; }
+@media (min-width: 1100px) { .ak-browse-doors { flex: 0 1 auto; order: 0; margin-left: 0; } }
+
+/* -- deck options (Anki's deck-options page) -- */
+.do-top { display: grid; gap: var(--sp-3); }
+.do-preset { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
+.do-preset .ak-select { width: auto; min-width: 11em; text-align: left; }
+.do-preset .meta { font-size: 13px; }
+.do-savebar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2) var(--sp-3); padding-top: var(--sp-3); border-top: 1px dotted var(--line-soft); }
+.do-save { display: inline-flex; align-items: center; gap: var(--sp-3); margin-left: auto; }
+.do-status { color: var(--ink); font: 15px/1.3 var(--display); }
+.do-status b { font-weight: 600; }
+.do-who { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin: 0; color: var(--ink-2); font-size: 14px; }
+.do-value { color: var(--ink); font: 16px/1.2 var(--display); }
+.do-onoff { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.do-word { min-width: 2.2em; color: var(--ink); font: 15px/1 var(--display); }
+.ak-field .ak-input.steps { width: 7.5em; text-align: left; }
+.ak-field .ak-select { width: auto; min-width: 9em; text-align: left; }
+.do-people-head { display: grid; gap: var(--sp-1); padding: var(--sp-3) var(--card-padding) var(--sp-2); border-top: 1px solid var(--line); background-color: var(--surface-2); }
+.do-people-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin: 0; color: var(--ink); font: 400 16px/1.3 var(--display); }
+.do-people-head .meta { margin: 0; font-size: 13px; }
+.do-person { background-color: var(--surface-2); }
+.do-person .ak-link { padding: 0 var(--sp-1); font-size: 13px; }
+.do-person.is-own .do-state { color: var(--ink); font-weight: 600; }
+.do-person.is-own .ak-input { border-width: 2px; }
+.do-name { display: flex; align-items: baseline; gap: var(--sp-2); }
+.do-name small { color: var(--ink-2); font-size: 13px; }
+.do-foot { margin: 0; padding: var(--sp-3) var(--card-padding); background-color: var(--surface-2); font-size: 13px; }
+.do-err { color: var(--ink); }
+@media (min-width: 1100px) {
+  .do-top { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+  .do-savebar { padding-top: 0; border-top: 0; }
+}
+
+/* -- verse order (Anki's Reposition, done once for the house) -- */
+.vo-note p { margin: 0; color: var(--ink); line-height: 1.5; }
+.vo-note p + p { margin-top: var(--sp-2); }
+.vo-lead { font: 17px/1.45 var(--display); }
+.vo-next { padding-top: var(--sp-2); border-top: 1px dotted var(--line-soft); font-family: var(--display); }
+.vo-status { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-2); min-height: var(--tap-target); }
+.vo-status:empty { display: none; }
+.vo-list { padding: 0; }
+.vo-row { display: grid; grid-template-columns: 2.2em minmax(0, 1fr) auto; align-items: start; column-gap: var(--sp-2); padding-block: var(--sp-2); }
+.vo-row .ak-pos { grid-column: 1; padding-top: 13px; }
+.vo-row .ak-title { grid-column: 2; padding-top: 10px; }
+.vo-row .ak-tag { margin-left: var(--sp-1); vertical-align: 2px; }
+.vo-move { grid-column: 3; display: flex; gap: var(--sp-1); }
+.vo-acts { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 0 var(--sp-2); margin-left: calc(-1 * var(--sp-2)); }
+.vo-acts .ak-link { font-size: 15px; }
+.vo-arrow { width: var(--tap-target); padding: 0; }
+.vo-arrow svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; }
+/* the verse just moved: an inset rule AND the word Moved */
+.vo-row.is-moved { box-shadow: inset 4px 0 0 var(--line); }
+.vo-nw { white-space: nowrap; }
+.vo-repos { grid-column: 2 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin: var(--sp-2) 0 var(--sp-1); padding: var(--sp-2) var(--sp-3); background-color: var(--surface-2); border: 1px solid var(--line-soft); border-radius: var(--radius-sm); color: var(--ink); font: 15px/1.3 var(--display); }
+.vo-repos .ak-input { width: 4.5em; }
+.vo-repos .meta { flex-basis: 100%; margin: 0; }
+
+/* -- the parents' page (Stats, Family) -- */
+.fam-key { margin: var(--sp-1) 0 0; padding: 0; list-style: none; color: var(--on-bg-2); font: 13px/1.5 var(--body); }
+.fam-key b { color: var(--on-bg); font-weight: 600; }
+.fam-girls { display: grid; gap: var(--section-gap); }
+.fam-girl { padding: 0; min-width: 0; }
+.fam-girl-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-3); padding: var(--sp-3) var(--card-padding) var(--sp-2); border-bottom: 1px solid var(--line); }
+.fam-girl-name { margin: 0; color: var(--ink); font: 400 20px/1.25 var(--display); }
+.fam-girl-decks { color: var(--ink-2); font: 13px/1.4 var(--body); }
+.fam-weeks { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); padding: var(--sp-3) var(--sp-2) 0; }
+.fam-week-sum { margin: 0 var(--sp-2) var(--sp-2); color: var(--ink); font: 14px/1.45 var(--body); }
+.fam-week-sum .nw { white-space: nowrap; }
+.fam-week-sum b { font-family: var(--display); font-weight: 600; }
+.fam-strip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; margin: 0; padding: 0; list-style: none; }
+.fam-day {
+  display: grid; justify-items: center; align-content: start; gap: 1px; width: 100%;
+  min-height: 92px; padding: var(--sp-1) 1px var(--sp-2);
+  background-color: var(--surface-2); border: 1px solid var(--line-soft); border-radius: var(--radius-sm);
+  color: var(--ink); font-family: var(--display); font-variant-numeric: tabular-nums;
+  cursor: pointer; touch-action: manipulation;
+}
+.fam-day .dw { color: var(--ink-2); font-size: 11px; line-height: 1.2; }
+.fam-day .dd { color: var(--ink-2); font-size: 12px; line-height: 1.2; padding-bottom: 3px; }
+.fam-day .dc { font-size: 18px; font-weight: 600; line-height: 1.2; }
+.fam-day .dm, .fam-day .da, .fam-day .dn { font-size: 12px; line-height: 1.25; }
+.fam-day .da.hard { font-weight: 700; }
+.fam-day .dn { color: var(--ink-2); }
+.fam-day.is-off { background-color: var(--surface); border-style: dashed; }
+/* the picked day: a 2 px ink rule AND its date underlined, never colour */
+.fam-day[aria-pressed="true"] { border: 2px solid var(--ink); padding: calc(var(--sp-1) - 1px) 0 calc(var(--sp-2) - 1px); }
+.fam-day[aria-pressed="true"] .dw, .fam-day[aria-pressed="true"] .dd { color: var(--ink); text-decoration: underline; text-underline-offset: .2em; }
+.fam-day:focus-visible { outline: 3px solid var(--accent-ink); outline-offset: 1px; }
+.fam-detail { margin: var(--sp-3) var(--card-padding) 0; padding: var(--sp-2) var(--sp-3); background-color: var(--surface-2); border-left: 3px solid var(--line); color: var(--ink); font: 14px/1.5 var(--body); }
+.fam-detail b { font-family: var(--display); font-weight: 600; }
+.fam-pace { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--sp-3); margin-top: var(--sp-3); padding: var(--sp-1) var(--card-padding) var(--sp-2); border-top: 1px dotted var(--line-soft); }
+.fam-pace p { margin: 0; color: var(--ink-2); font: 13px/1.45 var(--body); }
+.fam-pace p b { color: var(--ink); font-family: var(--display); font-weight: 600; }
+.fam-pace .ak-link { margin-right: calc(-1 * var(--sp-2)); color: var(--accent-ink); font-size: 15px; }
+.fam-change { border-top: 1px solid var(--line); }
+.fam-change-title { margin: 0; padding: var(--sp-3) var(--card-padding) var(--sp-1); color: var(--ink); font: 400 18px/1.3 var(--display); }
+.fam-change-intro { margin: 0; padding: 0 var(--card-padding) var(--sp-2); color: var(--ink-2); font: 14px/1.45 var(--body); }
+.fam-change .ak-form-foot { padding: var(--sp-3) var(--card-padding) var(--sp-4); }
+.fam-change .ak-create-error { padding: 0 var(--card-padding); }
+@media (min-width: 1100px) {
+  .fam-weeks { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-inline: var(--card-padding); }
+  .fam-week-sum { margin-inline: 0; }
+}
+@media (max-width: 359px) { .fam-day .dc { font-size: 16px; } .fam-day .dm, .fam-day .da, .fam-day .dn { font-size: 11px; } }
+
+/* Deck options locks its fields while saving; the fieldset itself draws nothing. */
+.ak-fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }

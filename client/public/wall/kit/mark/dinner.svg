@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Dinner">
+<title>Dinner</title>
+<g stroke-linecap="round" stroke-linejoin="round">
+<path d="M 48.9 34.1C49.0 43.4 41.2 50.8 32.1 50.8C22.9 51.3 15.0 43.4 15.3 33.9C14.9 24.6 22.5 17.3 32.1 17.1C41.6 17.3 49.2 24.5 48.9 34.0 Z" fill="#fff8ea" transform="translate(0.7 0.55)"/>
+<path d="M 48.9 34.1C49.0 43.4 41.2 50.8 32.1 50.8C22.9 51.3 15.0 43.4 15.3 33.9C14.9 24.6 22.5 17.3 32.1 17.1C41.6 17.3 49.2 24.5 48.9 34.0 Z" fill="none" stroke="#2a1420" stroke-width="2.4"/>
+<path d="M 43.3 33.9C43.4 40.5 38.2 45.2 31.7 45.6C25.7 45.4 20.2 40.7 20.4 34.0C20.6 27.7 25.5 22.2 31.7 22.5C38.1 22.2 43.3 27.5 43.8 34.3 Z" fill="none" stroke="#17605c" stroke-width="1.6"/>
+<path d="M 32.0 28.3Q33.0 32.8 37.4 34.1Q33.3 35.3 32.3 39.2Q31.2 35.3 26.7 33.9Q31.2 32.7 31.9 28.3 Z" fill="#e4b445" transform="translate(0.7 0.55)"/>
+<path d="M 32.0 28.3Q33.0 32.8 37.4 34.1Q33.3 35.3 32.3 39.2Q31.2 35.3 26.7 33.9Q31.2 32.7 31.9 28.3 Z" fill="none" stroke="#2a1420" stroke-width="1.1"/>
+<path d="M 8.3 14.2L8.0 25.9Q7.9 29.1 10.4 29.7L10.5 53.9Q12.0 55.7 13.8 54.0L13.6 29.8Q16.3 29.2 16.1 26.1L16.0 14.1" fill="none" stroke="#2a1420" stroke-width="2.2"/>
+<path d="M 11.0 14.2L10.9 23.8M13.5 14.0L13.1 23.9" fill="none" stroke="#2a1420" stroke-width="1.4"/>
+<path d="M 52.8 53.9L52.8 14.0C59.3 17.2 60.3 25.8 58.0 34.2L56.2 34.1L56.2 53.8Q54.6 55.8 53.2 54.0 Z" fill="#fff8ea" transform="translate(0.7 0.55)"/>
+<path d="M 52.8 53.9L52.8 14.0C59.3 17.2 60.3 25.8 58.0 34.2L56.2 34.1L56.2 53.8Q54.6 55.8 53.2 54.0 Z" fill="none" stroke="#2a1420" stroke-width="2.2"/>
+</g>
+</svg>

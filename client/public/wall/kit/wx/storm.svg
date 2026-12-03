@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Storm">
+<title>Storm</title>
+<g stroke-linecap="round" stroke-linejoin="round">
+<path d="M 12.9 37.7C5.2 38.2 3.9 27.1 12.0 24.8C11.0 15.8 20.7 11.1 27.8 16.3C31.2 6.9 45.2 5.8 48.3 15.9C55.7 14.3 61.0 22.1 57.2 29.2C61.7 32.3 59.3 38.9 51.7 38.9 Z" fill="#5e2750" transform="translate(0.7 0.55)"/>
+<path d="M 12.9 37.7C5.2 38.2 3.9 27.1 12.0 24.8C11.0 15.8 20.7 11.1 27.8 16.3C31.2 6.9 45.2 5.8 48.3 15.9C55.7 14.3 61.0 22.1 57.2 29.2C61.7 32.3 59.3 38.9 51.7 38.9 Z" fill="none" stroke="#2a1420" stroke-width="2.4"/>
+<path d="M 20.1 30.1C18.7 24.3 26.9 23.0 28.0 27.0C28.3 29.9 24.6 31.2 23.8 28.8" fill="none" stroke="#f6db8e" stroke-width="1.6"/>
+<path d="M 38.1 19.1C40.0 14.9 46.3 16.3 46.9 20.0" fill="none" stroke="#f6db8e" stroke-width="1.6"/>
+<path d="M 34.1 35.8L24.8 49.1L30.8 49.2L27.1 59.2L40.7 44.3L34.2 44.1L37.7 35.9 Z" fill="#e4b445" transform="translate(0.7 0.55)"/>
+<path d="M 34.1 35.8L24.8 49.1L30.8 49.2L27.1 59.2L40.7 44.3L34.2 44.1L37.7 35.9 Z" fill="none" stroke="#2a1420" stroke-width="1.9"/>
+</g>
+</svg>

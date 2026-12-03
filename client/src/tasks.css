@@ -1,0 +1,474 @@
+/* Tasks follows the approved printed lists. Shared atoms paint the controls;
+   this sheet supplies layout, sizes and the two existing ink scales only. */
+.tasks-page { max-width: 660px; margin-inline: auto; color: var(--on-bg); }
+.tasks-phone, .tasks-list { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; }
+.tasks-phone { padding: 0; font-size: 16px; }
+.tasks-bar { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: var(--sp-2); }
+.tasks-bar .page-title { text-transform: none; letter-spacing: 0; font-size: 26px; text-align: start; }
+.tasks-sub { color: var(--on-bg-2); font-size: 14px; margin: 0; }
+.tasks-page .card, .tasks-open .card, .tasks-pin { color: var(--ink); }
+.tasks-page .card .page-title, .tasks-list .card .page-title, .tasks-open .card .page-title, .tasks-pin .page-title { color: var(--ink); text-transform: none; letter-spacing: 0; }
+.tasks-page .card .label, .tasks-board .card .label, .tasks-open .card .label, .tasks-pin .label { color: var(--ink-2); }
+.tasks-page .card { padding: 10px 14px; }
+.tasks-meta { display: block; color: var(--ink-2); font-size: 13px; line-height: 1.4; letter-spacing: 0; text-transform: none; margin: 0; overflow-wrap: anywhere; }
+.tasks-next { display: flex; flex-direction: column; align-items: start; gap: var(--sp-2); }
+.tasks-next .page-title { font-size: 28px; line-height: 1.15; text-align: start; margin: 0; }
+.tasks-next > .tasks-picture { font-size: 44px; width: 64px; height: 64px; }
+.tasks-next > .label { color: var(--accent-ink); margin: 0; }
+.tasks-main.btn { width: 100%; font: 400 20px/1.3 var(--display); letter-spacing: 0; text-transform: none; }
+.tasks-ground-button.btn { background-color: var(--bg-2); color: var(--on-bg); border: var(--border) solid var(--line); letter-spacing: 0; text-transform: none; }
+.tasks-row { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; min-height: 48px; }
+.tasks-entry, .tasks-parent-entry { padding: 6px 0; border-bottom: 1px solid var(--line-soft); }
+.tasks-entry:last-child, .tasks-parent-entry:last-child { border-bottom: 0; }
+.tasks-text { flex: 1; min-width: 0; }
+.tasks-name { display: block; font-size: 18px; line-height: 1.2; overflow-wrap: anywhere; }
+.tasks-check.btn { flex: none; padding: 0; background-color: var(--surface); border: 0; width: 44px; height: 44px; }
+.tasks-box { display: inline-grid; place-items: center; flex: none; width: 30px; height: 30px; border: var(--border) solid var(--gold-ink); border-radius: var(--radius-sm); background-color: var(--surface); color: var(--accent-ink); font-size: 22px; }
+.is-done .tasks-box { background-color: var(--accent); border-color: var(--accent); color: var(--surface); }
+.is-done .tasks-name, .tasks-step.is-done > span:nth-child(2) { text-decoration: line-through; color: var(--ink-2); }
+.tasks-picture, .tasks-picture.btn { display: inline-grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; font-size: 26px; background: none; border: 0; letter-spacing: 0; }
+.tasks-streak { display: inline-flex; align-items: center; gap: var(--sp-1); color: var(--ink-2); font-size: 13px; white-space: nowrap; }
+.tasks-streak b { color: var(--ink); font: 400 20px/1 var(--display); }
+.tasks-streak > span { display: none; }
+.tasks-steps { margin: var(--sp-1) 0 var(--sp-2) 44px; }
+.tasks-steps summary, .tasks-send-note summary, .tasks-done summary, .tasks-page details > summary { cursor: pointer; min-height: 44px; padding-block: var(--sp-3); touch-action: manipulation; }
+.tasks-steps summary, .tasks-send-note summary { color: var(--ink-2); font-size: 14px; }
+.tasks-step.btn { display: flex; width: 100%; justify-content: start; text-align: start; letter-spacing: 0; text-transform: none; gap: var(--sp-2); background: none; border: 0; padding: var(--sp-1) 0; font-size: 16px; }
+.tasks-note { margin: var(--sp-2) 0; font-size: 14px; color: var(--accent-ink); overflow-wrap: anywhere; }
+/* The list's alert is a page notice and takes its whole look from notice.css; :where keeps this rule's weight. */
+.tasks-message:where(:not(.page-notice)) { color: var(--on-bg); font-size: 16px; margin: 0; overflow-wrap: anywhere; }
+.tasks-message:empty { display: none; }
+.tasks-done > summary { margin: 0; }
+/* The Keeper's faces are circles (square boxes) and the chosen face's ✓
+   sits under its ring, never on it; the week chips read at 12 px and their
+   choice wears the shared .seg pressed state (below, with the editor's
+   choices). Desk pass values, at every width since the 2026-11-01 phone pass
+   (E-08, P03). */
+.tasks-faces { display: flex; justify-content: space-between; gap: 0; overflow-x: auto; touch-action: pan-x; padding-block: var(--sp-1) 18px; }
+.tasks-faces .btn { position: relative; flex: none; width: 48px; height: 48px; border-radius: 50%; padding: 0; font-size: 26px; background-color: var(--bg-2); color: var(--on-bg); border-color: var(--on-bg-3); }
+.tasks-faces .btn[aria-pressed='true'] { border: 3px solid var(--on-accent); }
+/* The chosen face: a drawn tick under it (the kitchen wall's typeface has no tick character). */
+.tasks-faces .btn[aria-pressed='true']::after { content: ''; position: absolute; top: calc(100% + 4px); left: 50%; width: 11px; height: 5px; border: solid var(--on-bg); border-width: 0 0 2.5px 2.5px; transform: translateX(-50%) rotate(-45deg); }
+/* At the kitchen wall a face is its mark and the person's name, never a glyph: the strip wraps instead of scrolling. */
+.tasks-faces.is-wall { flex-wrap: wrap; justify-content: start; gap: var(--sp-2); overflow: visible; }
+.tasks-faces.is-wall .btn { display: inline-flex; align-items: center; gap: 10px; width: auto; height: auto; min-height: 64px; padding: 4px 18px 4px 6px; border-radius: var(--radius-pill); font-size: 22px; text-transform: none; letter-spacing: 0; }
+.tasks-faces.is-wall .btn[aria-pressed='true']::after { top: auto; bottom: -10px; }
+.tasks-chips.tasks-who-chips .btn { display: inline-flex; align-items: center; gap: 8px; min-height: 64px; padding: 4px 16px 4px 6px; font-size: 20px; }
+/* Details at the kitchen wall: the open and shut marker is a drawn triangle, not a character the wall's typeface lacks
+   (app.css draws one for every page; inside the wall's overlay this replaces it). */
+.tasks-overlay summary { list-style: none; }
+.tasks-overlay summary::-webkit-details-marker { display: none; }
+.tasks-overlay summary::marker { content: ''; }
+.tasks-overlay summary::before { content: ''; display: inline-block; width: .5em; height: .64em; margin-right: .5em; vertical-align: -.02em; background-color: currentColor; clip-path: polygon(0 0, 100% 50%, 0 100%); }
+.tasks-overlay details[open] > summary::before { width: .64em; height: .5em; clip-path: polygon(0 0, 100% 0, 50% 100%); }
+.tasks-week { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 4px; }
+.tasks-week .btn { display: flex; flex-direction: column; gap: 2px; padding: 6px 0; min-width: 0; min-height: 66px; font-size: 12px; line-height: 1.2; letter-spacing: 0; white-space: nowrap; overflow-wrap: normal; word-break: normal; background-color: var(--bg-2); color: var(--on-bg-2); border-color: var(--line-soft); }
+.tasks-week .btn b { font: 400 18px/1.2 var(--display); }
+.tasks-week .btn small { font-size: 12px; text-transform: none; white-space: nowrap; }
+.tasks-edit.btn { display: flex; flex-direction: column; align-items: start; flex: 1; min-width: 0; padding: 0; background: none; border: 0; text-align: start; color: var(--ink); letter-spacing: 0; text-transform: none; }
+.tasks-small.btn { padding: 6px; font-size: 12px; letter-spacing: 0; text-transform: none; }
+.tasks-chevron.btn { padding: 0; font-size: 24px; background: none; border: 0; color: var(--ink-2); }
+.tasks-today-controls { border-bottom: 1px solid var(--line-soft); padding-bottom: var(--sp-3); }
+.tasks-send-note { margin-left: 44px; }
+.tasks-future.btn { display: flex; flex-wrap: wrap; justify-content: start; width: 100%; gap: var(--sp-2); padding: var(--sp-2); margin-top: var(--sp-1); text-align: start; text-transform: none; letter-spacing: 0; }
+.tasks-future .tasks-meta { width: 100%; }
+.tasks-form { display: flex; flex-direction: column; gap: var(--sp-3); }
+.tasks-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 4px 0; margin: 0; border: 0; }
+.tasks-field .label { margin: 0; }
+.tasks-field input, .tasks-field select, .tasks-inline input, .tasks-inline select { width: 100%; min-width: 0; max-width: 100%; min-height: 44px; background-color: var(--surface); color: var(--ink); border: var(--border) solid var(--line); border-radius: var(--radius); padding: 10px 12px; font: 18px/1.2 var(--body); letter-spacing: 0; }
+.tasks-field input::placeholder { color: var(--ink-2); opacity: 1; }
+.tasks-inline { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; min-width: 0; color: var(--ink-2); }
+.tasks-inline > .tasks-field { flex: 1; }
+.tasks-inline input[type='number'] { width: 84px; }
+.tasks-inline > label { min-width: 0; flex: 1; }
+.tasks-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.tasks-chips .btn { padding: 6px 12px; font-size: 14px; text-transform: none; letter-spacing: 0; }
+.tasks-pictures .btn { font-size: 22px; padding: 4px 8px; }
+.tasks-pictures .tasks-field { width: 100%; color: var(--ink-2); font-size: 14px; }
+.tasks-toggle { display: flex; justify-content: space-between; gap: var(--sp-3); align-items: center; min-height: 44px; color: var(--ink); }
+.tasks-toggle small { display: block; color: var(--ink-2); font-size: 12px; }
+.tasks-toggle input { width: 26px; height: 26px; accent-color: var(--accent); flex: none; }
+.tasks-record-scroll { max-width: 100%; overflow-x: auto; touch-action: pan-x pan-y; }
+.tasks-record table { border-collapse: separate; border-spacing: 2px; color: var(--ink); font-size: 12px; }
+.tasks-record th { padding: 2px 4px; font-weight: 400; min-width: 48px; }
+.tasks-record th[scope='row'] { position: sticky; left: 0; min-width: 100px; max-width: 120px; background-color: var(--surface); color: var(--ink); text-align: start; z-index: 1; overflow-wrap: anywhere; }
+.tasks-record th small { display: block; color: var(--ink-2); }
+.tasks-cell.btn, .tasks-record-empty { display: grid; place-items: center; padding: 0; width: 44px; height: 44px; font-size: 16px; border: 1px solid var(--line-soft); letter-spacing: 0; }
+.tasks-cell-done.btn { background-color: var(--accent); color: var(--surface); border-color: var(--accent); }
+.tasks-cell-pardoned.btn { background-color: var(--surface); color: var(--accent-ink); border: var(--border) solid var(--accent-ink); }
+.tasks-cell-sent_back.btn { color: var(--accent-ink); font-weight: 700; }
+.tasks-record-empty { border-style: dashed; color: var(--ink-2); }
+.tasks-key { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 12px; }
+.tasks-record .tasks-key { color: var(--ink-2); margin-top: var(--sp-3); }
+.tasks-key b { display: inline-grid; place-items: center; width: 18px; height: 18px; border: 1px solid var(--line-soft); }
+.tasks-record-notes p { color: var(--ink-2); font-size: 14px; overflow-wrap: anywhere; }
+.tasks-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: clip; clip-path: inset(50%); white-space: nowrap; }
+.tasks-page :is(input,select,summary):focus-visible, .tasks-list summary:focus-visible, .tasks-board :is(button,[tabindex]):focus-visible, .tasks-overlay :focus-visible { outline: 3px solid var(--on-accent); outline-offset: 3px; }
+.tasks-page .card :focus-visible, .tasks-list .card :focus-visible, .tasks-overlay .card :focus-visible { outline-color: var(--accent-ink); }
+.tasks-page .btn:hover, .tasks-board .btn:hover, .tasks-overlay .btn:hover { text-decoration: underline; text-underline-offset: 3px; }
+/* The ambient slot is a short, non-scrolling summary. The dedicated board
+   gives six equal cards the rest of the wall, scrolling only when necessary. */
+.tasks-panel-block { color: var(--on-bg); margin-bottom: var(--sp-4); }
+.tasks-board { display: flex; flex-direction: column; gap: var(--sp-5); color: var(--on-bg); }
+.tasks-wall-page { display: flex; flex-direction: column; height: 100dvh; min-height: 100dvh; padding: var(--sp-5); color: var(--on-bg); }
+.tasks-wall-page > .tasks-board-base { position: relative; z-index: 1; flex: 1; min-height: 0; }
+.tasks-wall-page .tasks-board { height: 100%; min-height: 0; }
+.tasks-now { display: flex; align-items: center; gap: 10px; }
+.tasks-now .chip { background-color: var(--bg-2); color: var(--on-accent); border-color: var(--line); }
+.tasks-now time { color: var(--on-bg); font: 400 30px/1.2 var(--display); }
+.tasks-board .tasks-bar .page-title { font-size: 30px; }
+.tasks-board .tasks-sub { font-size: 22px; }
+.tasks-board-grid { display: grid; flex: 1; min-height: 0; grid-template-columns: repeat(3,minmax(0,1fr)); grid-template-rows: repeat(2,minmax(0,1fr)); gap: var(--sp-5); align-items: stretch; }
+.tasks-board-card { display: flex; flex-direction: column; height: 100%; gap: var(--sp-3); min-width: 0; min-height: 0; }
+.tasks-who.btn { justify-content: start; width: 100%; padding: 0 0 var(--sp-3); border: 0; border-bottom: 1px solid var(--line-soft); background: none; color: var(--ink); font: 400 32px/1.1 var(--display); text-transform: none; letter-spacing: 0; }
+.tasks-own-count { margin-left: auto; text-align: right; color: var(--ink-2); font: 15px/1.2 var(--body); white-space: nowrap; }
+.tasks-own-count b { display: block; color: var(--ink); font: 400 26px/1.1 var(--display); }
+.tasks-own-count small { display: block; font-size: 14px; }
+.tasks-glyph { font-size: 52px; line-height: 1; }
+.tasks-board-items { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow-y: auto; touch-action: pan-y; }
+.tasks-board-part, .tasks-board-done { flex: none; }
+.tasks-board-done { margin-top: auto; padding-top: var(--sp-3); }
+.tasks-board-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; min-height: 44px; padding: 4px 0; }
+.tasks-board-row .tasks-name { flex: 1; min-width: 0; font-size: 24px; }
+.tasks-board-row .tasks-box { width: 34px; height: 34px; }
+/* The task's 40 px picture lays out as 36 px, the row's room inside its 4 px padding, so a row stays 44 px
+   apart as it was before pictures and a wall card keeps its three rows; the picture still sits inside the row. */
+.tasks-board-row .tasks-kit-picture { margin-block: -2px; }
+.tasks-part.label { color: var(--ink-2); font-size: 13px; margin: var(--sp-3) 0 6px; }
+.tasks-part-now.label { color: var(--accent-ink); }
+.tasks-flame { font-size: 20px; }
+.tasks-tap.btn { background: none; color: var(--accent-ink); font-size: 14px; text-transform: none; letter-spacing: 0; border: 0; border-top: 1px solid var(--line-soft); width: 100%; justify-content: end; padding: var(--sp-2) 0 0; }
+.tasks-board-foot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--sp-4); border-top: 1px solid var(--line); padding-top: var(--sp-3); color: var(--on-bg-2); }
+.tasks-board-foot p { margin: 0; font-size: 22px; }
+.tasks-parents { display: flex; align-items: center; gap: var(--sp-3); }
+.tasks-parents .label { margin: 0; }
+.tasks-parents .btn { width: 56px; height: 56px; border-radius: 50%; font-size: 30px; padding: 0; }
+.tasks-summary { display: flex; flex-direction: column; gap: var(--sp-2); }
+.tasks-summary .tasks-bar .page-title { font-size: 24px; }
+.tasks-summary-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--sp-2); }
+.tasks-summary-person.btn { justify-content: start; align-items: center; gap: var(--sp-2); padding: var(--sp-3); min-width: 0; background-color: var(--surface); color: var(--ink); text-align: start; letter-spacing: 0; text-transform: none; }
+.tasks-summary-person .tasks-glyph { font-size: 32px; }
+.tasks-summary-copy { display: flex; flex: 1; flex-direction: column; min-width: 0; gap: var(--sp-1); }
+.tasks-summary-name { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: var(--sp-1); font-size: 20px; }
+.tasks-summary-name b { color: var(--ink-2); font: 400 14px/1.2 var(--body); white-space: nowrap; }
+.tasks-summary-next { font: 15px/1.25 var(--body); color: var(--ink-2); overflow-wrap: anywhere; }
+/* One focus-contained overlay. A wall session is only ever held in memory. */
+.tasks-overlay { position: fixed; inset: 0; z-index: 100; background-color: var(--bg-2); display: flex; align-items: center; justify-content: center; padding: var(--sp-6); color: var(--on-bg); overflow-y: auto; touch-action: pan-y; }
+.tasks-pin { width: min(560px,100%); display: flex; flex-direction: column; align-items: center; gap: var(--sp-5); padding: var(--sp-6); max-height: calc(100dvh - 64px); overflow-y: auto; touch-action: pan-y; }
+.tasks-pin .page-title { font-size: 40px; margin: 0; }
+.tasks-pin-glyph { font-size: 96px; line-height: 1; }
+.tasks-pin-dots { display: flex; gap: 18px; }
+.tasks-pin-dots i { width: 22px; height: 22px; border-radius: 50%; border: var(--border) solid var(--gold-ink); }
+.tasks-pin-dots i[data-filled='true'] { background-color: var(--accent); border-color: var(--accent); }
+.tasks-keys { display: grid; grid-template-columns: repeat(3,96px); gap: 14px; }
+.tasks-keys .btn { height: 84px; min-width: 84px; padding: 0; font: 400 36px/1 var(--display); text-transform: none; letter-spacing: 0; background-color: var(--surface); color: var(--ink); }
+.tasks-keys .btn:last-child { font-size: 22px; }
+.tasks-wall-work { width: 100%; max-height: calc(100dvh - 64px); overflow-y: auto; touch-action: pan-y; }
+.tasks-open { display: flex; flex-direction: column; gap: var(--sp-4); max-width: 1100px; margin: auto; }
+.tasks-open-head { display: flex; align-items: center; gap: var(--sp-4); flex-wrap: wrap; }
+.tasks-open-head .tasks-glyph { font-size: 72px; }
+.tasks-open-head .page-title { text-transform: none; letter-spacing: 0; font-size: 44px; }
+.tasks-open-head .tasks-sub { font-size: 20px; }
+.tasks-lock { margin-left: auto; color: var(--on-bg-2); font-size: 16px; }
+.tasks-lock b { display: block; font: 400 28px/1.2 var(--display); color: var(--on-bg); }
+.tasks-open-sheet { max-height: calc(100dvh - 300px); overflow-y: auto; touch-action: pan-y; padding: var(--sp-4) var(--sp-5); }
+.tasks-open .tasks-row { min-height: 76px; gap: 18px; }
+.tasks-open .tasks-check.btn, .tasks-open .tasks-picture { width: 60px; height: 60px; }
+.tasks-open .tasks-box { width: 60px; height: 60px; font-size: 38px; }
+.tasks-open .tasks-name { font-size: 36px; }
+.tasks-open .tasks-meta { font-size: 16px; }
+.tasks-open .tasks-streak { font-size: 16px; }
+.tasks-open .tasks-streak b { font-size: 26px; }
+.tasks-open .tasks-streak > span { display: inline; }
+.tasks-open .tasks-steps { margin-left: 78px; }
+.tasks-open .tasks-step { font-size: 24px; }
+.tasks-open .tasks-step .tasks-box { width: 40px; height: 40px; font-size: 24px; }
+.tasks-open > .tasks-main { align-self: center; width: auto; padding: 16px 40px; font-size: 28px; }
+.tasks-edit-bar { display: flex; justify-content: end; gap: var(--sp-4); }
+/* Parent-only overview. Every card paints cream, so all card text uses ink. */
+.tasks-family-page { display: flex; flex-direction: column; gap: var(--sp-4); min-width: 0; }
+.tasks-family-heading { display: flex; flex-direction: column; gap: var(--sp-2); margin-bottom: var(--sp-4); }
+.tasks-family-heading .page-title { text-align: start; text-transform: none; letter-spacing: 0; margin: 0; font-size: 28px; }
+.tasks-family-cards { display: grid; gap: var(--sp-4); min-width: 0; }
+.tasks-family-card.card { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; padding: var(--sp-4); text-decoration: none; color: var(--ink); overflow-wrap: anywhere; }
+.tasks-family-card:hover { border-color: var(--accent-ink); }
+.tasks-family-person { display: flex; align-items: center; gap: var(--sp-2); border-bottom: 1px solid var(--line-soft); padding-bottom: var(--sp-3); color: var(--ink); text-decoration: none; }
+.tasks-family-person:hover h2 { text-decoration: underline; }
+.tasks-family-glyph { font-size: 30px; line-height: 1; flex: none; }
+.tasks-family-person h2 { margin: 0; color: var(--ink); font: 400 26px/1.2 var(--display); }
+.tasks-family-count { margin-left: auto; color: var(--ink-2); font-size: 14px; text-align: end; }
+.tasks-family-finished { margin: 0; font-size: 17px; }
+.tasks-family-section { display: grid; grid-template-columns: 52px minmax(0,1fr); gap: var(--sp-2); }
+.tasks-family-section .label { font-size: 11px; letter-spacing: .07em; margin: 3px 0 0; }
+.tasks-family-section ul { display: flex; flex-direction: column; gap: var(--sp-3); list-style: none; margin: 0; padding: 0; min-width: 0; }
+.tasks-family-task { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); font-size: 17px; line-height: 1.25; }
+.tasks-family-content { display: flex; flex-direction: column; gap: var(--sp-4); min-width: 0; }
+.tasks-family-row { display: flex; flex-direction: column; align-items: start; gap: 6px; width: 100%; min-height: 44px; padding: 6px 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--ink); font: inherit; text-align: start; cursor: pointer; overflow-wrap: anywhere; }
+.tasks-family-row:hover .tasks-family-task, .tasks-family-open-row:hover { text-decoration: underline; text-underline-offset: 3px; }
+.tasks-family-row:focus-visible, .tasks-family-person:focus-visible { outline: 3px solid var(--accent-ink); outline-offset: 3px; }
+.tasks-family-streak { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--gold-ink); border-radius: var(--radius); padding: 5px 10px; background-color: var(--surface-3); color: var(--ink); font-size: 18px; font-weight: 700; line-height: 1.25; }
+.tasks-family-no-streak { color: var(--ink-2); font-size: 14px; }
+.tasks-family-parts { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 4px; color: var(--ink-2); font-size: 13px; line-height: 1.4; }
+.tasks-family-open { display: flex; gap: var(--sp-2); font-size: 17px; line-height: 1.25; }
+.tasks-family-open small { display: block; color: var(--ink-2); font-size: 13px; margin-top: 4px; }
+.tasks-family-open-row { flex-direction: row; gap: var(--sp-2); }
+.tasks-family-modal-open { overflow: hidden; overscroll-behavior: none; }
+.tasks-family-modal-open body { position: fixed; top: var(--tasks-family-scroll-top); width: 100%; overflow: hidden; }
+.tasks-family-modal .tasks-overlay { background-color: var(--scrim); padding: var(--sp-3); overflow: hidden; }
+.tasks-family-dialog.card { display: flex; flex-direction: column; width: min(660px,100%); max-height: calc(100dvh - 24px); min-height: 0; padding: 0; color: var(--ink); }
+.tasks-family-dialog-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: var(--sp-2); border-bottom: 1px solid var(--line-soft); padding: var(--sp-3); }
+.tasks-family-dialog-head h2 { margin: 0; font: 400 22px/1.2 var(--display); color: var(--ink); }
+.tasks-family-dialog-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: var(--sp-2); }
+.tasks-family-dialog .tasks-sub, .tasks-family-dialog .tasks-message { color: var(--ink-2); }
+@media (orientation: landscape) and (min-width: 1200px) {
+  .tasks-wall-page .tasks-board-grid { grid-template-columns: repeat(6,minmax(0,1fr)); grid-template-rows: minmax(0,1fr); }
+  .tasks-wall-page .tasks-who.btn { font-size: 24px; flex-wrap: wrap; }
+  .tasks-wall-page .tasks-glyph { font-size: 40px; }
+  .tasks-wall-page .tasks-board-row .tasks-name { font-size: 20px; }
+}
+@media (max-width: 650px) {
+  /* The status bar and the home indicator stay clear of the overlay (C-24, phone pass 2026-11-01). */
+  .tasks-overlay { padding: max(14px, env(safe-area-inset-top)) 14px max(14px, env(safe-area-inset-bottom)); }
+  .tasks-pin { padding: var(--sp-4); gap: var(--sp-3); max-height: calc(100dvh - max(14px, env(safe-area-inset-top)) - max(14px, env(safe-area-inset-bottom))); }
+  .tasks-pin-glyph { font-size: 64px; }
+  .tasks-keys { grid-template-columns: repeat(3,84px); gap: var(--sp-2); }
+  .tasks-wall-work { max-height: calc(100dvh - max(14px, env(safe-area-inset-top)) - max(14px, env(safe-area-inset-bottom))); }
+  /* Phone pass (2026-11-01): a phone is too narrow for six tiles on one
+     screen (two columns squeezed each tile's head until its count ran across
+     the tile's rules, C-14). The board is one column the page scrolls; each
+     tile's head is one line and its footer one line (C-26); each list shows
+     three rows and scrolls inside its tile, as the tiles do on the wall; the
+     page clears the status bar and the home indicator (C-24). */
+  .tasks-wall-page {
+    height: auto;
+    padding: max(var(--sp-5), env(safe-area-inset-top)) var(--sp-4) max(var(--sp-5), env(safe-area-inset-bottom));
+  }
+  .tasks-wall-page .tasks-board { height: auto; }
+  .tasks-wall-page .tasks-board-grid { flex: none; grid-template-columns: minmax(0,1fr); grid-template-rows: none; }
+  .tasks-wall-page .tasks-board-card > :not(.tasks-board-items) { flex-shrink: 0; }
+  /* The window ends between rows: the part label's 35 px plus three 44 px
+     rows, so no row is sliced through its words; the count in the head
+     says how many are on the list. */
+  .tasks-wall-page .tasks-board-items { flex: none; max-height: calc(35px + 3 * 44px); }
+  .tasks-wall-page .tasks-who.btn { font-size: 22px; }
+  .tasks-wall-page .tasks-glyph { font-size: 32px; }
+  .tasks-wall-page .tasks-own-count b { font-size: 18px; }
+  .tasks-wall-page .tasks-board-row .tasks-name { font-size: 18px; }
+  .tasks-open-head .page-title { font-size: 28px; }
+  .tasks-open-head .tasks-glyph { font-size: 44px; }
+  .tasks-open .tasks-row { gap: var(--sp-2); }
+  .tasks-open .tasks-name { font-size: 20px; }
+  .tasks-open .tasks-check.btn, .tasks-open .tasks-picture { width: 44px; height: 44px; }
+  .tasks-open .tasks-box { width: 34px; height: 34px; font-size: 24px; }
+  .tasks-open .tasks-streak > span { display: none; }
+  .tasks-open-sheet { padding: var(--sp-3); max-height: calc(100dvh - 260px); }
+  .tasks-open .tasks-steps { margin-left: 44px; }
+  .tasks-open .tasks-step { font-size: 18px; }
+  .tasks-open > .tasks-main { padding: 12px 20px; font-size: 20px; }
+}
+
+/* Desk pass (2026-10-31), the desk's own layout. The routed pages keep the
+   content gutter the other pages have inside the frame (Calendar, Groceries,
+   the Owlery, School: 16 px), so a Tasks card starts on the same line as
+   theirs. Today's embedded list is not a .main child and keeps its column's
+   edges. Below 1100 px the shell's gutter does this job. */
+@media (min-width: 1100px) {
+  .main > .tasks-page { display: flex; flex-direction: column; gap: var(--sp-3); padding-inline: var(--sp-4); }
+
+  /* The family cards: two columns inside the frame, each task on one line
+     with its Morning/Evening marks to the right (a habit's streak on the line
+     under its name), and the section labels on the first task's baseline. */
+  .tasks-family-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tasks-family-section { align-items: first baseline; }
+  .tasks-family-section .label { margin: 0; }
+  .tasks-family-row:not(.tasks-family-open-row) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; column-gap: var(--sp-3); row-gap: 4px; }
+  .tasks-family-row:not(.tasks-family-open-row) > .tasks-family-task { grid-column: 1; grid-row: 1; }
+  .tasks-family-row:not(.tasks-family-open-row) > .tasks-family-parts { grid-column: 2; grid-row: 1; justify-content: end; margin-top: 0; }
+  .tasks-family-row:not(.tasks-family-open-row) > :is(.tasks-family-streak, .tasks-family-no-streak) { grid-column: 1; grid-row: 2; justify-self: start; }
+  /* The body scrolls inside the dialog; its bar is the menu's thin tokened
+     one, not the 15 px system track that made the right gutter 31 px. */
+  .tasks-family-dialog-body { scrollbar-width: thin; scrollbar-color: var(--line) var(--surface); }
+}
+
+/* The desk pass's (2026-10-31) Tasks fixes, at every width since the
+   2026-11-01 phone pass: each value below is exactly what the desk had, so
+   the desk does not move and the phone gets the same look. The list's own
+   padding is 0 (line 5) for the same reason: the page gutter is the frame's
+   at desk and the shell's on the phone. */
+
+/* With the masthead saying "Tasks", the Family lists door keeps its place on the right. */
+.main > .tasks-page > nav.tasks-bar { justify-content: flex-end; }
+
+/* One look for the three ways around the Tasks pages: Family lists, ‹ Back
+   to Tasks and ‹ Back to list take the shared .back treatment (ground ink,
+   a hairline, sentence case), sized to their words. */
+.tasks-back.btn, .main > .tasks-page > nav.tasks-bar > .btn {
+  align-self: flex-start; width: auto; min-height: var(--tap-target); padding: var(--sp-2) var(--sp-3);
+  background-color: transparent; color: var(--on-bg-2); border: 1px solid var(--on-bg-3); border-radius: var(--radius-sm);
+  font: 13px/1.4 var(--display); letter-spacing: 0; text-transform: none;
+}
+.tasks-back.btn:focus-visible, .main > .tasks-page > nav.tasks-bar > .btn:focus-visible { outline: 3px solid var(--on-accent); outline-offset: 2px; }
+/* The one remaining ground button (See the last two weeks) is a quiet button, not a third dark bar. */
+.tasks-ground-button.btn:not(.tasks-back) { background-color: var(--surface-3); color: var(--ink-2); border: 1px solid var(--line); }
+
+/* "All done for today." keeps its ✓ on the heading's line. */
+.tasks-next.tasks-all-done { flex-direction: row; align-items: baseline; flex-wrap: wrap; }
+.tasks-next.tasks-all-done > span { color: var(--accent-ink); font-size: 24px; line-height: 1; }
+
+/* A closed disclosure card is one row: its summary is centred in it and
+   leaves no strip under itself. */
+.tasks-page details.card:not([open]), .tasks-list details.card:not([open]) { padding-block: 0; }
+.tasks-page details.card > summary, .tasks-list details.card > summary { margin: 0; padding-block: var(--sp-3); line-height: 20px; }
+.tasks-page details.card[open] > summary, .tasks-list details.card[open] > summary { margin-bottom: var(--sp-2); }
+
+/* A task row's controls share one height: the name button and the › (or Send back) fill the row. */
+.tasks-parent-entry > .tasks-row { align-items: stretch; }
+
+/* One "selected" look for the segmented choices (the week chips and the
+   editor's choices): the shared .seg pressed state. */
+.tasks-week .btn[aria-pressed='true'], .tasks-chips .btn[aria-pressed='true'] {
+  background-color: var(--surface); color: var(--ink); border: 3px double var(--gold-ink);
+  font-weight: 700; text-decoration: underline; text-underline-offset: .2em;
+}
+
+/* The family task pop-up: one exit control (Close, in the head), one gutter
+   for the head and the editor, and no card inside the card. */
+.tasks-family-dialog-head { padding: var(--sp-3) var(--sp-4); }
+.tasks-family-dialog-body { padding: var(--sp-3) var(--sp-4) var(--sp-4); }
+/* The editor's own "‹ Back" serves the Keeper's editor page; inside the
+   pop-up, Close in the head does that job, so the second exit is not shown
+   (it stays in the DOM). Pre-authorised by the phone pass (C-15). */
+.tasks-family-dialog-body > form > .tasks-bar > .btn { display: none; }
+.tasks-family-dialog .tasks-form.card { padding: 0; border: 0; background: none; box-shadow: none; }
+
+/* The editor (pop-up and Keeper page): every field label is the spaced-
+   capital .label, the picture grid lays out evenly, and the send-back
+   toggle sits on the form's left edge. */
+.tasks-form label.tasks-field:not(.label), .tasks-pictures .tasks-field {
+  font: 11px/1.4 var(--display); letter-spacing: .26em; text-transform: uppercase; color: var(--ink-2);
+}
+.tasks-chips.tasks-pictures { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); }
+/* At the wall (inside its overlay) each picture is a 64 px target in a column of its own, so the picker never runs past its card. */
+.tasks-overlay .tasks-chips.tasks-pictures { grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); }
+.tasks-overlay .tasks-chips.tasks-pictures .tasks-picture-pick.btn { width: 100%; min-width: 0; min-height: 64px; padding: 2px; }
+.tasks-chips.tasks-pictures > .tasks-field { grid-column: 1 / -1; }
+.tasks-form .tasks-send-note { margin-left: 0; }
+
+/* Phone pass (2026-11-01), lane 2a: Tasks below the desk. */
+@media (max-width: 1099px) {
+  /* Today's Tasks block takes Today's roles, as home.css gives it at desk
+     (A-04, A-05): its title is a section label like "Yours today" on the
+     left (11 px spaced capitals, a rule, the count after it), and its cards
+     wear Today's one 1 px sheet border. Same values as home.css's desk
+     block; written here because they style the Tasks block. */
+  .home-right .tasks-bar { flex-wrap: nowrap; align-items: center; gap: var(--sp-3); }
+  .home-right .tasks-bar::after { content: ''; order: 1; flex: 1; height: 1px; background-color: var(--line); opacity: .45; }
+  .home-right .tasks-bar .page-title { color: var(--on-bg-2); font-size: 11px; line-height: normal; letter-spacing: var(--track); text-transform: uppercase; white-space: nowrap; }
+  .home-right .tasks-sub { order: 2; color: var(--on-bg-3); font-size: 12px; white-space: nowrap; }
+  .home-right .tasks-phone .card { border-width: 1px; }
+  .home-right .tasks-phone { margin-bottom: var(--sp-3); }
+  /* On the phone Today's two columns stack, so the Tasks label opens its own
+     section with the 32 px every other section label on Today has above it
+     (home.css .home-sec). */
+  .home-right > .tasks-phone:first-child { margin-top: var(--sp-6); }
+
+  /* "All done for today. ✓" is one line box (A-09, G04): the ✓ is the
+     heading's size and both take the font's own line height, so the tick
+     sits on the words' line rather than 4 px under it. */
+  .tasks-next.tasks-all-done > :is(.page-title, span) { line-height: normal; }
+  .tasks-next.tasks-all-done > span { font-size: 28px; }
+
+  /* The tick's 44 px target paints no tile of its own: the card's shading
+     runs under it on every row (C-13). The 30 px box keeps its cream. */
+  .tasks-check.btn:not(:disabled) { background-color: transparent; }
+
+  /* A card label that needs two lines splits evenly, never one word alone
+     on the second line (C-26). */
+  .tasks-phone .card > :is(h2, summary).label { text-wrap: balance; }
+
+  /* The Keeper's Desk area head (E-05): the shared area head, the small
+     "Keeper" label over a 20 px title, as every other area has. */
+  .ad-work .tasks-phone > .tasks-bar { flex-direction: column-reverse; align-items: start; gap: 0; }
+  .ad-work .tasks-phone > .tasks-bar > .label { margin: 0 0 4px; color: var(--on-bg-3); }
+  .ad-work .tasks-phone > .tasks-bar > .page-title { color: var(--on-bg); font: 400 clamp(20px, 5vw, 30px)/1.3 var(--display); }
+
+  /* Nine faces need 432 px: the strip scrolls inside a frame, so a face
+     that runs under its edge reads as more to scroll (E-08). */
+  .tasks-faces {
+    justify-content: start; gap: var(--sp-1); padding-inline: var(--sp-2); scroll-padding-inline: var(--sp-2);
+    border: 1px solid var(--on-bg-3); border-radius: var(--radius); background-color: var(--bg-2);
+  }
+
+  /* The family pop-up clears the status bar and the home indicator (C-02);
+     its inner editor title is the form's section label, not a second page
+     title under the pop-up's own (C-15). */
+  .tasks-family-modal .tasks-overlay {
+    padding-top: calc(var(--sp-3) + env(safe-area-inset-top));
+    padding-bottom: calc(var(--sp-3) + env(safe-area-inset-bottom));
+  }
+  .tasks-family-dialog.card { max-height: calc(100dvh - 2 * var(--sp-3) - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+  .tasks-family-dialog-body > form > .tasks-bar > .page-title {
+    color: var(--ink-2); font: 11px/1.4 var(--display); letter-spacing: var(--track); text-transform: uppercase;
+  }
+}
+
+/* Phone pass (2026-11-01): on the narrowest phone (360 px) the week strip's seven day
+   buttons share 328 px on the one gutter; a 2 px gap keeps each one at the 44 px tap
+   floor (4 px left them at 43). */
+@media (max-width: 360px) {
+  .tasks-week { gap: 2px; }
+}
+
+/* Phone pass (2026-11-01, roles read): the family lists' Habits and Zones labels take the
+   shared label tracking below 1100 px, as every other 11 px label does (they sat at .07em). */
+@media (max-width: 1099px) {
+  .tasks-family-section .label { letter-spacing: var(--track); }
+  /* The tracked label needs more than the 52 px column ("HABITS" broke as HABIT / S; acceptance round 3): 68 px holds
+     the widest label whole, and every section keeps the same column so the lists start on one edge. */
+  .tasks-family-section { grid-template-columns: 68px minmax(0, 1fr); }
+}
+
+/* Wall sizing for the parents' task editor (ISC-7): every label >= 20 px and every control >= 64 px,
+   scoped strictly under .tasks-wall-keeper so phone/desk sizing stays untouched. */
+.tasks-wall-keeper .tasks-page { max-width: none; font-size: 20px; }
+.tasks-wall-keeper .tasks-phone { font-size: 20px; }
+.tasks-wall-keeper .tasks-bar .page-title { font-size: 30px; }
+.tasks-wall-keeper .tasks-name { font-size: 24px; }
+.tasks-wall-keeper .tasks-sub,
+.tasks-wall-keeper .tasks-meta,
+.tasks-wall-keeper .label,
+.tasks-wall-keeper .tasks-field,
+.tasks-wall-keeper .tasks-form label.tasks-field:not(.label),
+.tasks-wall-keeper .tasks-pictures .tasks-field,
+.tasks-wall-keeper .tasks-step,
+.tasks-wall-keeper .tasks-step.btn,
+.tasks-wall-keeper .tasks-steps summary,
+.tasks-wall-keeper .tasks-send-note summary,
+.tasks-wall-keeper .tasks-note,
+.tasks-wall-keeper .tasks-message,
+.tasks-wall-keeper .tasks-streak,
+.tasks-wall-keeper .tasks-record table,
+.tasks-wall-keeper .tasks-record-notes p,
+.tasks-wall-keeper .tasks-key,
+.tasks-wall-keeper .tasks-small.btn,
+.tasks-wall-keeper .tasks-chips .btn,
+.tasks-wall-keeper .tasks-week .btn,
+.tasks-wall-keeper .tasks-week .btn small,
+.tasks-wall-keeper .tasks-toggle small,
+.tasks-wall-keeper .tasks-back.btn { font-size: 20px; }
+.tasks-wall-keeper .tasks-week .btn b { font-size: 24px; }
+.tasks-wall-keeper .btn,
+.tasks-wall-keeper input,
+.tasks-wall-keeper select,
+.tasks-wall-keeper summary,
+.tasks-wall-keeper .tasks-toggle { min-height: 64px; font-size: 20px; }
+.tasks-wall-keeper .tasks-field input,
+.tasks-wall-keeper .tasks-field select,
+.tasks-wall-keeper .tasks-inline input,
+.tasks-wall-keeper .tasks-inline select { min-height: 64px; font-size: 22px; }
+.tasks-wall-keeper .tasks-cell.btn,
+.tasks-wall-keeper .tasks-record-empty,
+.tasks-wall-keeper .tasks-check.btn,
+.tasks-wall-keeper .tasks-picture.btn { min-width: 64px; min-height: 64px; width: 64px; height: 64px; font-size: 22px; }
+.tasks-wall-keeper .tasks-record th { min-width: 68px; }
+.tasks-wall-keeper .tasks-record th[scope='row'] { min-width: 160px; max-width: 220px; }

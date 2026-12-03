@@ -1,0 +1,254 @@
+.ow-stamp-holding {
+  cursor: crosshair;
+}
+
+.ow-positioned-stamp-shell {
+  position: absolute;
+  display: grid;
+  grid-template-columns: repeat(2, 44px);
+  width: 88px;
+  height: 44px;
+  transform: translate(-22px, -50%);
+  pointer-events: auto;
+}
+
+.ow-positioned-text-shell {
+  position: absolute;
+  width: 70%;
+  transform: translateX(-50%);
+  pointer-events: auto;
+}
+
+.ow-positioned-text {
+  position: relative;
+  width: 100%;
+  min-height: 52px;
+  padding: 5px 7px;
+  overflow: hidden;
+  resize: none;
+  background-color: transparent;
+  border: 1px dashed transparent;
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+  font-family: var(--hand);
+  font-size: 18px;
+  line-height: 28px;
+}
+
+.ow-positioned-text:focus {
+  border-color: var(--accent);
+  outline: 1px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.ow-tool-draw .ow-positioned-text,
+.ow-tool-stamp .ow-positioned-text {
+  pointer-events: none;
+}
+
+.ow-object-drag-handle {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  z-index: 1;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  cursor: grab;
+  touch-action: none;
+  background-color: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  color: var(--ink-2);
+  font-family: var(--body);
+  display: grid;
+  place-items: center;
+}
+
+/* The drawn arrows are presentation: a touch lands on the HTML button, never the SVG. */
+.ow-object-drag-handle svg,
+.ow-stamp-drag-handle svg {
+  pointer-events: none;
+}
+
+.ow-stamp-drag-handle {
+  grid-column: 2;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  cursor: grab;
+  touch-action: none;
+  background-color: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  color: var(--ink-2);
+  font-family: var(--body);
+  display: grid;
+  place-items: center;
+}
+
+.ow-object-drag-handle:active,
+.ow-stamp-drag-handle:active,
+.ow-ink-drag-handle:active {
+  cursor: grabbing;
+}
+
+.ow-object-drag-handle,
+.ow-stamp-drag-handle,
+.ow-ink-drag-handle {
+  touch-action: none;
+}
+
+.ow-positioned-stamp {
+  position: relative;
+  grid-column: 1;
+  width: 44px;
+  height: 44px;
+}
+
+.ow-ink-drag-handle {
+  position: absolute;
+  box-sizing: border-box;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  cursor: grab;
+  background-color: transparent;
+  border: 1px dashed transparent;
+  border-radius: var(--radius-sm);
+}
+
+.ow-object-drag-handle:focus-visible,
+.ow-stamp-drag-handle:focus-visible,
+.ow-ink-drag-handle:focus-visible,
+.ow-ink-drag-handle:hover {
+  border-color: var(--accent);
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.ow-positioned-reader .ow-ink {
+  z-index: 2;
+}
+
+.ow-positioned-reader-text {
+  position: absolute;
+  width: 70%;
+  margin: 0;
+  transform: translateX(-50%);
+  color: var(--ink-2);
+  font-family: var(--hand);
+  font-size: 18px;
+  line-height: 28px;
+  white-space: pre-wrap;
+}
+
+.ow-positioned-reader-stamp {
+  pointer-events: none;
+}
+
+.ow-chip[aria-pressed='true'] {
+  background-color: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-bg);
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent);
+}
+
+.ow-voice-recording {
+  flex: 2 1 280px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ow-voice-recording .ow-voice-finish {
+  flex: 1 1 auto;
+  background-color: var(--accent);
+  border-color: var(--accent);
+  color: var(--surface);
+}
+
+.ow-voice-timer {
+  flex: 0 0 auto;
+  min-width: 58px;
+  padding: 8px 9px;
+  background-color: var(--surface-2);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+  color: var(--ink-2);
+  font-family: var(--display);
+  font-size: 12px;
+  letter-spacing: .06em;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.ow-voice-timer.ow-voice-countdown {
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.ow-voice-recording .ow-voice-discard {
+  flex: 0 0 auto;
+  min-height: 34px;
+  padding: 8px 9px;
+  background-color: transparent;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+  color: var(--accent-ink);
+  font-family: var(--display);
+  font-size: 12px;
+  letter-spacing: .06em;
+  white-space: nowrap;
+}
+
+.ow-voice-draft {
+  padding: 10px;
+  background-color: var(--surface-2);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+}
+
+.ow-voice-remove {
+  width: fit-content;
+  padding: 7px 9px;
+  cursor: pointer;
+  background-color: transparent;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+  color: var(--accent-ink);
+  font-family: var(--display);
+  font-size: 11px;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+.ow-voice-finish:focus-visible,
+.ow-voice-remove:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.ow-stamp-ghost {
+  position: fixed;
+  z-index: 20;
+  width: 42px;
+  height: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: translate(10px, 10px) rotate(7deg);
+  pointer-events: none;
+  background-color: var(--surface-2);
+  border: 2px solid var(--gold-ink);
+  border-radius: 50%;
+  color: var(--gold-ink);
+  font-size: 19px;
+  opacity: .88;
+}
+
+@media (pointer: coarse) {
+  .ow-stamp-ghost {
+    display: none;
+  }
+}

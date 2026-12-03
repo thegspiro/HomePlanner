@@ -1,0 +1,121 @@
+/* Burrow Koin on the kitchen wall (run ISA wall-kit F9, release G3).
+   Lane G's file. Tokens only; motion is transform and opacity, never a colour; nothing
+   transitions. Every picture (the coin, a task's picture, a prize) is a box at its fixed size
+   that the kit's KitPicture draws into, and stays empty when the kit holds no such picture. */
+
+/* ---------- her balance under her ring: inside her koin place, 160 by 52 (home/places.ts) ---------- */
+.wall-koin {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+  height: 52px; max-width: 160px; padding: 0 18px 0 7px; border-radius: 999px;
+  background: linear-gradient(180deg, var(--kit-koin-1), var(--kit-koin-2));
+  box-shadow: inset 0 -3px 0 var(--kit-koin-edge), 0 0 0 2px var(--gold);
+  color: var(--gold-ink); font-variant-numeric: lining-nums tabular-nums; white-space: nowrap;
+}
+.wall-koin-mark { flex: none; width: 38px; height: 38px; border-radius: 50%; }
+/* The kit's coin, a task's picture and a prize fill their boxes (KitPicture draws each at its box's size). */
+:is(.wall-koin-mark, .wall-koin-drop, .tasks-pays-mark, .koin-purse-coin, .koin-row-pic, .koin-item-pic) > .wall-kit-picture { display: block; }
+.wall-koin > b { font-size: 34px; font-weight: 700; line-height: 1; }
+/* A debt is said in words, "owes 5", never by colour alone. */
+.wall-koin[data-owes="true"] { padding: 0 18px; background: var(--surface); box-shadow: 0 0 0 2px var(--ink-2); color: var(--ink); }
+.wall-koin-owes { display: inline-flex; align-items: baseline; gap: 8px; }
+.wall-koin-owes small { font-size: 22px; font-weight: 600; }
+.wall-koin-owes b { font-size: 32px; font-weight: 700; line-height: 1; }
+
+/* ---------- she earns: "+N Koin" rises over her ring while three coins fall into her balance ----------
+   The approved mockup (beats-1-home ?state=earn) and the lead's calls of 2026-11-22 15:41 and 18:36: the pill
+   arrives over her RING, not over her balance, and the coins fall the mockup's distance, 60 px, and come to
+   rest at her balance. Her place's top is 193.4 px below her ring's (home/places.ts TASKS_WITH_KOIN: the 132
+   ring, the 34 ribbon less its 22 overlap, the 6 gap, the 37.4 name, the 6 gap), so the pill sits 40 px down her
+   ring at -153.4 px, as the mockup's .koin-earn does. Only during an arrival does her place let it out
+   (wall-places.css). Her balance stays readable under it the whole time. */
+.wall-koin-arrive { position: absolute; inset: 0; pointer-events: none; }
+.wall-koin-plus {
+  position: absolute; left: 50%; top: -153.4px; z-index: 2; display: inline-flex; align-items: baseline; padding: 0 14px; border-radius: 999px;
+  background: var(--surface); box-shadow: 0 0 0 3px var(--line), var(--shadow-sm);
+  font-size: 42px; font-weight: 700; line-height: 1.15; color: var(--accent-ink); white-space: nowrap;
+  animation: wall-koin-rise 2.6s cubic-bezier(.2, .8, .3, 1) both;
+}
+.wall-koin-plus small { margin-left: 6px; font-size: 24px; font-weight: 600; }
+/* A coin starts 60 px above her balance, falls the 60 px, and rests on her coin mark (the pill's 7 px pad and 38 px
+   mark: its middle 26 px in) until the arrival ends, so the number beside it stays readable. */
+.wall-koin-drop { position: absolute; top: -57px; left: 3px; width: 46px; height: 46px; animation: wall-koin-drop 2.6s cubic-bezier(.55, 0, .8, .6) both; }
+.wall-koin-drop:nth-child(2) { left: -7px; animation-delay: .2s; }
+.wall-koin-drop:nth-child(3) { left: 9px; animation-delay: .4s; }
+.wall-koin:has(> .wall-koin-arrive) { animation: wall-koin-swell 2.6s ease-in-out both; }
+@keyframes wall-koin-rise {
+  0%, 16% { opacity: 0; transform: translate(-50%, 24px) scale(.8); }
+  28% { opacity: 1; transform: translate(-50%, -6px) scale(1.08); }
+  80% { opacity: 1; transform: translate(-50%, -18px); }
+  100% { opacity: 0; transform: translate(-50%, -30px); }
+}
+@keyframes wall-koin-drop {
+  0% { opacity: 0; transform: translateY(0) rotate(-30deg); }
+  8% { opacity: 1; }
+  34% { opacity: 1; transform: translateY(60px) rotate(200deg); }
+  40% { transform: translateY(54px) rotate(210deg); }
+  46%, 88% { opacity: 1; transform: translateY(60px) rotate(220deg) scale(.92); }
+  100% { opacity: 0; transform: translateY(60px) rotate(220deg) scale(.6); }
+}
+@keyframes wall-koin-swell { 0%, 40% { transform: scale(1); } 50% { transform: scale(1.16); } 65%, 100% { transform: scale(1); } }
+
+/* ---------- her open list at the wall: what each task pays, or earned ---------- */
+.tasks-pays { flex: none; display: inline-flex; align-items: center; gap: 10px; min-width: 150px; justify-content: flex-end; color: var(--gold-ink); }
+.tasks-pays small { font-size: 22px; color: var(--ink-2); }
+.tasks-pays-mark { flex: none; width: 40px; height: 40px; border-radius: 50%; }
+.tasks-pays b { font-size: 40px; font-weight: 700; line-height: 1; font-variant-numeric: lining-nums tabular-nums; }
+
+/* ---------- the open list's two pages: My list and My Koin ---------- */
+.koin-tabs { display: flex; gap: 12px; }
+.koin-tabs .btn { min-width: 160px; min-height: 64px; font-size: 24px; letter-spacing: 0; text-transform: none; }
+
+/* ---------- My Koin: her purse and her story, behind her PIN (the approved mockup, beats-7 history) ---------- */
+.koin-story { display: grid; grid-template-columns: 400px minmax(0, 1fr); gap: 24px; flex: 1 1 auto; min-height: 0; color: var(--ink); }
+.koin-story .card { display: flex; flex-direction: column; min-height: 0; padding: 24px 28px; overflow: clip; }
+.koin-story .label { display: flex; justify-content: space-between; gap: 12px; font-size: 21px; color: var(--gold-ink); }
+.koin-story .label em { font-style: normal; letter-spacing: .04em; text-transform: none; color: var(--ink-2); }
+.koin-purse-coin { flex: none; width: 120px; height: 120px; border-radius: 50%; }
+.koin-purse-head { display: flex; align-items: center; gap: 20px; margin-top: 16px; }
+.koin-purse-head b { display: block; font-size: 88px; line-height: 1; font-weight: 700; color: var(--gold-ink); font-variant-numeric: lining-nums tabular-nums; }
+.koin-purse-head span { display: block; font-size: 26px; line-height: 1.2; }
+.koin-notice { margin-top: 16px; padding: 14px 16px; border-left: 6px solid var(--gold-ink); background: var(--surface-2); font-size: 22px; line-height: 1.35; }
+.koin-week { margin-top: 18px; }
+.koin-week p { display: flex; justify-content: space-between; margin: 0; padding: 8px 0; border-bottom: 1.5px solid var(--surface-3); font-size: 24px; }
+.koin-week p b { font-size: 28px; font-variant-numeric: lining-nums tabular-nums; }
+.koin-rows { list-style: none; margin: 8px 0 0; padding: 0; }
+.koin-day { margin: 12px 0 4px; font-size: 21px; letter-spacing: .2em; text-transform: uppercase; color: var(--gold-ink); }
+.koin-row { display: grid; grid-template-columns: 130px 56px minmax(0, 1fr) auto; align-items: center; gap: 16px; min-height: 64px; border-bottom: 1.5px solid var(--surface-3); }
+.koin-row time { font-size: 24px; color: var(--ink-2); }
+.koin-row-pic { width: 52px; height: 52px; border-radius: 50%; }
+.koin-row-what { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 30px; }
+.koin-row-what small { margin-left: 10px; font-size: 22px; color: var(--ink-2); }
+.koin-row-amount { display: inline-flex; align-items: baseline; gap: 8px; font-size: 22px; color: var(--ink-2); white-space: nowrap; }
+.koin-row-amount b { font-size: 32px; color: var(--ink); font-variant-numeric: lining-nums tabular-nums; }
+.koin-pages { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: auto; padding-top: 16px; font-size: 22px; color: var(--ink-2); }
+.koin-pages .btn { min-width: 160px; min-height: 64px; font-size: 26px; letter-spacing: 0; text-transform: none; }
+
+/* ---------- the shop behind her PIN (release G4; the approved mockup, beats-7-koin-shop) ---------- */
+.koin-shop { position: relative; }
+.koin-held { margin: 12px 0 0; font-size: 24px; }
+.koin-waiting-label { margin-top: 18px; }
+.koin-wait { display: grid; gap: 2px; padding: 10px 0; border-bottom: 1.5px solid var(--surface-3); }
+.koin-wait b, .koin-answered b { font-size: 28px; }
+.koin-wait span, .koin-answered span { font-size: 22px; color: var(--ink-2); }
+.koin-answered li { display: grid; gap: 2px; padding: 8px 0; }
+.koin-quiet { margin: 10px 0 0; font-size: 22px; line-height: 1.35; color: var(--ink-2); }
+.koin-foot { margin-top: auto; }
+.koin-line { margin: 12px 0 0; padding: 12px 16px; border: 2px solid var(--gold); border-radius: 8px; background: var(--surface-2); font-size: 24px; }
+.koin-items { list-style: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 16px; flex: 1 1 auto; min-height: 0; margin: 16px 0 0; padding: 0; }
+.koin-item { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; min-height: 0; padding: 14px 12px; border: 2px solid var(--surface-3); border-radius: 12px; background: var(--surface-2); text-align: center; }
+.koin-item[data-asked="true"] { border: 4px solid var(--gold-ink); }
+.koin-item-pic { flex: none; width: 104px; height: 104px; border-radius: 50%; }
+.koin-item > b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 28px; }
+.koin-item-price { display: inline-flex; align-items: center; gap: 8px; font-size: 32px; font-weight: 700; color: var(--gold-ink); font-variant-numeric: lining-nums tabular-nums; }
+.koin-item-words { font-size: 22px; color: var(--ink-2); }
+.koin-item-state { margin-top: auto; font-size: 22px; font-weight: 700; }
+.koin-ask.btn { margin-top: auto; width: 100%; min-height: 64px; font-size: 26px; letter-spacing: 0; text-transform: none; }
+.koin-sheet { position: absolute; inset: 0; z-index: 3; display: grid; place-items: center; background: color-mix(in srgb, var(--bg) 72%, transparent); }
+.koin-sheet > .card { display: grid; justify-items: center; gap: 12px; width: min(720px, 90%); padding: 32px; text-align: center; color: var(--ink); }
+.koin-sheet-word { margin: 0; font-size: 48px; font-weight: 700; letter-spacing: .2em; text-transform: uppercase; color: var(--gold-ink); }
+.koin-sheet p { margin: 0; font-size: 26px; }
+.koin-sheet .page-title { margin: 0; font-size: 44px; text-transform: none; letter-spacing: 0; }
+.koin-sheet .koin-ask.btn { width: auto; min-width: 240px; min-height: 64px; }

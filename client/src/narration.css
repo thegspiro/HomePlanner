@@ -1,0 +1,40 @@
+/* All narration controls paint cream surfaces and use that ink scale. */
+.narration { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin: var(--sp-3) 0; }
+/* The prayer cards have no padding of their own; keep Play in line with their text. */
+.pread > .narration { margin-inline: var(--sp-4); }
+.narration-play {
+  min-height: 44px;
+  min-width: 44px;
+  padding: var(--sp-2) var(--sp-4);
+  border: var(--border) solid var(--line-soft);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--ink);
+  font-family: var(--display);
+  font-size: 13px;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.narration-play[aria-pressed="true"] { background: var(--surface-2); color: var(--ink); border-color: var(--accent); }
+.narration-play:disabled { cursor: wait; }
+.narration-status { color: var(--ink-2); font-size: 15px; overflow-wrap: anywhere; }
+.narration-cap { display: grid; gap: var(--sp-3); background: var(--surface); color: var(--ink); }
+.narration-cap > p { margin: 0; }
+.narration-cap form { display: flex; flex-wrap: wrap; align-items: end; gap: var(--sp-2); }
+.narration-cap label { display: grid; flex: 1 1 100%; gap: var(--sp-2); font: 11px/1.4 var(--display); letter-spacing: .13em; text-transform: uppercase; max-width: 100%; }
+.narration-cap input {
+  box-sizing: border-box;
+  min-height: 44px;
+  width: 100%;
+  max-width: 100%;
+  border: var(--border) solid var(--line-soft);
+  border-radius: var(--radius);
+  padding: var(--sp-2);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--body);
+  font-size: 16px;
+  letter-spacing: normal;
+  text-transform: none;
+}

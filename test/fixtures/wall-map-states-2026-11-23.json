@@ -1,0 +1,134 @@
+[
+  {
+    "entity_id": "camera.starter_porch",
+    "state": "idle"
+  },
+  {
+    "entity_id": "binary_sensor.starter_pantry_motion",
+    "state": "off"
+  },
+  {
+    "entity_id": "binary_sensor.starter_primary_bath_motion",
+    "state": "off"
+  },
+  {
+    "entity_id": "binary_sensor.starter_guest_bath_motion",
+    "state": "off"
+  },
+  {
+    "entity_id": "light.starter_kitchen_1",
+    "state": "on"
+  },
+  {
+    "entity_id": "light.starter_living_center",
+    "state": "on"
+  },
+  {
+    "entity_id": "light.starter_living_4",
+    "state": "on"
+  },
+  {
+    "entity_id": "light.starter_kitchen_2",
+    "state": "on"
+  },
+  {
+    "entity_id": "light.starter_living_1",
+    "state": "on"
+  },
+  {
+    "entity_id": "light.starter_living_3",
+    "state": "on"
+  },
+  {
+    "entity_id": "light.primary_bed_south",
+    "state": "off"
+  },
+  {
+    "entity_id": "light.primary_bed_north",
+    "state": "on"
+  },
+  {
+    "entity_id": "light.primary_bedroom_main",
+    "state": "off"
+  },
+  {
+    "entity_id": "light.starter_guest_bath_ceiling",
+    "state": "off"
+  },
+  {
+    "entity_id": "light.starter_guest_bath_sconce_1",
+    "state": "off"
+  },
+  {
+    "entity_id": "light.starter_living_2",
+    "state": "on"
+  },
+  {
+    "entity_id": "light.starter_kitchen_4",
+    "state": "on"
+  },
+  {
+    "entity_id": "light.primary_reading_lamp",
+    "state": "off"
+  },
+  {
+    "entity_id": "light.starter_guest_bath_sconce_2",
+    "state": "unavailable"
+  },
+  {
+    "entity_id": "light.study_ceiling",
+    "state": "on"
+  },
+  {
+    "entity_id": "light.starter_kitchen_3",
+    "state": "on"
+  },
+  {
+    "entity_id": "light.living_room_tv_backlight",
+    "state": "on"
+  },
+  {
+    "entity_id": "light.starter_guest_bath_vanity",
+    "state": "off"
+  },
+  {
+    "entity_id": "light.starter_primary_bath",
+    "state": "on"
+  },
+  {
+    "entity_id": "light.starter_pantry",
+    "state": "off"
+  },
+  {
+    "entity_id": "light.study_desk_lamp",
+    "state": "on"
+  },
+  {
+    "entity_id": "sensor.starter_guest_bath_temperature",
+    "state": "65"
+  },
+  {
+    "entity_id": "sensor.starter_primary_bath_temperature",
+    "state": "72"
+  },
+  {
+    "entity_id": "sensor.starter_pantry_temperature",
+    "state": "65"
+  },
+  {
+    "entity_id": "media_player.starter_living_tv",
+    "state": "off"
+  },
+  {
+    "entity_id": "camera.starter_kitchen",
+    "state": "unavailable"
+  },
+  {
+    "entity_id": "binary_sensor.starter_stairs_occupancy",
+    "state": "unavailable"
+  },
+  {
+    "entity_id": "binary_sensor.starter_kitchen_motion",
+    "state": "unavailable"
+  }
+]

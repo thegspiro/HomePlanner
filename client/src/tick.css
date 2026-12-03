@@ -1,0 +1,3 @@
+/* The in-flight cue (ISC-59): the one saving control dims; opacity only, zero layout shift. The value is the press
+   rule's still value once lane M's token exists; until then the fallback is Dip's and Swell's still value. */
+:where([data-saving]) { opacity: var(--press-still, 0.7); }
