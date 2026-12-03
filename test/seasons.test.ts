@@ -5,13 +5,13 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { EVERYDAY_THEMES, THEME_NAMES, seasonForDay, seasonFromTheme } from '../shared/christmas.ts';
+import { EVERYDAY_THEMES, THEME_NAMES, seasonForDay, seasonFromTheme, type SeasonPayload } from '../shared/christmas.ts';
 import { houseSeason } from '../server/app.ts';
 import { openDb } from '../server/db.ts';
 import { allMigrations } from '../server/modules/index.ts';
 
 describe('seasonForDay', () => {
-  const cases: [string, string, string][] = [
+  const cases: [string, SeasonPayload['name'], SeasonPayload['theme']][] = [
     ['2026-01-06', 'christmas', 'christmas'],
     ['2026-01-07', 'base', 'winter'],
     ['2028-02-29', 'base', 'winter'],
