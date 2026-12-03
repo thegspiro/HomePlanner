@@ -325,6 +325,7 @@ describe('the Perch letter half and schema', () => {
       'guided_events',
       'guided_passages',
       'guided_sessions',
+      'house_settings',
       'login_attempts',
       'map_dog_sightings',
       'map_entities',

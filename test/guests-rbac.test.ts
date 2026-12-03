@@ -249,6 +249,7 @@ describe('guest RBAC and Keeper API', () => {
       ],
       season: EVERYDAY_SEASON,
       branding: BRANDING,
+      house: { theme: 'wizarding', kids: 'on' },
     });
 
     const home = await app.fetch(request('/api/home', { cookie: guestCookie }));
@@ -376,6 +377,7 @@ describe('guest RBAC and Keeper API', () => {
       nav: MEMBER_NAV,
       season: EVERYDAY_SEASON,
       branding: BRANDING,
+      house: { theme: 'wizarding', kids: 'on' },
     });
     expect(await (await app.fetch(request('/api/home', { cookie: member }))).json()).toEqual({
       nav: MEMBER_NAV,
