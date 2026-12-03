@@ -1,0 +1,32 @@
+{
+  "houseName": "The Burrow",
+  "dailyTitle": "The Daily Burrow",
+  "coinName": "Burrow Koin",
+  "members": [
+    {
+      "name": "Person One",
+      "username": "person1",
+      "role": "admin",
+      "glyph": "🏠",
+      "birthday": null,
+      "blurb": "",
+      "sort": 1,
+      "deck": true,
+      "earnsKoin": false
+    },
+    {
+      "name": "Person Two",
+      "username": "person2",
+      "role": "admin",
+      "glyph": "🌿",
+      "birthday": null,
+      "blurb": "",
+      "sort": 2,
+      "deck": true,
+      "earnsKoin": false
+    }
+  ],
+  "zones": [],
+  "habits": [],
+  "shop": []
+}

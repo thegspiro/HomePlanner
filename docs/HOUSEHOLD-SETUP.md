@@ -1,0 +1,85 @@
+# Household Setup (Private Roster)
+
+HomePlanner keeps real names, birthdays and PINs **out of git**. The tracked
+template [`data/family.local.example.json`](../data/family.local.example.json)
+holds placeholders only. You copy it to `family.local.json`, fill it in on the
+server, and it never leaves that machine.
+
+These paths are gitignored (see `.gitignore`):
+
+| Path | Holds |
+|---|---|
+| `data/family.local.json` | Your household roster |
+| `var/` | The database, `initial-credentials.txt`, photo caches |
+| `.env` | Integration keys (Google Calendar, Home Assistant, Immich, Music Assistant) |
+| `export/` | Markdown/JSON backups from `bun run export` |
+
+## 1. Fill in the roster
+
+Copy the template and edit the copy, never the template:
+
+```sh
+cp data/family.local.example.json family.local.json
+```
+
+Per member:
+
+| Field | Required | Notes |
+|---|---|---|
+| `name` | yes | Display name. |
+| `username` | yes | Sign-in name: letters, digits, `.`, `_`, `-`. Must be unique. |
+| `role` | yes | `admin` (full control) or `member`. `guest` is also accepted. |
+| `glyph` | no | Emoji avatar. Defaults to 🙂. |
+| `birthday` | no | `"YYYY-MM-DD"` or `null`. Drives the automatic birthday countdown. |
+| `blurb` | no | Short tagline under the name. |
+| `sort` | no | Order on the wall, lowest first. |
+| `pronoun` | no | `"her"` or `"him"`. Unset means `her`. Can be changed later in `/admin`. |
+| `called` | no | What the house calls this person (e.g. "Dad"). Can be set later in `/admin`. |
+| `pin` | no | 4-digit wall PIN as a string. Can be set later in the Tasks admin screen. |
+| `earnsKoin` | no | Whether this person earns reward coins. The template sets `false` for both adults. |
+
+`zones`, `habits` and `shop` seed the kids' chore and reward system. The
+template leaves them empty.
+
+## 2. Load it on Unraid (Docker Compose)
+
+The container seeds its database **only on first start**, and it prefers
+`/app/var/family.local.json` when that file exists. Put the file in the data
+volume before the first start:
+
+```sh
+docker compose create                      # creates the container and volume without starting
+docker compose cp family.local.json burrow:/app/var/family.local.json
+docker compose up -d                       # first start seeds from your roster
+docker compose exec burrow cat /app/var/initial-credentials.txt
+```
+
+Sign in at `http://<server-ip>:7780/` with those credentials. Then delete
+the credentials file:
+
+```sh
+docker compose exec burrow rm /app/var/initial-credentials.txt
+```
+
+If you use a host bind mount (`./var:/app/var`) instead of the named volume,
+place `family.local.json` in that host folder before the first
+`docker compose up -d`.
+
+### Already started with the demo family?
+
+`reset-family` archives the current database and reseeds from your roster.
+It refuses to run while the server is up, so run it in a one-off container
+with the server stopped:
+
+```sh
+docker compose stop burrow
+docker compose cp family.local.json burrow:/app/var/family.local.json
+docker compose run --rm --no-deps burrow bun run reset-family --yes
+docker compose start burrow
+```
+
+## 3. After the first seed
+
+From then on, manage people in the app at `/admin` → **People & secrets**:
+add people, edit their details, reset passwords, or disable someone. Disabling
+keeps their history. The roster file is only read when the database is seeded.
