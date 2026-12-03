@@ -34,7 +34,7 @@ import { mayHearVoice } from './modules/owlery/index.ts';
 import { maySeeCardMedia } from './modules/scriptorium/index.ts';
 import { readBranding } from './seed.ts';
 import { hasUntrustedProxyHeader, inNets } from './lib/nets.ts';
-import { houseTimeZone } from './modules/calendar/time.ts';
+import { dayOf, houseTimeZone } from './modules/calendar/time.ts';
 import { isDemoMode, isMapDemo, withRequestDemoMode } from './demo/index.ts';
 
 /**
@@ -62,11 +62,12 @@ export const MEDIA_GATES: {
 import { namePeople } from './lib/guests.ts';
 import { encodeStatic } from './lib/static-encoding.ts';
 import type { BurrowModule, Ctx, SeasonCtx } from './module.ts';
+import { seasonForDay } from '../shared/christmas.ts';
 
 /** What every surface paints: the season's name and the `data-theme` word. */
 export type HouseSeason = { name: string; theme: string };
 
-/** Everyday, when no registered module answers a season. */
+/** Everyday: what a malformed module answer falls back to. */
 export const EVERYDAY: HouseSeason = { name: 'base', theme: 'base' };
 
 /** A `data-theme` word: it is stamped into served HTML, so nothing else gets through. */
@@ -74,8 +75,9 @@ const THEME_WORD = /^[a-z][a-z0-9-]{0,39}$/;
 
 /**
  * The house season for one viewer, asked of the registered modules in order
- * (the contract's `season` hook); the first answer wins and no answer is
- * Everyday. A malformed answer is a module bug: it is logged with the module's
+ * (the contract's `season` hook); the first answer wins. With no answer the
+ * house day decides (shared/christmas.ts seasonForDay: Halloween, Christmas,
+ * or the everyday look of the season). A malformed answer is a module bug: it is logged with the module's
  * name and the house falls back to Everyday rather than serve a broken page.
  */
 export function houseSeason(
@@ -93,7 +95,7 @@ export function houseSeason(
     }
     return { name: answer.name, theme };
   }
-  return EVERYDAY;
+  return seasonForDay(dayOf(viewer.today.getTime()));
 }
 
 /**

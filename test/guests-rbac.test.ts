@@ -8,6 +8,8 @@ import { rid, sha256 } from '../server/lib/ids.ts';
 import { HomeAssistantClient, type HAState } from '../server/modules/map/ha.ts';
 import { configureMapHomeAssistant } from '../server/modules/map/index.ts';
 import { seedUsers, userId } from '../server/seed.ts';
+import { seasonForDay } from '../shared/christmas.ts';
+import { dayOf } from '../server/modules/calendar/time.ts';
 
 type App = ReturnType<typeof createApp>;
 
@@ -32,7 +34,8 @@ const MEMBER_NAV = [
   { label: 'Family', glyph: '🃏', href: '/family', order: 90 },
 ];
 
-const EVERYDAY_SEASON = { name: 'base', theme: 'base' };
+// With no module answering a season, the house day decides it (shared/christmas.ts seasonForDay).
+const EVERYDAY_SEASON = seasonForDay(dayOf(Date.now()));
 const BRANDING = {
   houseName: 'The Burrow',
   dailyTitle: 'The Daily Burrow',
