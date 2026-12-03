@@ -82,7 +82,7 @@ export function receiptText(lines: readonly ReceiptLine[]): string {
 }
 
 /** The receipt as ESC/POS bytes: initialise, the lines, then feed past the tear bar. */
-export function receiptBytes(lines: readonly ReceiptLine[], feed = 4): Uint8Array {
+export function receiptBytes(lines: readonly ReceiptLine[], feed = 4): Uint8Array<ArrayBuffer> {
   const out: number[] = [ESC, 0x40];
   const ascii = (s: string) => { for (const ch of s) out.push(ch.charCodeAt(0)); };
   for (const line of lines) {
@@ -99,5 +99,5 @@ export function receiptBytes(lines: readonly ReceiptLine[], feed = 4): Uint8Arra
     if (center) out.push(ESC, 0x61, 0);
   }
   out.push(ESC, 0x64, Math.max(0, Math.min(255, feed)));
-  return Uint8Array.from(out);
+  return new Uint8Array(out);
 }
