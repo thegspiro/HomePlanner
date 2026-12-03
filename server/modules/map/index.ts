@@ -55,6 +55,7 @@ import {
 } from './ownership.ts';
 import { roomsWithSomeone } from './presence.ts';
 import { AREAS, ROOMS } from './rooms.ts';
+import { HOUSE_DEN_ROOM, HOUSE_DOG_SENSOR_ROOMS } from './house.ts';
 import {
   houseDisplayName,
   mapSeedAreas,
@@ -70,21 +71,7 @@ const FLOORS = ([1, 2] as const).map((floor) => ({
 
 const MOTION_RECENT_MS = 30_000;
 const DOG_RESTING_MS = 20 * 60 * 1_000;
-export const DOG_SENSOR_ROOMS = {
-  dining: 'dining',
-  dining2: 'dining',
-  front_door: 'entry',
-  backyard: null,
-  stairs: 'stairs1',
-  hallway_1: 'hallway',
-  hallway_2: 'hallway',
-  littles_room: 'kids-1',
-  kids_room_1: 'kids-1',
-  kids_room_2: 'kids-2',
-  kitchen: 'kitchen',
-  playroom: 'playroom',
-  study: 'study',
-} as const satisfies Record<string, string | null>;
+export const DOG_SENSOR_ROOMS = HOUSE_DOG_SENSOR_ROOMS;
 const PANEL_ACTOR = {
   kind: 'agent',
   id: 'panel',
@@ -613,7 +600,7 @@ function dogPresence(
         LIMIT 1`,
     )
     .get();
-  if (!latest) return { room: 'living', at: null, mode: 'den' };
+  if (!latest) return { room: HOUSE_DEN_ROOM, at: null, mode: 'den' };
   return {
     room: latest.room,
     at: latest.at,

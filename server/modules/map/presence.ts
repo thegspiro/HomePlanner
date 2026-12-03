@@ -13,6 +13,7 @@
  * for its own cooldown, so on is the whole rule.
  */
 import type { HAState, HASync } from '../../ha.ts';
+import { HOUSE_PERSON_SENSOR_ROOMS } from './house.ts';
 
 /**
  * Camera slug (as in `sensor.<camera>_person_active_count`) to the Map room it
@@ -22,21 +23,7 @@ import type { HAState, HASync } from '../../ha.ts';
  * step, so a visitor there is on the porch, never inside the house. This table
  * is never sent to a client.
  */
-export const PERSON_SENSOR_ROOMS = {
-  dining: 'dining',
-  dining2: 'dining',
-  front_door: 'porch',
-  backyard: null,
-  stairs: 'stairs1',
-  hallway_1: 'hallway',
-  hallway_2: 'hallway',
-  littles_room: 'kids-1',
-  kids_room_1: 'kids-1',
-  kids_room_2: 'kids-2',
-  kitchen: 'kitchen',
-  playroom: 'playroom',
-  study: 'study',
-} as const satisfies Record<string, string | null>;
+export const PERSON_SENSOR_ROOMS = HOUSE_PERSON_SENSOR_ROOMS;
 
 export type PresenceHouse = {
   /** Absent on a stand-in house: a house that cannot say it is fresh draws none. */

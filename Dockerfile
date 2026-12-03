@@ -6,6 +6,11 @@ COPY package.json bun.lock* ./
 RUN bun install --frozen-lockfile
 
 COPY . .
+# A household's own house pack, never in git: local/overlay/ mirrors the repo's
+# paths and is laid over them, then checked, before the client is built
+# (docs/HOUSE-PACK.md). Without local/overlay/ the sample house is built.
+RUN if [ -d local/overlay ]; then cp -R local/overlay/. ./ && bun tools/verify-custom.ts --no-tsc; fi \
+ && rm -rf local
 RUN bun run build && mkdir -p /app/var && chown -R bun:bun /app && chmod 0777 /app/var
 
 ENV NODE_ENV=production

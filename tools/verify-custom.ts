@@ -31,6 +31,19 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, relative, resolve } from 'node:path';
 import { ROOMS } from '../server/modules/map/rooms.ts';
+import {
+  HOUSE_AREAS,
+  HOUSE_CAMERA_PLACEMENTS,
+  HOUSE_DEN_ROOM,
+  HOUSE_DOG_SENSOR_ROOMS,
+  HOUSE_HA_AREA_ROOMS,
+  HOUSE_KIDS_ROOMS,
+  HOUSE_LABEL_HINTS,
+  HOUSE_PERSON_SENSOR_ROOMS,
+  HOUSE_ROOM_LABELS,
+  HOUSE_SCRIBBLES,
+  type HouseSpot,
+} from '../server/modules/map/house.ts';
 import { MAP_PLAN } from '../server/modules/map/plan.ts';
 import { normalizeFamilyRole } from '../server/seed.ts';
 
@@ -188,6 +201,85 @@ export function verifyMapRooms(extraRoomIds: string[] = [], rootDir = REPO_ROOT)
     }
   }
 
+  return issues;
+}
+
+/** The house pack's data, as verifyHousePack reads it (server/modules/map/house.ts). */
+export type HousePackData = {
+  rooms: readonly (readonly [string, string])[];
+  areas: readonly { id: string; label: string }[];
+  haAreaRooms: Readonly<Record<string, string>>;
+  dogSensorRooms: Readonly<Record<string, string | null>>;
+  personSensorRooms: Readonly<Record<string, string | null>>;
+  denRoom: string;
+  kidsRooms: readonly string[];
+  cameraPlacements: readonly { at: { room: string; floor: 1 | 2 } }[];
+  labelHints: Readonly<Record<string, { at?: HouseSpot }>>;
+  scribbles: Readonly<Record<1 | 2, readonly { text: string; at: HouseSpot }[]>>;
+};
+
+export const SHIPPED_HOUSE_PACK: HousePackData = {
+  rooms: HOUSE_ROOM_LABELS,
+  areas: HOUSE_AREAS,
+  haAreaRooms: HOUSE_HA_AREA_ROOMS,
+  dogSensorRooms: HOUSE_DOG_SENSOR_ROOMS,
+  personSensorRooms: HOUSE_PERSON_SENSOR_ROOMS,
+  denRoom: HOUSE_DEN_ROOM,
+  kidsRooms: HOUSE_KIDS_ROOMS,
+  cameraPlacements: HOUSE_CAMERA_PLACEMENTS,
+  labelHints: HOUSE_LABEL_HINTS,
+  scribbles: HOUSE_SCRIBBLES,
+};
+
+/**
+ * Every room, piece of furniture and opening the house pack names must exist on the plan, and an
+ * area must not share a room's id: a pack copied in from local/overlay is checked here before the
+ * image is built (Dockerfile), so a typo fails the build instead of the wall.
+ */
+export function verifyHousePack(pack: HousePackData = SHIPPED_HOUSE_PACK, plan: any = MAP_PLAN): VerifyIssue[] {
+  const issues: VerifyIssue[] = [];
+  const at = 'server/modules/map/house.ts';
+  const planRooms: Record<string, { floor?: number }> = plan?.rooms ?? {};
+  const roomIds = new Set(pack.rooms.map(([id]) => id));
+  const room = (id: string, where: string) => {
+    if (!roomIds.has(id)) issues.push({ check: 'map', message: `${at}: ${where} names room "${id}", which is not in HOUSE_ROOM_LABELS` });
+  };
+  const seen = new Set<string>();
+  for (const [id, label] of pack.rooms) {
+    if (seen.has(id)) issues.push({ check: 'map', message: `${at}: room "${id}" is listed twice` });
+    seen.add(id);
+    if (!label.trim()) issues.push({ check: 'map', message: `${at}: room "${id}" has an empty label` });
+  }
+  for (const area of pack.areas) {
+    if (roomIds.has(area.id)) issues.push({ check: 'map', message: `${at}: area "${area.id}" has the same id as a room` });
+  }
+  for (const [ha, id] of Object.entries(pack.haAreaRooms)) room(id, `HOUSE_HA_AREA_ROOMS.${ha}`);
+  for (const [sensor, id] of Object.entries(pack.dogSensorRooms)) if (id !== null) room(id, `HOUSE_DOG_SENSOR_ROOMS.${sensor}`);
+  for (const [sensor, id] of Object.entries(pack.personSensorRooms)) if (id !== null) room(id, `HOUSE_PERSON_SENSOR_ROOMS.${sensor}`);
+  room(pack.denRoom, 'HOUSE_DEN_ROOM');
+  for (const id of pack.kidsRooms) room(id, 'HOUSE_KIDS_ROOMS');
+  pack.cameraPlacements.forEach((rule, i) => {
+    room(rule.at.room, `HOUSE_CAMERA_PLACEMENTS[${i}]`);
+    const floor = planRooms[rule.at.room]?.floor;
+    if (floor !== undefined && floor !== rule.at.floor) {
+      issues.push({ check: 'map', message: `${at}: HOUSE_CAMERA_PLACEMENTS[${i}] puts room "${rule.at.room}" on floor ${rule.at.floor}, but the plan has it on floor ${floor}` });
+    }
+  });
+  const spot = (s: HouseSpot, where: string) => {
+    if ('room' in s) return room(s.room, where);
+    const list = 'furniture' in s ? plan?.furniture?.[s.floor] : plan?.openings?.[s.floor];
+    const id = 'furniture' in s ? s.furniture : s.opening;
+    if (!Array.isArray(list) || !list.some((item: { id?: string }) => item.id === id)) {
+      issues.push({ check: 'map', message: `${at}: ${where} names ${'furniture' in s ? 'furniture' : 'opening'} "${id}", which is not on floor ${s.floor} of MAP_PLAN` });
+    }
+  };
+  for (const [id, hint] of Object.entries(pack.labelHints)) {
+    room(id, 'HOUSE_LABEL_HINTS');
+    if (hint.at) spot(hint.at, `HOUSE_LABEL_HINTS.${id}`);
+  }
+  for (const floor of [1, 2] as const) {
+    pack.scribbles[floor].forEach((scribble, i) => spot(scribble.at, `HOUSE_SCRIBBLES[${floor}][${i}] "${scribble.text}"`));
+  }
   return issues;
 }
 
@@ -531,6 +623,7 @@ if (import.meta.main) {
   } else {
     issues.push(...verifyFamilyJson(opts.familyFile ? resolve(opts.familyFile) : undefined, REPO_ROOT));
     issues.push(...verifyMapRooms(opts.checkRoomIds, REPO_ROOT));
+    issues.push(...verifyHousePack());
     issues.push(...verifyClientCss(opts.checkCssFiles, REPO_ROOT));
     issues.push(...verifyAgentsDoc(REPO_ROOT));
     if (opts.mediaClean) {
@@ -549,5 +642,5 @@ if (import.meta.main) {
     process.exit(1);
   }
 
-  console.log('verify-custom PASSED: family.json, Map rooms/SVGs, client CSS tokens, AGENTS.md, and checks clean.');
+  console.log('verify-custom PASSED: family.json, Map rooms/SVGs, the house pack, client CSS tokens, AGENTS.md, and checks clean.');
 }
