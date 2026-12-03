@@ -7,7 +7,7 @@ import { badRequest, forbidden, HttpError, notFound } from '../../../lib/http.ts
 import { maskGuest } from '../../../lib/guests.ts';
 import { hasLineBreak } from '../../../lib/text.ts';
 import { shiftDay, tz } from '../../calendar/time.ts';
-import { userId as seededId } from '../../../seed.ts';
+import { FAMILY, userId as seededId } from '../../../seed.ts';
 import { cardAction, changeDeckOptions, CARD_ACTIONS, type CardActionId, type OptionsChange } from './actions.ts';
 import { answer, OWN_ANSWER_SQL, presserOf, previewCard } from './answer.ts';
 import { requireSwitched } from './gate.ts';
@@ -150,7 +150,8 @@ export function mayEditCards(actor: Actor, db?: DB): boolean {
       const bound = getUser(db, actor.user_id);
       return !!bound && !bound.disabled_at && bound.role === 'admin';
     }
-    return actor.user_id === seededId('Alex') || actor.user_id === seededId('Sam');
+    // No db at hand: the roster's admins, exactly as `canChangeNotes` answers.
+    return FAMILY.some((f) => f.role === 'admin' && seededId(f.name) === actor.user_id);
   }
   return false;
 }
@@ -205,7 +206,7 @@ export type DeckListRow = {
 };
 
 export function deckListFor(db: DB, actor: Actor, person: string, clock: SchedClock): DeckListRow[] {
-  const editor = mayEditCards(actor);
+  const editor = mayEditCards(actor, db);
   const parent = mayParent(db, actor);
   return decksFor(db, person).map((deck) => ({
     id: deck.id,
@@ -264,7 +265,7 @@ export function studyNext(db: DB, actor: Actor, person: string, deck: DeckRow, c
     congratulations: card === null,
     card: card ? cardFace(db, person, card, clock) : null,
     more: CARD_ACTIONS,
-    may_edit: mayEditCards(actor),
+    may_edit: mayEditCards(actor, db),
     undo: undoDepth(db, person, clock),
   };
 }
@@ -726,7 +727,7 @@ export const studyRoutes: Route[] = [
       dormant(ctx);
       const person = studyPerson(ctx);
       const parent = mayParent(ctx.db, ctx.actor);
-      const editor = mayEditCards(ctx.actor);
+      const editor = mayEditCards(ctx.actor, ctx.db);
       const decks = ctx.db
         .query<DeckRow & { notes: number; cards: number; members: number; studying: number }, [string]>(
           `SELECT d.*,
@@ -1014,7 +1015,7 @@ export const studyRoutes: Route[] = [
     scope: 'scriptorium:write',
     handler: async (ctx) => {
       dormant(ctx);
-      if (!mayEditCards(ctx.actor)) throw forbidden('only Dad edits a shared card');
+      if (!mayEditCards(ctx.actor, ctx.db)) throw forbidden('only an admin edits a shared card');
       const b = await bodyOf(ctx);
       const note = editNote(ctx.db, { noteId: ctx.params.id!, fields: b.fields, person: actorPerson(ctx.actor), at: new Date().toISOString() });
       const payload = notePayload(ctx.db, note);
@@ -1032,7 +1033,7 @@ export const studyRoutes: Route[] = [
     scope: 'scriptorium:write',
     handler: (ctx) => {
       dormant(ctx);
-      if (!mayEditCards(ctx.actor)) throw forbidden('only Dad deletes a shared card');
+      if (!mayEditCards(ctx.actor, ctx.db)) throw forbidden('only an admin deletes a shared card');
       const gone = deleteNote(ctx.db, ctx.params.id!);
       audit(ctx.db, ctx.actor, 'scriptorium.study.note.delete', gone.note.id, { deck: gone.note.deck_id, cards: gone.cards.length });
       return { deleted: gone.note.id, cards: gone.cards };
