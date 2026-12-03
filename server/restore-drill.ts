@@ -7,6 +7,7 @@ import { allMigrations, MODULES } from './modules/index.ts';
 import { exportDifferences } from './lib/export-differences.ts';
 import { did, now, slugify } from './lib/ids.ts';
 import { peopleInDb, restorePeople } from './lib/restore.ts';
+import { HOUSE_EXPORT_PATH, restoreHouseSettings } from './house-settings.ts';
 import { parseSections } from './seed.ts';
 import { normalizeLine, TextNormalization } from './lib/text.ts';
 import { GUIDED_COLUMNS, GUIDED_TABLES, guidedRows, retiredGuidedId, translateGuidedRow, type GuidedTable } from './modules/scriptorium/guided/records.ts';
@@ -424,6 +425,7 @@ const CARRIED_COLUMNS: Record<string, readonly string[]> = {
   scheduler_prefs: ['desired_retention', 'new_per_day', 'max_reviews_per_day', 'easy_days', 'leech_threshold', 'gate_days', 'new_verses_per_day', 'guided_learning', 'guided_minutes', 'guided_activated_at'],
   draft_sets: ['id', 'reference', 'payload', 'status', 'created_by', 'created_at', 'updated_at'],
   ai_settings: ['key', 'value'],
+  house_settings: ['key', 'value'],
   // Dinner, one line a day (wall beats Skylight F10): grocery/dinner.md carries every column, the setter by name.
   grocery_dinners: ['day', 'dish', 'via', 'set_by', 'set_at'],
   // Faces (wall beats Skylight F1): pensieve/faces.json carries the chosen face id and the listed names.
@@ -670,6 +672,14 @@ function draftSetsOf(db: DB, columns: string[]): Map<string, Fields> {
   );
 }
 
+/** House-wide settings (core migration 013), by key. */
+function houseSettingsOf(db: DB, columns: string[]): Map<string, Fields> {
+  return keyed(
+    db.query<Row, []>(`SELECT s.key AS "@key", ${selected('s', columns)} FROM house_settings s ORDER BY s.key`).all(),
+    (row) => String(row['@key']),
+  );
+}
+
 function aiSettingsOf(db: DB, columns: string[]): Map<string, Fields> {
   return keyed(
     db.query<Row, []>(`SELECT s.key AS "@key", ${selected('s', columns)} FROM ai_settings s ORDER BY s.key`).all(),
@@ -827,6 +837,7 @@ export function contentDifferences(a: DB, b: DB, sides: Sides = LIVE_AND_RESTORE
     ...both('anki_deleted_notes', deletedNotesOf),
     ...both('draft_sets', draftSetsOf),
     ...both('ai_settings', aiSettingsOf),
+    ...both('house_settings', houseSettingsOf),
     ...both('grocery_dinners', dinnersOf),
     ...(hasTable(a, 'pensieve_faces') && hasTable(b, 'pensieve_faces') ? both('pensieve_faces', facesOf) : []),
     ...(hasTable(a, 'pensieve_front') && hasTable(b, 'pensieve_front') ? both('pensieve_front', frontOf) : []),
@@ -971,6 +982,10 @@ export function restore(exportDir: string, targetDbPath: string, mediaDir?: stri
       setGrants(db, did('user', slugify(p.name)), familyGrants(p.grants));
     }
   }
+
+  // House settings travel in house.md only when one was changed (server/house-settings.ts).
+  const housePath = join(exportDir, HOUSE_EXPORT_PATH);
+  if (existsSync(housePath)) restoreHouseSettings(db, readFileSync(housePath, 'utf8'));
 
   // Every module in registry order, through its own restore: the drill holds
   // no module's reader (#131). A module with no restore exports nothing (its
