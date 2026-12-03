@@ -10,6 +10,7 @@ import {
   type AdminOverview,
   type AdminPerson,
   type AdminPersonDraft,
+  type HouseSettings,
   type Person,
   type AdminSession,
   type AgentToken,
@@ -34,7 +35,7 @@ import { TasksKeeperArea } from './TasksKeeper.tsx';
 import { MusicKeeperArea } from './Music.tsx';
 import { words as houseWords } from '../words.ts';
 
-type AdminView = 'people' | 'memory' | 'map' | 'tasks' | 'stats' | 'history' | 'keys' | 'music';
+type AdminView = 'people' | 'memory' | 'map' | 'tasks' | 'stats' | 'history' | 'keys' | 'music' | 'house';
 type PersonForm = {
   name: string;
   username: string;
@@ -65,6 +66,7 @@ const AREAS: { id: AdminView; label: string; note: string }[] = [
   { id: 'stats', label: 'Family activity', note: 'counts & recent work' },
   { id: 'history', label: 'Sessions & the log', note: 'devices & changes' },
   { id: 'keys', label: 'Agent keys', note: 'careful access' },
+  { id: 'house', label: 'House', note: 'theme' },
 ];
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -376,6 +378,7 @@ export function Admin({ remembrall }: { remembrall?: Person['remembrall'] } = {}
         <div hidden={view !== 'stats'}><ActivityStatsArea /></div>
         <div hidden={view !== 'history'}><SessionsLogArea /></div>
         <div hidden={view !== 'keys'}><AgentKeysArea /></div>
+        <div hidden={view !== 'house'}><HouseArea /></div>
       </div>
     </main>
   );
@@ -1922,6 +1925,71 @@ export function AgentTokenBindingDisplay({ token }: { token: AgentToken }) {
         ? `Bound to ${token.user_name}`
         : 'Unbound — house key'}
     </p>
+  );
+}
+
+/** House-wide settings (core migration 013): the site-wide theme. */
+const THEME_CHOICES: { id: HouseSettings['theme']; label: string }[] = [
+  { id: 'wizarding', label: 'Wizarding (the original)' },
+  { id: 'middle-earth', label: 'Middle-earth' },
+];
+
+function HouseArea() {
+  const [house, setHouse] = useState<HouseSettings | null>(() => kept(() => api.adminHouse()) ?? null);
+  const [pending, setPending] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  function loadHouse() {
+    api.adminHouse()
+      .then(setHouse)
+      .catch((error: unknown) => {
+        if (isRefusal(error)) setHouse(null);
+        setNotice(message(error));
+      });
+  }
+
+  useEffect(() => { loadHouse(); }, []);
+
+  async function chooseTheme(theme: HouseSettings['theme']) {
+    if (pending || house?.theme === theme) return;
+    setPending(true);
+    setNotice(null);
+    try {
+      await api.adminSetHouse({ theme });
+      // Every surface reads the theme as it loads; reload so this one does too.
+      window.location.reload();
+    } catch (error) {
+      setNotice(message(error));
+      setPending(false);
+    }
+  }
+
+  return (
+    <section>
+      <h2>House · theme</h2>
+      <p>
+        The theme sets the house&apos;s default name, front page title and coin name. Names you set in
+        the household roster stay as they are.
+      </p>
+      {notice ? <p role="status">{notice}</p> : null}
+      {house ? (
+        <fieldset disabled={pending}>
+          <legend>Theme</legend>
+          {THEME_CHOICES.map((choice) => (
+            <label key={choice.id} style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 44 }}>
+              <input
+                type="radio"
+                name="house-theme"
+                value={choice.id}
+                checked={house.theme === choice.id}
+                onChange={() => void chooseTheme(choice.id)}
+              />
+              {choice.label}
+            </label>
+          ))}
+        </fieldset>
+      ) : null}
+    </section>
   );
 }
 

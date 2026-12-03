@@ -206,6 +206,8 @@ export const ADMIN_ROUTES: RouteProbe[] = [
   ['POST', '/api/admin/people'],
   ['GET', '/api/admin/illuminator'],
   ['PATCH', '/api/admin/illuminator'],
+  ['GET', '/api/admin/house'],
+  ['PATCH', '/api/admin/house'],
   ['POST', '/api/admin/people/:id/secret'],
   ['POST', '/api/admin/people/:id/unlock'],
   ['PUT', '/api/admin/people/:id/grants'],

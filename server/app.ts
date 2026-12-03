@@ -63,6 +63,7 @@ import { namePeople } from './lib/guests.ts';
 import { encodeStatic } from './lib/static-encoding.ts';
 import type { BurrowModule, Ctx, SeasonCtx } from './module.ts';
 import { seasonForDay } from '../shared/christmas.ts';
+import { houseSettings } from './house-settings.ts';
 
 /** What every surface paints: the season's name and the `data-theme` word. */
 export type HouseSeason = { name: string; theme: string };
@@ -354,6 +355,7 @@ async function api(db: DB, req: Request, url: URL, ip: string, secure: boolean):
       }),
       season: houseSeason(db, { userId: id, family: role !== 'guest', today: new Date() }),
       branding: readBranding(),
+      house: houseSettings(db),
       ...(impersonating ? { impersonating } : {}),
     });
   }
@@ -378,7 +380,7 @@ async function api(db: DB, req: Request, url: URL, ip: string, secure: boolean):
     }
     // The wall belongs to the house, not a guest surface: it wears the house season.
     const season = houseSeason(db, { userId: null, family: true, today });
-    return json({ today: today.toISOString(), tz: houseTimeZone(), season, branding: readBranding(), blocks });
+    return json({ today: today.toISOString(), tz: houseTimeZone(), season, branding: readBranding(), house: houseSettings(db), blocks });
   }
 
   if (path.startsWith('/api/panel/m/')) {

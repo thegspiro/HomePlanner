@@ -20,6 +20,7 @@ import { mediaPath, referencedMedia, type MediaRow } from './media.ts';
 import { assertNoAnkiRuntime } from '../tools/lib/anki-export-safety.ts';
 import { carriedAnkiManifest, publishAnkiManifest } from './lib/anki-manifest.ts';
 import { sidecarExportPath } from './lib/export-differences.ts';
+import { HOUSE_EXPORT_PATH, houseSettingsExport } from './house-settings.ts';
 
 const EXPORT_DIR = process.env.BURROW_EXPORT ?? join(import.meta.dir, '..', 'export');
 
@@ -63,6 +64,11 @@ export function collectExport(db: DB, mods = MODULES, priorDir?: string): Export
     // person-words:1 says pronoun and called lines are authoritative here.
     content: `# The Burrow\n\nEveryone with a place in The Burrow.\n\n<!-- people-fields:1 -->\n${PERSON_WORDS_MARKER}\n\n${people}`,
   });
+
+  // House settings, only when one differs from its default: a house that never
+  // changed a setting exports exactly what it did before (server/house-settings.ts).
+  const house = houseSettingsExport(db);
+  if (house !== null) files.push({ path: HOUSE_EXPORT_PATH, content: house });
 
   for (const m of mods) files.push(...m.exportContent(db, text));
 

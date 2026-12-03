@@ -164,6 +164,8 @@ describe("the Keeper's Desk is human-only, even to the widest token", () => {
     ['POST', '/api/admin/people'],
     ['GET', '/api/admin/illuminator'],
     ['PATCH', '/api/admin/illuminator'],
+    ['GET', '/api/admin/house'],
+    ['PATCH', '/api/admin/house'],
     ['POST', '/api/admin/people/placeholder/secret'],
     ['POST', '/api/admin/people/placeholder/unlock'],
     ['PUT', '/api/admin/people/placeholder/grants'],

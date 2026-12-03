@@ -32,6 +32,7 @@ import { now } from './lib/ids.ts';
 import { MODULES } from './modules/index.ts';
 import { dayKey } from './modules/scriptorium/day.ts';
 import { effort } from './modules/scriptorium/stats.ts';
+import { houseSettings, houseSettingsPatch, setHouseSettings } from './house-settings.ts';
 
 type BodyReader = <T>() => Promise<T>;
 
@@ -491,6 +492,20 @@ export async function handleAdmin(
 
   if (sub === '/illuminator' && req.method === 'GET') {
     return illuminatorSettings(db, actor);
+  }
+
+  if (sub === '/house' && req.method === 'GET') {
+    return houseSettings(db);
+  }
+
+  if (sub === '/house' && req.method === 'PATCH') {
+    const patch = houseSettingsPatch(await body<Record<string, unknown>>());
+    return db.transaction(() => {
+      const before = houseSettings(db);
+      const after = setHouseSettings(db, patch);
+      audit(db, actor, 'admin.house.set', 'house_settings', { before, after });
+      return after;
+    })();
   }
 
   if (sub === '/illuminator' && req.method === 'PATCH') {

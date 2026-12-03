@@ -42,6 +42,8 @@ import type { GuidedView } from '../../server/modules/scriptorium/guided/store.t
 import type { Answer as GuidedAnswer } from '../../server/modules/scriptorium/guided/rules.ts';
 import type { DinnerResult } from '../../server/modules/map/dinner.ts';
 import { setWords } from './words.ts';
+import type { HouseSettings } from '../../server/house-settings.ts';
+export type { HouseSettings } from '../../server/house-settings.ts';
 export type { GuidedView, TaskView as GuidedTask } from '../../server/modules/scriptorium/guided/store.ts';
 export type { Answer as GuidedAnswer } from '../../server/modules/scriptorium/guided/rules.ts';
 export type Person = {
@@ -115,6 +117,8 @@ export type SessionPayload = {
   /** The house season and this person's theme in it; signed in only (D-season). */
   season?: SeasonPayload;
   branding?: HouseBranding;
+  /** The house-wide settings (theme, children's features). */
+  house?: HouseSettings;
   impersonating?: {
     as: { id: string; name: string; glyph: string };
     real: { id: string; name: string };
@@ -2941,7 +2945,7 @@ export const api = {
   gcSync: () => gcCall<GCSyncResponse>('/sync', { method: 'POST' }),
   ankiPublication: () => call<{ pending: boolean; error: string | null }>('/api/m/scriptorium/anki/publication'),
   retryAnkiPublication: () => call<{ pending: boolean; error: string | null }>('/api/m/scriptorium/anki/publication/retry', { method: 'POST', body: '{}' }),
-  session: () => call<SessionPayload>('/api/session').then((s) => { if (s.branding) setWords({ branding: s.branding }); return s; }),
+  session: () => call<SessionPayload>('/api/session').then((s) => { if (s.branding || s.house) setWords({ theme: s.house?.theme, branding: s.branding }); return s; }),
   signIn: (username: string, secret: string) =>
     call<Person>('/api/session', { method: 'POST', body: JSON.stringify({ username, secret }) }),
   signOut: () => call<{ ok: true }>('/api/session', { method: 'DELETE' }),
@@ -3712,6 +3716,7 @@ export const api = {
       /** The house season; the wall follows a parent's switch on its next read. */
       season?: SeasonPayload;
       branding?: HouseBranding;
+      house?: HouseSettings;
       blocks: {
         christmas?: ChristmasPanelBlock;
         scriptorium?: { people: PanelProgress[]; verse: { reference: string; text: string } | null };
@@ -3727,7 +3732,7 @@ export const api = {
         typing?: TypingPanelBlock;
         pensieve?: PensievePanelBlock;
       };
-    }>('/api/panel').then((p) => { if (p.branding) setWords({ branding: p.branding }); return p; }),
+    }>('/api/panel').then((p) => { if (p.branding || p.house) setWords({ theme: p.house?.theme, branding: p.branding }); return p; }),
   copyworkAssignments: (user?: string) =>
     call<{ assignments: CopyworkAssignment[] }>(
       `/api/m/copywork/assignments${user ? `?user=${encodeURIComponent(user)}` : ''}`,
@@ -3989,6 +3994,9 @@ export const api = {
       method: 'POST',
     }),
   adminScopes: () => call<ScopeOption[]>('/api/admin/scopes'),
+  adminHouse: () => call<HouseSettings>('/api/admin/house'),
+  adminSetHouse: (patch: Partial<HouseSettings>) =>
+    call<HouseSettings>('/api/admin/house', { method: 'PATCH', body: JSON.stringify(patch) }),
   adminIlluminator: () => call<AdminIlluminator>('/api/admin/illuminator'),
   adminSetIlluminatorCap: (image_daily_cap: number) =>
     call<AdminIlluminator>('/api/admin/illuminator', {
