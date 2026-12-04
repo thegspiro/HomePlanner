@@ -15,6 +15,7 @@ import { MEDIA_DIR, restoreMediaFrom } from './media.ts';
 import { precheckExport } from './restore-precheck.ts';
 import { FAMILY_ONLY_MODULES, familyGrants, listGrants, setGrants, type Role } from './auth.ts';
 import { fillParentWords, PERSON_WORDS_MARKER } from './lib/person-words.ts';
+import { PRINTER_EXPORT_PATH, restorePrinter } from './printer/store.ts';
 
 /**
  * Rebuild The Burrow from nothing but its export, and prove the numbers match.
@@ -54,6 +55,7 @@ export const NOT_IN_THE_EXPORT: Record<string, string> = {
   pensieve_cache:
     'index of the bounded disk cache of thumbnails, previews and faces; the images are copies of what Immich holds, outside the export, and re-read on demand',
   _migrations: 'schema ledger — openDb rebuilds it',
+  print_jobs: 'transient print queue: each sheet is built from the day\'s data when claimed, and jobs are swept after two days',
   sessions: 'secret — a restore must never resurrect a login',
   agent_tokens: 'secret',
   login_attempts: 'transient rate-limit state, minutes old',
@@ -281,6 +283,7 @@ export const NOT_COMPARED_COLUMNS: Record<string, Record<string, string>> = {
   },
   // Faces (wall beats Skylight F1): pensieve/faces.json names each row by its person.
   pensieve_faces: { user_id: 'an id; the row is named by its person' },
+  print_people: { user_id: 'an id; the row is named by its person (username in printer.md)' },
   // The night hours (wall beats Skylight F5): one row for the house, always id 1, which pensieve/front.json does not write.
   pensieve_front: { id: 'always 1: the house has one pair of night hours' },
   decks: {
@@ -426,6 +429,7 @@ const CARRIED_COLUMNS: Record<string, readonly string[]> = {
   draft_sets: ['id', 'reference', 'payload', 'status', 'created_by', 'created_at', 'updated_at'],
   ai_settings: ['key', 'value'],
   house_settings: ['key', 'value'],
+  print_people: ['enabled', 'fallback_time', 'ha_entity', 'sections'],
   // Dinner, one line a day (wall beats Skylight F10): grocery/dinner.md carries every column, the setter by name.
   grocery_dinners: ['day', 'dish', 'via', 'set_by', 'set_at'],
   // Faces (wall beats Skylight F1): pensieve/faces.json carries the chosen face id and the listed names.
@@ -672,6 +676,14 @@ function draftSetsOf(db: DB, columns: string[]): Map<string, Fields> {
   );
 }
 
+/** The daily printout's people (core migration 014), by username: ids are re-made on restore. */
+function printPeopleOf(db: DB, columns: string[]): Map<string, Fields> {
+  return keyed(
+    db.query<Row, []>(`SELECT u.username AS "@who", ${selected('p', columns)} FROM print_people p JOIN users u ON u.id = p.user_id ORDER BY u.username`).all(),
+    (row) => String(row['@who']),
+  );
+}
+
 /** House-wide settings (core migration 013), by key. */
 function houseSettingsOf(db: DB, columns: string[]): Map<string, Fields> {
   return keyed(
@@ -838,6 +850,7 @@ export function contentDifferences(a: DB, b: DB, sides: Sides = LIVE_AND_RESTORE
     ...both('draft_sets', draftSetsOf),
     ...both('ai_settings', aiSettingsOf),
     ...both('house_settings', houseSettingsOf),
+    ...both('print_people', printPeopleOf),
     ...both('grocery_dinners', dinnersOf),
     ...(hasTable(a, 'pensieve_faces') && hasTable(b, 'pensieve_faces') ? both('pensieve_faces', facesOf) : []),
     ...(hasTable(a, 'pensieve_front') && hasTable(b, 'pensieve_front') ? both('pensieve_front', frontOf) : []),
@@ -986,6 +999,9 @@ export function restore(exportDir: string, targetDbPath: string, mediaDir?: stri
   // House settings travel in house.md only when one was changed (server/house-settings.ts).
   const housePath = join(exportDir, HOUSE_EXPORT_PATH);
   if (existsSync(housePath)) restoreHouseSettings(db, readFileSync(housePath, 'utf8'));
+  // The daily printout's people, by username, once the people are in (server/printer/store.ts).
+  const printerPath = join(exportDir, PRINTER_EXPORT_PATH);
+  if (existsSync(printerPath)) restorePrinter(db, readFileSync(printerPath, 'utf8'));
 
   // Every module in registry order, through its own restore: the drill holds
   // no module's reader (#131). A module with no restore exports nothing (its

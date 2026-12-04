@@ -182,6 +182,16 @@ export function panelRoutes(): RouteProbe[] {
       klass: 'panel' as const,
       note: 'no login, LAN only, not a token route',
     },
+    // The daily printout (server/printer): the wall's Print button and the Pi's print agent.
+    ...[['POST', '/api/panel/print/request'], ['POST', '/api/panel/print/claim'], ['POST', '/api/panel/print/:id/done']].map(([method, path]) => ({
+      group: 'core',
+      method: method!,
+      path: path!,
+      admin: false,
+      scope: '—',
+      klass: 'panel' as const,
+      note: 'no login, LAN only (BURROW_WALL_NETS), not a token route',
+    })),
     ...MODULES.filter((module) => module.panelApi).map((module) => ({
       group: module.id,
       method: 'ANY',
@@ -208,6 +218,10 @@ export const ADMIN_ROUTES: RouteProbe[] = [
   ['PATCH', '/api/admin/illuminator'],
   ['GET', '/api/admin/house'],
   ['PATCH', '/api/admin/house'],
+  ['GET', '/api/admin/printer'],
+  ['PATCH', '/api/admin/printer/people/:id'],
+  ['POST', '/api/admin/printer/test/:id'],
+  ['GET', '/api/admin/printer/preview/:id'],
   ['POST', '/api/admin/people/:id/secret'],
   ['POST', '/api/admin/people/:id/unlock'],
   ['PUT', '/api/admin/people/:id/grants'],

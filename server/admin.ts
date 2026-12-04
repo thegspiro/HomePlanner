@@ -33,6 +33,10 @@ import { MODULES } from './modules/index.ts';
 import { dayKey } from './modules/scriptorium/day.ts';
 import { effort } from './modules/scriptorium/stats.ts';
 import { houseSettings, houseSettingsPatch, setHouseSettings } from './house-settings.ts';
+import { DEFAULT_PRINT_TIME, DEFAULT_SECTIONS, enqueue, pendingJobs, printPeople, printPerson, printPersonPatch, setPrintPerson } from './printer/store.ts';
+import { dailySheet, gatherSheet } from './printer/sheet.ts';
+import { receiptText } from './printer/receipt.ts';
+import { dayOf } from './modules/calendar/time.ts';
 
 type BodyReader = <T>() => Promise<T>;
 
@@ -456,6 +460,25 @@ function illuminatorSettings(db: DB, actor: Actor) {
   };
 }
 
+/** Everyone who could get a printout (not guests), with their settings or the defaults, and the queue's length. */
+function printerOverview(db: DB) {
+  const settings = new Map(printPeople(db).map((p) => [p.user_id, p]));
+  const people = listUsers(db)
+    .filter((u) => u.role !== 'guest' && !u.disabled_at)
+    .map((u) => {
+      const s = settings.get(u.id);
+      return {
+        user_id: u.id,
+        name: u.name,
+        enabled: s?.enabled ?? false,
+        fallback_time: s?.fallback_time ?? DEFAULT_PRINT_TIME,
+        ha_entity: s?.ha_entity ?? null,
+        sections: s?.sections ?? [...DEFAULT_SECTIONS],
+      };
+    });
+  return { people, pending: pendingJobs(db).length };
+}
+
 /**
  * The Keeper's Desk core surface. The app performs the one admin gate before
  * dispatch; each mutation still owns its audit row here.
@@ -506,6 +529,44 @@ export async function handleAdmin(
       audit(db, actor, 'admin.house.set', 'house_settings', { before, after });
       return after;
     })();
+  }
+
+  // ── the daily printout (server/printer) ──
+  if (sub === '/printer' && req.method === 'GET') {
+    return printerOverview(db);
+  }
+
+  const printerPersonRoute = matchPath('/printer/people/:id', sub);
+  if (printerPersonRoute && req.method === 'PATCH') {
+    const patch = printPersonPatch(await body<Record<string, unknown>>());
+    const id = printerPersonRoute.id!;
+    personOrThrow(db, id);
+    return db.transaction(() => {
+      const saved = setPrintPerson(db, id, patch);
+      audit(db, actor, 'admin.printer.person', id, { ...patch });
+      return saved;
+    })();
+  }
+
+  const printerTestRoute = matchPath('/printer/test/:id', sub);
+  if (printerTestRoute && req.method === 'POST') {
+    const id = printerTestRoute.id!;
+    personOrThrow(db, id);
+    const at = new Date();
+    return db.transaction(() => {
+      const queued = enqueue(db, id, 'test', dayOf(at.getTime()), at)!;
+      audit(db, actor, 'admin.printer.test', queued.id, { for: id });
+      return queued;
+    })();
+  }
+
+  const printerPreviewRoute = matchPath('/printer/preview/:id', sub);
+  if (printerPreviewRoute && req.method === 'GET') {
+    const id = printerPreviewRoute.id!;
+    personOrThrow(db, id);
+    const at = new Date();
+    const sections = printPerson(db, id)?.sections ?? [...DEFAULT_SECTIONS];
+    return { text: receiptText(dailySheet(gatherSheet(db, id, dayOf(at.getTime()), at), sections)), sections };
   }
 
   if (sub === '/illuminator' && req.method === 'PATCH') {

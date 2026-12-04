@@ -21,6 +21,7 @@ import { assertNoAnkiRuntime } from '../tools/lib/anki-export-safety.ts';
 import { carriedAnkiManifest, publishAnkiManifest } from './lib/anki-manifest.ts';
 import { sidecarExportPath } from './lib/export-differences.ts';
 import { HOUSE_EXPORT_PATH, houseSettingsExport } from './house-settings.ts';
+import { PRINTER_EXPORT_PATH, printerExport } from './printer/store.ts';
 
 const EXPORT_DIR = process.env.BURROW_EXPORT ?? join(import.meta.dir, '..', 'export');
 
@@ -69,6 +70,9 @@ export function collectExport(db: DB, mods = MODULES, priorDir?: string): Export
   // changed a setting exports exactly what it did before (server/house-settings.ts).
   const house = houseSettingsExport(db);
   if (house !== null) files.push({ path: HOUSE_EXPORT_PATH, content: house });
+  // The daily printout's people, only when someone has printout settings (server/printer/store.ts).
+  const printer = printerExport(db);
+  if (printer !== null) files.push({ path: PRINTER_EXPORT_PATH, content: printer });
 
   for (const m of mods) files.push(...m.exportContent(db, text));
 
