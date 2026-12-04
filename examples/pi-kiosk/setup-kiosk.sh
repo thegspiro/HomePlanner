@@ -7,15 +7,17 @@
 # elsewhere (Unraid); the Pi only shows the page. No voice hardware assumed.
 #
 # Usage:
-#   sh setup-kiosk.sh --url http://192.168.1.50:7780/panel [--no-blanking] [--autologin] [--dry-run]
+#   sh setup-kiosk.sh --url http://192.168.1.50:7780/panel [--printer] [--no-blanking] [--autologin] [--dry-run]
 #
 #   --url URL       The wall page. Must be http(s)://HOST[:PORT]/panel[...].
+#   --printer       Also install the print agent for a USB receipt printer, and
+#                   add you to the `lp` group (sudo usermod) so it may write to it.
 #   --no-blanking   Also turn off screen blanking (sudo raspi-config).
 #   --autologin     Also boot straight to the desktop, logged in (sudo raspi-config).
 #   --dry-run       Print every step; change nothing.
 #
-# Without --no-blanking / --autologin, nothing outside your home directory is
-# touched. POSIX sh; run as the desktop user, not root.
+# Without --printer / --no-blanking / --autologin, nothing outside your home
+# directory is touched. POSIX sh; run as the desktop user, not root.
 # ============================================================================
 set -eu
 
@@ -23,15 +25,17 @@ URL=''
 DRY_RUN=0
 NO_BLANKING=0
 AUTOLOGIN=0
+PRINTER=0
 
 usage() {
-  sed -n '9,16p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '9,18p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --url) [ "$#" -ge 2 ] || { echo "--url needs a value" >&2; exit 2; }; URL="$2"; shift 2 ;;
     --url=*) URL="${1#--url=}"; shift ;;
+    --printer) PRINTER=1; shift ;;
     --no-blanking) NO_BLANKING=1; shift ;;
     --autologin) AUTOLOGIN=1; shift ;;
     --dry-run|-n) DRY_RUN=1; shift ;;
@@ -100,6 +104,23 @@ fi
 say "Step 2: enable the kiosk for this user"
 run systemctl --user daemon-reload
 run systemctl --user enable homeplanner-kiosk.service
+
+if [ "$PRINTER" -eq 1 ]; then
+  # The server is the wall URL without its path: http(s)://HOST[:PORT].
+  SERVER=$(printf '%s' "$URL" | sed 's|^\(https\{0,1\}://[^/]*\)/.*$|\1|')
+  PRINT_UNIT="$UNIT_DIR/homeplanner-print.service"
+  say "Step 2b: the print agent -> $SERVER (writes to /dev/usb/lp0)"
+  if [ "$DRY_RUN" -eq 1 ]; then
+    echo "[dry-run] fill @AGENT@ and @SERVER@ in $SCRIPT_DIR/homeplanner-print.service -> $PRINT_UNIT"
+  else
+    sed -e "/^ExecStart=/s|@AGENT@|$SCRIPT_DIR/print-agent.sh|" -e "/^Environment=HOMEPLANNER_SERVER=/s|@SERVER@|$SERVER|" \
+      "$SCRIPT_DIR/homeplanner-print.service" > "$PRINT_UNIT"
+  fi
+  run systemctl --user daemon-reload
+  run systemctl --user enable homeplanner-print.service
+  run sudo usermod -aG lp "$(id -un)"
+  say "The lp group applies after you log out and in (or reboot)."
+fi
 
 if [ "$NO_BLANKING" -eq 1 ]; then
   say "Step 3: turn off screen blanking"

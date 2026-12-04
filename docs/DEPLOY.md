@@ -128,6 +128,21 @@ What the script does: it writes `~/.config/systemd/user/homeplanner-kiosk.servic
 and enables it. `--no-blanking` and `--autologin` are the only steps that touch
 system settings (`raspi-config`). Leave them out to set those yourself.
 
+**Receipt printer (optional):** plug the 58mm printer into the Pi's USB and
+add `--printer` when you run the installer:
+
+```sh
+sh setup-kiosk.sh --url http://<unraid-ip>:7780/panel --printer --no-blanking --autologin
+```
+
+This installs `homeplanner-print.service`. While the printer is plugged in, it
+checks the server every 15 seconds for a queued sheet, prints it, and reports
+it printed. `--printer` also adds you to the `lp` group (`sudo usermod`), which
+takes effect after a reboot. Check that the printer appeared with
+`ls -l /dev/usb/lp0`. Watch it with
+`journalctl --user -u homeplanner-print.service -f`. The Pi's address must be
+in `BURROW_WALL_NETS` on the server (the default `private` covers it).
+
 **Screen size:** the wall's layout is 1920×1080 and scales to fit. The
 2560×1440 screen has the same 16:9 shape, so it fills the screen exactly. If
 animations stutter, set the Pi's display to 1920×1080 (Screen Configuration)
