@@ -60,7 +60,10 @@ Docker network setups rewrite the source address; if that happens, go back to
 
 Integration keys (Google Calendar, Home Assistant, Immich, Music Assistant) go
 in the same file. Each one is optional and switches only its own module from
-demo data to live data.
+demo data to live data. Google Calendar is walked through step by step in
+[`CALENDAR-SETUP.md`](CALENDAR-SETUP.md). After editing `.env`, run
+`docker compose up -d`: it recreates the container with the new values and
+leaves the data volume alone.
 
 ### Your household and your house (both private)
 
@@ -73,13 +76,38 @@ demo data to live data.
 
 ```sh
 docker compose build
-docker compose up -d
-docker compose logs -f burrow        # "The Burrow is open at http://0.0.0.0:7780"
+docker compose create                                   # container + volume, not started yet
+docker compose cp family.local.json burrow:/app/var/family.local.json
+docker compose up -d                                    # the first start seeds from your roster
+docker compose logs -f burrow        # "The Burrow is open at http://0.0.0.0:7780"  (Ctrl+C to stop following)
 docker compose exec burrow cat /app/var/initial-credentials.txt
 ```
 
-Sign in at `http://<unraid-ip>:7780/`, then delete that file:
-`docker compose exec burrow rm /app/var/initial-credentials.txt`.
+The `cp` line must come before the first `up -d`; see the pitfalls below.
+
+Sign in at `http://<unraid-ip>:7780/` with a username and password from that
+file, then delete it: `docker compose exec burrow rm /app/var/initial-credentials.txt`.
+Forgotten a password? Set a new one at any time:
+`docker compose exec burrow bun server/seed.ts --set-secret <username> '<new password>'`.
+
+### First-run pitfalls
+
+- **Signed in as "Alex", with kids you don't have?** The server started before
+  `family.local.json` was in the volume, so it seeded the demo family. Swap in
+  your roster with the steps in
+  [`HOUSEHOLD-SETUP.md` → *Already started with the demo family?*](HOUSEHOLD-SETUP.md#already-started-with-the-demo-family).
+- **Keep everything under `/mnt/user/appdata`.** On Unraid, `/root` (your home
+  folder, `~`) lives in RAM and is wiped on every reboot. A clone or a
+  `family.local.json` left there disappears.
+- **Clone the HomePlanner fork, not the original.** `git remote -v` in the folder
+  should show `thegspiro/HomePlanner`. A clone of `theNetworkChuck/the-burrow`
+  runs, but has none of this fork's changes: no blank household template, no
+  house settings, no seasonal palettes, no printer.
+- **Run `docker compose` commands from the folder that holds `docker-compose.yml`.**
+  The container is named `the-burrow`, so from anywhere else use
+  `docker exec the-burrow …` instead of `docker compose exec burrow …`.
+- **`/wall-settings` ("The kitchen wall" in the menu) is the wall's *settings* page.** The wall itself is
+  `http://<unraid-ip>:7780/panel`.
 
 To manage the stack from the Unraid UI, add it in Compose Manager with
 `/mnt/user/appdata/homeplanner` as its path.

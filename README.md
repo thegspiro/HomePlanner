@@ -2,6 +2,8 @@
 
 > Fork of [theNetworkChuck/the-burrow](https://github.com/theNetworkChuck/the-burrow), imported as a snapshot of upstream commit `d7f74fdf396a763a34c1b1fd62ea0b7170e0de0d` (2026-12-03). The upstream README follows unchanged; HomePlanner-specific changes will be documented here as they land.
 >
+> **Start here:** [`docs/DEPLOY.md`](docs/DEPLOY.md) sets up the Unraid server and the Raspberry Pi wall, in order, with the first-run pitfalls. [`docs/CALENDAR-SETUP.md`](docs/CALENDAR-SETUP.md) connects Google Calendar.
+>
 > **Your house on the Map:** see [`docs/HOUSE-PACK.md`](docs/HOUSE-PACK.md). Your floorplan lives in the gitignored `local/overlay/` and is baked in only at `docker compose build`.
 >
 > **Setting up your household:** see [`docs/HOUSEHOLD-SETUP.md`](docs/HOUSEHOLD-SETUP.md). Real names and birthdays stay in the gitignored `family.local.json` on your server, never in this repo.
