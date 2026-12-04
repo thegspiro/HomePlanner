@@ -1,0 +1,21 @@
+# HomePlanner print agent: sends each queued daily sheet to the USB receipt
+# printer. A systemd USER unit, beside homeplanner-kiosk.service.
+#
+# Installed by `setup-kiosk.sh --printer`, which fills in @AGENT@ and @SERVER@.
+# By hand: copy to ~/.config/systemd/user/homeplanner-print.service, replace
+# both placeholders, then:
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now homeplanner-print.service
+
+[Unit]
+Description=HomePlanner print agent (58mm receipt printer)
+
+[Service]
+Type=simple
+Environment=HOMEPLANNER_SERVER=@SERVER@
+ExecStart=/bin/sh @AGENT@ --server ${HOMEPLANNER_SERVER} --device /dev/usb/lp0
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target
