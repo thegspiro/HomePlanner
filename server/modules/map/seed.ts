@@ -4,6 +4,7 @@ import type { DB } from '../../db.ts';
 import type { HAState } from './ha.ts';
 import { ROOMS, type MapRoom } from './rooms.ts';
 import { reprojectMapEntity } from './placement-migration.ts';
+import { HOUSE_CAMERA_PLACEMENTS, HOUSE_HA_AREA_ROOMS } from './house.ts';
 
 export type MapKind =
   | 'light'
@@ -56,32 +57,7 @@ const DOOR_CLASSES = new Set([
 ]);
 const MOTION_CLASSES = new Set(['motion', 'occupancy']);
 
-const AREA_ROOMS: Readonly<Record<string, string>> = {
-  kitchen: 'kitchen',
-  living_room: 'living',
-  dining_room: 'dining',
-  entry: 'entry',
-  guest_bathroom: 'guest-bath',
-  pantry: 'pantry',
-  study: 'study',
-  porch: 'porch',
-  front_porch: 'porch',
-  garage: 'garage',
-  stairs: 'stairs1',
-  hallway: 'hallway',
-  upstairs_hall: 'hallway',
-  master_bedroom: 'master',
-  primary_bedroom: 'master',
-  master_bathroom: 'master-bath',
-  primary_bath: 'master-bath',
-  kids_room_1: 'kids-1',
-  kids_room_2: 'kids-2',
-  family_bath: 'bath',
-  kid_bathroom: 'bath',
-  laundry: 'laundry',
-  playroom: 'playroom',
-  g: 'master',
-};
+const AREA_ROOMS: Readonly<Record<string, string>> = HOUSE_HA_AREA_ROOMS;
 
 const ROOM_BY_ID: ReadonlyMap<string, MapRoom> = new Map(
   ROOMS.map((room) => [room.id, room]),
@@ -129,37 +105,9 @@ function areaByEntity(areas: HAAreas): Map<string, string | null> {
 
 function cameraPlacement(entityId: string): Placement | undefined {
   const objectId = entityId.slice(entityId.indexOf('.') + 1);
-  if (objectId === 'starter_porch' || objectId.startsWith('starter_porch_')) {
-    return { room: 'porch', floor: 1, x: 52, y: 91 };
-  }
-  if (objectId === 'backyard' || objectId.startsWith('backyard_')) {
-    return { room: 'porch', floor: 1, x: 80, y: 91 };
-  }
-  if (objectId === 'starter_kitchen' || objectId.startsWith('starter_kitchen_')) {
-    return { room: 'kitchen', floor: 1, x: 38, y: 16 };
-  }
-  if (objectId.startsWith('starter_dining') || objectId.startsWith('dining')) {
-    return { room: 'dining', floor: 1, x: 24, y: 32 };
-  }
-  if (objectId === 'starter_stairs' || objectId.startsWith('starter_stairs_')) {
-    return { room: 'stairs1', floor: 1, x: 80, y: 59 };
-  }
-  if (objectId === 'starter_entry' || objectId.startsWith('starter_entry_')) {
-    return { room: 'entry', floor: 1, x: 52, y: 80 };
-  }
-  if (objectId === 'starter_hallway' || objectId.startsWith('starter_hallway_')) {
-    return { room: 'hallway', floor: 2, x: 52, y: 80 };
-  }
-  if (
-    objectId === 'kids_room_1'
-    || objectId.startsWith('kids_room_1_')
-  ) {
-    return { room: 'kids-1', floor: 2, x: 28, y: 48 };
-  }
-  if (objectId === 'playroom' || objectId.startsWith('playroom_') || objectId === 'study' || objectId.startsWith('study_')) {
-    return { room: 'playroom', floor: 2, x: 34, y: 80 };
-  }
-  return undefined;
+  const rule = HOUSE_CAMERA_PLACEMENTS.find((r) =>
+    (r.exact ?? []).includes(objectId) || (r.prefix ?? []).some((p) => objectId.startsWith(p)));
+  return rule ? { ...rule.at } : undefined;
 }
 
 function stableHash(value: string): number {
