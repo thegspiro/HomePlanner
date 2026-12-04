@@ -203,6 +203,175 @@
   --parch-stain: rgba(122,111,86,.08);
 }
 
+/* ---------------- WINTER — midnight ground, frost card, silver rule, holly crimson ---------------- */
+/* An everyday season of the wizarding look (HomePlanner). Same shape as BASE. */
+:root[data-theme="winter"] {
+  --bg:         #14223a;
+  --bg-2:       #0f1b2f;
+  --surface:    #f6f4ee;
+  --surface-2:  #ebe8df;
+  --surface-3:  #dcd8cc;
+  --line:       #a9b8c9;
+  --line-soft:  #c9d3de;
+  --ink:        #18222f;
+  --ink-2:      #4a5260;
+  --ink-3:      #6f7784;
+  --on-bg:      #f3f1ea;
+  --on-bg-2:    #c9d3de;
+  --on-bg-3:    #9fadbf;
+  --on-accent:  #f0c35a;
+  --on-ok:      #9fd8c0;
+  --accent:     #7e1f2c;
+  --accent-ink: #7e1f2c;
+  --accent-2:   #1d4a6b;
+  --gold:       #a8925a;
+  --gold-ink:   #5d5030;
+  --disabled-bg: #dcd8cc;
+  --disabled-ink: #4a5260;
+  --disabled-line: #5d5030;
+  --cal-family:    #1d4a6b;
+  --cal-work:      #7e1f2c;
+  --cal-today:     #7e1f2c;
+  --on-cal-family: #9fd8c0;
+  --on-cal-work:   #f0c35a;
+  --on-cal-today:  #f0c35a;
+  --glow:       rgba(169,184,201,.22);
+  --glow-2:     rgba(126,31,44,.18);
+  --backdrop:   rgba(20,34,58,.78);
+  --shadow:     5px 5px 0 rgba(12,21,37,.45);
+  --shadow-sm:  2px 2px 0 rgba(12,21,37,.45);
+  --candle:      #f0c35a;
+  --candle-halo: rgba(240,195,90,.28);
+  --wash:        rgba(240,195,90,.16);
+  --parch-stain: rgba(111,119,132,.08);
+}
+/* ---------------- SPRING — greenhouse moss, primrose card, sage gold, heather plum ---------------- */
+/* An everyday season of the wizarding look (HomePlanner). Same shape as BASE. */
+:root[data-theme="spring"] {
+  --bg:         #1d3a2a;
+  --bg-2:       #172f22;
+  --surface:    #f8f4e2;
+  --surface-2:  #efe9cf;
+  --surface-3:  #e2dab8;
+  --line:       #b7aa4e;
+  --line-soft:  #d4cc8f;
+  --ink:        #1e2a20;
+  --ink-2:      #555336;
+  --ink-3:      #77744f;
+  --on-bg:      #f6f2df;
+  --on-bg-2:    #d8d4a4;
+  --on-bg-3:    #aeb184;
+  --on-accent:  #f2c96a;
+  --on-ok:      #a6dcae;
+  --accent:     #6a2c5c;
+  --accent-ink: #6a2c5c;
+  --accent-2:   #2c5a3c;
+  --gold:       #a8973a;
+  --gold-ink:   #5f5420;
+  --disabled-bg: #e2dab8;
+  --disabled-ink: #555336;
+  --disabled-line: #5f5420;
+  --cal-family:    #2c5a3c;
+  --cal-work:      #6a2c5c;
+  --cal-today:     #6a2c5c;
+  --on-cal-family: #a6dcae;
+  --on-cal-work:   #f2c96a;
+  --on-cal-today:  #f2c96a;
+  --glow:       rgba(183,170,78,.22);
+  --glow-2:     rgba(106,44,92,.18);
+  --backdrop:   rgba(29,58,42,.78);
+  --shadow:     5px 5px 0 rgba(18,37,27,.45);
+  --shadow-sm:  2px 2px 0 rgba(18,37,27,.45);
+  --candle:      #f2c96a;
+  --candle-halo: rgba(242,201,106,.28);
+  --wash:        rgba(242,201,106,.16);
+  --parch-stain: rgba(119,116,79,.08);
+}
+/* ---------------- SUMMER — lake blue, sunlit parchment, bright gold, marigold rust ---------------- */
+/* An everyday season of the wizarding look (HomePlanner). Same shape as BASE. */
+:root[data-theme="summer"] {
+  --bg:         #0f3a4c;
+  --bg-2:       #0b2f3e;
+  --surface:    #fbf3da;
+  --surface-2:  #f4e8c3;
+  --surface-3:  #ead9a8;
+  --line:       #d4a52a;
+  --line-soft:  #e3c77f;
+  --ink:        #14262e;
+  --ink-2:      #5a4f33;
+  --ink-3:      #7d7150;
+  --on-bg:      #fbf3da;
+  --on-bg-2:    #e3cf98;
+  --on-bg-3:    #b9aa7a;
+  --on-accent:  #f3c047;
+  --on-ok:      #94d6c4;
+  --accent:     #9a4114;
+  --accent-ink: #8f3c12;
+  --accent-2:   #0f4f5f;
+  --gold:       #c0962a;
+  --gold-ink:   #6c5212;
+  --disabled-bg: #ead9a8;
+  --disabled-ink: #5a4f33;
+  --disabled-line: #6c5212;
+  --cal-family:    #0f4f5f;
+  --cal-work:      #9a4114;
+  --cal-today:     #9a4114;
+  --on-cal-family: #94d6c4;
+  --on-cal-work:   #f3c047;
+  --on-cal-today:  #f3c047;
+  --glow:       rgba(212,165,42,.22);
+  --glow-2:     rgba(154,65,20,.18);
+  --backdrop:   rgba(15,58,76,.78);
+  --shadow:     5px 5px 0 rgba(8,37,49,.45);
+  --shadow-sm:  2px 2px 0 rgba(8,37,49,.45);
+  --candle:      #f3c047;
+  --candle-halo: rgba(243,192,71,.28);
+  --wash:        rgba(243,192,71,.16);
+  --parch-stain: rgba(125,113,80,.08);
+}
+/* ---------------- FALL — russet ground, harvest card, amber rule, pumpkin ---------------- */
+/* An everyday season of the wizarding look (HomePlanner). Same shape as BASE. */
+:root[data-theme="fall"] {
+  --bg:         #3a2116;
+  --bg-2:       #2f1a11;
+  --surface:    #f7ecd6;
+  --surface-2:  #eedfc0;
+  --surface-3:  #e2cfa6;
+  --line:       #c4862b;
+  --line-soft:  #dbb57a;
+  --ink:        #2a1c14;
+  --ink-2:      #5d4632;
+  --ink-3:      #7d654c;
+  --on-bg:      #f7ecd6;
+  --on-bg-2:    #e3c79b;
+  --on-bg-3:    #bfa27a;
+  --on-accent:  #efb24a;
+  --on-ok:      #a9d6a0;
+  --accent:     #8c3410;
+  --accent-ink: #86310f;
+  --accent-2:   #3f4f22;
+  --gold:       #b6852e;
+  --gold-ink:   #6a4a14;
+  --disabled-bg: #e2cfa6;
+  --disabled-ink: #5d4632;
+  --disabled-line: #6a4a14;
+  --cal-family:    #3f4f22;
+  --cal-work:      #8c3410;
+  --cal-today:     #8c3410;
+  --on-cal-family: #a9d6a0;
+  --on-cal-work:   #efb24a;
+  --on-cal-today:  #efb24a;
+  --glow:       rgba(196,134,43,.22);
+  --glow-2:     rgba(140,52,16,.18);
+  --backdrop:   rgba(58,33,22,.78);
+  --shadow:     5px 5px 0 rgba(37,20,13,.45);
+  --shadow-sm:  2px 2px 0 rgba(37,20,13,.45);
+  --candle:      #efb24a;
+  --candle-halo: rgba(239,178,74,.28);
+  --wash:        rgba(239,178,74,.16);
+  --parch-stain: rgba(125,101,76,.08);
+}
+
 /* ---------------- HALLOWEEN ---------------- */
 /* A season changes these values and nothing else. Adding Christmas, Easter
    or a birthday takeover means adding one more block of exactly this shape. */

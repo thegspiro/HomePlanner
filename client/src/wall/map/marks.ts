@@ -15,6 +15,7 @@ import { MAP_HOUSE_BOX } from '../../screens/map-house.ts';
 import { MAP_PLAN } from '../../../../server/modules/map/plan.ts';
 import { WALL_MAP_MIN_MARK_GAP, WALL_MAP_MIN_NAME_PX, WALL_MAP_MIN_TEXT_PX, type WallMapOrientation } from './contract.ts';
 import { PLAN_INK, type PlanInkShape } from './plan-ink.ts';
+import { HOUSE_DEN_ROOM, HOUSE_KIDS_ROOMS } from '../../../../server/modules/map/house.ts';
 
 export type Point = { x: number; y: number };
 export type Rect = { x: number; y: number; w: number; h: number };
@@ -833,7 +834,7 @@ for (const px of [...Object.values(LABEL_PX), TEMP_PX]) {
 for (const px of [BADGE_PX, RIBBON_PX, MARK_WORD_PX]) {
   if (px < WALL_MAP_MIN_TEXT_PX) throw new Error(`a Map text size under ${WALL_MAP_MIN_TEXT_PX} px`);
 }
-const GIRLS_ROOMS = new Set(['kids-1', 'kids-2', 'playroom']);
+const GIRLS_ROOMS = new Set(HOUSE_KIDS_ROOMS);
 
 export type RoomLabel = {
   room: string;
@@ -1067,7 +1068,7 @@ export type DogSpot = { room: string; roomLabel: string; floor: 1 | 2; x: number
 export function dogSpot(state: MapPanelBlock, floor: 1 | 2, g: FloorGeometry, avoid: readonly Box[], touch: readonly Box[] = [], prefer: Point | null = null): DogSpot | null {
   const dogs = state.dogs as { room: string | null; mode: 'awake' | 'resting' | 'den' } | undefined;
   if (!dogs) return null;
-  const roomId = dogs.mode === 'den' ? 'living' : dogs.room;
+  const roomId = dogs.mode === 'den' ? HOUSE_DEN_ROOM : dogs.room;
   if (!roomId) return null;
   const room = state.floors.find((f) => f.floor === floor)?.rooms.find((r) => r.id === roomId);
   const rect = roomRect(g, roomId);

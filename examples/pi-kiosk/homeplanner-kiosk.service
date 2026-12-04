@@ -1,0 +1,36 @@
+# HomePlanner wall kiosk: full-screen Chromium on the Pi's Wayland desktop,
+# showing the wall at HOMEPLANNER_WALL_URL. A systemd USER unit.
+#
+# Installed by setup-kiosk.sh, which fills in @CHROMIUM@ and @WALL_URL@.
+# By hand: copy to ~/.config/systemd/user/homeplanner-kiosk.service, replace
+# both placeholders, then:
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now homeplanner-kiosk.service
+
+[Unit]
+Description=HomePlanner wall kiosk (Chromium, Wayland)
+After=graphical-session.target
+
+[Service]
+Type=simple
+Environment=WAYLAND_DISPLAY=wayland-0
+Environment=XDG_RUNTIME_DIR=/run/user/%U
+Environment=HOMEPLANNER_WALL_URL=@WALL_URL@
+# Retried until the desktop session is up, and after any crash.
+ExecStart=@CHROMIUM@ \
+  --kiosk \
+  --ozone-platform=wayland \
+  --enable-features=UseOzonePlatform \
+  --disable-features=EncryptedClientHello,UseDnsHttpsSvcb \
+  --autoplay-policy=no-user-gesture-required \
+  --password-store=basic \
+  --noerrdialogs \
+  --disable-infobars \
+  --disable-session-crashed-bubble \
+  --check-for-update-interval=31536000 \
+  ${HOMEPLANNER_WALL_URL}
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target

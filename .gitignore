@@ -64,3 +64,7 @@ data/family.local.json
 
 # Claude Code harness scratch (agent worktrees live here) — never tracked
 .claude/
+
+# A household's private overlay (house pack, floorplan art): laid over the repo only
+# inside the Docker build (docs/HOUSE-PACK.md). Never commit it.
+/local/

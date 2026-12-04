@@ -10,7 +10,11 @@ export type SeasonName = (typeof SEASON_NAMES)[number];
 export const SEASON_THEMES = SEASON_NAMES;
 export type SeasonTheme = SeasonName;
 
-export const THEME_NAMES = ['base', 'halloween', 'christmas', 'christmas-evergreen', 'christmas-gingerbread'] as const;
+/** The everyday wizarding look, by season of the year (HomePlanner; design/tokens.css). */
+export const EVERYDAY_THEMES = ['winter', 'spring', 'summer', 'fall'] as const;
+export type EverydayTheme = (typeof EVERYDAY_THEMES)[number];
+
+export const THEME_NAMES = ['base', 'halloween', 'christmas', 'christmas-evergreen', 'christmas-gingerbread', ...EVERYDAY_THEMES] as const;
 export type ThemeName = (typeof THEME_NAMES)[number];
 
 export const SEASON_CHOICES = ['auto', 'off', 'christmas', 'halloween'] as const;
@@ -29,6 +33,39 @@ export const DEFAULT_LOOK: LookId = 'fireside';
 export type SeasonPayload = { name: SeasonName; theme: ThemeName };
 
 export const BASE_SEASON: SeasonPayload = { name: 'base', theme: 'base' };
+
+export function isThemeName(raw: string | undefined | null): raw is ThemeName {
+  return typeof raw === 'string' && (THEME_NAMES as readonly string[]).includes(raw);
+}
+
+/**
+ * The house's season on a house day (`YYYY-MM-DD` in the house time zone), when
+ * no module answers one (server/app.ts houseSeason):
+ *   Halloween   October 15 to 31
+ *   Christmas   December 1 to January 6
+ *   otherwise   the everyday look of the season: winter (Dec to Feb),
+ *               spring (Mar to May), summer (Jun to Aug), fall (Sep to Nov)
+ * A day that is not a day key paints Everyday (`base`).
+ */
+export function seasonForDay(day: string): SeasonPayload {
+  const m = /^\d{4}-(\d{2})-(\d{2})$/.exec(day);
+  if (!m) return BASE_SEASON;
+  const month = Number(m[1]);
+  const date = Number(m[2]);
+  if (month < 1 || month > 12 || date < 1 || date > 31) return BASE_SEASON;
+  if (month === 10 && date >= 15) return { name: 'halloween', theme: 'halloween' };
+  if (month === 12 || (month === 1 && date <= 6)) return { name: 'christmas', theme: 'christmas' };
+  const theme: EverydayTheme = month <= 2 ? 'winter' : month <= 5 ? 'spring' : month <= 8 ? 'summer' : 'fall';
+  return { name: 'base', theme };
+}
+
+/** The season a stamped `data-theme` word paints, for a first paint before any payload: unknown words are Everyday. */
+export function seasonFromTheme(raw: string | undefined | null): SeasonPayload {
+  if (!isThemeName(raw)) return BASE_SEASON;
+  if (raw === 'halloween') return { name: 'halloween', theme: raw };
+  if (raw.startsWith('christmas')) return { name: 'christmas', theme: raw };
+  return { name: 'base', theme: raw };
+}
 
 export function isChristmasSeason(season: Pick<SeasonPayload, 'name'>): boolean {
   return season.name === 'christmas';

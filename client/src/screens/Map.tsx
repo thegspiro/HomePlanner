@@ -38,6 +38,7 @@ import {
 import { MapMusicModal } from './MapMusic.tsx';
 import { MapDinner } from './MapDinner.tsx';
 import { MAP_PLAN } from '../../../server/modules/map/plan.ts';
+import { HOUSE_LABEL_HINTS, HOUSE_SCRIBBLES, type HouseSpot } from '../../../server/modules/map/house.ts';
 import {
   MAP_HOUSE_BOX,
   houseCanvasStyle,
@@ -582,49 +583,35 @@ const scribbleFurniture = (floor: 1 | 2, id: string) => {
   if (!furniture) throw new Error(`Missing Map scribble furniture: ${id}`);
   return furniture;
 };
-// dx/dz shift a scribble from its room's center in metres; the text starts at
-// its anchor and runs right, so a room name shifts left to sit centred.
-const scribbleRoom = (id: keyof typeof MAP_PLAN.rooms, dx = 0, dz = 0) => ({
-  x: MAP_PLAN.rooms[id].center.x + dx * canvas.scale,
-  y: MAP_PLAN.rooms[id].center.y + dz * canvas.scale,
-});
-const tvBookcase = scribbleFurniture(1, 'bookcase');
-const coffeeRun = scribbleFurniture(1, 'kitchen-l-counter');
-const diningTable = scribbleFurniture(1, 'dining');
+// dx/dz shift a spot in metres; a room spot starts at the room's centre, a
+// furniture spot at the piece's centre (or its far corner), an opening at the
+// opening. The text starts at its anchor and runs right.
+const scribbleSpot = (spot: HouseSpot) => {
+  if ('room' in spot) {
+    const room = (MAP_PLAN.rooms as unknown as Record<string, { center: { x: number; y: number } }>)[spot.room];
+    if (!room) throw new Error(`Missing Map scribble room: ${spot.room}`);
+    return { x: room.center.x + (spot.dx ?? 0) * canvas.scale, y: room.center.y + (spot.dz ?? 0) * canvas.scale };
+  }
+  if ('furniture' in spot) {
+    const piece = scribbleFurniture(spot.floor, spot.furniture);
+    return spot.corner === 'far'
+      ? scribbleAt(piece.x + piece.w / 2 + (spot.dx ?? 0), piece.z + piece.d / 2 + (spot.dz ?? 0))
+      : scribbleAt(piece.x + (spot.dx ?? 0), piece.z + (spot.dz ?? 0));
+  }
+  return scribbleOpening(spot.floor, spot.opening, spot.dx ?? 0, spot.dz ?? 0);
+};
 
+/** The house pack's scribbles (server/modules/map/house.ts), placed on this plan. */
 export const MAP_SCRIBBLES: Record<1 | 2, readonly MapScribble[]> = {
-  1: [
-    { text: 'Sony TV', ...scribbleAt(tvBookcase.x, tvBookcase.z), rotate: -90 },
-    { text: 'coffee', ...scribbleAt(coffeeRun.x + coffeeRun.w / 2 - .225,
-      coffeeRun.z + coffeeRun.d / 2 - .4) },
-    { text: 'front door', ...scribbleOpening(1, 'front_door', 0, -.45) },
-    { text: 'back door', ...scribbleOpening(1, 'bay_door', 0, .45) },
-    { text: 'garage door', ...scribbleOpening(1, 'garage_doorway', -.45, .4), onParch: true },
-    { text: 'entry', ...scribbleRoom('entry', -.55, -.15), rotate: -3 },
-  ],
-  2: [{ text: 'hallway', ...scribbleRoom('hallway', -.6, -.15), rotate: -2 }],
+  1: HOUSE_SCRIBBLES[1].map(({ text, at, ...rest }) => ({ text, ...scribbleSpot(at), ...rest })),
+  2: HOUSE_SCRIBBLES[2].map(({ text, at, ...rest }) => ({ text, ...scribbleSpot(at), ...rest })),
 };
 
-// Painted-floor label positions. These move only the printed names; room
-// polygons, device coordinates, crops, and touch regions stay on the plan.
-const labelAt = scribbleAt;
-export const MAP_ROOM_LABEL_OVERRIDES: Record<string, { x: number; y: number; rotate?: number; size?: 'tight' | 'tiny'; lines?: readonly string[] }> = {
-  dining: { ...labelAt(diningTable.x, diningTable.z), size: 'tight' },
-  kitchen: { ...MAP_PLAN.rooms.kitchen.center },
-  living: { ...MAP_PLAN.rooms.living.center },
-  study: { ...MAP_PLAN.rooms.study.center },
-  pantry: { ...MAP_PLAN.rooms.pantry.center, size: 'tight' },
-  'guest-bath': { ...MAP_PLAN.rooms['guest-bath'].center, size: 'tiny' },
-  stairs1: { ...MAP_PLAN.rooms.stairs1.center, size: 'tight' },
-  master: { ...MAP_PLAN.rooms.master.center },
-  'master-bath': { ...MAP_PLAN.rooms['master-bath'].center },
-  'kids-1': { ...MAP_PLAN.rooms['kids-1'].center, size: 'tight' },
-  laundry: { ...MAP_PLAN.rooms.laundry.center, size: 'tiny' },
-  bath: { ...MAP_PLAN.rooms.bath.center, size: 'tiny', lines: ['Family', 'Bath'] },
-  playroom: { ...MAP_PLAN.rooms.playroom.center, size: 'tight' },
-  'kids-2': { ...MAP_PLAN.rooms['kids-2'].center },
-  stairs2: { ...MAP_PLAN.rooms.stairs2.center, size: 'tight' },
-};
+// Painted-floor label positions (the house pack's label hints). These move only
+// the printed names; room polygons, device coordinates, crops, and touch regions
+// stay on the plan.
+export const MAP_ROOM_LABEL_OVERRIDES: Record<string, { x: number; y: number; rotate?: number; size?: 'tight' | 'tiny'; lines?: readonly string[] }> =
+  Object.fromEntries(Object.entries(HOUSE_LABEL_HINTS).map(([id, { at, ...rest }]) => [id, { ...scribbleSpot(at ?? { room: id }), ...rest }]));
 
 const position = (x: number, y: number): MapPosition => ({
   '--map-x': x,
