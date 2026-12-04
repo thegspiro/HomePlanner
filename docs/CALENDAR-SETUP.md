@@ -21,24 +21,43 @@ client secret or refresh token into an issue, a chat or a commit.
 
 ## 1. Create the Google OAuth client (once)
 
-Sign in to <https://console.cloud.google.com> with your personal Google account.
+Google rearranges its console every so often. Each step below links to Google's
+own current instructions in case a menu has moved. Sign in to
+<https://console.cloud.google.com> with your personal Google account.
 
-1. **New project**: name it `HomePlanner`.
-2. **APIs & Services → Library**: search **Google Calendar API** and select **Enable**.
-3. **APIs & Services → OAuth consent screen**:
-   - User type **External**, app name `HomePlanner`, your email as support contact.
-   - Add every Google account that will sign in as a **test user**: you, your
-     partner and the wall account.
-   - Then set **Publishing status → In production**.
+1. **Create a project** named `HomePlanner`
+   ([Google: create a project](https://developers.google.com/workspace/guides/create-project)).
+2. **Enable the Google Calendar API**: **APIs & Services → Library**, search
+   *Google Calendar API*, **Enable**
+   ([Google: enable APIs](https://developers.google.com/workspace/guides/enable-apis)).
+3. **Set up the consent screen** under **Google Auth platform**
+   ([Google: configure the consent screen](https://developers.google.com/workspace/guides/configure-oauth-consent)):
+   - **Branding:** app name `HomePlanner`, your email as the user support
+     email and the developer contact.
+   - **Audience:** user type **External**. Add every Google account that will
+     sign in as a **test user**: you, your partner and the wall account.
+   - **Data Access:** optional. The sign-in tool asks for exactly the scope it
+     needs (`calendar.readonly` to read, `calendar.events` for the wall), whether
+     or not they're listed here.
+   - Back on **Audience**, select **Publish app** so the publishing status
+     reads **In production**
+     ([Google: manage app audience](https://support.google.com/cloud/answer/15549945)).
 
-   > **Do not skip "In production".** While an app is in *Testing*, Google
-   > expires its refresh tokens after **7 days**, and the calendar silently stops
-   > syncing a week later. The app stays unverified, which is fine for a household.
-   > Each sign-in just shows a one-time "Google hasn't verified this app" screen
-   > (**Advanced → Go to HomePlanner**).
-4. **APIs & Services → Credentials → Create credentials → OAuth client ID**:
-   - Application type **Desktop app**, name `HomePlanner`.
-   - Keep the **client ID** and **client secret**. On the server:
+   > **Do not skip "Publish app".** While an app's status is *Testing*, Google
+   > issues refresh tokens that
+   > [expire after 7 days](https://developers.google.com/identity/protocols/oauth2),
+   > so the calendar silently stops syncing a week later. The app stays
+   > unverified, which is fine for a household. Each sign-in shows a one-time
+   > "Google hasn't verified this app" screen (**Advanced → Go to HomePlanner**).
+   >
+   > If **Publish app** is greyed out, check that Branding has the app name and
+   > both email addresses filled in and saved. If it still won't publish, the
+   > calendar works anyway, but you'll need to mint new tokens (step 3) once a
+   > week.
+4. **Create the client**: **Google Auth platform → Clients → Create client**,
+   application type **Desktop app**, name `HomePlanner`
+   ([Google: create credentials](https://developers.google.com/workspace/guides/create-credentials)).
+   Keep the **client ID** and **client secret**. On the server:
 
 ```sh
 cd /mnt/user/appdata/homeplanner
@@ -54,8 +73,9 @@ Then make `.env` readable by its owner only: `chmod 600 .env`.
 
 ## 2. Find the shared calendar's ID
 
-In Google Calendar on the web: hover the shared calendar → **⋮ → Settings and
-sharing → Integrate calendar → Calendar ID**. It looks like
+In Google Calendar on the web: under **My calendars**, hover the shared calendar →
+**⋮ → Settings and sharing**, then scroll to **Integrate calendar → Calendar ID**
+([Google: calendar settings](https://support.google.com/calendar/answer/37082)). It looks like
 `…@group.calendar.google.com`. Add it to `.env`:
 
 ```sh
@@ -122,8 +142,9 @@ admin may block apps it doesn't know, and the sign-in page then says *"This app
 is blocked"*. You have two ways round it:
 
 1. **Share instead of sign in (usually easiest):** in the *work* Google Calendar,
-   open your work calendar's **Settings and sharing → Share with specific people**.
-   Add your personal Google address with **See all event details**. Then point
+   open your work calendar's **Settings and sharing → Shared with → Add people and
+   groups**. Add your personal Google address with **See event details**
+   ([Google: share your calendar](https://support.google.com/calendar/answer/37082)). Then point
    the work feed at your *personal* sign-in:
 
    ```sh
@@ -143,9 +164,11 @@ The wall needs a **Google account of its own**, for example a new Gmail address
 for the house. It can't use yours: the server only accepts an account that can
 change events but can't manage the calendar's sharing.
 
-1. In Google Calendar, share the **family** calendar with the wall account and
-   choose **Make changes to events**. Do *not* choose "Make changes and manage
-   sharing".
+1. In Google Calendar, share the **family** calendar with the wall account
+   (**Settings and sharing → Shared with → Add people and groups**) and choose
+   **Make changes (see private events as free/busy)**. That is the narrowest
+   level that can add events. "Make changes and see event details" also works.
+   **Make changes and manage sharing** is refused.
 2. Add the wall account as a test user on the consent screen (step 1.3).
 3. On your PC, signed into the **wall** account in the browser:
 
@@ -172,10 +195,34 @@ docker compose logs --tail 50 burrow
 `up -d` notices the changed `.env` and recreates the container. Your data volume
 is untouched.
 
-Then, signed in as an admin, open **The Calendar → Keeper**
+Then, signed in as an admin, open **The Calendar** and select **Open the
+Keeper's calendar desk** at the bottom
 (`http://<server-ip>:7780/calendar/keeper`). Each feed shows its account, its
 last sync and any error. The first sync can take a few seconds; after that it
 polls every 5 minutes.
+
+**Before:** nothing is configured yet. The note at the top mentions a `systemd`
+drop-in, which is how the original project runs; with Docker, the settings
+belong in `.env`.
+
+![The Keeper's calendar desk with no feeds connected](screenshots/calendar-keeper-not-connected.png)
+
+**Working:** each feed says *connected*, names its Google account and shows a
+recent sync.
+
+![The Keeper's calendar desk with both feeds connected](screenshots/calendar-keeper.png)
+
+**A feed with a problem:** the card says *disconnected* and shows Google's error.
+Look it up in the troubleshooting table below.
+
+![A work feed disconnected with an invalid_grant error](screenshots/calendar-keeper-error.png)
+
+The Calendar itself colors each feed and lists them at the top:
+
+![The month view with Family and work events](screenshots/calendar-month.png)
+
+These screenshots use the built-in demo household (Alex, `example.com`
+accounts) and the Christmas palette.
 
 ## Troubleshooting
 
@@ -186,7 +233,7 @@ polls every 5 minutes.
 | `invalid_grant` in the Keeper | The token was revoked or expired. Mint a new one with `calendar-auth.ts`. |
 | "This app is blocked" | A Workspace domain. See *Work accounts on Google Workspace* above. |
 | Work events under the wrong person | `BURROW_CAL_WORK_PERSON` must be that person's `username`. |
-| Wall can't add events | The wall account's share must be **Make changes to events**, and `BURROW_CAL_WALL_ACCOUNT` must be set. |
+| Wall can't add events | The wall account's share must be **Make changes (see private events as free/busy)** or **Make changes and see event details**, never "manage sharing". `BURROW_CAL_WALL_ACCOUNT` must be set. |
 
 To disconnect a feed, delete its lines from `.env` and run `docker compose up -d`.
 To revoke Google's side as well, go to <https://myaccount.google.com/connections>
