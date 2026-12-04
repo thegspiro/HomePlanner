@@ -51,17 +51,12 @@ import { Music } from './screens/Music.tsx';
 import { Pensieve } from './screens/Pensieve.tsx';
 import './grocery.css';
 import './calendar.css';
-import { BASE_SEASON, SEASON_THEMES, type SeasonPayload, type SeasonTheme } from '../../shared/christmas.ts';
+import { BASE_SEASON, seasonFromTheme, type SeasonPayload } from '../../shared/christmas.ts';
 import { words as houseWords } from './words.ts';
 
 export function seasonFromDocument(): SeasonPayload {
   if (typeof document === 'undefined') return BASE_SEASON;
-  const raw = document.documentElement.dataset.theme;
-  if (raw && (SEASON_THEMES as readonly string[]).includes(raw)) {
-    const theme = raw as SeasonTheme;
-    return { name: theme === 'base' ? 'base' : 'christmas', theme };
-  }
-  return BASE_SEASON;
+  return seasonFromTheme(document.documentElement.dataset.theme);
 }
 
 export function usePaintedSeason(season: SeasonPayload | null): void {

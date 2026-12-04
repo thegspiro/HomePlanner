@@ -3,13 +3,12 @@ import { api, call, type MapCommandResult, type MapDevice, type PensievePanelBlo
 import { pensieveSrc } from '../pensieve.ts';
 import { wallSlides } from '../screens/PensieveWall.tsx';
 import { WallMemories } from './memories/Memories.tsx';
-import { BASE_SEASON, isSeasonTheme, type SeasonPayload } from '../../../shared/christmas.ts';
+import { BASE_SEASON, seasonFromTheme, type SeasonPayload } from '../../../shared/christmas.ts';
 import { createAnswerOrder } from '../answer-order.ts';
 
 function seasonFromDocument(): SeasonPayload {
   if (typeof document === 'undefined') return BASE_SEASON;
-  const theme = document.documentElement.dataset.theme;
-  return isSeasonTheme(theme) ? { name: 'christmas', theme } : BASE_SEASON;
+  return seasonFromTheme(document.documentElement.dataset.theme);
 }
 import { WALL_H, WALL_W, type WallDoor, type WallPanel, type WallView, type WallViewHostProps } from './contract.ts';
 import { HomeBoard } from './home/HomeBoard.tsx';
