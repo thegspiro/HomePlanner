@@ -104,16 +104,26 @@ freshDocument();
 openAs(STAMP.a);
 
 /** A screen's mount effect: each read's answer is delivered to its `.then`, which sets state; React renders that in a
- *  task of its own (`renderMs` after delivery: 0 is a free main thread) and the commit mutates `.main`. */
+ *  task of its own (`renderMs` after delivery: 0 is a free main thread) and the commit mutates `.main`.
+ *  Like React's automatic batching, answers delivered while a render is already scheduled join that one render and
+ *  commit: two answers that land before the render runs are one commit, not two (without this the fake page painted
+ *  each answer in its own task, and the region, rightly operable after the commit that shows every delivered answer,
+ *  logged `operable` between two renders React would never have split). */
+let renderQueued = false;
+function scheduleRender(renderMs: number): void {
+  if (renderQueued) return;
+  renderQueued = true;
+  setTimeout(() => { renderQueued = false; note('rendered'); mutate(); }, renderMs);
+}
 function mountScreen(reads: (() => Promise<unknown>)[], renderMs = 0): void {
   for (const read of reads) {
     void read().then(() => {
       note('delivered');
       note(`outstanding at delivery ${kept.visitReads(kept.currentVisit()).outstanding}`);
-      setTimeout(() => { note('rendered'); mutate(); }, renderMs);
+      scheduleRender(renderMs);
     }, () => {
       note('read failed');                          // the screen renders its own error
-      setTimeout(() => { note('rendered'); mutate(); }, renderMs);
+      scheduleRender(renderMs);
     });
   }
 }
