@@ -65,7 +65,8 @@ function shopCount(db: DB, user: string): { shop_can_get?: number } {
 function todayPayload(db: DB, user: string, at = Date.now()) { const day = dayOf(at); return { day, current_part: currentPart(at), user_id: user, read_aloud: readAloud(db, user), items: listFor(db, user, day, at) }; }
 function keeperPayload(ctx: Ctx) {
   const keeper = parent(ctx);
-  const people = namePeople(ctx.db, family(ctx.db), keeper), user = person(ctx.db, ctx.url.searchParams.get('user') || people.find(p => p.role === 'member')?.id);
+  // A household with no children (every person an admin) opens the Keeper's own list, not a child's that isn't there.
+  const people = namePeople(ctx.db, family(ctx.db), keeper), user = person(ctx.db, ctx.url.searchParams.get('user') || people.find(p => p.role === 'member')?.id || keeper);
   const today = todayKey();
   return { people: people.map(({ id, name, glyph }) => ({ id, name, glyph })), user_id: user, today: todayPayload(ctx.db, user), week: Array.from({ length: 7 }, (_, i) => { const day = shiftDay(today, i); return { day, items: listFor(ctx.db, user, day) }; }), tasks: tasksIn(ctx.db).map(publicTask), read_aloud: readAloud(ctx.db, user), pin_set: !!ctx.db.query('SELECT 1 FROM tasks_pins WHERE user_id=?').get(user) };
 }
@@ -75,7 +76,10 @@ function familyPayload(ctx: Ctx) {
   const all = namePeople(ctx.db, family(ctx.db), keeper).map(({ id, name, glyph, role }) => ({
     id, name, glyph, role, items: listFor(ctx.db, id, day, at),
   }));
-  const listed = [...all.filter(p => p.role === 'member'), ...all.filter(p => p.role !== 'member' && p.items.length > 0)];
+  // Children always have a card; a grown-up only when something is on their list today. A household with no
+  // children lists every grown-up, so there is always a name to tap (and, behind it, "Add a task").
+  const noChildren = !all.some(p => p.role === 'member');
+  const listed = [...all.filter(p => p.role === 'member'), ...all.filter(p => p.role !== 'member' && (noChildren || p.items.length > 0))];
   return { day, current_part: currentPart(at), lists: listed.map(({ id, name, glyph, items }) => {
     type Item = typeof items[number];
     const isZone = (item: Item) => / zone$/i.test(item.name);
