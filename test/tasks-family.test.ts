@@ -194,3 +194,28 @@ test('family lists include a parent when they have tasks due today, after the fo
   expect(parentHtml).toContain('aria-label="Tick Review house budget · Any time today"');
   expect(marked).toEqual([]);
 });
+
+test('a household with no children lists every grown-up and opens the Keeper’s own list to add a task', async () => {
+  const { app, call } = house();
+  const at = new Date().toISOString();
+  for (const kid of ['Maya', 'Leo', 'Nora', 'Eli']) app.db.query('UPDATE users SET disabled_at=? WHERE id=?').run(at, userId(kid));
+  // Before: grown-ups with nothing due today had no card, so there was no name to tap.
+  const family = await payload(call);
+  expect(family.lists.map(p => p.name).sort()).toEqual(['Alex', 'Sam']);
+  for (const card of family.lists) expect(card).toMatchObject({ habits: expect.any(Array), zones: expect.any(Array), open: expect.any(Array) });
+  // Before: the person page defaulted to the first child and refused with "choose someone in the family".
+  const keeper = await call('Sam', '/api/m/tasks/keeper');
+  expect(keeper.status).toBe(200);
+  expect((await keeper.json() as TasksKeeperPayload).user_id).toBe(userId('Sam'));
+  // A task added from there lands on the grown-up's own list.
+  const added = await call('Sam', '/api/m/tasks/tasks', 'POST', { name: 'Take out the recycling', who: [userId('Sam')], habit: true });
+  expect(added.status).toBeLessThan(300);
+  expect((await payload(call)).lists.find(p => p.name === 'Sam')!.total).toBeGreaterThan(0);
+});
+
+test('a household with children keeps grown-ups off the family lists until they have something due', async () => {
+  const { call } = house();
+  const names = (await payload(call)).lists.map(p => p.name);
+  expect(names.slice(0, 4)).toEqual(['Maya', 'Leo', 'Nora', 'Eli']);
+  expect(names).not.toContain('Sam');
+});
