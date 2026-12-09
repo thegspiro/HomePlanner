@@ -37,6 +37,12 @@ choose which photos are allowed on the wall and which are always kept off.
   that person.
 - **No writes to Immich.** Pensieve stays read-only (C10).
 - **Demo mode is unchanged.** The setting only applies to a live Immich.
+- **More than one Immich server is out of scope here.** The owner and their
+  partner each run a separate Immich server, and Burrow should read both
+  eventually. That is a separate, later project with its own design: it
+  touches every Pensieve surface (asset URLs, cache keys, people mapping,
+  merged sync). This design only reserves a `server` field on saved picks
+  for it.
 
 ## Anti-goals (a failure even if it "works")
 
@@ -103,9 +109,15 @@ New migration `pensieve/004_wall_sources.sql`, idempotent
 - `pensieve_wall_mode`: a single row holding `mode` ∈ {`all`, `matching`},
   `set_by` (user id) and `set_at`. No row means `all`.
 - `pensieve_wall_sources`: one row per pick, holding `kind` ∈ {`album`,
-  `tag`, `person`}, `role` ∈ {`include`, `exclude`}, `immich_id` (uuid) and
-  `immich_name`. The name is kept so an export stays readable, as
-  `pensieve_people` does. Primary key (`kind`, `role`, `immich_id`).
+  `tag`, `person`}, `role` ∈ {`include`, `exclude`}, `server`, `immich_id`
+  (uuid) and `immich_name`. The name is kept so an export stays readable, as
+  `pensieve_people` does. Primary key (`server`, `kind`, `role`,
+  `immich_id`).
+  - `server` is `TEXT NOT NULL DEFAULT 'primary'`. Today there is one Immich,
+    and every pick is saved as `primary`. It exists so the planned
+    multi-server project (below) does not have to migrate saved picks. The
+    API takes and returns it; any value other than `primary` is rejected
+    until that project lands.
   - CHECK: `person` only with `include`.
   - Cap: 20 picks total, enforced in the handler.
 - Exported as `pensieve/wall.json`, with the setter by username as in
@@ -135,6 +147,26 @@ or there is at least one exclude pick:
   keeps serving.
 - **A pick Immich no longer knows** (album deleted, tag removed) contributes
   nothing and is flagged on the settings screen. It does not fail the sync.
+- **Tags include their child tags** *(builder's call, for the owner to check)*.
+  Picking `Family` also covers `Family/Holidays`, matching how Immich's tag
+  view behaves as folders. Descendants are expanded from `/tags` rather than
+  relying on version-specific `tagIds` behaviour. The picker shows each
+  tag's full path.
+- **Settings fingerprint, fail-closed** *(builder's call, for the owner to
+  check)*:
+  - Each sync stamps the wall pool with a fingerprint of the mode and picks
+    it was computed from, and keeps the album/tag membership id sets for
+    the stored day in the same payload. They are bounded to that day's
+    assets, so they stay small and survive a restart.
+  - If the current settings' fingerprint doesn't match the stored pool's
+    (the setting was changed and no sync has succeeded since), every wall
+    surface shows its empty photo state until the next good sync. This
+    includes the whole-day viewer.
+  - Trade-off accepted: changing the setting during an Immich outage blanks
+    the wall's photos rather than risk showing something just excluded.
+  - A payload stored before this change has no fingerprint. It is treated
+    as matching only while the mode is `all` with no picks, which is the
+    only state that could have existed before.
 
 ### Wall reads (`view.ts`, `index.ts`, `motion.ts`)
 
@@ -159,8 +191,15 @@ or there is at least one exclude pick:
   - people from the stored people list
   - each pick marked `missing` if Immich no longer has it
 - `PUT /api/m/pensieve/wall-sources` replaces the mode and the full pick list
-  in one transaction. It validates uuids, kinds, roles and the cap, and
-  checks each pick against the live lists. It is audited
+  in one transaction. It validates uuids, kinds, roles, `server` and the cap.
+  *Lenient validation (builder's call, for the owner to check):*
+  - **New picks** must be found in the live Immich lists, which is also where
+    their names come from.
+  - **Picks already saved** are accepted even if Immich no longer has them
+    (they stay flagged `missing`).
+  - **If Immich is unreachable,** saves that only change the mode or remove
+    picks still succeed. Saves that add a pick are refused with a clear
+    message. It is audited
   (`pensieve.wall_sources.set`) with counts and ids, never photo content.
 - These are new routes, so nothing existing changes. No new keeper scope is
   needed: the routes use the module's existing `pensieve:read` /
@@ -181,8 +220,12 @@ A new "Wall photos" section on `/wall-settings`, beside Night hours:
 ### Testing
 
 - **Unit tests for eligibility:** each mode, an exclude beating an include,
-  people "any of", a missing pick, and a legacy payload without the wall
-  pool.
+  people "any of", child tags, a missing pick, and a legacy payload without
+  the wall pool.
+- **Fingerprint tests:** setting changed and the re-sync fails → the wall
+  is empty; after a restart the whole-day viewer is still filtered.
+- **PUT tests:** a saved missing pick is kept; with Immich offline, a
+  mode-only or remove-only save succeeds and adding a pick is refused.
 - **Sync against the fake Immich fixture** (`test/fixtures/pensieve-immich.ts`),
   extended with albums and tags: a membership read failure keeps the last
   good set.
