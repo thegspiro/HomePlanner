@@ -21,7 +21,6 @@ import { immichConfig, listAlbums, listTags, type ImmichAlbum, type ImmichTag } 
 import { requireParent } from './mapping.ts';
 import { nudgePensieve } from './sync.ts';
 import { forgetWallDays, peopleList } from './view.ts';
-import { wallPlan } from './wall-filter.ts';
 import {
   checkPicks, MAX_PICKS, saveWallSettings, wallSettings, wallSettingsSet, type WallMode, type WallPick, type WallSettings,
 } from './wall-sources.ts';
@@ -61,17 +60,22 @@ function people(db: DB, parent: string): { id: string; name: string }[] {
 async function page(db: DB, parent: string, signal: AbortSignal): Promise<WallSourcesPage> {
   const settings = wallSettings(db);
   const base = { mode: settings.mode, set: wallSettingsSet(db), maxPicks: MAX_PICKS, people: people(db, parent) };
-  const flat = (missing: Set<string>) => settings.picks.map(p => ({ ...p, missing: missing.has(keyOf(p)) }));
+  const flat = (gone: (p: WallPick) => boolean) => settings.picks.map(p => ({ ...p, missing: gone(p) }));
+  const never = () => false;
   if (!immichConfig()) {
-    return { immich: 'not_connected', ...base, picks: flat(new Set()), albums: null, tags: null, tagsSupported: null };
+    return { immich: 'not_connected', ...base, picks: flat(never), albums: null, tags: null, tagsSupported: null };
   }
   const lists = await liveLists(signal);
-  if (!lists) return { immich: 'offline', ...base, picks: flat(new Set()), albums: null, tags: null, tagsSupported: null };
-  const missing = new Set(wallPlan(settings, lists.albums, lists.tags).missing.map(keyOf));
+  if (!lists) return { immich: 'offline', ...base, picks: flat(never), albums: null, tags: null, tagsSupported: null };
+  const albumIds = new Set(lists.albums.map(a => a.id));
+  const tagIds = new Set((lists.tags ?? []).map(t => t.id));
+  const personIds = new Set(base.people.map(p => p.id));
+  // Every saved pick, whatever the mode: is it still in what Immich lists (people: in the stored list)?
+  const gone = (p: WallPick) => !(p.kind === 'album' ? albumIds : p.kind === 'tag' ? tagIds : personIds).has(p.id);
   return {
     immich: 'ok',
     ...base,
-    picks: flat(missing),
+    picks: flat(gone),
     albums: lists.albums.map(a => ({ id: a.id, name: a.name, count: a.assetCount })),
     tags: lists.tags ? lists.tags.map(t => ({ id: t.id, name: t.value })) : null,
     tagsSupported: lists.tags !== null,
@@ -106,8 +110,9 @@ export const ROUTES: Route[] = [
     if (refusal) throw badRequest(`Those picks cannot be kept: ${refusal}.`);
     if (!immichConfig()) throw badRequest('Connect Immich first.');
 
-    const saved = new Map(wallSettings(ctx.db).picks.map(p => [keyOf(p) + p.role, p]));
-    const fresh = asked.picks.filter(p => !saved.has(keyOf(p) + p.role));
+    const slot = (p: WallPick) => `${keyOf(p)}:${p.role}`;
+    const savedNow = () => new Map(wallSettings(ctx.db).picks.map(p => [slot(p), p]));
+    const fresh = asked.picks.filter(p => !savedNow().has(slot(p)));
     let lists: Lists | null = null;
     if (fresh.some(p => p.kind !== 'person')) {
       lists = await liveLists(ctx.req.signal);
@@ -116,17 +121,20 @@ export const ROUTES: Route[] = [
       }
     }
     const known = people(ctx.db, parent);
-    const picks = asked.picks.map((p): WallPick => {
-      const kept = saved.get(keyOf(p) + p.role);
-      if (kept) return kept;
-      const name = p.kind === 'album' ? lists!.albums.find(a => a.id === p.id)?.name
-        : p.kind === 'tag' ? lists!.tags?.find(t => t.id === p.id)?.value
-        : known.find(x => x.id === p.id)?.name;
-      if (!name) throw badRequest(`Immich does not list that ${p.kind}.`);
-      return { ...p, name };
-    });
-    const settings: WallSettings = { mode: asked.mode, picks };
+    const named = new Map(fresh.map((p): [string, string | undefined] => [slot(p), p.kind === 'album' ? lists!.albums.find(a => a.id === p.id)?.name
+      : p.kind === 'tag' ? lists!.tags?.find(t => t.id === p.id)?.value
+      : known.find(x => x.id === p.id)?.name]));
+    let settings!: WallSettings;
+    let picks!: WallPick[];
     ctx.db.transaction(() => {
+      // Kept or new is decided against the set current at commit, not the one read before the Immich ask.
+      const saved = savedNow();
+      picks = asked.picks.map((p): WallPick => {
+        const name = saved.get(slot(p))?.name ?? named.get(slot(p));
+        if (!name) throw badRequest(`Immich does not list that ${p.kind}.`);
+        return { ...p, name };
+      });
+      settings = { mode: asked.mode, picks };
       saveWallSettings(ctx.db, settings, parent, now());
       // Counts and ids only: no album, tag or person names in the audit trail.
       audit(ctx.db, ctx.actor, 'pensieve.wall_sources.set', 'wall', {

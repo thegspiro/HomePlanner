@@ -611,6 +611,22 @@ describe('wall photo sources: the parents\' page', () => {
     expect(flags).toEqual({ [h.wall.id]: false, [gone]: true, [PEOPLE.maya.id]: false });
   });
 
+  test('GET flags every saved pick Immich no longer has, in either mode, people included', async () => {
+    const h = await parentsApp();
+    const goneAlbum = uid();
+    const goneTag = uid();
+    const goneMan = uid();
+    save(h.db, { mode: 'all', picks: [
+      pick(goneAlbum, { name: 'Deleted' }), pick(goneTag, { kind: 'tag', name: 'Old tag' }), pick(goneMan, { kind: 'person', name: 'Gone' }),
+      pick(h.wall.id, { name: 'Wall' }), h.mayaPick,
+    ] });
+    const flags = (body: { picks: { id: string; missing: boolean }[] }) => Object.fromEntries(body.picks.map(p => [p.id, p.missing]));
+    const want = { [goneAlbum]: true, [goneTag]: true, [goneMan]: true, [h.wall.id]: false, [PEOPLE.maya.id]: false };
+    expect(flags((await h.call('Alex')).body)).toEqual(want);
+    save(h.db, { mode: 'matching', picks: wallSettings(h.db).picks });
+    expect(flags((await h.call('Alex')).body)).toEqual(want);
+  });
+
   test('GET before anyone saves: whole library, set false', async () => {
     const h = await parentsApp();
     expect((await h.call('Alex')).body).toMatchObject({ mode: 'all', set: false, picks: [] });
