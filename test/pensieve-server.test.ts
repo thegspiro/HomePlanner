@@ -666,7 +666,7 @@ describe('F4 · Immich stays the record (C26, C27, C28)', () => {
   test('C27: every other pensieve table is transient and named with a reason; the mapping is counted', async () => {
     const h = await synced();
     const tables = h.db.query<{ name: string }, []>("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'pensieve_%' ORDER BY name").all().map((r) => r.name);
-    expect(tables).toEqual(['pensieve_cache', 'pensieve_faces', 'pensieve_front', 'pensieve_people', 'pensieve_sync']);
+    expect(tables).toEqual(['pensieve_cache', 'pensieve_faces', 'pensieve_front', 'pensieve_people', 'pensieve_sync', 'pensieve_wall_mode', 'pensieve_wall_sources']);
     for (const t of ['pensieve_cache', 'pensieve_sync']) {
       expect(NOT_IN_THE_EXPORT[t]!.length, t).toBeGreaterThan(30);
       expect(t in countOf(h.db), t).toBe(false);
