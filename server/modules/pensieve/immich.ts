@@ -11,6 +11,8 @@
  * status and the path, never a body Immich sent back.
  */
 
+import { text, uuid } from './items.ts';
+
 export type ImmichConfig = { base: string; key: string };
 
 /** Read per call so a test can stand a fake Immich up without a fresh process. */
@@ -209,6 +211,44 @@ export async function listPeople(cfg: ImmichConfig, signal?: AbortSignal): Promi
   const people = (value as { people?: unknown } | null)?.people;
   if (!Array.isArray(people)) throw new ImmichError(200, 'Immich sent a people answer without people');
   return people;
+}
+
+export type ImmichAlbum = { id: string; name: string; assetCount: number };
+export type ImmichTag = { id: string; name: string; value: string; parentId: string | null };
+
+/** Every album the key can see; entries without a UUID or a name are dropped. */
+export async function listAlbums(cfg: ImmichConfig, signal?: AbortSignal): Promise<ImmichAlbum[]> {
+  const value = await readJson(cfg, { method: 'GET', path: '/albums' }, signal);
+  if (!Array.isArray(value)) throw new ImmichError(200, 'Immich sent an albums answer that is not a list');
+  const out: ImmichAlbum[] = [];
+  for (const raw of value as Record<string, unknown>[]) {
+    const id = uuid(raw?.id);
+    const name = text(raw?.albumName);
+    if (!id || !name) continue;
+    const count = raw.assetCount;
+    out.push({ id, name, assetCount: typeof count === 'number' && Number.isFinite(count) && count > 0 ? Math.floor(count) : 0 });
+  }
+  return out;
+}
+
+/** Every tag, `value` being its full path. Null when this Immich has no tags endpoint (404). */
+export async function listTags(cfg: ImmichConfig, signal?: AbortSignal): Promise<ImmichTag[] | null> {
+  let value: unknown;
+  try {
+    value = await readJson(cfg, { method: 'GET', path: '/tags' }, signal);
+  } catch (error) {
+    if (error instanceof ImmichError && error.status === 404) return null;
+    throw error;
+  }
+  if (!Array.isArray(value)) throw new ImmichError(200, 'Immich sent a tags answer that is not a list');
+  const out: ImmichTag[] = [];
+  for (const raw of value as Record<string, unknown>[]) {
+    const id = uuid(raw?.id);
+    const name = text(raw?.name);
+    if (!id || !name) continue;
+    out.push({ id, name, value: text(raw.value) ?? name, parentId: uuid(raw.parentId) });
+  }
+  return out;
 }
 
 /** One asset's info, or null when Immich says there is no such asset. */

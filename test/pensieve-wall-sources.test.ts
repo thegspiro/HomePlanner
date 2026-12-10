@@ -6,7 +6,10 @@ import {
   checkPicks, exportWall, FILES, restoreWall, saveWallSettings, wallFingerprint, wallSettings, wallSettingsSet,
   type WallPick, type WallSettings,
 } from '../server/modules/pensieve/wall-sources.ts';
+import { ImmichError, listAlbums, listTags } from '../server/modules/pensieve/immich.ts';
 import { seedUsers, userId } from '../server/seed.ts';
+
+import { fakeImmich, library, localToday, uid } from './fixtures/pensieve-immich.ts';
 
 const cleanups: (() => void)[] = [];
 afterEach(() => { while (cleanups.length) cleanups.pop()!(); });
@@ -98,5 +101,62 @@ describe('wall photo sources: the durable setting', () => {
       expect(() => restoreWall(db, [{ path: 'pensieve/wall.json', content: JSON.stringify([bad]) }], peopleInDb(db))).toThrow(/pensieve\/wall\.json/);
       expect(counts(db)).toEqual([0, 0]);
     }
+  });
+});
+
+describe('wall photo sources: the Immich door reads albums and tags', () => {
+  const KEY = 'test-key-albums';
+  const lib = library(localToday());
+  function door(opts: Partial<Parameters<typeof fakeImmich>[0]>) {
+    const fake = fakeImmich({ key: KEY, assets: lib.assets, ...opts });
+    cleanups.push(() => fake.stop());
+    return { cfg: { base: `${fake.url}/api`, key: KEY }, fake };
+  }
+
+  test('listAlbums reads id, name and count, and drops entries without a UUID or a name', async () => {
+    const { cfg } = door({ albums: [
+      { id: A, albumName: '  Summer  trip ', assetIds: [uid(), uid()] },
+      { id: B, albumName: '', assetIds: [] },
+      { id: 'not-a-uuid', albumName: 'Bad id', assetIds: [] },
+    ] });
+    expect(await listAlbums(cfg)).toEqual([{ id: A, name: 'Summer  trip', assetCount: 2 }]);
+  });
+
+  test('listTags reads the full path as value and the parent; a 404 reads as null (tags unsupported)', async () => {
+    const { cfg } = door({ tags: [
+      { id: A, name: 'Family', value: 'Family', assetIds: [] },
+      { id: B, name: 'Holidays', value: 'Family/Holidays', parentId: A, assetIds: [] },
+    ] });
+    expect(await listTags(cfg)).toEqual([
+      { id: A, name: 'Family', value: 'Family', parentId: null },
+      { id: B, name: 'Holidays', value: 'Family/Holidays', parentId: A },
+    ]);
+    const gone = door({ fail: (p) => (p === '/api/tags' ? new Response('', { status: 404 }) : null) });
+    expect(await listTags(gone.cfg)).toBeNull();
+  });
+
+  test('listTags on a 500 throws ImmichError', async () => {
+    const { cfg } = door({ fail: (p) => (p === '/api/tags' ? new Response('', { status: 500 }) : null) });
+    await expect(listTags(cfg)).rejects.toBeInstanceOf(ImmichError);
+  });
+
+  test('the fake search honours albumIds (AND), tagIds (with descendants) and 400s on unknown ids', async () => {
+    const [x, y, z] = lib.y24;
+    const h = door({
+      albums: [{ id: A, albumName: 'One', assetIds: [x!.id, y!.id] }, { id: B, albumName: 'Two', assetIds: [y!.id, z!.id] }],
+      tags: [
+        { id: C, name: 'Family', value: 'Family', assetIds: [z!.id] },
+        { id: '44444444-4444-4444-8444-444444444444', name: 'Holidays', value: 'Family/Holidays', parentId: C, assetIds: [x!.id] },
+      ],
+    });
+    const ids = async (body: Record<string, unknown>) => {
+      const r = await fetch(`${h.cfg.base}/search/metadata`, { method: 'POST', headers: { 'x-api-key': KEY, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+      return r.status === 200 ? ((await r.json()) as { assets: { items: { id: string }[] } }).assets.items.map((a) => a.id).sort() : r.status;
+    };
+    expect(await ids({ albumIds: [A, B] })).toEqual([y!.id]);
+    expect(await ids({ tagIds: [C] })).toEqual([x!.id, z!.id].sort());
+    expect(await ids({ albumIds: [A], tagIds: [C] })).toEqual([x!.id]);
+    expect(await ids({ albumIds: [uid()] })).toBe(400);
+    expect(await ids({ tagIds: [uid()] })).toBe(400);
   });
 });

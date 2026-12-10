@@ -136,7 +136,12 @@ export function localToday(ms = Date.now()): string {
   return dayOf(ms, ZONE);
 }
 
-type Options = { key: string; assets: FakeAsset[]; people?: FakePerson[]; smart?: Record<string, string[]>; fail?: (path: string) => Response | null };
+export type FakeAlbum = { id: string; albumName: string; assetIds: string[] };
+export type FakeTag = { id: string; name: string; value: string; parentId?: string | null; assetIds: string[] };
+
+type Options = {
+  key: string; assets: FakeAsset[]; people?: FakePerson[]; albums?: FakeAlbum[]; tags?: FakeTag[];   smart?: Record<string, string[]>; fail?: (path: string) => Response | null;
+};
 
 function visibleRow(a: FakeAsset, withPeople: boolean, withExif: boolean) {
   const { people, exifInfo, ...rest } = a;
@@ -175,8 +180,25 @@ export function fakeImmich(options: Options) {
         return Response.json([...counts].map(([timeBucket, count]) => ({ timeBucket, count })));
       }
       if (req.method === 'POST' && path === '/api/search/metadata') {
-        const b = body as { takenAfter?: string; takenBefore?: string; personIds?: string[]; size?: number; page?: number; order?: string; withPeople?: boolean; withExif?: boolean };
+        const b = body as { takenAfter?: string; takenBefore?: string; personIds?: string[]; albumIds?: string[]; tagIds?: string[]; size?: number; page?: number; order?: string; withPeople?: boolean; withExif?: boolean };
+        const albums = options.albums ?? [];
+        const tags = options.tags ?? [];
+        if ((b.albumIds ?? []).some((id) => !albums.some((al) => al.id === id)) || (b.tagIds ?? []).some((id) => !tags.some((t) => t.id === id))) {
+          return Response.json({ message: 'Unknown album or tag' }, { status: 400 });
+        }
+        // Immich's tag closure: a tag matches its own assets and those of every descendant.
+        const closure = (id: string): Set<string> => {
+          const ids = new Set<string>([id]);
+          for (let grew = true; grew;) {
+            grew = false;
+            for (const t of tags) if (t.parentId && ids.has(t.parentId) && !ids.has(t.id)) { ids.add(t.id); grew = true; }
+          }
+          return ids;
+        };
+        const inAlbums = (a: FakeAsset) => (b.albumIds ?? []).every((id) => albums.find((al) => al.id === id)!.assetIds.includes(a.id));
+        const inTags = (a: FakeAsset) => (b.tagIds ?? []).every((id) => { const family = closure(id); return tags.some((t) => family.has(t.id) && t.assetIds.includes(a.id)); });
         let items = options.assets.filter((a) => (!b.takenAfter || a.fileCreatedAt >= b.takenAfter) && (!b.takenBefore || a.fileCreatedAt <= b.takenBefore)
+          && inAlbums(a) && inTags(a)
           && (!b.personIds || b.personIds.every((id) => (a.people ?? []).some((p) => p.id === id))));
         items = items.sort((x, y) => (b.order === 'desc' ? y.fileCreatedAt.localeCompare(x.fileCreatedAt) : x.fileCreatedAt.localeCompare(y.fileCreatedAt)));
         // Paged as Immich pages: `page` from 1, and `nextPage` as a string while there is more.
@@ -191,6 +213,12 @@ export function fakeImmich(options: Options) {
         const ids = options.smart?.[b.query.toLowerCase()] ?? [];
         const items = ids.map((id) => byId.get(id)!).filter(Boolean).map((a) => visibleRow(a, false, !!b.withExif));
         return Response.json({ assets: { items, nextPage: null } });
+      }
+      if (req.method === 'GET' && path === '/api/albums') {
+        return Response.json((options.albums ?? []).map((a) => ({ id: a.id, albumName: a.albumName, assetCount: a.assetIds.length })));
+      }
+      if (req.method === 'GET' && path === '/api/tags') {
+        return Response.json((options.tags ?? []).map((t) => ({ id: t.id, name: t.name, value: t.value, parentId: t.parentId ?? null })));
       }
       if (req.method === 'GET' && path === '/api/people') {
         return Response.json({ people, total: people.length, hidden: 1, hasNextPage: false });

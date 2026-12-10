@@ -202,7 +202,7 @@ describe('F1 · the Immich door (C9, C10, C11)', () => {
     const paths = [...immich.matchAll(/path: [`']([^`']+)[`']/g), ...immich.matchAll(/readImage\(cfg, `([^`]+)`/g)].map((m) => m[1]!);
     expect(paths.length).toBeGreaterThanOrEqual(8);
     const allowed = [
-      /^\/timeline\/buckets\?size=MONTH$/, /^\/search\/metadata$/, /^\/search\/smart$/, /^\/people\?withHidden=false&size=\d+$/,
+      /^\/timeline\/buckets\?size=MONTH$/, /^\/search\/metadata$/, /^\/search\/smart$/, /^\/albums$/, /^\/tags$/, /^\/people\?withHidden=false&size=\d+$/,
       /^\/people\/\$\{id\}\/thumbnail$/, /^\/assets\/\$\{id\}$/, /^\/assets\/\$\{id\}\/thumbnail\?size=\$\{size\}$/, /^\/assets\/\$\{id\}\/video\/playback$/,
     ];
     for (const path of paths) expect(allowed.some((re) => re.test(path)), path).toBe(true);
