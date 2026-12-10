@@ -1,4 +1,10 @@
 import { afterEach, describe, expect, spyOn, test } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createApp } from '../server/app.ts';
+import { COOKIE } from '../server/auth.ts';
+import { rid, sha256 } from '../server/lib/ids.ts';
 import { openDb, type DB } from '../server/db.ts';
 import { peopleInDb } from '../server/lib/restore.ts';
 import { allMigrations } from '../server/modules/index.ts';
@@ -12,6 +18,7 @@ import type { StoredItem } from '../server/modules/pensieve/items.ts';
 import { seedUsers, userId } from '../server/seed.ts';
 
 import { fakeImmich, library, localToday, PEOPLE, uid, ZONE, type FakeAlbum, type FakeTag } from './fixtures/pensieve-immich.ts';
+import { bothSlidesView, forgetWallDays } from '../server/modules/pensieve/view.ts';
 import { dayWindow, nudgePensieve, startPensieve, stopPensieve, storedToday, syncPensieve } from '../server/modules/pensieve/sync.ts';
 
 const cleanups: (() => void)[] = [];
@@ -416,5 +423,113 @@ describe('wall photo sources: the sync', () => {
     const h = wallHouse();
     nudgePensieve(h.db);
     expect(h.fake.seen).toEqual([]);
+  });
+});
+
+describe('wall photo sources: every wall surface reads the wall pool', () => {
+  const HOUSE = '192.0.2.150';
+  const WALL = '/api/panel/m/pensieve';
+  type Asset = ReturnType<typeof library>['assets'][number];
+
+  /** A real app on the wallHouse library, wall networks open to HOUSE, synced under `settings`. */
+  async function wallApp(settings: ((h: ReturnType<typeof wallHouse>) => WallSettings) | null) {
+    const h = wallHouse();
+    const cache = mkdtempSync(join(tmpdir(), 'pensieve-cache-'));
+    cleanups.push(() => rmSync(cache, { recursive: true, force: true }));
+    Object.assign(process.env, { BURROW_PENSIEVE_CACHE: cache, BURROW_WALL_NETS: '192.0.2.0/24' });
+    const app = createApp(':memory:');
+    cleanups.push(() => app.db.close());
+    seedUsers(app.db);
+    if (settings) save(app.db, settings(h));
+    expect((await syncPensieve(app.db)).result).toBe('synced');
+    const raw = rid('session');
+    app.db.query('INSERT INTO sessions(id,user_id,created_at,expires_at,acting_as) VALUES(?,?,?,?,?)')
+      .run(sha256(raw), userId('Nora'), new Date().toISOString(), '2100-01-01T00:00:00Z', null);
+    const wall = (path: string) => app.fetch(new Request(`http://burrow.local${path}`, { headers: { host: 'burrow.local', origin: 'http://burrow.local' } }), HOUSE);
+    const wallJson = async (path: string) => (await wall(path)).json() as Promise<any>;
+    const portal = async (path: string) => (await app.fetch(new Request(`http://burrow.local${path}`, {
+      headers: { host: 'burrow.local', origin: 'http://burrow.local', cookie: `${COOKIE}=${raw}` },
+    }))).json() as Promise<any>;
+    return { ...h, app, db: app.db, wall, wallJson, portal };
+  }
+  const matching = (h: ReturnType<typeof wallHouse>): WallSettings => ({
+    mode: 'matching', picks: [pick(h.wall.id, { name: 'Wall' }), pick(h.family.id, { kind: 'tag', name: 'Family' }), h.mayaPick],
+  });
+  const srcId = (src: string) => /asset\/([^/]+)\//.exec(src)![1]!;
+
+  test('the wall\'s slides, memories and live pool hold only eligible photos', async () => {
+    const h = await wallApp(matching);
+    const eligible = new Set(year(h.db, 2024).wallIds);
+    expect(eligible.has(h.ids.screenshot.id)).toBe(false);
+    const slides = (await h.wallJson('/api/panel')).blocks.pensieve.slides as { src: string }[];
+    expect(slides.length).toBeGreaterThan(0);
+    for (const s of slides) expect(eligible.has(srcId(s.src)) || year(h.db, 2020).wallIds!.includes(srcId(s.src))).toBe(true);
+    const memories = await h.wallJson(`${WALL}/memories`);
+    const shown = memories.years.flatMap((y: { items: { id: string }[] }) => y.items.map(i => i.id));
+    expect(shown).not.toContain(h.ids.screenshot.id);
+    expect(shown).not.toContain(h.ids.plain.id);
+    expect(shown).toContain(h.ids.inAlbum.id);
+    expect(memories.years.find((y: { year: number }) => y.year === 2012)).toBeUndefined();
+    expect(memories.years.find((y: { year: number }) => y.year === 2024).photos).toBe(3);
+    const live = bothSlidesView(h.db).live;
+    expect([...live.ids]).toEqual([h.ids.inAlbum.id]);
+  });
+
+  test('the portal still shows the whole day', async () => {
+    const h = await wallApp(matching);
+    const today = await h.portal('/api/m/pensieve/today');
+    const ids = today.years.flatMap((y: { items: { id: string }[] }) => y.items.map(i => i.id));
+    expect(ids).toContain(h.ids.screenshot.id);
+    expect(ids).toContain(h.ids.plain.id);
+  });
+
+  test('an ineligible photo\'s preview and thumb on the wall are 404', async () => {
+    const h = await wallApp(matching);
+    for (const size of ['preview', 'thumb']) {
+      expect((await h.wall(`${WALL}/asset/${h.ids.screenshot.id}/${size}`)).status, size).toBe(404);
+      expect((await h.wall(`${WALL}/asset/${h.ids.inAlbum.id}/${size}`)).status, size).toBe(200);
+    }
+  });
+
+  test('settings changed and no sync since: every wall surface is empty, the portal is unchanged', async () => {
+    const h = await wallApp(matching);
+    save(h.db, { mode: 'all', picks: [] });
+    const block = (await h.wallJson('/api/panel')).blocks.pensieve;
+    expect(block.slides).toEqual([]);
+    expect(block.status).toBe('ok');
+    expect(block.asOf).not.toBeNull();
+    expect((await h.wallJson(`${WALL}/memories`)).years).toEqual([]);
+    expect((await h.wall(`${WALL}/memories/2024`)).status).toBe(404);
+    expect((await h.wall(`${WALL}/asset/${h.ids.inAlbum.id}/preview`)).status).toBe(404);
+    expect([...bothSlidesView(h.db).live.ids]).toEqual([]);
+    const ids = (await h.portal('/api/m/pensieve/today')).years.flatMap((y: { items: { id: string }[] }) => y.items.map(i => i.id));
+    expect(ids).toContain(h.ids.screenshot.id);
+  });
+
+  test('the whole-day viewer hides a photo added to the day after the sync', async () => {
+    const h = await wallApp(matching);
+    const extra: Asset = { ...h.lib.y24[0]!, id: uid(), exifInfo: {}, people: undefined };
+    h.lib.assets.push(extra);
+    const day = await h.wallJson(`${WALL}/memories/2024`);
+    const ids = day.items.map((i: { id: string }) => i.id).sort();
+    expect(ids).toEqual(year(h.db, 2024).wallIds!.slice().sort());
+    expect(ids).not.toContain(extra.id);
+  });
+
+  test('after a restart the whole-day viewer is still filtered', async () => {
+    const h = await wallApp(matching);
+    await h.wallJson(`${WALL}/memories/2024`);
+    forgetWallDays(h.db);
+    const day = await h.wallJson(`${WALL}/memories/2024`);
+    expect(day.items.map((i: { id: string }) => i.id).sort()).toEqual(year(h.db, 2024).wallIds!.slice().sort());
+    expect((await h.wall(`${WALL}/asset/${h.ids.screenshot.id}/preview`)).status).toBe(404);
+  });
+
+  test('whole library with no picks: the wall holds the whole stored day', async () => {
+    const h = await wallApp(null);
+    const shown = (await h.wallJson(`${WALL}/memories`)).years.flatMap((y: { items: { id: string }[] }) => y.items.map(i => i.id));
+    expect(shown).toContain(h.ids.screenshot.id);
+    expect(shown).toContain(h.ids.plain.id);
+    expect((await h.wall(`${WALL}/asset/${h.ids.plain.id}/thumb`)).status).toBe(200);
   });
 });
