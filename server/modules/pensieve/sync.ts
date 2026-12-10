@@ -206,7 +206,8 @@ export async function dayMembership(cfg: ImmichConfig, key: string, plan: WallPl
     ...plan.excludeAlbums.map((id) => ({ side: 'excluded' as const, field: 'albumIds' as const, id })),
     ...plan.excludeTags.map((id) => ({ side: 'excluded' as const, field: 'tagIds' as const, id })),
   ];
-  const found = await pooled(asks, 4, (a) => ask(a.field, a.id));
+  // Sequential: the year pool above is already width 4, so total searches in flight stay at 4.
+  const found = await pooled(asks, 1, (a) => ask(a.field, a.id));
   const included = new Set<string>();
   const excluded = new Set<string>();
   asks.forEach((a, i) => { for (const id of found[i]!) (a.side === 'included' ? included : excluded).add(id); });

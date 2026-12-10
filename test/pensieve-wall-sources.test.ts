@@ -258,6 +258,9 @@ function wallHouse(fail?: Parameters<typeof fakeImmich>[0]['fail']) {
   const today = localToday();
   const lib = library(today);
   const [inAlbum, tagged, maya, screenshot, plain] = lib.y24 as [typeof lib.y24[0], ...typeof lib.y24];
+  // Two Live Photos: one in the Wall album (eligible when matching), one in Not wall (not).
+  Object.assign(inAlbum, { livePhotoVideoId: uid() });
+  Object.assign(screenshot, { livePhotoVideoId: uid() });
   const wall: FakeAlbum = { id: uid(), albumName: 'Wall', assetIds: [inAlbum.id] };
   const notWall: FakeAlbum = { id: uid(), albumName: 'Not wall', assetIds: [screenshot.id] };
   const family: FakeTag = { id: uid(), name: 'Family', value: 'Family', parentId: null, assetIds: [] };
@@ -279,7 +282,8 @@ describe('wall photo sources: the sync', () => {
     const h = wallHouse();
     expect((await syncPensieve(h.db)).result).toBe('synced');
     const payload = storedToday(h.db)!.payload;
-    expect(JSON.stringify(payload)).not.toContain('wall');
+    expect(Object.keys(payload)).not.toContain('wallFingerprint');
+    for (const y of payload.years) for (const k of ['wall', 'wallLive', 'wallIds']) expect(Object.keys(y), `${y.year} ${k}`).not.toContain(k);
     expect(payload).not.toHaveProperty('wallFingerprint');
     expect(searchesWith(h.fake, 'albumIds')).toEqual([]);
     expect(searchesWith(h.fake, 'tagIds')).toEqual([]);
@@ -303,7 +307,8 @@ describe('wall photo sources: the sync', () => {
     const want = [h.ids.inAlbum.id, h.ids.tagged.id, h.ids.maya.id].sort();
     expect(y24.wallIds!.slice().sort()).toEqual(want);
     expect(y24.wall!.map(i => i.id).sort()).toEqual(want);
-    expect(y24.wallLive).toBeUndefined();
+    expect(y24.wallLive!.map(i => i.id)).toEqual([h.ids.inAlbum.id]);
+    expect(y24.live!.map(i => i.id).sort()).toEqual([h.ids.inAlbum.id, h.ids.screenshot.id].sort());
     // 2020 holds Maya (with Nora); 2012 has only a Maya video and an unpicked photo.
     expect(year(h.db, 2020).wallIds).toEqual([h.lib.y20[0]!.id]);
     expect(year(h.db, 2012).wallIds).toEqual([]);
