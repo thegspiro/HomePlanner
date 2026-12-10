@@ -3,11 +3,11 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createApp } from '../server/app.ts';
-import { COOKIE } from '../server/auth.ts';
+import { COOKIE, createUser, familyGrants, setGrants } from '../server/auth.ts';
 import { rid, sha256 } from '../server/lib/ids.ts';
 import { openDb, type DB } from '../server/db.ts';
 import { peopleInDb } from '../server/lib/restore.ts';
-import { allMigrations } from '../server/modules/index.ts';
+import { allMigrations, MODULES } from '../server/modules/index.ts';
 import {
   checkPicks, exportWall, FILES, restoreWall, saveWallSettings, wallFingerprint, wallSettings, wallSettingsSet,
   type WallPick, type WallSettings,
@@ -106,6 +106,8 @@ describe('wall photo sources: the durable setting', () => {
       { ...good, mode: 'some' },
       { ...good, picks: [pick(A, { kind: 'person', role: 'exclude' })] },
       { ...good, set_by: 'nobody-here' },
+      { ...good, set_by: 7 },
+      { ...good, set_by: null },
     ]) {
       const db = fresh();
       expect(() => restoreWall(db, [{ path: 'pensieve/wall.json', content: JSON.stringify([bad]) }], peopleInDb(db))).toThrow(/pensieve\/wall\.json/);
@@ -542,5 +544,182 @@ describe('wall photo sources: every wall surface reads the wall pool', () => {
     expect(shown).toContain(h.ids.screenshot.id);
     expect(shown).toContain(h.ids.plain.id);
     expect((await h.wall(`${WALL}/asset/${h.ids.plain.id}/thumb`)).status).toBe(200);
+  });
+});
+
+describe('wall photo sources: the parents\' page', () => {
+  const URL = '/api/m/pensieve/wall-sources';
+
+  /** A real app on the wallHouse library, synced so Immich's people are stored; `broken` makes the albums and tags lists fail. */
+  async function parentsApp() {
+    let broken = false;
+    const h = wallHouse((path) => (broken && (path === '/api/albums' || path === '/api/tags') ? new Response('boom', { status: 500 }) : null));
+    const cache = mkdtempSync(join(tmpdir(), 'pensieve-cache-'));
+    cleanups.push(() => rmSync(cache, { recursive: true, force: true }));
+    Object.assign(process.env, { BURROW_PENSIEVE_CACHE: cache, BURROW_WALL_NETS: '192.0.2.0/24' });
+    const app = createApp(':memory:');
+    cleanups.push(() => app.db.close());
+    seedUsers(app.db);
+    const guest = createUser(app.db, { name: 'Pensieve Guest', username: 'pensieve.guest', role: 'guest', auth_kind: 'password', glyph: 'g' });
+    setGrants(app.db, guest.id, familyGrants(MODULES.map((m) => m.id)));
+    const ids: Record<string, string> = { Alex: userId('Alex'), Nora: userId('Nora'), guest: guest.id };
+    expect((await syncPensieve(app.db)).result).toBe('synced');
+    const cookie = (who: string) => {
+      const raw = rid('session');
+      app.db.query('INSERT INTO sessions(id,user_id,created_at,expires_at,acting_as) VALUES(?,?,?,?,?)')
+        .run(sha256(raw), ids[who]!, new Date().toISOString(), '2100-01-01T00:00:00Z', null);
+      return `${COOKIE}=${raw}`;
+    };
+    const cookies = Object.fromEntries(Object.keys(ids).map((who) => [who, cookie(who)]));
+    async function call(who: string, init: { method?: string; body?: unknown } = {}, path = URL) {
+      const response = await app.fetch(new Request(`http://burrow.local${path}`, {
+        method: init.method ?? 'GET',
+        headers: { host: 'burrow.local', origin: 'http://burrow.local', 'content-type': 'application/json', cookie: cookies[who]! },
+        body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      }), HOUSE_IP);
+      const text = await response.text();
+      return { status: response.status, body: text ? JSON.parse(text) : null };
+    }
+    const put = (body: unknown, who = 'Alex') => call(who, { method: 'PUT', body });
+    const rows = () => [wallSettings(app.db), wallSettingsSet(app.db), app.db.query('SELECT COUNT(*) AS n FROM audit_log WHERE action = ?').get('pensieve.wall_sources.set')];
+    return { ...h, app, db: app.db, ids, call, put, rows, offline: (on: boolean) => { broken = on; } };
+  }
+  const HOUSE_IP = '192.0.2.150';
+  const ask = (kind: string, id: string, role = 'include') => ({ server: 'primary', kind, role, id });
+
+  test('only a parent reads or writes', async () => {
+    const h = await parentsApp();
+    expect((await h.call('Alex')).status).toBe(200);
+    expect((await h.call('Nora')).status).toBe(403);
+    expect((await h.call('guest')).status).toBe(403);
+    expect((await h.put({ mode: 'all', picks: [] }, 'Nora')).status).toBe(403);
+    expect((await h.put({ mode: 'all', picks: [] }, 'guest')).status).toBe(403);
+    expect(h.rows()[1]).toBe(false);
+  });
+
+  test('GET lists albums, tags by full path, people, and marks a saved pick Immich no longer has as missing', async () => {
+    const h = await parentsApp();
+    const gone = uid();
+    save(h.db, { mode: 'matching', picks: [pick(h.wall.id, { name: 'Wall' }), pick(gone, { name: 'Deleted' }), h.mayaPick] });
+    const { status, body } = await h.call('Alex');
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ immich: 'ok', mode: 'matching', set: true, maxPicks: 20, tagsSupported: true });
+    expect(body.albums).toContainEqual({ id: h.wall.id, name: 'Wall', count: 1 });
+    expect(body.tags).toContainEqual({ id: h.holidays.id, name: 'Family/Holidays' });
+    expect(body.people.map((p: { id: string }) => p.id)).toContain(PEOPLE.maya.id);
+    const flags = Object.fromEntries(body.picks.map((p: { id: string; missing: boolean }) => [p.id, p.missing]));
+    expect(flags).toEqual({ [h.wall.id]: false, [gone]: true, [PEOPLE.maya.id]: false });
+  });
+
+  test('GET before anyone saves: whole library, set false', async () => {
+    const h = await parentsApp();
+    expect((await h.call('Alex')).body).toMatchObject({ mode: 'all', set: false, picks: [] });
+  });
+
+  test('PUT saves mode and picks, audited as pensieve.wall_sources.set with counts and ids', async () => {
+    const h = await parentsApp();
+    const { status, body } = await h.put({
+      mode: 'matching',
+      picks: [ask('album', h.wall.id), ask('tag', h.holidays.id), ask('album', h.notWall.id, 'exclude'), ask('person', PEOPLE.maya.id)],
+    });
+    expect(status).toBe(200);
+    expect(body.mode).toBe('matching');
+    expect(body.set).toBe(true);
+    expect(body.picks).toHaveLength(4);
+    expect(wallSettings(h.db).picks.map((p) => p.name).sort()).toEqual(['Family/Holidays', 'Maya Reed', 'Not wall', 'Wall']);
+    const row = h.db.query<{ actor: string; target: string; meta: string }, []>("SELECT * FROM audit_log WHERE action = 'pensieve.wall_sources.set'").get()!;
+    expect(row).toMatchObject({ actor: `user:${h.ids.Alex}`, target: 'wall' });
+    const meta = JSON.parse(row.meta);
+    expect(meta).toEqual({ mode: 'matching', include: 3, exclude: 1, ids: expect.any(Array) });
+    expect(meta.ids.sort()).toEqual([h.wall.id, h.holidays.id, h.notWall.id, PEOPLE.maya.id].sort());
+    expect(row.meta).not.toMatch(/Wall|Maya|Holidays/);
+    expect(wallSettings(h.db)).toEqual({ mode: 'matching', picks: expect.any(Array) });
+    expect(h.db.query<{ set_by: string }, []>('SELECT set_by FROM pensieve_wall_mode').get()!.set_by).toBe(h.ids.Alex);
+  });
+
+  test('PUT ignores any name the request tries to carry: extra keys are refused', async () => {
+    const h = await parentsApp();
+    const r = await h.put({ mode: 'matching', picks: [{ ...ask('album', h.wall.id), name: 'Sneaky' }] });
+    expect(r.status).toBe(400);
+  });
+
+  test('PUT refuses, each with a message, and changes nothing', async () => {
+    const h = await parentsApp();
+    save(h.db, { mode: 'matching', picks: [pick(h.wall.id, { name: 'Wall' })] });
+    const before = JSON.stringify(h.rows());
+    const many = Array.from({ length: 21 }, (_, i) => ask('album', `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`));
+    for (const bad of [
+      { mode: 'matching', picks: [], extra: 1 },
+      { mode: 'matching' },
+      [],
+      { mode: 'matching', picks: many },
+      { mode: 'matching', picks: [{ ...ask('album', h.wall.id), server: 'other' }] },
+      { mode: 'matching', picks: [ask('person', PEOPLE.maya.id, 'exclude')] },
+      { mode: 'matching', picks: [ask('album', h.notWall.id), ask('album', h.notWall.id, 'exclude')] },
+      { mode: 'matching', picks: [ask('album', uid())] },
+      { mode: 'matching', picks: [ask('tag', uid())] },
+      { mode: 'matching', picks: [ask('person', uid())] },
+      { mode: 'some', picks: [] },
+    ]) {
+      const r = await h.put(bad);
+      expect(r.status, JSON.stringify(bad)).toBe(400);
+      expect(typeof r.body.message, JSON.stringify(bad)).toBe('string');
+      expect(JSON.stringify(h.rows())).toBe(before);
+    }
+  });
+
+  test('PUT keeps a saved missing pick', async () => {
+    const h = await parentsApp();
+    const gone = uid();
+    save(h.db, { mode: 'matching', picks: [pick(gone, { name: 'Deleted' })] });
+    const r = await h.put({ mode: 'matching', picks: [ask('album', gone), ask('album', h.wall.id)] });
+    expect(r.status).toBe(200);
+    expect(r.body.picks.find((p: { id: string }) => p.id === gone)).toMatchObject({ name: 'Deleted', missing: true });
+    expect(wallSettings(h.db).picks.map((p) => p.name).sort()).toEqual(['Deleted', 'Wall']);
+  });
+
+  test('Immich offline: a mode-only or remove-only PUT succeeds; adding an album or tag is refused naming the outage', async () => {
+    const h = await parentsApp();
+    save(h.db, { mode: 'matching', picks: [pick(h.wall.id, { name: 'Wall' }), pick(h.notWall.id, { name: 'Not wall', role: 'exclude' })] });
+    h.offline(true);
+    const view = await h.call('Alex');
+    expect(view.body).toMatchObject({ immich: 'offline', albums: null, tags: null, tagsSupported: null });
+    expect(view.body.picks.every((p: { missing: boolean }) => p.missing === false)).toBe(true);
+    expect((await h.put({ mode: 'all', picks: [ask('album', h.wall.id), ask('album', h.notWall.id, 'exclude')] })).status).toBe(200);
+    expect((await h.put({ mode: 'all', picks: [ask('album', h.wall.id)] })).status).toBe(200);
+    const before = JSON.stringify(h.rows());
+    for (const add of [ask('album', h.notWall.id), ask('tag', h.family.id)]) {
+      const r = await h.put({ mode: 'all', picks: [ask('album', h.wall.id), add] });
+      expect(r.status).toBe(400);
+      expect(r.body.message).toMatch(/Immich can't be reached/);
+      expect(JSON.stringify(h.rows())).toBe(before);
+    }
+    // A person is named from the stored people, so it needs no live read.
+    expect((await h.put({ mode: 'matching', picks: [ask('album', h.wall.id), ask('person', PEOPLE.maya.id)] })).status).toBe(200);
+  });
+
+  test('not connected: PUT is refused', async () => {
+    const h = await parentsApp();
+    delete process.env.BURROW_IMMICH_URL;
+    delete process.env.BURROW_IMMICH_KEY;
+    expect((await h.call('Alex')).body).toMatchObject({ immich: 'not_connected', albums: null, tags: null });
+    const r = await h.put({ mode: 'all', picks: [] });
+    expect(r.status).toBe(400);
+    expect(r.body.message).toMatch(/Connect Immich first/);
+    expect(h.rows()[1]).toBe(false);
+  });
+
+  test('a save clears the wall\'s whole-day cache: the next /memories/:year asks Immich again', async () => {
+    const h = await parentsApp();
+    const day = () => h.app.fetch(new Request('http://burrow.local/api/panel/m/pensieve/memories/2024', { headers: { host: 'burrow.local', origin: 'http://burrow.local' } }), HOUSE_IP);
+    const asks = () => h.fake.seen.filter((s) => s.path === '/api/search/metadata').length;
+    expect((await day()).status).toBe(200);
+    const first = asks();
+    expect((await day()).status).toBe(200);
+    expect(asks()).toBe(first); // cached
+    // Same fingerprint as the synced pool (whole library, nothing excluded), so the wall still serves the day.
+    expect((await h.put({ mode: 'all', picks: [ask('album', h.notWall.id)] })).status).toBe(200);
+    expect((await day()).status).toBe(200);
+    expect(asks()).toBeGreaterThan(first);
   });
 });

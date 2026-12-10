@@ -133,7 +133,7 @@ export function restoreWall(db: DB, files: readonly ExportFile[], people: Restor
   if (rows.length !== 1) throw new Error(`${FILE} holds the house's one wall setting`);
   const row = rows[0]!;
   const where = `${FILE} row 0`;
-  if (!exactKeys(row, KEYS) || !validIso(row.set_at) || typeof row.mode !== 'string' || !MODES.includes(row.mode)) {
+  if (!exactKeys(row, KEYS) || !validIso(row.set_at) || typeof row.mode !== 'string' || !MODES.includes(row.mode) || typeof row.set_by !== 'string') {
     throw new Error(`${where} is malformed`);
   }
   if (!Array.isArray(row.picks)) throw new Error(`${where} is malformed`);

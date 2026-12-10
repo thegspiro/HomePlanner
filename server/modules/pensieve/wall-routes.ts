@@ -1,0 +1,143 @@
+/**
+ * THE PARENTS' PAGE FOR THE WALL'S PHOTO SOURCES: `GET` / `PUT /wall-sources`.
+ *
+ * A parent reads what Immich offers (albums, tags by full path, people) beside
+ * what the house has saved, and saves a mode with up to MAX_PICKS picks. Names
+ * come from the live lists (or the saved row for a pick already kept), never
+ * from the request. A saved pick Immich no longer lists is kept and flagged
+ * `missing`; Immich being away never stops a parent switching modes or
+ * removing picks, only adding an album or tag, which must be seen to exist.
+ *
+ * This is the routes file; `wall-sources.ts` stays storage only.
+ */
+
+import { audit } from '../../audit.ts';
+import type { DB } from '../../db.ts';
+import { badRequest } from '../../lib/http.ts';
+import { now } from '../../lib/ids.ts';
+import { exactKeys } from '../../lib/restore.ts';
+import type { Route } from '../../module.ts';
+import { immichConfig, listAlbums, listTags, type ImmichAlbum, type ImmichTag } from './immich.ts';
+import { requireParent } from './mapping.ts';
+import { nudgePensieve } from './sync.ts';
+import { forgetWallDays, peopleList } from './view.ts';
+import { wallPlan } from './wall-filter.ts';
+import {
+  checkPicks, MAX_PICKS, saveWallSettings, wallSettings, wallSettingsSet, type WallMode, type WallPick, type WallSettings,
+} from './wall-sources.ts';
+
+type Lists = { albums: ImmichAlbum[]; tags: ImmichTag[] | null };
+
+export type WallSourcesPage = {
+  immich: 'ok' | 'offline' | 'not_connected';
+  mode: WallMode;
+  set: boolean;
+  maxPicks: number;
+  picks: (WallPick & { missing: boolean })[];
+  albums: { id: string; name: string; count: number }[] | null;
+  tags: { id: string; name: string }[] | null;
+  tagsSupported: boolean | null;
+  people: { id: string; name: string }[];
+};
+
+const keyOf = (p: { kind: string; id: string }) => `${p.kind}:${p.id}`;
+
+/** What Immich lists now, or null when it cannot be reached. */
+async function liveLists(signal: AbortSignal): Promise<Lists | null> {
+  const cfg = immichConfig();
+  if (!cfg) return null;
+  try {
+    const [albums, tags] = await Promise.all([listAlbums(cfg, signal), listTags(cfg, signal)]);
+    return { albums, tags };
+  } catch {
+    return null;
+  }
+}
+
+function people(db: DB, parent: string): { id: string; name: string }[] {
+  return peopleList(db, parent).map(p => ({ id: p.id, name: p.name }));
+}
+
+async function page(db: DB, parent: string, signal: AbortSignal): Promise<WallSourcesPage> {
+  const settings = wallSettings(db);
+  const base = { mode: settings.mode, set: wallSettingsSet(db), maxPicks: MAX_PICKS, people: people(db, parent) };
+  const flat = (missing: Set<string>) => settings.picks.map(p => ({ ...p, missing: missing.has(keyOf(p)) }));
+  if (!immichConfig()) {
+    return { immich: 'not_connected', ...base, picks: flat(new Set()), albums: null, tags: null, tagsSupported: null };
+  }
+  const lists = await liveLists(signal);
+  if (!lists) return { immich: 'offline', ...base, picks: flat(new Set()), albums: null, tags: null, tagsSupported: null };
+  const missing = new Set(wallPlan(settings, lists.albums, lists.tags).missing.map(keyOf));
+  return {
+    immich: 'ok',
+    ...base,
+    picks: flat(missing),
+    albums: lists.albums.map(a => ({ id: a.id, name: a.name, count: a.assetCount })),
+    tags: lists.tags ? lists.tags.map(t => ({ id: t.id, name: t.value })) : null,
+    tagsSupported: lists.tags !== null,
+    people: base.people,
+  };
+}
+
+const SHAPE = 'Send { mode, picks: [{ server, kind, role, id }] }.';
+const PICK_KEYS = ['server', 'kind', 'role', 'id'];
+
+export const ROUTES: Route[] = [
+  { method: 'GET', path: '/wall-sources', scope: 'pensieve:read', admin: true, handler: ctx => {
+    const parent = requireParent(ctx);
+    return page(ctx.db, parent, ctx.req.signal);
+  } },
+  { method: 'PUT', path: '/wall-sources', scope: 'pensieve:write', admin: true, handler: async ctx => {
+    const parent = requireParent(ctx);
+    const body = await ctx.body<unknown>();
+    const sent = body as Record<string, unknown>;
+    if (!body || typeof body !== 'object' || Array.isArray(body) || !exactKeys(sent, ['mode', 'picks']) || !Array.isArray(sent.picks)) {
+      throw badRequest(SHAPE);
+    }
+    if (!sent.picks.every((p: unknown) => p && typeof p === 'object' && !Array.isArray(p) && exactKeys(p as Record<string, unknown>, PICK_KEYS))) {
+      throw badRequest(SHAPE);
+    }
+    // Names are filled in below; until then a pick carries an empty one so the shape rules can run.
+    const asked: WallSettings = {
+      mode: sent.mode as WallMode,
+      picks: sent.picks.map((p: Record<string, unknown>) => ({ ...p, name: '' }) as WallPick),
+    };
+    const refusal = checkPicks(asked);
+    if (refusal) throw badRequest(`Those picks cannot be kept: ${refusal}.`);
+    if (!immichConfig()) throw badRequest('Connect Immich first.');
+
+    const saved = new Map(wallSettings(ctx.db).picks.map(p => [keyOf(p) + p.role, p]));
+    const fresh = asked.picks.filter(p => !saved.has(keyOf(p) + p.role));
+    let lists: Lists | null = null;
+    if (fresh.some(p => p.kind !== 'person')) {
+      lists = await liveLists(ctx.req.signal);
+      if (!lists) {
+        throw badRequest("Immich can't be reached, so new albums and tags can't be added right now. You can still switch modes or remove picks.");
+      }
+    }
+    const known = people(ctx.db, parent);
+    const picks = asked.picks.map((p): WallPick => {
+      const kept = saved.get(keyOf(p) + p.role);
+      if (kept) return kept;
+      const name = p.kind === 'album' ? lists!.albums.find(a => a.id === p.id)?.name
+        : p.kind === 'tag' ? lists!.tags?.find(t => t.id === p.id)?.value
+        : known.find(x => x.id === p.id)?.name;
+      if (!name) throw badRequest(`Immich does not list that ${p.kind}.`);
+      return { ...p, name };
+    });
+    const settings: WallSettings = { mode: asked.mode, picks };
+    ctx.db.transaction(() => {
+      saveWallSettings(ctx.db, settings, parent, now());
+      // Counts and ids only: no album, tag or person names in the audit trail.
+      audit(ctx.db, ctx.actor, 'pensieve.wall_sources.set', 'wall', {
+        mode: settings.mode,
+        include: picks.filter(p => p.role === 'include').length,
+        exclude: picks.filter(p => p.role === 'exclude').length,
+        ids: picks.map(p => p.id),
+      });
+    }).immediate();
+    forgetWallDays(ctx.db);
+    nudgePensieve(ctx.db);
+    return page(ctx.db, parent, ctx.req.signal);
+  } },
+];

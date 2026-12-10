@@ -28,6 +28,7 @@ import type { BurrowModule, Ctx, ExportFile, PanelApiCtx, RestorePeople } from '
 import * as faces from './faces.ts';
 import * as front from './front.ts';
 import * as wall from './wall-sources.ts';
+import * as wallRoutes from './wall-routes.ts';
 import * as motion from './motion.ts';
 import { assetImageResponse, faceResponse, videoResponse } from './bytes.ts';
 import { uuid } from './items.ts';
@@ -207,6 +208,7 @@ export const pensieve: BurrowModule = {
     } },
     ...laneList(faces, faces.ROUTES),
     ...laneList(front, front.ROUTES),
+    ...wallRoutes.ROUTES,
   ],
   widget: ctx => widgetView(ctx.db, ctx.today.getTime(), ctx.userId),
   panel: ctx => withLaneFields(panelView(ctx.db, ctx.today.getTime()), [
