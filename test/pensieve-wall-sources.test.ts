@@ -7,6 +7,8 @@ import {
   type WallPick, type WallSettings,
 } from '../server/modules/pensieve/wall-sources.ts';
 import { ImmichError, listAlbums, listTags } from '../server/modules/pensieve/immich.ts';
+import { eligibleImages, expandTags, filtering, wallPlan, type WallPlan } from '../server/modules/pensieve/wall-filter.ts';
+import type { StoredItem } from '../server/modules/pensieve/items.ts';
 import { seedUsers, userId } from '../server/seed.ts';
 
 import { fakeImmich, library, localToday, uid } from './fixtures/pensieve-immich.ts';
@@ -158,5 +160,80 @@ describe('wall photo sources: the Immich door reads albums and tags', () => {
     expect(await ids({ albumIds: [A], tagIds: [C] })).toEqual([x!.id]);
     expect(await ids({ albumIds: [uid()] })).toBe(400);
     expect(await ids({ tagIds: [uid()] })).toBe(400);
+  });
+});
+
+describe('wall-filter eligibility', () => {
+  const tag = (id: string, parentId: string | null) => ({ id, name: id.slice(0, 2), value: id.slice(0, 2), parentId });
+  const T1 = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const T2 = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+  const T3 = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+  const T4 = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+  const album = (id: string) => ({ id, name: 'Album', assetCount: 1 });
+  const item = (id: string, over: Partial<StoredItem> = {}): StoredItem => ({
+    id, kind: 'image', year: 2019, takenAt: '2019-12-09T10:00:00.000Z', people: [], place: null, durationSec: null, w: 10, h: 10, ...over,
+  });
+  const plan = (over: Partial<WallPlan> = {}): WallPlan => ({
+    fingerprint: 'x', mode: 'matching', includeAlbums: [], includeTags: [], excludeAlbums: [], excludeTags: [], includePeople: new Set(), ...over,
+  });
+  const none = { included: new Set<string>(), excluded: new Set<string>() };
+
+  test('expandTags: Family covers Family/Holidays and Family/Holidays/2019', () => {
+    const tags = [tag(T1, null), tag(T2, T1), tag(T3, T2), tag(T4, null)];
+    expect(expandTags([T1], tags).sort()).toEqual([T1, T2, T3].sort());
+    expect(expandTags([T2, T1], tags).sort()).toEqual([T1, T2, T3].sort());
+    expect(expandTags([T4], tags)).toEqual([T4]);
+    const cyc = [tag(T1, T2), tag(T2, T1)];
+    expect(expandTags([T1], cyc).sort()).toEqual([T1, T2].sort());
+  });
+
+  test('wallPlan: an album or tag Immich no longer lists is missing and contributes nothing', () => {
+    const gone = pick(C, { kind: 'album' });
+    const goneTag = pick(B, { kind: 'tag' });
+    const s: WallSettings = { mode: 'matching', picks: [pick(A), gone, pick(T1, { kind: 'tag' }), goneTag, pick(B, { kind: 'person' })] };
+    const { plan: p, missing } = wallPlan(s, [album(A)], [tag(T1, null), tag(T2, T1)]);
+    expect(missing).toEqual([gone, goneTag]);
+    expect(p.includeAlbums).toEqual([A]);
+    expect(p.includeTags.sort()).toEqual([T1, T2].sort());
+    expect([...p.includePeople]).toEqual([B]);
+    expect(p.fingerprint).toBe(wallFingerprint(s));
+    const noTags = wallPlan(s, [album(A)], null);
+    expect(noTags.missing.filter(m => m.kind === 'tag').length).toBe(2);
+    expect(noTags.plan.includeTags).toEqual([]);
+    expect(noTags.missing.some(m => m.kind === 'person')).toBe(false);
+  });
+
+  test('wallPlan: in whole-library mode include picks are ignored', () => {
+    const s: WallSettings = { mode: 'all', picks: [pick(A), pick(T1, { kind: 'tag' }), pick(B, { kind: 'person' }), pick(C, { role: 'exclude' })] };
+    const { plan: p } = wallPlan(s, [album(A), album(C)], [tag(T1, null)]);
+    expect(p.includeAlbums).toEqual([]);
+    expect(p.includeTags).toEqual([]);
+    expect(p.includePeople.size).toBe(0);
+    expect(p.excludeAlbums).toEqual([C]);
+    expect(p.fingerprint).toBe(wallFingerprint(s));
+    expect(filtering(p)).toBe(true);
+    expect(filtering(wallPlan({ mode: 'all', picks: [] }, [], []).plan)).toBe(false);
+  });
+
+  test('eligibleImages: all mode keeps every image not excluded; videos never', () => {
+    const items = [item('a'), item('b'), item('v', { kind: 'video' }), item('c')];
+    const got = eligibleImages(items, plan({ mode: 'all' }), { included: new Set(), excluded: new Set(['b']) });
+    expect(got.map(i => i.id)).toEqual(['a', 'c']);
+  });
+
+  test('eligibleImages: matching keeps an image in an included album OR with an included tag OR showing an included person', () => {
+    const items = [item('a'), item('b'), item('c', { people: [{ id: B, name: 'Bo' }] }), item('d')];
+    const got = eligibleImages(items, plan({ includePeople: new Set([B]) }), { included: new Set(['a', 'b']), excluded: new Set() });
+    expect(got.map(i => i.id)).toEqual(['a', 'b', 'c']);
+  });
+
+  test('eligibleImages: Keep off beats include', () => {
+    const items = [item('a', { people: [{ id: B, name: 'Bo' }] }), item('b')];
+    const got = eligibleImages(items, plan({ includePeople: new Set([B]) }), { included: new Set(['a', 'b']), excluded: new Set(['a']) });
+    expect(got.map(i => i.id)).toEqual(['b']);
+  });
+
+  test('eligibleImages: matching with no include picks keeps nothing', () => {
+    expect(eligibleImages([item('a'), item('b')], plan(), none)).toEqual([]);
   });
 });
