@@ -88,7 +88,7 @@ function wallView(db: DB): StoredView | null {
   for (const year of stored.years) {
     const mine = pool.get(year.year);
     if (!mine?.wall?.length) continue;
-    years.push({ ...year, items: mine.wall, live: mine.wallLive, count: mine.wallIds?.length ?? mine.wall.length, videos: 0 });
+    years.push({ ...year, items: mine.wall, live: mine.wallLive, count: mine.wallIds?.length ?? 0, videos: 0 });
   }
   return { ...stored, years };
 }
@@ -298,7 +298,7 @@ export function liveSlidesView(db: DB): { asOf: string | null; slides: PensieveS
   return { asOf: stored.asOf, ...liveSlidesFromStored(stored, mappedNames(db, null)) };
 }
 
-/** Both `liveSlidesView` and `slidesView` from a single `pensieve_sync` JSON parse and `pensieve_people` read. */
+/** Both `liveSlidesView` and `slidesView` from a single `wallView` and one `pensieve_people` read. */
 export function bothSlidesView(db: DB): {
   asOf: string | null;
   live: { slides: PensieveSlide[]; ids: Set<string> };
@@ -431,7 +431,16 @@ type WallDays = {
 };
 const wallDays = new WeakMap<DB, WallDays>();
 
-/** What the wall has asked for on one stored day. When the set turns over to a new day, everything asked the day before goes. */
+/**
+ * The key the whole-day cache lives under: the stored day and the plan the
+ * set was stored under. Anything asked under an older day or plan is never
+ * kept nor handed out.
+ */
+function wallDayKey(db: DB, day: string): string {
+  return `${day}|${storedToday(db)?.payload.wallFingerprint ?? 'all|'}`;
+}
+
+/** What the wall has asked for on one stored day and plan. When either turns over, everything asked before goes. */
 function wallDaysFor(db: DB, day: string): WallDays {
   let held = wallDays.get(db);
   if (!held || held.day !== day) {
@@ -492,7 +501,8 @@ export async function wallDayView(db: DB, rawYear: unknown, at: number): Promise
     };
   }
   if (!stored || !cfg || year === null || !held) throw notFound('no such year');
-  const days = wallDaysFor(db, stored.day);
+  const key = wallDayKey(db, stored.day);
+  const days = wallDaysFor(db, key);
   // A filtering plan names every eligible photo of the day; nothing else of a whole-day read may reach the wall.
   const allowed = wallAllowed(db, year);
   const names = mappedNames(db, null);
@@ -516,7 +526,7 @@ export async function wallDayView(db: DB, rawYear: unknown, at: number): Promise
   // a set the wall no longer shows: nothing is kept and nothing is handed out, a fresh list or an older one.
   const stillShown = () => {
     const current = wallView(db);
-    return !!current && current.day === stored.day && current.years.some((one) => one.year === year && one.items.some((item) => item.kind === 'image'));
+    return !!current && current.day === stored.day && wallDayKey(db, current.day) === key && current.years.some((one) => one.year === year && one.items.some((item) => item.kind === 'image'));
   };
   let items: StoredItem[];
   try {
@@ -545,7 +555,7 @@ export async function wallDayView(db: DB, rawYear: unknown, at: number): Promise
 export async function wallDayHolds(db: DB, id: string, at: number): Promise<boolean> {
   const stored = wallView(db);
   const held = wallDays.get(db);
-  if (!stored || !held || held.day !== stored.day) return false;
+  if (!stored || !held || held.day !== wallDayKey(db, stored.day)) return false;
   for (const [year, kept] of held.years) {
     if (!kept.items.some((item) => item.id === id)) continue;
     if (at - kept.at < WALL_DAY_MS) return stored.years.some((one) => one.year === year && one.items.some((item) => item.kind === 'image'));

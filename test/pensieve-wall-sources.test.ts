@@ -450,7 +450,7 @@ describe('wall photo sources: every wall surface reads the wall pool', () => {
     const portal = async (path: string) => (await app.fetch(new Request(`http://burrow.local${path}`, {
       headers: { host: 'burrow.local', origin: 'http://burrow.local', cookie: `${COOKIE}=${raw}` },
     }))).json() as Promise<any>;
-    return { ...h, app, db: app.db, wall, wallJson, portal };
+    return { ...h, album: h.wall, app, db: app.db, wall, wallJson, portal };
   }
   const matching = (h: ReturnType<typeof wallHouse>): WallSettings => ({
     mode: 'matching', picks: [pick(h.wall.id, { name: 'Wall' }), pick(h.family.id, { kind: 'tag', name: 'Family' }), h.mayaPick],
@@ -520,6 +520,17 @@ describe('wall photo sources: every wall surface reads the wall pool', () => {
     const h = await wallApp(matching);
     await h.wallJson(`${WALL}/memories/2024`);
     forgetWallDays(h.db);
+    const day = await h.wallJson(`${WALL}/memories/2024`);
+    expect(day.items.map((i: { id: string }) => i.id).sort()).toEqual(year(h.db, 2024).wallIds!.slice().sort());
+    expect((await h.wall(`${WALL}/asset/${h.ids.screenshot.id}/preview`)).status).toBe(404);
+  });
+
+  test('a same-day settings change drops the whole-day cache: nothing asked under the old plan is served', async () => {
+    const h = await wallApp(null);
+    const before = (await h.wallJson(`${WALL}/memories/2024`)).items.map((i: { id: string }) => i.id);
+    expect(before).toContain(h.ids.screenshot.id);
+    save(h.db, { mode: 'matching', picks: [pick(h.album.id, { name: 'Wall' })] });
+    expect((await syncPensieve(h.db)).result).toBe('synced');
     const day = await h.wallJson(`${WALL}/memories/2024`);
     expect(day.items.map((i: { id: string }) => i.id).sort()).toEqual(year(h.db, 2024).wallIds!.slice().sort());
     expect((await h.wall(`${WALL}/asset/${h.ids.screenshot.id}/preview`)).status).toBe(404);
