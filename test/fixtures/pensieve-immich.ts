@@ -140,7 +140,7 @@ export type FakeAlbum = { id: string; albumName: string; assetIds: string[] };
 export type FakeTag = { id: string; name: string; value: string; parentId?: string | null; assetIds: string[] };
 
 type Options = {
-  key: string; assets: FakeAsset[]; people?: FakePerson[]; albums?: FakeAlbum[]; tags?: FakeTag[];   smart?: Record<string, string[]>; fail?: (path: string) => Response | null;
+  key: string; assets: FakeAsset[]; people?: FakePerson[]; albums?: FakeAlbum[]; tags?: FakeTag[];   smart?: Record<string, string[]>; fail?: (path: string, body: unknown) => Response | null | Promise<Response | null>;
 };
 
 function visibleRow(a: FakeAsset, withPeople: boolean, withExif: boolean) {
@@ -167,7 +167,7 @@ export function fakeImmich(options: Options) {
       if (req.method === 'POST') body = await req.json().catch(() => null);
       seen.push({ method: req.method, path: url.pathname, search: url.search, key: req.headers.get('x-api-key'), range: req.headers.get('range'), body, url: req.url });
       if (req.headers.get('x-api-key') !== options.key) return Response.json({ message: 'Invalid API key' }, { status: 401 });
-      const failed = options.fail?.(url.pathname);
+      const failed = await options.fail?.(url.pathname, body);
       if (failed) return failed;
       const path = url.pathname;
       let m: RegExpExecArray | null;

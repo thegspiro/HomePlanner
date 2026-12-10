@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import { openDb, type DB } from '../server/db.ts';
 import { peopleInDb } from '../server/lib/restore.ts';
 import { allMigrations } from '../server/modules/index.ts';
@@ -11,7 +11,8 @@ import { eligibleImages, expandTags, filtering, wallPlan, type WallPlan } from '
 import type { StoredItem } from '../server/modules/pensieve/items.ts';
 import { seedUsers, userId } from '../server/seed.ts';
 
-import { fakeImmich, library, localToday, uid } from './fixtures/pensieve-immich.ts';
+import { fakeImmich, library, localToday, PEOPLE, uid, ZONE, type FakeAlbum, type FakeTag } from './fixtures/pensieve-immich.ts';
+import { dayWindow, nudgePensieve, startPensieve, stopPensieve, storedToday, syncPensieve } from '../server/modules/pensieve/sync.ts';
 
 const cleanups: (() => void)[] = [];
 afterEach(() => { while (cleanups.length) cleanups.pop()!(); });
@@ -235,5 +236,180 @@ describe('wall-filter eligibility', () => {
 
   test('eligibleImages: matching with no include picks keeps nothing', () => {
     expect(eligibleImages([item('a'), item('b')], plan(), none)).toEqual([]);
+  });
+});
+
+// ── the sync: a fingerprinted wall pool ──────────────────────────────────────
+
+const KEY = 'SENTINEL';
+
+function isolateEnv(vars: Record<string, string>): void {
+  const saved = Object.entries(process.env).filter(([key]) => key.startsWith('BURROW_'));
+  for (const [key] of saved) delete process.env[key];
+  Object.assign(process.env, { BURROW_TZ: ZONE, ...vars });
+  cleanups.push(() => {
+    for (const key of Object.keys(process.env)) if (key.startsWith('BURROW_')) delete process.env[key];
+    for (const [key, value] of saved) process.env[key] = value;
+  });
+}
+
+/** 2024 holds: Wall album, Family/Holidays tag, Maya, Not-wall album (a screenshot), and nothing. */
+function wallHouse(fail?: Parameters<typeof fakeImmich>[0]['fail']) {
+  const today = localToday();
+  const lib = library(today);
+  const [inAlbum, tagged, maya, screenshot, plain] = lib.y24 as [typeof lib.y24[0], ...typeof lib.y24];
+  const wall: FakeAlbum = { id: uid(), albumName: 'Wall', assetIds: [inAlbum.id] };
+  const notWall: FakeAlbum = { id: uid(), albumName: 'Not wall', assetIds: [screenshot.id] };
+  const family: FakeTag = { id: uid(), name: 'Family', value: 'Family', parentId: null, assetIds: [] };
+  const holidays: FakeTag = { id: uid(), name: 'Holidays', value: 'Family/Holidays', parentId: family.id, assetIds: [tagged.id] };
+  const fake = fakeImmich({ key: KEY, assets: lib.assets, albums: [wall, notWall], tags: [family, holidays], fail });
+  cleanups.push(fake.stop);
+  isolateEnv({ BURROW_IMMICH_URL: fake.url, BURROW_IMMICH_KEY: KEY });
+  const db = fresh();
+  const mayaPick = pick(PEOPLE.maya.id, { kind: 'person', name: 'Maya' });
+  return { today, lib, fake, db, wall, notWall, family, holidays, ids: { inAlbum, tagged, maya, screenshot, plain }, mayaPick };
+}
+
+const year = (db: DB, y: number) => storedToday(db)!.payload.years.find(v => v.year === y)!;
+const searchesWith = (fake: { seen: { path: string; body: unknown }[] }, field: string) =>
+  fake.seen.filter(s => s.path === '/api/search/metadata' && (s.body as Record<string, unknown>)[field] !== undefined);
+
+describe('wall photo sources: the sync', () => {
+  test('whole library, no picks: the payload is byte-for-byte what it was', async () => {
+    const h = wallHouse();
+    expect((await syncPensieve(h.db)).result).toBe('synced');
+    const payload = storedToday(h.db)!.payload;
+    expect(JSON.stringify(payload)).not.toContain('wall');
+    expect(payload).not.toHaveProperty('wallFingerprint');
+    expect(searchesWith(h.fake, 'albumIds')).toEqual([]);
+    expect(searchesWith(h.fake, 'tagIds')).toEqual([]);
+    expect(h.fake.seen.some(s => s.path === '/api/albums' || s.path === '/api/tags')).toBe(false);
+  });
+
+  test('matching: each year\'s wall pool holds exactly the album, tag and person photos; wallIds lists them; the portal items are unchanged', async () => {
+    const h = wallHouse();
+    const before = await syncPensieve(h.db);
+    expect(before.result).toBe('synced');
+    const plain = storedToday(h.db)!.payload;
+    const settings: WallSettings = {
+      mode: 'matching',
+      picks: [pick(h.wall.id, { name: 'Wall' }), pick(h.family.id, { kind: 'tag', name: 'Family' }), h.mayaPick],
+    };
+    save(h.db, settings);
+    expect((await syncPensieve(h.db)).result).toBe('synced');
+    const payload = storedToday(h.db)!.payload;
+    expect(payload.wallFingerprint).toBe(wallFingerprint(settings));
+    const y24 = year(h.db, 2024);
+    const want = [h.ids.inAlbum.id, h.ids.tagged.id, h.ids.maya.id].sort();
+    expect(y24.wallIds!.slice().sort()).toEqual(want);
+    expect(y24.wall!.map(i => i.id).sort()).toEqual(want);
+    expect(y24.wallLive).toBeUndefined();
+    // 2020 holds Maya (with Nora); 2012 has only a Maya video and an unpicked photo.
+    expect(year(h.db, 2020).wallIds).toEqual([h.lib.y20[0]!.id]);
+    expect(year(h.db, 2012).wallIds).toEqual([]);
+    // The portal side is untouched.
+    const strip = (p: typeof payload) => ({ ...p, wallFingerprint: undefined, years: p.years.map(v => ({ ...v, wall: undefined, wallLive: undefined, wallIds: undefined })) });
+    expect(JSON.parse(JSON.stringify(strip(payload)))).toEqual(JSON.parse(JSON.stringify(strip(plain))));
+  });
+
+  test('whole library + Keep off: the screenshot is absent from wall and wallIds and still present in items', async () => {
+    const h = wallHouse();
+    save(h.db, { mode: 'all', picks: [pick(h.notWall.id, { role: 'exclude', name: 'Not wall' })] });
+    expect((await syncPensieve(h.db)).result).toBe('synced');
+    const y24 = year(h.db, 2024);
+    expect(y24.wallIds).not.toContain(h.ids.screenshot.id);
+    expect(y24.wall!.map(i => i.id)).not.toContain(h.ids.screenshot.id);
+    expect(y24.wallIds!.length).toBe(4);
+    expect(y24.items.map(i => i.id)).toContain(h.ids.screenshot.id);
+  });
+
+  test('membership asks are one per album or tag id per year, each with that year\'s day window', async () => {
+    const h = wallHouse();
+    save(h.db, { mode: 'matching', picks: [pick(h.wall.id), pick(h.family.id, { kind: 'tag' }), pick(h.notWall.id, { role: 'exclude' })] });
+    await syncPensieve(h.db);
+    const asks = h.fake.seen.filter(s => s.path === '/api/search/metadata').map(s => s.body as Record<string, unknown>)
+      .filter(b => b.albumIds || b.tagIds);
+    const years = storedToday(h.db)!.payload.years.map(v => v.year);
+    // include album, exclude album, and the tag Family plus its descendant Holidays.
+    expect(years.length).toBeGreaterThan(0);
+    expect(asks.length).toBe(years.length * 4);
+    for (const y of years) {
+      const key = `${y}${h.today.slice(4)}`;
+      const window = dayWindow(key);
+      const mine = asks.filter(b => b.takenAfter === window.takenAfter);
+      expect(mine.length).toBe(4);
+      for (const b of mine) {
+        expect(b.takenBefore).toBe(window.takenBefore);
+        expect(((b.albumIds as string[] | undefined) ?? (b.tagIds as string[])).length).toBe(1);
+      }
+      expect(mine.flatMap(b => (b.albumIds ?? b.tagIds) as string[]).sort())
+        .toEqual([h.wall.id, h.notWall.id, h.family.id, h.holidays.id].sort());
+    }
+  });
+
+  test('a membership read that fails keeps the last good set and its fingerprint', async () => {
+    let broken = false;
+    const h = wallHouse((path, body) => (broken && path === '/api/search/metadata' && (body as { albumIds?: unknown })?.albumIds
+      ? new Response('boom', { status: 500 }) : null));
+    const first: WallSettings = { mode: 'matching', picks: [pick(h.wall.id)] };
+    save(h.db, first);
+    expect((await syncPensieve(h.db)).result).toBe('synced');
+    const good = storedToday(h.db)!;
+    save(h.db, { mode: 'matching', picks: [pick(h.notWall.id)] });
+    broken = true;
+    const outcome = await syncPensieve(h.db, Date.now() + 60_000);
+    expect(outcome.result).toBe('failed');
+    const after = storedToday(h.db)!;
+    expect(after.payload).toEqual(good.payload);
+    expect(after.payload.wallFingerprint).toBe(wallFingerprint(first));
+    expect(after.asOf).toBe(good.asOf);
+    const row = h.db.query<{ error: string | null }, []>("SELECT error FROM pensieve_sync WHERE kind = 'today'").get()!;
+    expect(row.error).toBeTruthy();
+  });
+
+  test('a picked album Immich no longer lists is skipped, not fatal', async () => {
+    const h = wallHouse();
+    const gone = uid();
+    save(h.db, { mode: 'matching', picks: [pick(gone, { name: 'Deleted' }), pick(h.wall.id)] });
+    expect((await syncPensieve(h.db)).result).toBe('synced');
+    expect(searchesWith(h.fake, 'albumIds').every(s => (s.body as { albumIds: string[] }).albumIds[0] !== gone)).toBe(true);
+    expect(year(h.db, 2024).wallIds).toEqual([h.ids.inAlbum.id]);
+  });
+
+  test('nudge after a save runs another sync, even when one is in flight', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>(r => { release = r; });
+    let hold = true;
+    let holding!: () => void;
+    const held = new Promise<void>(r => { holding = r; });
+    const h = wallHouse(async (path) => {
+      if (hold && path === '/api/timeline/buckets') { hold = false; holding(); await gate; }
+      return null;
+    });
+    const interval = spyOn(globalThis, 'setInterval');
+    const log = spyOn(console, 'log');
+    try {
+      startPensieve(h.db);
+      cleanups.push(() => stopPensieve(h.db));
+    } finally {
+      interval.mockRestore();
+    }
+    await held; // the first sync has read the old (whole library) settings and is stuck
+    const next: WallSettings = { mode: 'matching', picks: [pick(h.wall.id)] };
+    save(h.db, next);
+    nudgePensieve(h.db);
+    nudgePensieve(h.db); // coalesces
+    release();
+    const deadline = Date.now() + 5000;
+    while (storedToday(h.db)?.payload.wallFingerprint !== wallFingerprint(next) && Date.now() < deadline) await Bun.sleep(20);
+    await Bun.sleep(100); // let the lane log its outcome while the spy still holds
+    log.mockRestore();
+    expect(storedToday(h.db)!.payload.wallFingerprint).toBe(wallFingerprint(next));
+  });
+
+  test('nudge is a no-op when the lane is not running', () => {
+    const h = wallHouse();
+    nudgePensieve(h.db);
+    expect(h.fake.seen).toEqual([]);
   });
 });

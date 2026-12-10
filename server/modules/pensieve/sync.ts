@@ -8,16 +8,22 @@
  * sync replaces the stored set; a failed one leaves the last good set serving
  * with its `asOf` (C14), and it reads as `stale` once that is 45 minutes old.
  *
+ * The lane may also be nudged (`nudgePensieve`) when the wall photo sources
+ * are saved, so the stored wall pool follows the new setting without waiting
+ * for the next poll; a nudge runs one more sync once any sync in flight ends.
+ *
  * Reads never reach Immich from here. The home row, the wall and `/today`
  * render the stored set, so a slow or absent Immich cannot slow them down.
  */
 
 import type { DB } from '../../db.ts';
 import { dayOf, shiftDay, startOfDay, tz } from '../calendar/time.ts';
-import { ImmichError, immichConfig, listPeople, searchMetadataAll, timelineBuckets, type ImmichConfig, type TimelineBucket } from './immich.ts';
-import { assetPeople, rankImages, rankYear, storedItems, type PensieveStatus, type StoredItem, type StoredPerson } from './items.ts';
+import { ImmichError, immichConfig, listAlbums, listPeople, listTags, searchMetadataAll, timelineBuckets, type ImmichConfig, type TimelineBucket } from './immich.ts';
+import { assetPeople, rankImages, rankYear, YEAR_ITEMS, storedItems, type PensieveStatus, type StoredItem, type StoredPerson } from './items.ts';
 import { sweepOrphans } from './cache.ts';
 import { isPensieveDemo } from '../../demo/index.ts';
+import { eligibleImages, filtering, wallPlan, type DayMembership, type WallPlan } from './wall-filter.ts';
+import { wallFingerprint, wallSettings } from './wall-sources.ts';
 
 const syncListeners: Array<(db: DB) => void> = [];
 
@@ -37,7 +43,9 @@ export function pollMs(): number {
 }
 
 /** One day's year: every visible asset counted, `videos` of them videos, up to twelve kept to show, plus ranked Live Photos. */
-export type StoredYear = { year: number; count: number; videos: number; items: StoredItem[]; live?: StoredItem[] };
+export type StoredYear = { year: number; count: number; videos: number; items: StoredItem[]; live?: StoredItem[];
+  /** Only with a filtering wall plan: the photos the wall may show, ranked; its Live Photos; every eligible image id of the day. */
+  wall?: StoredItem[]; wallLive?: StoredItem[]; wallIds?: string[] };
 /** One year of the whole library, from Immich's month buckets (C42). */
 export type LibraryYear = { year: number; count: number };
 /**
@@ -45,7 +53,9 @@ export type LibraryYear = { year: number; count: number };
  * first. `library` rides with the day because the same bucket read finds
  * both; a set stored before it existed reads as an empty library.
  */
-export type TodayPayload = { total: number; years: StoredYear[]; library?: LibraryYear[] };
+export type TodayPayload = { total: number; years: StoredYear[]; library?: LibraryYear[];
+  /** The plan's fingerprint; present only when the wall pool was filtered. */
+  wallFingerprint?: string };
 
 type SyncRow = {
   kind: 'today' | 'people';
@@ -181,6 +191,29 @@ export function libraryYears(buckets: readonly TimelineBucket[], thisYear: numbe
 }
 
 /**
+ * Which of one day's assets the plan's albums and tags hold: one ask per id,
+ * unioned. A failed ask throws, so the sync keeps its last good set.
+ */
+export async function dayMembership(cfg: ImmichConfig, key: string, plan: WallPlan, zone = tz(), signal?: AbortSignal): Promise<DayMembership> {
+  const window = dayWindow(key, zone);
+  const ask = async (field: 'albumIds' | 'tagIds', id: string): Promise<string[]> =>
+    (await searchMetadataAll(cfg, { ...window, [field]: [id], size: DAY_SIZE }, signal))
+      .map((raw) => (raw as { id?: unknown })?.id)
+      .filter((id): id is string => typeof id === 'string');
+  const asks = [
+    ...plan.includeAlbums.map((id) => ({ side: 'included' as const, field: 'albumIds' as const, id })),
+    ...plan.includeTags.map((id) => ({ side: 'included' as const, field: 'tagIds' as const, id })),
+    ...plan.excludeAlbums.map((id) => ({ side: 'excluded' as const, field: 'albumIds' as const, id })),
+    ...plan.excludeTags.map((id) => ({ side: 'excluded' as const, field: 'tagIds' as const, id })),
+  ];
+  const found = await pooled(asks, 4, (a) => ask(a.field, a.id));
+  const included = new Set<string>();
+  const excluded = new Set<string>();
+  asks.forEach((a, i) => { for (const id of found[i]!) (a.side === 'included' ? included : excluded).add(id); });
+  return { included, excluded };
+}
+
+/**
  * Every earlier year's assets on `day` (a local date), as D1 decided, and the
  * library's whole year list from the same bucket read (C42).
  *
@@ -188,7 +221,8 @@ export function libraryYears(buckets: readonly TimelineBucket[], thisYear: numbe
  * bucket in Immich is keyed by the asset's local date, which is the date this
  * asks for.
  */
-export async function pullToday(cfg: ImmichConfig, day: string, zone = tz(), signal?: AbortSignal): Promise<TodayPayload> {
+export async function pullToday(cfg: ImmichConfig, day: string, zone = tz(), signal?: AbortSignal, plan?: WallPlan): Promise<TodayPayload> {
+  const walled = plan && filtering(plan) ? plan : null;
   const thisYear = Number(day.slice(0, 4));
   const month = day.slice(5, 7);
   const buckets = await timelineBuckets(cfg, signal);
@@ -202,10 +236,22 @@ export async function pullToday(cfg: ImmichConfig, day: string, zone = tz(), sig
     if (!items.length) return null;
     const videos = items.filter((item) => item.kind === 'video').length;
     const live = rankImages(items.filter((item) => item.kind === 'image' && Boolean(item.livePhotoVideoId))).slice(0, 24);
-    return { year, count: items.length, videos, items: rankYear(items), ...(live.length ? { live } : {}) };
+    const base: StoredYear = { year, count: items.length, videos, items: rankYear(items), ...(live.length ? { live } : {}) };
+    if (!walled) return base;
+    const eligible = eligibleImages(items, walled, await dayMembership(cfg, `${year}${day.slice(4)}`, walled, zone, signal));
+    const wallLive = rankImages(eligible.filter((item) => Boolean(item.livePhotoVideoId))).slice(0, 24);
+    return {
+      ...base,
+      wall: rankImages(eligible).slice(0, YEAR_ITEMS),
+      ...(wallLive.length ? { wallLive } : {}),
+      wallIds: eligible.map((item) => item.id),
+    };
   });
   const kept = found.filter((year): year is StoredYear => year !== null);
-  return { total: kept.reduce((sum, year) => sum + year.count, 0), years: kept, library: libraryYears(buckets, thisYear) };
+  return {
+    total: kept.reduce((sum, year) => sum + year.count, 0), years: kept, library: libraryYears(buckets, thisYear),
+    ...(walled ? { wallFingerprint: walled.fingerprint } : {}),
+  };
 }
 
 /** Named, unhidden people, in Immich's own order. */
@@ -215,7 +261,7 @@ export async function pullPeople(cfg: ImmichConfig, signal?: AbortSignal): Promi
 
 export type SyncOutcome = { result: 'dormant' | 'synced' | 'failed'; day?: string; years?: number; total?: number; people?: number; error?: string };
 
-type Runtime = { timer?: ReturnType<typeof setInterval>; flight?: Promise<SyncOutcome> };
+type Runtime = { timer?: ReturnType<typeof setInterval>; flight?: Promise<SyncOutcome>; run?: () => void; nudged?: boolean };
 const runtimes = new WeakMap<DB, Runtime>();
 function runtime(db: DB): Runtime {
   let rt = runtimes.get(db);
@@ -245,7 +291,14 @@ export function syncPensieve(db: DB, at = Date.now()): Promise<SyncOutcome> {
       recordFailure(db, 'people', error, at);
     }
     try {
-      const payload = await pullToday(cfg, day);
+      const settings = wallSettings(db);
+      let plan: WallPlan | undefined;
+      if (wallFingerprint(settings) !== 'all|') {
+        const albums = await listAlbums(cfg);
+        const tags = settings.picks.some((p) => p.kind === 'tag') ? await listTags(cfg) : null;
+        plan = wallPlan(settings, albums, tags).plan;
+      }
+      const payload = await pullToday(cfg, day, tz(), undefined, plan);
       recordGood(db, 'today', day, payload, at);
       return error
         ? { result: 'failed', day, years: payload.years.length, total: payload.total, error }
@@ -303,6 +356,7 @@ export function startPensieve(db: DB): void {
       })
       .catch(() => console.error('Pensieve poll failed'));
   };
+  rt.run = run;
   run();
   rt.timer = setInterval(run, pollMs());
   (rt.timer as unknown as { unref?: () => void }).unref?.();
@@ -314,4 +368,21 @@ export function stopPensieve(db: DB): void {
   const rt = runtime(db);
   if (rt.timer) clearInterval(rt.timer);
   rt.timer = undefined;
+  rt.run = undefined;
+}
+
+/**
+ * A settings save asks the lane for one more sync, after the one in flight
+ * (which read the old setting) settles. Several nudges share one rerun.
+ * Nothing happens unless `startPensieve`'s lane is running.
+ */
+export function nudgePensieve(db: DB): void {
+  const rt = runtime(db);
+  if (!rt.timer || !rt.run || rt.nudged) return;
+  if (!rt.flight) { rt.run(); return; }
+  rt.nudged = true;
+  void rt.flight.catch(() => undefined).finally(() => {
+    rt.nudged = false;
+    rt.run?.();
+  });
 }
