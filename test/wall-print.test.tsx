@@ -40,6 +40,11 @@ describe('the place', () => {
     expect(wallPlacesToday(['print'], null, day, undefined, undefined, PEOPLE)).toEqual(['print']);
   });
 
+  test('while the house is lost and a timer runs it steps out, as the weather does, so the timers keep their room', () => {
+    expect(headerPrintOn(['print'], headerRoom(front(1)), 'Lost the house · last heard 2:00 PM')).toBe(false);
+    expect(headerPrintOn(['print'], headerRoom(front(0)), 'Lost the house · last heard 2:00 PM')).toBe(true);
+  });
+
   test('it shares the header with no timer or one; two or more, or the quiet notice, and it steps out', () => {
     expect(headerPrintOn(['print'], headerRoom(front(0)))).toBe(true);
     expect(headerPrintOn(['print'], headerRoom(front(1)))).toBe(true);
@@ -72,9 +77,9 @@ describe('the sheet', () => {
   });
 
   test('the three answers, in words', () => {
-    expect(sheet({ open: true, step: 'sent', person: MAYA })).toContain('Maya&#x27;s day is on its way');
-    expect(sheet({ open: true, step: 'waiting', person: MAYA })).toContain('Maya&#x27;s slip is already waiting');
-    const failed = sheet({ open: true, step: 'failed', person: MAYA, reason: 'printing is asked for at the kitchen wall' });
+    expect(sheet({ open: true, step: 'sent', person: MAYA, ask: 1 })).toContain('Maya&#x27;s day is on its way');
+    expect(sheet({ open: true, step: 'waiting', person: MAYA, ask: 1 })).toContain('Maya&#x27;s slip is already waiting');
+    const failed = sheet({ open: true, step: 'failed', person: MAYA, reason: 'printing is asked for at the kitchen wall', ask: 1 });
     expect(failed).toContain('That didn&#x27;t reach the house');
     expect(failed).toContain('printing is asked for at the kitchen wall');
   });
@@ -90,7 +95,8 @@ describe('one tap, one slip', () => {
     expect(opened.send).toBeNull();
     const first = printTap(opened.state, { kind: 'pick', person: MAYA });
     expect(first.send).toEqual(MAYA);
-    expect(first.state).toEqual({ open: true, step: 'sending', person: MAYA });
+    expect(first.state).toMatchObject({ open: true, step: 'sending', person: MAYA });
+    expect(typeof first.ask).toBe('number');
     expect(printTap(first.state, { kind: 'pick', person: MAYA }).send).toBeNull();
   });
 
@@ -101,15 +107,26 @@ describe('one tap, one slip', () => {
   });
 
   test('an answer lands only on the sheet that asked', () => {
-    const sending: PrintSheetState = { open: true, step: 'sending', person: MAYA };
+    const sending: PrintSheetState = { open: true, step: 'sending', person: MAYA, ask: 7 };
     const tapped = Date.parse('2026-12-12T15:00:00Z');
-    expect(printAnswered(sending, { ok: true, job: { requested_at: '2026-12-12T15:00:00.100Z' } }, tapped)).toEqual({ open: true, step: 'sent', person: MAYA });
-    expect(printAnswered(sending, { ok: false, reason: null }, tapped)).toEqual({ open: true, step: 'failed', person: MAYA, reason: null });
-    expect(printAnswered(CLOSED, { ok: false, reason: null }, tapped)).toEqual(CLOSED);
+    expect(printAnswered(sending, { ok: true, job: { requested_at: '2026-12-12T15:00:00.100Z' } }, tapped, 7)).toEqual({ open: true, step: 'sent', person: MAYA, ask: 7 });
+    expect(printAnswered(sending, { ok: false, reason: null }, tapped, 7)).toEqual({ open: true, step: 'failed', person: MAYA, reason: null, ask: 7 });
+    expect(printAnswered(CLOSED, { ok: false, reason: null }, tapped, 7)).toEqual(CLOSED);
+  });
+
+  test('an answer to a request the sheet gave up on never lands on a newer one', () => {
+    const opened = printTap(CLOSED, { kind: 'open' }).state;
+    const alex = printTap(opened, { kind: 'pick', person: { id: 'user_alex', name: 'Alex' } });
+    const reopened = printTap(printTap(alex.state, { kind: 'close' }).state, { kind: 'open' }).state;
+    const maya = printTap(reopened, { kind: 'pick', person: MAYA });
+    expect(maya.ask).not.toBe(alex.ask);
+    const tapped = Date.parse('2026-12-12T15:00:00Z');
+    expect(printAnswered(maya.state, { ok: true, job: { requested_at: '2026-12-12T15:00:00.100Z' } }, tapped, alex.ask!)).toBe(maya.state);
+    expect(printAnswered(maya.state, { ok: false, reason: 'no' }, tapped, maya.ask!)).toEqual({ open: true, step: 'failed', person: MAYA, reason: 'no', ask: maya.ask! });
   });
 
   test('closing from any step closes', () => {
-    expect(printTap({ open: true, step: 'sent', person: MAYA }, { kind: 'close' }).state).toEqual(CLOSED);
+    expect(printTap({ open: true, step: 'sent', person: MAYA, ask: 1 }, { kind: 'close' }).state).toEqual(CLOSED);
   });
 });
 

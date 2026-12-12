@@ -62,6 +62,21 @@ describe('the row', () => {
     expect(off).toContain('aria-checked="false"');
     expect(off).toMatch(/<input[^>]*type="time"[^>]*disabled/);
   });
+  test('the time saves when the field is left, never while it is being typed', () => {
+    const element = PrinterRowView({ person: person(), open: false, busy: false, problem: null, preview: null, testNote: null, onPatch: () => {}, onToggleOpen: () => {}, onTest: () => {} });
+    const found: { type: unknown; props: Record<string, unknown> }[] = [];
+    (function walk(node: unknown): void {
+      if (Array.isArray(node)) { node.forEach(walk); return; }
+      if (!node || typeof node !== 'object' || !('props' in node)) return;
+      const el = node as { type: unknown; props: Record<string, unknown> };
+      found.push(el);
+      walk(el.props.children);
+    })(element);
+    const time = found.find((el) => el.type === 'input' && el.props.type === 'time')!;
+    expect(typeof time.props.onBlur).toBe('function');
+    expect(time.props.onChange).toBeUndefined();
+  });
+
   test('a helper that answers replaces the time field with its time', () => {
     const html = row(person({ ha_entity: 'input_datetime.maya_print', effective: { time: '06:45', from: 'home-assistant' } }));
     expect(html).not.toContain('type="time"');

@@ -9,8 +9,8 @@ export type PrintPerson = { id: string; name: string };
 export type PrintSheetState =
   | { open: false }
   | { open: true; step: 'pick' }
-  | { open: true; step: 'sending' | 'sent' | 'waiting'; person: PrintPerson }
-  | { open: true; step: 'failed'; person: PrintPerson; reason: string | null };
+  | { open: true; step: 'sending' | 'sent' | 'waiting'; person: PrintPerson; ask: number }
+  | { open: true; step: 'failed'; person: PrintPerson; reason: string | null; ask: number };
 
 export const CLOSED: PrintSheetState = Object.freeze({ open: false });
 
@@ -25,12 +25,18 @@ export const SENT_CLOSE_MS = 4_000;
 /** A job asked for more than this before the tap was already waiting (the server hands back the waiting one). */
 const ALREADY_WAITING_MS = 1_000;
 
-/** One tap: the next state, and the person to send for, if this tap sends. */
-export function printTap(state: PrintSheetState, tap: PrintTap): { state: PrintSheetState; send: PrintPerson | null } {
-  if (tap.kind === 'close') return { state: CLOSED, send: null };
-  if (tap.kind === 'open') return { state: state.open ? state : { open: true, step: 'pick' }, send: null };
-  if (!state.open || state.step !== 'pick') return { state, send: null };
-  return { state: { open: true, step: 'sending', person: tap.person }, send: tap.person };
+let asks = 0;
+
+/**
+ * One tap: the next state, and the person to send for, if this tap sends. Each send gets a fresh `ask` number, so an
+ * answer to a request the sheet gave up on (closed and picked again) is told apart from the newer one's.
+ */
+export function printTap(state: PrintSheetState, tap: PrintTap): { state: PrintSheetState; send: PrintPerson | null; ask: number | null } {
+  if (tap.kind === 'close') return { state: CLOSED, send: null, ask: null };
+  if (tap.kind === 'open') return { state: state.open ? state : { open: true, step: 'pick' }, send: null, ask: null };
+  if (!state.open || state.step !== 'pick') return { state, send: null, ask: null };
+  asks += 1;
+  return { state: { open: true, step: 'sending', person: tap.person, ask: asks }, send: tap.person, ask: asks };
 }
 
 /** A new job, or one the server already held for that person from before the tap. */
@@ -39,9 +45,9 @@ export function answerStep(tappedAt: number, requestedAt: string): 'sent' | 'wai
   return Number.isFinite(asked) && asked < tappedAt - ALREADY_WAITING_MS ? 'waiting' : 'sent';
 }
 
-/** The answer lands only on the sheet that is still waiting for it; a closed sheet stays closed. */
-export function printAnswered(state: PrintSheetState, answer: PrintAnswer, tappedAt: number): PrintSheetState {
-  if (!state.open || state.step !== 'sending') return state;
-  if (!answer.ok) return { open: true, step: 'failed', person: state.person, reason: answer.reason };
-  return { open: true, step: answerStep(tappedAt, answer.job.requested_at), person: state.person };
+/** The answer lands only on the sheet still waiting for that very request (`ask`); anything else stays as it is. */
+export function printAnswered(state: PrintSheetState, answer: PrintAnswer, tappedAt: number, ask: number): PrintSheetState {
+  if (!state.open || state.step !== 'sending' || state.ask !== ask) return state;
+  if (!answer.ok) return { open: true, step: 'failed', person: state.person, reason: answer.reason, ask };
+  return { open: true, step: answerStep(tappedAt, answer.job.requested_at), person: state.person, ask };
 }

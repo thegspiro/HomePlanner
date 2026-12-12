@@ -7,7 +7,7 @@
  * change saves on its own through the existing routes and reads the desk again, so the row always shows what the
  * server holds. The server cannot see the printer, and the words never claim it can.
  */
-import { useEffect, useRef, useState, type ChangeEvent, type FocusEvent } from 'react';
+import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
 import {
   api,
   isRefusal,
@@ -67,7 +67,9 @@ export function PrinterRowView({ person, open, busy, problem, preview, testNote,
   const fromHelper = person.enabled && person.effective?.from === 'home-assistant';
   const panelId = `pr-more-${person.user_id}`;
 
-  const saveTime = (event: ChangeEvent<HTMLInputElement> | FocusEvent<HTMLInputElement>) => {
+  // Saved when the field is left (or on Enter), never on each edit: a time field reports a whole value after every
+  // segment typed, so saving on change would save 07:03 on the way from 07:00 to 07:30.
+  const saveTime = (event: FocusEvent<HTMLInputElement>) => {
     const value = event.currentTarget.value;
     if (TIME.test(value) && value !== person.fallback_time) onPatch({ fallback_time: value });
   };
@@ -92,9 +94,9 @@ export function PrinterRowView({ person, open, busy, problem, preview, testNote,
             key={person.fallback_time}
             type="time"
             defaultValue={person.fallback_time}
-            disabled={!person.enabled || busy}
-            onChange={saveTime}
+            disabled={!person.enabled}
             onBlur={saveTime}
+            onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => { if (event.key === 'Enter') event.currentTarget.blur(); }}
           />
         </label>
       )}

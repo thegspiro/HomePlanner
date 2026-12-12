@@ -31,6 +31,8 @@ function PrintStartControl({ send }: { send: PrintSend }) {
   const [touches, setTouches] = useState(0);
   // A request on its way, set at the tap itself so a second tap before the next draw sends nothing.
   const sending = useRef(false);
+  // The request the sheet is waiting for; an answer to any other (one closed away) is dropped.
+  const current = useRef<number | null>(null);
 
   useWallHold(state.open, 'print', touches);
 
@@ -47,14 +49,17 @@ function PrintStartControl({ send }: { send: PrintSend }) {
     const step = printTap(state, input);
     setState(step.state);
     setTouches((count) => count + 1);
-    if (input.kind === 'close') sending.current = false;
+    if (input.kind === 'close') { sending.current = false; current.current = null; }
     const person = step.send;
-    if (!person) return;
+    const ask = step.ask;
+    if (!person || ask === null) return;
     sending.current = true;
+    current.current = ask;
     const tappedAt = Date.now();
     void send(person.id).then((answer) => {
+      if (current.current !== ask) return;
       sending.current = false;
-      setState((current) => printAnswered(current, answer, tappedAt));
+      setState((now) => printAnswered(now, answer, tappedAt, ask));
     });
   };
 

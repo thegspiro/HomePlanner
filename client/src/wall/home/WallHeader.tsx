@@ -18,6 +18,16 @@ export type WallHeaderProps = {
 };
 
 /**
+ * The Print button shares the header's row on the weather's terms (the daily printout spec §4): with no timer or one,
+ * it sits right after the Timer control; with two or more running, or the quiet notice standing, it steps out so the
+ * timers keep the room they were measured for. While the house is lost and a timer runs, the lost line holds THE
+ * BURROW's corner and the row is at its tightest, so it steps out then too, as the weather does.
+ */
+export function headerPrintOn(places: readonly WallPlaceId[], room: HeaderRoom, lost: string | null = null): boolean {
+  return places.includes('print') && room.weather && !(lost && room.timers);
+}
+
+/**
  * The home board's header: THE BURROW, the house's date and a large clock, in
  * the house's own zone (ISC-27). When the Burrow has not answered for five
  * minutes the line under the name says so in words (ISC-92); it clears on the
@@ -47,15 +57,6 @@ export type WallHeaderProps = {
  * from HeaderRoomGate, so the header draws again only when one of those changes
  * or its own props do.
  */
-/**
- * The Print button shares the header's row on the weather's terms (the daily printout spec §4): with no timer or one,
- * it sits right after the Timer control; with two or more running, or the quiet notice standing, it steps out so the
- * timers keep the room they were measured for.
- */
-export function headerPrintOn(places: readonly WallPlaceId[], room: HeaderRoom): boolean {
-  return places.includes('print') && room.weather;
-}
-
 export function WallHeader(props: WallHeaderProps) {
   return <HeaderRoomGate><WallHeaderRow {...props} /></HeaderRoomGate>;
 }
@@ -76,7 +77,7 @@ function WallHeaderRow({ now, lost, weather, places = [] }: WallHeaderProps) {
       </div>
       {timers ? <TimerPills /> : null}
       {places.includes('timer') ? <div className="wall-place" data-place="timer"><TimerControl /></div> : null}
-      {headerPrintOn(places, room) ? <div className="wall-place" data-place="print"><PrintControl /></div> : null}
+      {headerPrintOn(places, room, lost) ? <div className="wall-place" data-place="print"><PrintControl /></div> : null}
       {weatherOn ? <div className="wall-place" data-place="weather"><HeaderWeather weather={weather} now={now} /></div> : null}
       <div className="wall-when">
         {dateUnder ? null : <div className="wall-date">{timers ? houseShortDate(now) : clock.date}</div>}
