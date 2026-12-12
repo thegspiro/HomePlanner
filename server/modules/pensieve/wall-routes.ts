@@ -117,16 +117,18 @@ export const ROUTES: Route[] = [
     const savedNow = () => new Map(wallSettings(ctx.db).picks.map(p => [slot(p), p]));
     const fresh = asked.picks.filter(p => !savedNow().has(slot(p)));
     // Settings that filter need an Immich that honours albumIds and tagIds; an older one would make every sync
-    // refuse. When the version is known to be too old only unfiltered settings (whole library, no Keep off) save.
+    // refuse. When the version is known to be too old nothing may filter more than before: no new pick and no
+    // switch to matching. Removing picks and going back to the whole library always save, one step at a time.
     const filters = wallFingerprint(asked) !== 'all|';
+    const widens = fresh.length > 0 || (asked.mode === 'matching' && wallSettings(ctx.db).mode !== 'matching');
     let lists: Lists | null = null;
-    if (filters || fresh.some(p => p.kind !== 'person')) {
+    if ((filters && widens) || fresh.some(p => p.kind !== 'person')) {
       lists = await liveLists(ctx.req.signal);
       if (!lists && fresh.some(p => p.kind !== 'person')) {
         throw badRequest("Immich can't be reached, so new albums and tags can't be added right now. You can still switch modes or remove picks.");
       }
-      if (lists && filters && !lists.supported) {
-        throw badRequest('Choosing photos for the wall needs Immich 1.135 or newer. Until then the wall can only show the whole library, with nothing kept off.');
+      if (lists && filters && widens && !lists.supported) {
+        throw badRequest('Choosing photos for the wall needs Immich 1.135 or newer. You can still remove picks and go back to the whole library.');
       }
     }
     const known = people(ctx.db, parent);

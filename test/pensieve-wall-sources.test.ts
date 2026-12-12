@@ -678,25 +678,34 @@ describe('wall photo sources: the parents\' page', () => {
     expect((await h.call('Alex')).body).toMatchObject({ immich: 'offline', filterSupported: null });
   });
 
-  test('on an Immich older than 1.135 only unfiltered settings save; away, a mode switch still saves', async () => {
+  test('on an Immich older than 1.135 nothing new may filter, but removing picks and going back always save', async () => {
     const h = await parentsApp();
-    save(h.db, { mode: 'all', picks: [pick(h.wall.id, { role: 'exclude', name: 'Wall' }), pick(h.family.id, { kind: 'tag', role: 'exclude', name: 'Family' })] });
+    save(h.db, { mode: 'matching', picks: [pick(h.wall.id, { role: 'exclude', name: 'Wall' }), pick(h.family.id, { kind: 'tag', role: 'exclude', name: 'Family' })] });
     h.version({ major: 1, minor: 134, patch: 0 });
     const before = h.rows();
+    const kept = [ask('album', h.wall.id, 'exclude'), ask('tag', h.family.id, 'exclude')];
     for (const body of [
-      { mode: 'matching', picks: [] },
-      { mode: 'matching', picks: [ask('person', PEOPLE.maya.id)] },
-      { mode: 'all', picks: [ask('album', h.wall.id, 'exclude')] },
+      { mode: 'matching', picks: [...kept, ask('person', PEOPLE.maya.id)] },
+      { mode: 'matching', picks: [...kept, ask('album', h.notWall.id, 'exclude')] },
     ]) {
       const res = await h.put(body);
       expect(res.status, JSON.stringify(body)).toBe(400);
       expect(res.body.message).toContain('needs Immich 1.135 or newer');
     }
     expect(h.rows()).toEqual(before);
-    // Back to the whole library with nothing kept off: the way out stays open.
+    // The page's own steps, one at a time: back to the whole library with the Keep off picks still saved...
+    expect((await h.put({ mode: 'all', picks: kept })).status).toBe(200);
+    // ...not back to matching from there...
+    expect((await h.put({ mode: 'matching', picks: kept })).status).toBe(400);
+    // ...then each Keep off pick removed.
+    expect((await h.put({ mode: 'all', picks: [kept[0]] })).status).toBe(200);
     expect((await h.put({ mode: 'all', picks: [] })).status).toBe(200);
     expect(wallFingerprint(wallSettings(h.db))).toBe('all|');
+    // Removing a pick while still matching saves too.
+    save(h.db, { mode: 'matching', picks: [pick(h.wall.id, { role: 'exclude', name: 'Wall' })] });
+    expect((await h.put({ mode: 'matching', picks: [] })).status).toBe(200);
     // Immich away: the version is unknown, so a mode switch is not refused for it.
+    save(h.db, { mode: 'all', picks: [] });
     h.offline(true);
     expect((await h.put({ mode: 'matching', picks: [] })).status).toBe(200);
     expect(wallSettings(h.db).mode).toBe('matching');

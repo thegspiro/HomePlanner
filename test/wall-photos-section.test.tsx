@@ -110,6 +110,14 @@ describe('renders the approved states', () => {
     expect(view(page())).not.toMatch(/<button[^>]*class="wp-mode"[^>]*disabled/);
   });
 
+  test('an Immich older than 1.135 while matching with a Keep off pick: Whole library and Remove stay usable', () => {
+    const html = view(page({ filterSupported: false, mode: 'matching', picks: [row(pick('album', 'exclude', 'a1'), 'Screenshots')] }));
+    expect(html).toMatch(/<button[^>]*class="wp-mode"[^>]*aria-pressed="false"[^>]*>Whole library</);
+    expect(html).not.toMatch(/<button[^>]*class="wp-mode"[^>]*disabled[^>]*>Whole library</);
+    expect(html).toContain('aria-label="Remove Screenshots"');
+    expect(html).not.toMatch(/<button[^>]*class="wp-rm"[^>]*disabled/);
+  });
+
   test('not connected: a short line, and nothing can be edited', () => {
     const html = view(page({ immich: 'not_connected', albums: null, tags: null, tagsSupported: null, people: [] }));
     expect(html).toContain('Immich is not connected.');
