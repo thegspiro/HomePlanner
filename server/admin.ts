@@ -476,6 +476,7 @@ export async function printerOverview(db: DB, readHelper: HelperReader = homeAss
       return {
         user_id: u.id,
         name: u.name,
+        glyph: u.glyph,
         enabled: s?.enabled ?? false,
         fallback_time: s?.fallback_time ?? DEFAULT_PRINT_TIME,
         ha_entity: s?.ha_entity ?? null,

@@ -1,0 +1,142 @@
+/* ============================================================
+   THE KEEPER'S DESK — the daily printout (PrinterKeeper.tsx).
+   Tokens only; nothing transitions a colour. The section head and
+   intro sit on the ground and take the --on-* inks; everything inside
+   the card takes the --ink* inks.
+   ============================================================ */
+
+.pr-head-pill {
+  flex: 0 0 auto;
+  align-self: end;
+  padding: 4px 10px;
+  border: 1px solid var(--on-bg-3);
+  border-radius: var(--radius-pill);
+  color: var(--on-bg-2);
+  font: 11px/1.4 var(--display);
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+.pr-head-pill[data-waiting='true'] { border-color: var(--on-accent); color: var(--on-accent); }
+.pr-intro { margin: 0; max-width: 760px; color: var(--on-bg-2); font-size: 14px; line-height: 1.5; }
+
+.pr-rows { gap: 0; padding: 4px var(--card-padding); }
+.pr-row {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) 150px auto auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 68px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+.pr-row:last-child { border-bottom: 0; }
+.pr-row .ad-person-copy small.pr-warn { color: var(--gold-ink); }
+
+.pr-sr {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap;
+}
+.pr-time input {
+  width: 100%;
+  min-height: var(--tap-target);
+  padding: 8px 10px;
+  background-color: var(--surface-2);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+  font: 16px var(--body);
+}
+.pr-time input:disabled {
+  background-color: var(--disabled-bg);
+  border: 1px dashed var(--disabled-line);
+  color: var(--disabled-ink);
+}
+.pr-ha { display: grid; gap: 2px; color: var(--ink); font: 16px var(--body); }
+.pr-ha small { color: var(--accent-2); font: 11px var(--display); letter-spacing: .12em; text-transform: uppercase; }
+
+.pr-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: var(--tap-target);
+  min-height: var(--tap-target);
+  padding: 0 6px;
+  background-color: transparent;
+  border: 0;
+  color: var(--ink-2);
+  font: 12px var(--display);
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.pr-track {
+  position: relative;
+  width: 46px;
+  height: 26px;
+  flex: none;
+  background-color: var(--surface-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+}
+.pr-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 20px;
+  height: 20px;
+  background-color: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 50%;
+}
+.pr-switch[aria-checked='true'] { color: var(--accent-2); }
+.pr-switch[aria-checked='true'] .pr-track { background-color: var(--accent-2); border-color: var(--accent-2); }
+.pr-switch[aria-checked='true'] .pr-knob { left: 22px; }
+.pr-switch:focus-visible, .pr-chip:focus-visible { outline: 3px solid var(--accent-ink); outline-offset: 3px; }
+
+.pr-problem { grid-column: 2 / -1; margin: 0; color: var(--accent-ink); font-size: 13px; }
+
+.pr-panel {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 260px;
+  gap: 18px;
+  margin: 4px 0 6px;
+  padding: 14px;
+  background-color: var(--surface-2);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+}
+.pr-panel-settings, .pr-panel-slip { display: grid; gap: 14px; align-content: start; }
+.pr-panel-slip { gap: 6px; }
+.pr-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.pr-chip {
+  min-height: var(--tap-target);
+  padding: 8px 14px;
+  background-color: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  color: var(--ink-2);
+  font: 13px var(--display);
+  letter-spacing: .08em;
+  cursor: pointer;
+}
+.pr-chip[aria-pressed='true'] { background-color: var(--accent-2); border-color: var(--accent-2); color: var(--surface); }
+.pr-test-note { color: var(--accent-2); font-size: 13px; }
+.pr-slip {
+  margin: 0;
+  padding: 12px 10px;
+  overflow-x: auto;
+  background-color: var(--surface);
+  border: 1px dashed var(--line);
+  color: var(--ink);
+  font: 11.5px/1.35 ui-monospace, Menlo, monospace;
+  white-space: pre;
+}
+
+@media (max-width: 600px) {
+  .pr-row { grid-template-columns: 38px minmax(0, 1fr) auto; }
+  .pr-row .pr-more { grid-column: 3; grid-row: 1; justify-self: end; }
+  .pr-row .pr-time { grid-column: 2; }
+  .pr-row .pr-switch { grid-column: 3; justify-self: end; }
+  .pr-panel { grid-template-columns: minmax(0, 1fr); }
+}

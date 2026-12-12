@@ -306,6 +306,7 @@ describe('the Keeper\'s routes', () => {
     expect(of(SAM).effective).toEqual({ time: '06:30', from: 'fallback' });
     expect(of(NORA).effective).toBeNull();
     expect(of(NORA).fallback_time).toBe('06:00');
+    expect(typeof of(ALEX).glyph).toBe('string');
   });
 
   test('a member cannot reach them', async () => {
