@@ -11,7 +11,7 @@ import { helperPatch, personSummary, PrinterRowView, toggleSection } from '../cl
 
 const person = (over: Partial<AdminPrinterPerson> = {}): AdminPrinterPerson => ({
   user_id: 'user_maya', name: 'Maya', glyph: '🦊', enabled: true, fallback_time: '07:00', ha_entity: null,
-  sections: ['weather', 'calendar', 'tasks'], effective: { time: '07:00', from: 'fallback' }, ...over,
+  sections: ['weather', 'calendar', 'tasks'], effective: { time: '07:00', from: 'fallback' }, saved: true, ...over,
 });
 
 const row = (p: AdminPrinterPerson) => renderToStaticMarkup(createElement(PrinterRowView, {
@@ -77,9 +77,9 @@ describe('the row', () => {
     expect(time.props.onChange).toBeUndefined();
   });
 
-  test('an edit other than the switch keeps the person on or off as the row shows them', () => {
+  const editsOf = (p: AdminPrinterPerson) => {
     const sent: unknown[] = [];
-    const element = PrinterRowView({ person: person({ enabled: false, effective: null }), open: true, busy: false, problem: null, preview: null, testNote: null, onPatch: (p) => sent.push(p), onToggleOpen: () => {}, onTest: () => {} });
+    const element = PrinterRowView({ person: p, open: true, busy: false, problem: null, preview: null, testNote: null, onPatch: (patch) => sent.push(patch), onToggleOpen: () => {}, onTest: () => {} });
     const found: { type: unknown; props: Record<string, any> }[] = [];
     (function walk(node: unknown): void {
       if (Array.isArray(node)) { node.forEach(walk); return; }
@@ -91,10 +91,22 @@ describe('the row', () => {
     found.find((el) => el.props.className === 'pr-chip' && el.props.children === 'Weather')!.props.onClick();
     found.find((el) => el.type === 'input' && el.props.type !== 'time')!.props.onBlur({ currentTarget: { value: 'input_datetime.maya_print' } });
     found.find((el) => el.type === 'input' && el.props.type === 'time')!.props.onBlur({ currentTarget: { value: '07:15' } });
-    expect(sent).toEqual([
+    return sent;
+  };
+
+  test('a first edit for someone never saved keeps them off', () => {
+    expect(editsOf(person({ enabled: false, effective: null, saved: false }))).toEqual([
       { sections: ['calendar', 'tasks'], enabled: false },
       { ha_entity: 'input_datetime.maya_print', enabled: false },
       { fallback_time: '07:15', enabled: false },
+    ]);
+  });
+
+  test('an edit for someone saved sends only what changed, so it cannot undo a switch made elsewhere', () => {
+    expect(editsOf(person({ enabled: false, effective: null }))).toEqual([
+      { sections: ['calendar', 'tasks'] },
+      { ha_entity: 'input_datetime.maya_print' },
+      { fallback_time: '07:15' },
     ]);
   });
 

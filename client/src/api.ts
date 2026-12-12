@@ -60,6 +60,8 @@ export type AdminPrinterPerson = {
   sections: PrintSection[];
   /** The time the slip prints at today and where it came from; null while the person is off. */
   effective: { time: string; from: 'home-assistant' | 'fallback' } | null;
+  /** Whether the person has settings of their own yet; their first save makes them, switched on unless told otherwise. */
+  saved: boolean;
 };
 export type AdminPrinter = { zone: string; pending: number; people: AdminPrinterPerson[] };
 export type AdminPrinterPatch = Partial<{ enabled: boolean; fallback_time: string; ha_entity: string; sections: PrintSection[] }>;

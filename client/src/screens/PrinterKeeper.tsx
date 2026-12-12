@@ -66,10 +66,9 @@ export function PrinterRowView({ person, open, busy, problem, preview, testNote,
   const summary = personSummary(person);
   const fromHelper = person.enabled && person.effective?.from === 'home-assistant';
   const panelId = `pr-more-${person.user_id}`;
-  // Every edit but the switch carries the on/off the row shows: a person never set up has no settings row yet, and the
-  // server's first row for them is on, so a first edit to their sections, helper or time would otherwise turn on a
-  // slip the desk showed as off.
-  const edit = (change: AdminPrinterPatch) => onPatch({ ...change, enabled: person.enabled });
+  // Someone never saved gets a row on their first save, and a new row starts on: say they are off with that save.
+  // Anyone saved sends only what changed, so a stale view cannot undo a switch made in another tab.
+  const edit = (change: AdminPrinterPatch) => onPatch(person.saved ? change : { ...change, enabled: person.enabled });
 
   // Saved when the field is left (or on Enter), never on each edit: a time field reports a whole value after every
   // segment typed, so saving on change would save 07:03 on the way from 07:00 to 07:30.

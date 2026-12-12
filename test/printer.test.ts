@@ -307,6 +307,8 @@ describe('the Keeper\'s routes', () => {
     expect(of(NORA).effective).toBeNull();
     expect(of(NORA).fallback_time).toBe('06:00');
     expect(typeof of(ALEX).glyph).toBe('string');
+    expect(of(NORA).saved).toBe(true);
+    expect(overview.people.filter((p) => ![ALEX, SAM, NORA].includes(p.user_id)).every((p) => p.saved === false)).toBe(true);
   });
 
   test('a member cannot reach them', async () => {

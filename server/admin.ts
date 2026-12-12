@@ -464,7 +464,8 @@ function illuminatorSettings(db: DB, actor: Actor) {
 /**
  * Everyone who could get a printout (not guests), with their settings or the defaults, the queue's length, the house
  * zone their times are in, and each person's time right now (`effective`): their Home Assistant helper's while it
- * answers, else their fallback; null while they are off.
+ * answers, else their fallback; null while they are off. `saved` says whether the person has settings of their own
+ * yet: until they do, the first save makes their row, which starts on.
  */
 export async function printerOverview(db: DB, readHelper: HelperReader = homeAssistantHelper) {
   const settings = new Map(printPeople(db).map((p) => [p.user_id, p]));
@@ -482,6 +483,7 @@ export async function printerOverview(db: DB, readHelper: HelperReader = homeAss
         ha_entity: s?.ha_entity ?? null,
         sections: s?.sections ?? [...DEFAULT_SECTIONS],
         effective: times.get(u.id) ?? null,
+        saved: s !== undefined,
       };
     });
   return { zone: tz(), people, pending: pendingJobs(db).length };
