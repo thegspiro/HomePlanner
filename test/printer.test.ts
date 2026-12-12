@@ -91,6 +91,27 @@ describe('the receipt', () => {
     for (const line of text.split('\n')) expect(line.length).toBeLessThanOrEqual(RECEIPT_COLUMNS);
   });
 
+  test('tasks across parts print under part headings, in part order', () => {
+    const tasks: SheetData['tasks'] = [
+      { name: 'Read', done: false, part: 'evening' },
+      { name: 'Make the bed', done: true, part: 'morning' },
+      { name: 'Feed the dogs', done: false },
+    ];
+    const lines = receiptText(dailySheet({ ...SAMPLE, tasks }, ['tasks'])).split('\n');
+    const start = lines.indexOf('TASKS');
+    expect(lines.slice(start, start + 7)).toEqual([
+      'TASKS', ' Morning', ' [x] Make the bed', ' Evening', ' [ ] Read', ' Anytime', ' [ ] Feed the dogs',
+    ]);
+    for (const line of lines) expect(line.length).toBeLessThanOrEqual(RECEIPT_COLUMNS);
+  });
+
+  test('tasks in a single part print with no heading', () => {
+    const tasks: SheetData['tasks'] = [{ name: 'Make the bed', done: false, part: 'morning' }, { name: 'Brush teeth', done: false, part: 'morning' }];
+    const lines = receiptText(dailySheet({ ...SAMPLE, tasks }, ['tasks'])).split('\n');
+    expect(lines).not.toContain(' Morning');
+    expect(lines).toContain(' [ ] Make the bed');
+  });
+
   test('sections print only when chosen, in the chosen order', () => {
     const text = receiptText(dailySheet(SAMPLE, ['tasks', 'weather']));
     expect(text).not.toContain('CALENDAR');
