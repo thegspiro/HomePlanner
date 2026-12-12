@@ -392,7 +392,7 @@ describe('the weather steps out of the header for the timers (the rule agreed wi
   test('the places sheet: the header\'s gap only while a place is in its row, so a weather that stepped out leaves no gap', () => {
     const css = source('client/src/wall/wall-places.css').replace(/\/\*[\s\S]*?\*\//g, '');
     const gaps = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].filter((m) => /\.wall-header/.test(m[1]!) && /\bgap:/.test(m[2]!)).map((m) => m[1]!.trim());
-    expect(gaps).toEqual(['.wall:is([data-places~="weather"], [data-places~="timer"]) .wall-header:has(> .wall-place)']);
+    expect(gaps).toEqual(['.wall:is([data-places~="weather"], [data-places~="timer"], [data-places~="print"]) .wall-header:has(> .wall-place)']);
   });
 
   test('a second ticking by draws the gate, never the header; the header draws again only when its room changes', async () => {

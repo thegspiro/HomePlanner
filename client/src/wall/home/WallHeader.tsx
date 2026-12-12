@@ -4,8 +4,9 @@ import { houseShortDate } from '../timers/model.ts';
 import { TimerPills } from '../timers/Timers.tsx';
 import type { WallPlaceId } from './places.ts';
 import { HeaderWeather } from '../weather/HeaderWeather.tsx';
-import { HeaderRoomGate, useHeaderRoom } from '../weather/HeaderRoom.tsx';
+import { HeaderRoomGate, useHeaderRoom, type HeaderRoom } from '../weather/HeaderRoom.tsx';
 import { TimerControl } from '../timer-start/TimerControl.tsx';
+import { PrintControl } from '../print/PrintControl.tsx';
 
 export type WallHeaderProps = {
   now: Date;
@@ -46,6 +47,15 @@ export type WallHeaderProps = {
  * from HeaderRoomGate, so the header draws again only when one of those changes
  * or its own props do.
  */
+/**
+ * The Print button shares the header's row on the weather's terms (the daily printout spec §4): with no timer or one,
+ * it sits right after the Timer control; with two or more running, or the quiet notice standing, it steps out so the
+ * timers keep the room they were measured for.
+ */
+export function headerPrintOn(places: readonly WallPlaceId[], room: HeaderRoom): boolean {
+  return places.includes('print') && room.weather;
+}
+
 export function WallHeader(props: WallHeaderProps) {
   return <HeaderRoomGate><WallHeaderRow {...props} /></HeaderRoomGate>;
 }
@@ -66,6 +76,7 @@ function WallHeaderRow({ now, lost, weather, places = [] }: WallHeaderProps) {
       </div>
       {timers ? <TimerPills /> : null}
       {places.includes('timer') ? <div className="wall-place" data-place="timer"><TimerControl /></div> : null}
+      {headerPrintOn(places, room) ? <div className="wall-place" data-place="print"><PrintControl /></div> : null}
       {weatherOn ? <div className="wall-place" data-place="weather"><HeaderWeather weather={weather} now={now} /></div> : null}
       <div className="wall-when">
         {dateUnder ? null : <div className="wall-date">{timers ? houseShortDate(now) : clock.date}</div>}
