@@ -143,7 +143,7 @@ export function PrinterRowView({ person, open, busy, problem, preview, testNote,
               <input
                 key={person.ha_entity ?? ''}
                 defaultValue={person.ha_entity ?? ''}
-                placeholder="input_datetime.maya_print"
+                placeholder="input_datetime.print_time"
                 spellCheck={false}
                 autoCapitalize="off"
                 disabled={busy}
