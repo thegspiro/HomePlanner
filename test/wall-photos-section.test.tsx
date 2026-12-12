@@ -9,9 +9,10 @@ import { join } from 'node:path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
-  READY, PHOTOS_PATH, WallPhotosView, sectionNotice, sentBody, togglePick,
+  READY, PHOTOS_PATH, addingAfterMode, saveProblem, WallPhotosView, sectionNotice, sentBody, togglePick,
   type SentPick, type WallSourcesPage,
 } from '../client/src/screens/wall-settings/WallPhotosSection.tsx';
+import { createAnswerOrder } from '../client/src/answer-order.ts';
 import { WALL_SETTINGS_SECTIONS, wallSettingsPage } from '../client/src/screens/wall-settings/sections.ts';
 
 const pick = (kind: SentPick['kind'], role: SentPick['role'], id: string): SentPick => ({ server: 'primary', kind, role, id });
@@ -127,5 +128,28 @@ describe('where the section lives', () => {
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
     expect(css).not.toMatch(/transition:[^;]*background/);
     expect(css).not.toContain('overflow-x: hidden');
+  });
+});
+
+describe('edge states', () => {
+  test('offline with matching and no include picks says both lines', () => {
+    const html = view(page({ immich: 'offline', albums: null, tags: null, tagsSupported: null, people: [] }));
+    expect(html).toContain('Immich isn&#x27;t answering right now.');
+    expect(html).toContain('Nothing is chosen, so the wall shows no photos.');
+  });
+
+  test('a mode switch closes the open Add list', () => {
+    expect(addingAfterMode({ kind: 'album', role: 'include' })).toBeNull();
+  });
+
+  test('a stale failed save says nothing; the newest failed save does', () => {
+    const order = createAnswerOrder();
+    const older = order.ask();
+    const newer = order.ask();
+    // a newer save's answer is shown first; the older one then fails late
+    expect(order.show(newer)).toBe(true);
+    expect(saveProblem(order, older, new Error('old'))).toBeNull();
+    const latest = order.ask();
+    expect(saveProblem(order, latest, new Error('new'))).toBe('new');
   });
 });

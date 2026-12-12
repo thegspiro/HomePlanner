@@ -61,12 +61,26 @@ export function sentBody(mode: Mode, picks: readonly SentPick[]): { mode: Mode; 
   return { mode, picks: picks.map(sentPick) };
 }
 
-/** The state line the mockup draws above the cards, or null when there is none. */
+export const NOTHING_CHOSEN = 'Nothing is chosen, so the wall shows no photos.';
+
+/** Matching with nothing to show: the wall really shows no photos, whether or not Immich answers. */
+export function nothingChosen(mode: Mode, picks: readonly SentPick[]): boolean {
+  return mode === 'matching' && !picks.some((p) => p.role === 'include');
+}
+
+/** The state line the mockup draws above the cards (Immich's own state first), or null when there is none. */
 export function sectionNotice(page: WallSourcesPage, mode: Mode, picks: readonly SentPick[]): string | null {
   if (page.immich === 'not_connected') return 'Immich is not connected.';
   if (page.immich === 'offline') return "Immich isn't answering right now.";
-  if (mode === 'matching' && !picks.some((p) => p.role === 'include')) return 'Nothing is chosen, so the wall shows no photos.';
-  return null;
+  return nothingChosen(mode, picks) ? NOTHING_CHOSEN : null;
+}
+
+/** A switch of mode closes any open Add list, so one opened under Show does not come back later. */
+export const addingAfterMode = (_adding: Adding): Adding => null;
+
+/** The words for a failed save, or null when a newer request has since been asked and this one no longer speaks for the screen. */
+export function saveProblem(order: AnswerOrder, asked: number, error: unknown): string | null {
+  return order.current(asked) ? failure(error) : null;
 }
 
 export type Adding = { kind: PickKind; role: PickRole } | null;
@@ -138,7 +152,7 @@ export function WallPhotosView(props: WallPhotosViewProps) {
   const { page, problem, busy, onMode, onBack } = props;
   const notice = sectionNotice(page, page.mode, page.picks);
   const banner = notice !== null && page.immich !== 'ok';
-  const hint = notice !== null && page.immich === 'ok';
+  const hint = nothingChosen(page.mode, page.picks);
   const locked = page.immich === 'not_connected';
   const modes: [Mode, string][] = [['all', 'Whole library'], ['matching', 'Only matching photos']];
   return (
@@ -160,7 +174,7 @@ export function WallPhotosView(props: WallPhotosViewProps) {
       {page.mode === 'matching' ? (
         <div className="wp-card">
           <h2>Show on the wall</h2>
-          {hint ? <p className="wp-hint">{notice}</p> : null}
+          {hint ? <p className="wp-hint">{NOTHING_CHOSEN}</p> : null}
           <Group kind="album" role="include" props={props} />
           <Group kind="tag" role="include" props={props} />
           <Group kind="person" role="include" props={props} />
@@ -204,7 +218,8 @@ export function WallPhotosSection({ go }: WallSettingsSectionProps) {
       const answer = await call<WallSourcesPage>(PHOTOS_PATH, { method: 'PUT', body: JSON.stringify(sentBody(mode, picks)) });
       if (order.show(asked)) setPage(answer);
     } catch (error) {
-      setProblem(failure(error));
+      const words = saveProblem(order, asked, error);
+      if (words !== null) setProblem(words);
     } finally {
       setBusy(false);
     }
@@ -228,7 +243,7 @@ export function WallPhotosSection({ go }: WallSettingsSectionProps) {
       problem={problem}
       busy={busy}
       adding={adding}
-      onMode={(mode) => void save(mode, page.picks)}
+      onMode={(mode) => { setAdding(addingAfterMode(adding)); void save(mode, page.picks); }}
       onAdding={setAdding}
       onPick={(pick) => { setAdding(null); void save(page.mode, togglePick(page.picks, pick)); }}
       onRemove={(pick) => void save(page.mode, page.picks.filter((p) => !(p.kind === pick.kind && p.id === pick.id && p.role === pick.role)))}
