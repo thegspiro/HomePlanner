@@ -509,8 +509,10 @@ export async function wallDayView(db: DB, rawYear: unknown, at: number): Promise
   // A filtering plan names every eligible photo of the day; nothing else of a whole-day read may reach the wall.
   const allowed = wallAllowed(stored.payload, year);
   const names = mappedNames(db, null);
+  // A kept list is checked again on every answer: a sync under the same plan can still move a photo out of the
+  // eligible set (it was added to a Keep off album), and the photo must leave the wall then, not when the list ages.
   const answer = (status: PensieveStatus, items: readonly StoredItem[]): PensieveWallYearDay => ({
-    status, date: stored.day, year, ago: held.ago, items: items.map((item) => wallPhoto(item, names)),
+    status, date: stored.day, year, ago: held.ago, items: items.filter((item) => !allowed || allowed.has(item.id)).map((item) => wallPhoto(item, names)),
   });
   const kept = days.years.get(year);
   if (kept && at - kept.at < WALL_DAY_MS) return answer('ok', kept.items);
@@ -561,6 +563,9 @@ export async function wallDayHolds(db: DB, id: string, at: number): Promise<bool
   if (!stored || !held || held.day !== wallDayKey(stored)) return false;
   for (const [year, kept] of held.years) {
     if (!kept.items.some((item) => item.id === id)) continue;
+    // The eligible set the current sync stored, not the one the list was kept under.
+    const allowed = wallAllowed(stored.payload, year);
+    if (allowed && !allowed.has(id)) return false;
     if (at - kept.at < WALL_DAY_MS) return stored.years.some((one) => one.year === year && one.items.some((item) => item.kind === 'image'));
     try {
       return (await wallDayView(db, String(year), at)).items.some((item) => item.id === id);

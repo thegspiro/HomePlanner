@@ -136,11 +136,12 @@ export function localToday(ms = Date.now()): string {
   return dayOf(ms, ZONE);
 }
 
-export type FakeAlbum = { id: string; albumName: string; assetIds: string[] };
+/** `shared`: shared with the key's user by someone else, so Immich 1.x lists it only under `?shared=true`. */
+export type FakeAlbum = { id: string; albumName: string; assetIds: string[]; shared?: boolean };
 export type FakeTag = { id: string; name: string; value: string; parentId?: string | null; assetIds: string[] };
 
 type Options = {
-  key: string; assets: FakeAsset[]; people?: FakePerson[]; albums?: FakeAlbum[]; tags?: FakeTag[]; version?: { major: number; minor: number; patch: number }; smart?: Record<string, string[]>; fail?: (path: string, body: unknown) => Response | null | Promise<Response | null>;
+  key: string; assets: FakeAsset[]; people?: FakePerson[]; albums?: FakeAlbum[]; tags?: FakeTag[]; version?: { major: number; minor: number; patch: number }; smart?: Record<string, string[]>; fail?: (path: string, body: unknown, search: string) => Response | null | Promise<Response | null>;
 };
 
 function visibleRow(a: FakeAsset, withPeople: boolean, withExif: boolean) {
@@ -167,7 +168,7 @@ export function fakeImmich(options: Options) {
       if (req.method === 'POST') body = await req.json().catch(() => null);
       seen.push({ method: req.method, path: url.pathname, search: url.search, key: req.headers.get('x-api-key'), range: req.headers.get('range'), body, url: req.url });
       if (req.headers.get('x-api-key') !== options.key) return Response.json({ message: 'Invalid API key' }, { status: 401 });
-      const failed = await options.fail?.(url.pathname, body);
+      const failed = await options.fail?.(url.pathname, body, url.search);
       if (failed) return failed;
       const path = url.pathname;
       let m: RegExpExecArray | null;
@@ -218,7 +219,9 @@ export function fakeImmich(options: Options) {
         return Response.json({ assets: { items, nextPage: null } });
       }
       if (req.method === 'GET' && path === '/api/albums') {
-        return Response.json((options.albums ?? []).map((a) => ({ id: a.id, albumName: a.albumName, assetCount: a.assetIds.length })));
+        // As Immich 1.x: the plain ask lists owned albums only; `shared=true` lists the shared ones.
+        const sharedAsk = url.searchParams.get('shared') === 'true';
+        return Response.json((options.albums ?? []).filter((a) => !!a.shared === sharedAsk).map((a) => ({ id: a.id, albumName: a.albumName, assetCount: a.assetIds.length })));
       }
       if (req.method === 'GET' && path === '/api/tags') {
         return Response.json((options.tags ?? []).map((t) => ({ id: t.id, name: t.name, value: t.value, parentId: t.parentId ?? null })));

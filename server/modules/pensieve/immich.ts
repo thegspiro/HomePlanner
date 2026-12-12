@@ -235,15 +235,30 @@ export async function serverVersion(cfg: ImmichConfig, signal?: AbortSignal): Pr
 export type ImmichAlbum = { id: string; name: string; assetCount: number };
 export type ImmichTag = { id: string; name: string; value: string; parentId: string | null };
 
-/** Every album the key can see; entries without a UUID or a name are dropped. */
+/**
+ * Every album the key can see: its own and the ones shared with it. An older
+ * Immich (1.135 among them) answers a plain `GET /albums` with owned albums
+ * only, so the shared ones are asked for apart (`shared=true`) and merged by
+ * id. A newer Immich lists both to the plain ask; should it refuse the old
+ * filter (a 400), the plain answer already holds them. Entries without a
+ * UUID or a name are dropped.
+ */
 export async function listAlbums(cfg: ImmichConfig, signal?: AbortSignal): Promise<ImmichAlbum[]> {
-  const value = await readJson(cfg, { method: 'GET', path: '/albums' }, signal);
-  if (!Array.isArray(value)) throw new ImmichError(200, 'Immich sent an albums answer that is not a list');
+  const [owned, shared] = await Promise.all([
+    readJson(cfg, { method: 'GET', path: '/albums' }, signal),
+    readJson(cfg, { method: 'GET', path: '/albums?shared=true' }, signal).catch((error: unknown) => {
+      if (error instanceof ImmichError && error.status === 400) return [];
+      throw error;
+    }),
+  ]);
+  if (!Array.isArray(owned) || !Array.isArray(shared)) throw new ImmichError(200, 'Immich sent an albums answer that is not a list');
   const out: ImmichAlbum[] = [];
-  for (const raw of value as Record<string, unknown>[]) {
+  const seen = new Set<string>();
+  for (const raw of [...owned, ...shared] as Record<string, unknown>[]) {
     const id = uuid(raw?.id);
     const name = text(raw?.albumName);
-    if (!id || !name) continue;
+    if (!id || !name || seen.has(id)) continue;
+    seen.add(id);
     const count = raw.assetCount;
     out.push({ id, name, assetCount: typeof count === 'number' && Number.isFinite(count) && count > 0 ? Math.floor(count) : 0 });
   }

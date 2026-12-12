@@ -173,7 +173,7 @@ export function WallPhotosView(props: WallPhotosViewProps) {
         <h2>Which photos</h2>
         <div className="wp-modes">
           {modes.map(([mode, words]) => (
-            <button key={mode} type="button" className="wp-mode" aria-pressed={page.mode === mode} disabled={busy || locked} onClick={() => { if (page.mode !== mode) onMode(mode); }}>{words}</button>
+            <button key={mode} type="button" className="wp-mode" aria-pressed={page.mode === mode} disabled={busy || locked || (mode === 'matching' && page.filterSupported === false)} onClick={() => { if (page.mode !== mode) onMode(mode); }}>{words}</button>
           ))}
         </div>
       </div>

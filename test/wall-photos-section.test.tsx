@@ -97,15 +97,17 @@ describe('renders the approved states', () => {
     expect(html).toContain("This Immich doesn&#x27;t support tags.");
   });
 
-  test('an Immich older than 1.135: says so, and Add is off while mode and Remove stay usable', () => {
+  test('an Immich older than 1.135: says so; Add and Only matching photos are off while Whole library and Remove stay usable', () => {
     const html = view(page({ filterSupported: false, picks: [row(pick('album', 'include', 'a1'), 'Best of 2024')] }));
     expect(html).toContain('Choosing photos for the wall needs Immich 1.135 or newer.');
     const adds = html.match(/<button[^>]*class="wp-add"[^>]*>/g) ?? [];
     expect(adds.length).toBeGreaterThan(0);
     for (const add of adds) expect(add).toContain('disabled');
     expect(html).not.toMatch(/<button[^>]*class="wp-rm"[^>]*disabled/);
-    expect(html).not.toMatch(/<button[^>]*class="wp-mode"[^>]*disabled/);
+    expect(html).not.toMatch(/<button[^>]*class="wp-mode"[^>]*disabled[^>]*>Whole library</);
+    expect(html).toMatch(/<button[^>]*class="wp-mode"[^>]*disabled[^>]*>Only matching photos</);
     expect(view(page())).not.toContain('needs Immich 1.135');
+    expect(view(page())).not.toMatch(/<button[^>]*class="wp-mode"[^>]*disabled/);
   });
 
   test('not connected: a short line, and nothing can be edited', () => {

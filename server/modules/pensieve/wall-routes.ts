@@ -22,7 +22,7 @@ import { requireParent } from './mapping.ts';
 import { nudgePensieve } from './sync.ts';
 import { forgetWallDays, peopleList } from './view.ts';
 import {
-  checkPicks, MAX_PICKS, saveWallSettings, wallSettings, wallSettingsSet, type WallMode, type WallPick, type WallSettings,
+  checkPicks, MAX_PICKS, saveWallSettings, wallFingerprint, wallSettings, wallSettingsSet, type WallMode, type WallPick, type WallSettings,
 } from './wall-sources.ts';
 
 type Lists = { albums: ImmichAlbum[]; tags: ImmichTag[] | null; supported: boolean };
@@ -116,11 +116,17 @@ export const ROUTES: Route[] = [
     const slot = (p: WallPick) => `${keyOf(p)}:${p.role}`;
     const savedNow = () => new Map(wallSettings(ctx.db).picks.map(p => [slot(p), p]));
     const fresh = asked.picks.filter(p => !savedNow().has(slot(p)));
+    // Settings that filter need an Immich that honours albumIds and tagIds; an older one would make every sync
+    // refuse. When the version is known to be too old only unfiltered settings (whole library, no Keep off) save.
+    const filters = wallFingerprint(asked) !== 'all|';
     let lists: Lists | null = null;
-    if (fresh.some(p => p.kind !== 'person')) {
+    if (filters || fresh.some(p => p.kind !== 'person')) {
       lists = await liveLists(ctx.req.signal);
-      if (!lists) {
+      if (!lists && fresh.some(p => p.kind !== 'person')) {
         throw badRequest("Immich can't be reached, so new albums and tags can't be added right now. You can still switch modes or remove picks.");
+      }
+      if (lists && filters && !lists.supported) {
+        throw badRequest('Choosing photos for the wall needs Immich 1.135 or newer. Until then the wall can only show the whole library, with nothing kept off.');
       }
     }
     const known = people(ctx.db, parent);

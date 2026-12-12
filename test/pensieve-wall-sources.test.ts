@@ -134,6 +134,26 @@ describe('wall photo sources: the Immich door reads albums and tags', () => {
     expect(await listAlbums(cfg)).toEqual([{ id: A, name: 'Summer  trip', assetCount: 2 }]);
   });
 
+  test('listAlbums also lists albums shared with the key, which an older Immich leaves out of the plain ask', async () => {
+    const { cfg, fake } = door({ albums: [
+      { id: A, albumName: 'Mine', assetIds: [uid()] },
+      { id: B, albumName: 'Screenshots (shared)', assetIds: [uid(), uid()], shared: true },
+    ] });
+    expect(await listAlbums(cfg)).toEqual([{ id: A, name: 'Mine', assetCount: 1 }, { id: B, name: 'Screenshots (shared)', assetCount: 2 }]);
+    expect(fake.seen.filter((s) => s.path === '/api/albums').map((s) => s.search).sort()).toEqual(['', '?shared=true']);
+  });
+
+  test('listAlbums on an Immich that lists everything to the plain ask: no album twice, and a refused shared ask is fine', async () => {
+    const both = [{ id: A, albumName: 'Mine', assetCount: 1 }, { id: B, albumName: 'Shared', assetCount: 2 }];
+    const same = door({ fail: (p) => (p === '/api/albums' ? Response.json(both) : null) });
+    expect((await listAlbums(same.cfg)).map((a) => a.id)).toEqual([A, B]);
+    const sharedAsk = (p: string, q: string) => p === '/api/albums' && q === '?shared=true';
+    const refused = door({ fail: (p, _b, q) => (sharedAsk(p, q) ? new Response('', { status: 400 }) : p === '/api/albums' ? Response.json(both) : null) });
+    expect((await listAlbums(refused.cfg)).map((a) => a.id)).toEqual([A, B]);
+    const broken = door({ fail: (p, _b, q) => (sharedAsk(p, q) ? new Response('', { status: 500 }) : null) });
+    await expect(listAlbums(broken.cfg)).rejects.toBeInstanceOf(ImmichError);
+  });
+
   test('listTags reads the full path as value and the parent; a 404 reads as null (tags unsupported)', async () => {
     const { cfg } = door({ tags: [
       { id: A, name: 'Family', value: 'Family', assetIds: [] },
@@ -583,6 +603,21 @@ describe('wall photo sources: every wall surface reads the wall pool', () => {
     expect((await h.wall(`${WALL}/asset/${h.ids.screenshot.id}/preview`)).status).toBe(404);
   });
 
+  test('a re-sync under the same plan that drops a photo takes it out of the kept whole day at once', async () => {
+    const h = await wallApp(matching);
+    const before = (await h.wallJson(`${WALL}/memories/2024`)).items.map((i: { id: string }) => i.id);
+    expect(before).toContain(h.ids.inAlbum.id);
+    expect((await h.wall(`${WALL}/asset/${h.ids.inAlbum.id}/preview`)).status).toBe(200);
+    // Taken out of the Show album in Immich: the settings and so the plan's fingerprint are unchanged.
+    h.album.assetIds.splice(h.album.assetIds.indexOf(h.ids.inAlbum.id), 1);
+    expect((await syncPensieve(h.db)).result).toBe('synced');
+    expect(year(h.db, 2024).wallIds).not.toContain(h.ids.inAlbum.id);
+    expect(year(h.db, 2024).wallIds!.length).toBeGreaterThan(0); // the year itself is still on the wall
+    const day = (await h.wallJson(`${WALL}/memories/2024`)).items.map((i: { id: string }) => i.id);
+    expect(day).not.toContain(h.ids.inAlbum.id);
+    expect((await h.wall(`${WALL}/asset/${h.ids.inAlbum.id}/preview`)).status).toBe(404);
+  });
+
   test('whole library with no picks: the wall holds the whole stored day', async () => {
     const h = await wallApp(null);
     const shown = (await h.wallJson(`${WALL}/memories`)).years.flatMap((y: { items: { id: string }[] }) => y.items.map(i => i.id));
@@ -641,6 +676,30 @@ describe('wall photo sources: the parents\' page', () => {
     expect((await h.call('Alex')).body).toMatchObject({ immich: 'ok', filterSupported: false });
     h.offline(true);
     expect((await h.call('Alex')).body).toMatchObject({ immich: 'offline', filterSupported: null });
+  });
+
+  test('on an Immich older than 1.135 only unfiltered settings save; away, a mode switch still saves', async () => {
+    const h = await parentsApp();
+    save(h.db, { mode: 'all', picks: [pick(h.wall.id, { role: 'exclude', name: 'Wall' }), pick(h.family.id, { kind: 'tag', role: 'exclude', name: 'Family' })] });
+    h.version({ major: 1, minor: 134, patch: 0 });
+    const before = h.rows();
+    for (const body of [
+      { mode: 'matching', picks: [] },
+      { mode: 'matching', picks: [ask('person', PEOPLE.maya.id)] },
+      { mode: 'all', picks: [ask('album', h.wall.id, 'exclude')] },
+    ]) {
+      const res = await h.put(body);
+      expect(res.status, JSON.stringify(body)).toBe(400);
+      expect(res.body.message).toContain('needs Immich 1.135 or newer');
+    }
+    expect(h.rows()).toEqual(before);
+    // Back to the whole library with nothing kept off: the way out stays open.
+    expect((await h.put({ mode: 'all', picks: [] })).status).toBe(200);
+    expect(wallFingerprint(wallSettings(h.db))).toBe('all|');
+    // Immich away: the version is unknown, so a mode switch is not refused for it.
+    h.offline(true);
+    expect((await h.put({ mode: 'matching', picks: [] })).status).toBe(200);
+    expect(wallSettings(h.db).mode).toBe('matching');
   });
 
   test('only a parent reads or writes', async () => {
