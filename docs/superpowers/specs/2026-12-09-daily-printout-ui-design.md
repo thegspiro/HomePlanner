@@ -1,6 +1,6 @@
 # Daily printout: Keeper's Desk settings, wall Print button, task headings on the slip
 
-Status: draft for approval · 2026-12-09
+Status: approved · 2026-12-09, re-mocked and approved again 2026-12-12
 
 ## Why
 
@@ -49,7 +49,15 @@ puts both in the app, so a family can run the printer without a terminal.
 
 Chosen by the human on 2026-12-09: **A**, the picker lists **everyone except
 guests**, and the task-headings fix is **included**. The approved mockup is
-`var/mockup-printer.html` (not committed: `var/` is gitignored).
+`var/mockup-printer.html` (not committed: `var/` is gitignored). It was lost
+with its workspace and redrawn into the running app on 2026-12-12, then
+approved again with two colour corrections, now part of this design:
+
+- The section head's status pill sits on the ground, so it takes the ground
+  inks (`--on-bg-2`, and `--on-accent` while slips are waiting), never the
+  card inks `.ad-state` uses inside a card.
+- The "Home Assistant didn't answer" line is `--gold-ink`, the desk's notice
+  ink, not the action colour (which some looks paint green).
 
 ## Design
 
