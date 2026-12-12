@@ -77,6 +77,27 @@ describe('the row', () => {
     expect(time.props.onChange).toBeUndefined();
   });
 
+  test('an edit other than the switch keeps the person on or off as the row shows them', () => {
+    const sent: unknown[] = [];
+    const element = PrinterRowView({ person: person({ enabled: false, effective: null }), open: true, busy: false, problem: null, preview: null, testNote: null, onPatch: (p) => sent.push(p), onToggleOpen: () => {}, onTest: () => {} });
+    const found: { type: unknown; props: Record<string, any> }[] = [];
+    (function walk(node: unknown): void {
+      if (Array.isArray(node)) { node.forEach(walk); return; }
+      if (!node || typeof node !== 'object' || !('props' in node)) return;
+      const el = node as { type: unknown; props: Record<string, any> };
+      found.push(el);
+      walk(el.props.children);
+    })(element);
+    found.find((el) => el.props.className === 'pr-chip' && el.props.children === 'Weather')!.props.onClick();
+    found.find((el) => el.type === 'input' && el.props.type !== 'time')!.props.onBlur({ currentTarget: { value: 'input_datetime.maya_print' } });
+    found.find((el) => el.type === 'input' && el.props.type === 'time')!.props.onBlur({ currentTarget: { value: '07:15' } });
+    expect(sent).toEqual([
+      { sections: ['calendar', 'tasks'], enabled: false },
+      { ha_entity: 'input_datetime.maya_print', enabled: false },
+      { fallback_time: '07:15', enabled: false },
+    ]);
+  });
+
   test('a helper that answers replaces the time field with its time', () => {
     const html = row(person({ ha_entity: 'input_datetime.maya_print', effective: { time: '06:45', from: 'home-assistant' } }));
     expect(html).not.toContain('type="time"');

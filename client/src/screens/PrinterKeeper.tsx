@@ -66,16 +66,20 @@ export function PrinterRowView({ person, open, busy, problem, preview, testNote,
   const summary = personSummary(person);
   const fromHelper = person.enabled && person.effective?.from === 'home-assistant';
   const panelId = `pr-more-${person.user_id}`;
+  // Every edit but the switch carries the on/off the row shows: a person never set up has no settings row yet, and the
+  // server's first row for them is on, so a first edit to their sections, helper or time would otherwise turn on a
+  // slip the desk showed as off.
+  const edit = (change: AdminPrinterPatch) => onPatch({ ...change, enabled: person.enabled });
 
   // Saved when the field is left (or on Enter), never on each edit: a time field reports a whole value after every
   // segment typed, so saving on change would save 07:03 on the way from 07:00 to 07:30.
   const saveTime = (event: FocusEvent<HTMLInputElement>) => {
     const value = event.currentTarget.value;
-    if (TIME.test(value) && value !== person.fallback_time) onPatch({ fallback_time: value });
+    if (TIME.test(value) && value !== person.fallback_time) edit({ fallback_time: value });
   };
   const saveHelper = (event: FocusEvent<HTMLInputElement>) => {
     const patch = helperPatch(event.currentTarget.value);
-    if (patch.ha_entity !== (person.ha_entity ?? '')) onPatch(patch);
+    if (patch.ha_entity !== (person.ha_entity ?? '')) edit(patch);
   };
 
   return (
@@ -131,7 +135,7 @@ export function PrinterRowView({ person, open, busy, problem, preview, testNote,
                     disabled={busy}
                     onClick={() => {
                       const next = toggleSection(person.sections, section);
-                      if (next.length !== person.sections.length) onPatch({ sections: next });
+                      if (next.length !== person.sections.length) edit({ sections: next });
                     }}
                   >
                     {SECTION_WORD[section]}
