@@ -140,7 +140,7 @@ export type FakeAlbum = { id: string; albumName: string; assetIds: string[] };
 export type FakeTag = { id: string; name: string; value: string; parentId?: string | null; assetIds: string[] };
 
 type Options = {
-  key: string; assets: FakeAsset[]; people?: FakePerson[]; albums?: FakeAlbum[]; tags?: FakeTag[];   smart?: Record<string, string[]>; fail?: (path: string, body: unknown) => Response | null | Promise<Response | null>;
+  key: string; assets: FakeAsset[]; people?: FakePerson[]; albums?: FakeAlbum[]; tags?: FakeTag[]; version?: { major: number; minor: number; patch: number }; smart?: Record<string, string[]>; fail?: (path: string, body: unknown) => Response | null | Promise<Response | null>;
 };
 
 function visibleRow(a: FakeAsset, withPeople: boolean, withExif: boolean) {
@@ -171,6 +171,9 @@ export function fakeImmich(options: Options) {
       if (failed) return failed;
       const path = url.pathname;
       let m: RegExpExecArray | null;
+      if (req.method === 'GET' && path === '/api/server/version') {
+        return Response.json(options.version ?? { major: 1, minor: 135, patch: 0 });
+      }
       if (req.method === 'GET' && path === '/api/timeline/buckets') {
         const counts = new Map<string, number>();
         for (const a of options.assets) {

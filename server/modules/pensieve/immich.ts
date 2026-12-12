@@ -213,6 +213,25 @@ export async function listPeople(cfg: ImmichConfig, signal?: AbortSignal): Promi
   return people;
 }
 
+export type ImmichVersion = { major: number; minor: number; patch: number };
+
+/** The oldest Immich whose `/search/metadata` honours `albumIds` and `tagIds` (tags 1.126, albums 1.135). */
+export const MIN_FILTER_VERSION: ImmichVersion = { major: 1, minor: 135, patch: 0 };
+
+/** Whether `v` is `min` or newer. */
+export function versionAtLeast(v: ImmichVersion, min: ImmichVersion): boolean {
+  return v.major !== min.major ? v.major > min.major : v.minor !== min.minor ? v.minor > min.minor : v.patch >= min.patch;
+}
+
+/** The server's version, from `GET /server/version`. */
+export async function serverVersion(cfg: ImmichConfig, signal?: AbortSignal): Promise<ImmichVersion> {
+  const value = await readJson(cfg, { method: 'GET', path: '/server/version' }, signal) as Record<string, unknown> | null;
+  const { major, minor, patch } = value ?? {};
+  const whole = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0;
+  if (!whole(major) || !whole(minor) || !whole(patch)) throw new ImmichError(200, 'Immich sent a version answer without a version');
+  return { major, minor, patch };
+}
+
 export type ImmichAlbum = { id: string; name: string; assetCount: number };
 export type ImmichTag = { id: string; name: string; value: string; parentId: string | null };
 

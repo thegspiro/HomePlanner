@@ -14,7 +14,7 @@ import { immichConfig, searchMetadata, searchMetadataPage, searchSmart, type Imm
 import { agoWords, rankImages, renderItem, storedItems, uuid, type PensieveItem, type PensieveStatus, type StoredItem } from './items.ts';
 import { familyPerson, mappedNames, mappedUsers, mappingRows } from './mapping.ts';
 import { wallFingerprint, wallSettings } from './wall-sources.ts';
-import { pullDay, statusOf, storedPeople, storedToday, yearWindow, type LibraryYear } from './sync.ts';
+import { pullDay, statusOf, storedPeople, storedToday, yearWindow, type LibraryYear, type TodayPayload } from './sync.ts';
 import { demoPensieveStoredView, isPensieveDemo } from '../../demo/index.ts';
 
 export type PensieveYear = { year: number; ago: string; count: number; videos: number; items: PensieveItem[] };
@@ -43,6 +43,8 @@ type StoredView = {
   years: { year: number; ago: string; count: number; videos: number; items: StoredItem[]; live?: StoredItem[] }[];
   total: number;
   library: LibraryYear[];
+  /** The stored payload as parsed once for this request; absent for demo. The wall reads its plan fields from it. */
+  payload?: TodayPayload;
 };
 
 /** The stored set, or null when there is none to show (unconfigured counts as none unless demo mode is active). */
@@ -65,6 +67,7 @@ function storedView(db: DB): StoredView | null {
       ago: agoWords(thisYear - year.year),
     })),
     library: Array.isArray(stored.payload.library) ? stored.payload.library : [],
+    payload: stored.payload,
   };
 }
 
@@ -73,12 +76,13 @@ function storedView(db: DB): StoredView | null {
  * the sync filtered one. It fails closed. A set stored under other settings
  * than today's (saved, no sync since) gives the wall no years at all, while
  * `asOf` and `day` stay so the status reads normally. Demo and an unfiltered
- * set are `storedView` itself.
+ * set are `storedView` itself. The stored payload is parsed once, by
+ * `storedView`, and rides on the view (`payload`) for the wall's other reads.
  */
 function wallView(db: DB): StoredView | null {
   const stored = storedView(db);
   if (!stored || !immichConfig()) return stored;
-  const payload = storedToday(db)?.payload;
+  const payload = stored.payload;
   const was = payload?.wallFingerprint ?? 'all|';
   const now = wallFingerprint(wallSettings(db));
   if (was === 'all|' && now === 'all|') return stored;
@@ -436,8 +440,8 @@ const wallDays = new WeakMap<DB, WallDays>();
  * set was stored under. Anything asked under an older day or plan is never
  * kept nor handed out.
  */
-function wallDayKey(db: DB, day: string): string {
-  return `${day}|${storedToday(db)?.payload.wallFingerprint ?? 'all|'}`;
+function wallDayKey(view: Pick<StoredView, 'day' | 'payload'>): string {
+  return `${view.day}|${view.payload?.wallFingerprint ?? 'all|'}`;
 }
 
 /** What the wall has asked for on one stored day and plan. When either turns over, everything asked before goes. */
@@ -464,8 +468,7 @@ function storedFirst(stored: readonly StoredItem[], read: readonly StoredItem[])
 }
 
 /** The eligible image ids of one year's whole day when the stored set was filtered; null when it was not. */
-function wallAllowed(db: DB, year: number): Set<string> | null {
-  const payload = storedToday(db)?.payload;
+function wallAllowed(payload: TodayPayload | undefined, year: number): Set<string> | null {
   if ((payload?.wallFingerprint ?? 'all|') === 'all|') return null;
   return new Set(payload?.years.find((one) => one.year === year)?.wallIds ?? []);
 }
@@ -501,10 +504,10 @@ export async function wallDayView(db: DB, rawYear: unknown, at: number): Promise
     };
   }
   if (!stored || !cfg || year === null || !held) throw notFound('no such year');
-  const key = wallDayKey(db, stored.day);
+  const key = wallDayKey(stored);
   const days = wallDaysFor(db, key);
   // A filtering plan names every eligible photo of the day; nothing else of a whole-day read may reach the wall.
-  const allowed = wallAllowed(db, year);
+  const allowed = wallAllowed(stored.payload, year);
   const names = mappedNames(db, null);
   const answer = (status: PensieveStatus, items: readonly StoredItem[]): PensieveWallYearDay => ({
     status, date: stored.day, year, ago: held.ago, items: items.map((item) => wallPhoto(item, names)),
@@ -526,7 +529,7 @@ export async function wallDayView(db: DB, rawYear: unknown, at: number): Promise
   // a set the wall no longer shows: nothing is kept and nothing is handed out, a fresh list or an older one.
   const stillShown = () => {
     const current = wallView(db);
-    return !!current && current.day === stored.day && wallDayKey(db, current.day) === key && current.years.some((one) => one.year === year && one.items.some((item) => item.kind === 'image'));
+    return !!current && current.day === stored.day && wallDayKey(current) === key && current.years.some((one) => one.year === year && one.items.some((item) => item.kind === 'image'));
   };
   let items: StoredItem[];
   try {
@@ -555,7 +558,7 @@ export async function wallDayView(db: DB, rawYear: unknown, at: number): Promise
 export async function wallDayHolds(db: DB, id: string, at: number): Promise<boolean> {
   const stored = wallView(db);
   const held = wallDays.get(db);
-  if (!stored || !held || held.day !== wallDayKey(db, stored.day)) return false;
+  if (!stored || !held || held.day !== wallDayKey(stored)) return false;
   for (const [year, kept] of held.years) {
     if (!kept.items.some((item) => item.id === id)) continue;
     if (at - kept.at < WALL_DAY_MS) return stored.years.some((one) => one.year === year && one.items.some((item) => item.kind === 'image'));

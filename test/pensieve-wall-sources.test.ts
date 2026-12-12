@@ -12,7 +12,7 @@ import {
   checkPicks, exportWall, FILES, restoreWall, saveWallSettings, wallFingerprint, wallSettings, wallSettingsSet,
   type WallPick, type WallSettings,
 } from '../server/modules/pensieve/wall-sources.ts';
-import { ImmichError, listAlbums, listTags } from '../server/modules/pensieve/immich.ts';
+import { ImmichError, listAlbums, listTags, MIN_FILTER_VERSION, serverVersion, versionAtLeast } from '../server/modules/pensieve/immich.ts';
 import { eligibleImages, expandTags, filtering, wallPlan, type WallPlan } from '../server/modules/pensieve/wall-filter.ts';
 import type { StoredItem } from '../server/modules/pensieve/items.ts';
 import { seedUsers, userId } from '../server/seed.ts';
@@ -243,6 +243,15 @@ describe('wall-filter eligibility', () => {
     expect(got.map(i => i.id)).toEqual(['b']);
   });
 
+  test('Keep off a parent TAG excludes a photo carrying only the child tag', () => {
+    const tags = [tag(T1, null), tag(T2, T1)];
+    const { plan: p } = wallPlan({ mode: 'all', picks: [pick(T1, { kind: 'tag', role: 'exclude' })] }, [], tags);
+    expect(p.excludeTags.sort()).toEqual([T1, T2].sort());
+    // Immich answers the child-tag ask with the photo that carries only the child tag.
+    const got = eligibleImages([item('child-only'), item('plain')], p, { included: new Set(), excluded: new Set(['child-only']) });
+    expect(got.map(i => i.id)).toEqual(['plain']);
+  });
+
   test('eligibleImages: matching with no include picks keeps nothing', () => {
     expect(eligibleImages([item('a'), item('b')], plan(), none)).toEqual([]);
   });
@@ -379,6 +388,42 @@ describe('wall photo sources: the sync', () => {
     expect(after.asOf).toBe(good.asOf);
     const row = h.db.query<{ error: string | null }, []>("SELECT error FROM pensieve_sync WHERE kind = 'today'").get()!;
     expect(row.error).toBeTruthy();
+  });
+
+  test('Keep off a parent tag keeps a child-tag-only photo out of the stored wallIds', async () => {
+    const h = wallHouse();
+    save(h.db, { mode: 'all', picks: [pick(h.family.id, { kind: 'tag', role: 'exclude', name: 'Family' })] });
+    expect((await syncPensieve(h.db)).result).toBe('synced');
+    const y24 = year(h.db, 2024);
+    expect(y24.wallIds).not.toContain(h.ids.tagged.id);
+    expect(y24.wallIds!.length).toBe(4);
+    expect(y24.items.some(i => i.id === h.ids.tagged.id)).toBe(true);
+  });
+
+  test('an Immich older than 1.135: matching fails closed, keeps the last good set and records why', async () => {
+    let old = false;
+    const h = wallHouse((path) => (old && path === '/api/server/version' ? Response.json({ major: 1, minor: 134, patch: 0 }) : null));
+    save(h.db, { mode: 'matching', picks: [pick(h.wall.id)] });
+    expect((await syncPensieve(h.db)).result).toBe('synced');
+    const good = storedToday(h.db)!;
+    save(h.db, { mode: 'matching', picks: [pick(h.notWall.id)] });
+    old = true;
+    const searches = h.fake.seen.length;
+    const outcome = await syncPensieve(h.db, Date.now() + 60_000);
+    expect(outcome.result).toBe('failed');
+    expect(outcome.error).toContain('1.135');
+    expect(storedToday(h.db)!.payload).toEqual(good.payload);
+    expect(storedToday(h.db)!.asOf).toBe(good.asOf);
+    const row = h.db.query<{ error: string | null }, []>("SELECT error FROM pensieve_sync WHERE kind = 'today'").get()!;
+    expect(row.error).toContain('1.135');
+    // The only filter-related asks after the save were the version read: no membership search was sent.
+    expect(h.fake.seen.slice(searches).some(s => s.path === '/api/search/metadata' && ((s.body as Record<string, unknown>).albumIds || (s.body as Record<string, unknown>).tagIds))).toBe(false);
+  });
+
+  test('an Immich older than 1.135 does not touch whole library with no picks, and no version is read', async () => {
+    const h = wallHouse((path) => (path === '/api/server/version' ? Response.json({ major: 1, minor: 134, patch: 0 }) : null));
+    expect((await syncPensieve(h.db)).result).toBe('synced');
+    expect(h.fake.seen.some(s => s.path === '/api/server/version')).toBe(false);
   });
 
   test('a picked album Immich no longer lists is skipped, not fatal', async () => {
@@ -553,7 +598,9 @@ describe('wall photo sources: the parents\' page', () => {
   /** A real app on the wallHouse library, synced so Immich's people are stored; `broken` makes the albums and tags lists fail. */
   async function parentsApp() {
     let broken = false;
-    const h = wallHouse((path) => (broken && (path === '/api/albums' || path === '/api/tags') ? new Response('boom', { status: 500 }) : null));
+    let reported: { major: number; minor: number; patch: number } | null = null;
+    const h = wallHouse((path) => (broken && (path === '/api/albums' || path === '/api/tags') ? new Response('boom', { status: 500 })
+      : reported && path === '/api/server/version' ? Response.json(reported) : null));
     const cache = mkdtempSync(join(tmpdir(), 'pensieve-cache-'));
     cleanups.push(() => rmSync(cache, { recursive: true, force: true }));
     Object.assign(process.env, { BURROW_PENSIEVE_CACHE: cache, BURROW_WALL_NETS: '192.0.2.0/24' });
@@ -582,10 +629,19 @@ describe('wall photo sources: the parents\' page', () => {
     }
     const put = (body: unknown, who = 'Alex') => call(who, { method: 'PUT', body });
     const rows = () => [wallSettings(app.db), wallSettingsSet(app.db), app.db.query('SELECT COUNT(*) AS n FROM audit_log WHERE action = ?').get('pensieve.wall_sources.set')];
-    return { ...h, app, db: app.db, ids, call, put, rows, offline: (on: boolean) => { broken = on; } };
+    return { ...h, app, db: app.db, ids, call, put, rows, offline: (on: boolean) => { broken = on; }, version: (v: typeof reported) => { reported = v; } };
   }
   const HOUSE_IP = '192.0.2.150';
   const ask = (kind: string, id: string, role = 'include') => ({ server: 'primary', kind, role, id });
+
+  test('GET reports filterSupported: true on 1.135, false on 1.134, null when Immich is away', async () => {
+    const h = await parentsApp();
+    expect((await h.call('Alex')).body.filterSupported).toBe(true);
+    h.version({ major: 1, minor: 134, patch: 9 });
+    expect((await h.call('Alex')).body).toMatchObject({ immich: 'ok', filterSupported: false });
+    h.offline(true);
+    expect((await h.call('Alex')).body).toMatchObject({ immich: 'offline', filterSupported: null });
+  });
 
   test('only a parent reads or writes', async () => {
     const h = await parentsApp();
@@ -737,5 +793,29 @@ describe('wall photo sources: the parents\' page', () => {
     expect((await h.put({ mode: 'all', picks: [ask('album', h.notWall.id)] })).status).toBe(200);
     expect((await day()).status).toBe(200);
     expect(asks()).toBeGreaterThan(first);
+  });
+});
+
+describe('wall photo sources: Immich versions', () => {
+  const v = (major: number, minor: number, patch: number) => ({ major, minor, patch });
+  test('versionAtLeast compares major, then minor, then patch', () => {
+    expect(MIN_FILTER_VERSION).toEqual(v(1, 135, 0));
+    expect(versionAtLeast(v(1, 135, 0), MIN_FILTER_VERSION)).toBe(true);
+    expect(versionAtLeast(v(1, 134, 99), MIN_FILTER_VERSION)).toBe(false);
+    expect(versionAtLeast(v(1, 136, 0), MIN_FILTER_VERSION)).toBe(true);
+    expect(versionAtLeast(v(2, 0, 0), MIN_FILTER_VERSION)).toBe(true);
+    expect(versionAtLeast(v(0, 200, 0), MIN_FILTER_VERSION)).toBe(false);
+    expect(versionAtLeast(v(1, 135, 1), v(1, 135, 2))).toBe(false);
+  });
+
+  test('serverVersion reads whole numbers and refuses anything else', async () => {
+    let answer: unknown = v(1, 135, 2);
+    const fake = fakeImmich({ key: KEY, assets: [], fail: (path) => (path === '/api/server/version' ? Response.json(answer) : null) });
+    cleanups.push(fake.stop);
+    const cfg = { base: `${fake.url}/api`, key: KEY };
+    expect(await serverVersion(cfg)).toEqual(v(1, 135, 2));
+    for (answer of [{ major: 1, minor: '135', patch: 0 }, { major: 1, minor: 1.5, patch: 0 }, {}, null]) {
+      await expect(serverVersion(cfg)).rejects.toBeInstanceOf(ImmichError);
+    }
   });
 });

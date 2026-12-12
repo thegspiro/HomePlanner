@@ -17,7 +17,7 @@ import { badRequest } from '../../lib/http.ts';
 import { now } from '../../lib/ids.ts';
 import { exactKeys } from '../../lib/restore.ts';
 import type { Route } from '../../module.ts';
-import { immichConfig, listAlbums, listTags, type ImmichAlbum, type ImmichTag } from './immich.ts';
+import { immichConfig, listAlbums, listTags, MIN_FILTER_VERSION, serverVersion, versionAtLeast, type ImmichAlbum, type ImmichTag } from './immich.ts';
 import { requireParent } from './mapping.ts';
 import { nudgePensieve } from './sync.ts';
 import { forgetWallDays, peopleList } from './view.ts';
@@ -25,7 +25,7 @@ import {
   checkPicks, MAX_PICKS, saveWallSettings, wallSettings, wallSettingsSet, type WallMode, type WallPick, type WallSettings,
 } from './wall-sources.ts';
 
-type Lists = { albums: ImmichAlbum[]; tags: ImmichTag[] | null };
+type Lists = { albums: ImmichAlbum[]; tags: ImmichTag[] | null; supported: boolean };
 
 export type WallSourcesPage = {
   immich: 'ok' | 'offline' | 'not_connected';
@@ -36,6 +36,8 @@ export type WallSourcesPage = {
   albums: { id: string; name: string; count: number }[] | null;
   tags: { id: string; name: string }[] | null;
   tagsSupported: boolean | null;
+  /** Whether this Immich is new enough to filter wall photos; null when it cannot be asked. */
+  filterSupported: boolean | null;
   people: { id: string; name: string }[];
 };
 
@@ -46,8 +48,8 @@ async function liveLists(signal: AbortSignal): Promise<Lists | null> {
   const cfg = immichConfig();
   if (!cfg) return null;
   try {
-    const [albums, tags] = await Promise.all([listAlbums(cfg, signal), listTags(cfg, signal)]);
-    return { albums, tags };
+    const [albums, tags, version] = await Promise.all([listAlbums(cfg, signal), listTags(cfg, signal), serverVersion(cfg, signal)]);
+    return { albums, tags, supported: versionAtLeast(version, MIN_FILTER_VERSION) };
   } catch {
     return null;
   }
@@ -63,10 +65,10 @@ async function page(db: DB, parent: string, signal: AbortSignal): Promise<WallSo
   const flat = (gone: (p: WallPick) => boolean) => settings.picks.map(p => ({ ...p, missing: gone(p) }));
   const never = () => false;
   if (!immichConfig()) {
-    return { immich: 'not_connected', ...base, picks: flat(never), albums: null, tags: null, tagsSupported: null };
+    return { immich: 'not_connected', ...base, picks: flat(never), albums: null, tags: null, tagsSupported: null, filterSupported: null };
   }
   const lists = await liveLists(signal);
-  if (!lists) return { immich: 'offline', ...base, picks: flat(never), albums: null, tags: null, tagsSupported: null };
+  if (!lists) return { immich: 'offline', ...base, picks: flat(never), albums: null, tags: null, tagsSupported: null, filterSupported: null };
   const albumIds = new Set(lists.albums.map(a => a.id));
   const tagIds = new Set((lists.tags ?? []).map(t => t.id));
   const personIds = new Set(base.people.map(p => p.id));
@@ -79,6 +81,7 @@ async function page(db: DB, parent: string, signal: AbortSignal): Promise<WallSo
     albums: lists.albums.map(a => ({ id: a.id, name: a.name, count: a.assetCount })),
     tags: lists.tags ? lists.tags.map(t => ({ id: t.id, name: t.value })) : null,
     tagsSupported: lists.tags !== null,
+    filterSupported: lists.supported,
     people: base.people,
   };
 }

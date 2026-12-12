@@ -18,7 +18,7 @@
 
 import type { DB } from '../../db.ts';
 import { dayOf, shiftDay, startOfDay, tz } from '../calendar/time.ts';
-import { ImmichError, immichConfig, listAlbums, listPeople, listTags, searchMetadataAll, timelineBuckets, type ImmichConfig, type TimelineBucket } from './immich.ts';
+import { ImmichError, immichConfig, listAlbums, listPeople, listTags, MIN_FILTER_VERSION, searchMetadataAll, serverVersion, timelineBuckets, versionAtLeast, type ImmichConfig, type TimelineBucket } from './immich.ts';
 import { assetPeople, rankImages, rankYear, YEAR_ITEMS, storedItems, type PensieveStatus, type StoredItem, type StoredPerson } from './items.ts';
 import { sweepOrphans } from './cache.ts';
 import { isPensieveDemo } from '../../demo/index.ts';
@@ -197,7 +197,7 @@ export function libraryYears(buckets: readonly TimelineBucket[], thisYear: numbe
 export async function dayMembership(cfg: ImmichConfig, key: string, plan: WallPlan, zone = tz(), signal?: AbortSignal): Promise<DayMembership> {
   const window = dayWindow(key, zone);
   const ask = async (field: 'albumIds' | 'tagIds', id: string): Promise<string[]> =>
-    (await searchMetadataAll(cfg, { ...window, [field]: [id], size: DAY_SIZE }, signal))
+    (await searchMetadataAll(cfg, { ...window, [field]: [id], size: DAY_SIZE, order: 'asc' }, signal))
       .map((raw) => (raw as { id?: unknown })?.id)
       .filter((id): id is string => typeof id === 'string');
   const asks = [
@@ -295,6 +295,10 @@ export function syncPensieve(db: DB, at = Date.now()): Promise<SyncOutcome> {
       const settings = wallSettings(db);
       let plan: WallPlan | undefined;
       if (wallFingerprint(settings) !== 'all|') {
+        // An Immich older than the filter fields ignores them, which would read as "everything included": refuse instead.
+        if (!versionAtLeast(await serverVersion(cfg), MIN_FILTER_VERSION)) {
+          throw new ImmichError(null, 'Immich 1.135 or newer is needed to choose wall photos');
+        }
         const albums = await listAlbums(cfg);
         const tags = settings.picks.some((p) => p.kind === 'tag') ? await listTags(cfg) : null;
         plan = wallPlan(settings, albums, tags).plan;

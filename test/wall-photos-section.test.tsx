@@ -21,7 +21,7 @@ const row = (p: SentPick, name = p.id, missing = false) => ({ ...p, name, missin
 const page = (over: Partial<WallSourcesPage> = {}): WallSourcesPage => ({
   immich: 'ok', mode: 'matching', set: true, maxPicks: 20, picks: [],
   albums: [{ id: 'a1', name: 'Best of 2024', count: 12 }, { id: 'a2', name: 'Screenshots', count: 3 }],
-  tags: [{ id: 't1', name: 'Family/Holidays' }], tagsSupported: true, people: [{ id: 'p1', name: 'Maya' }], ...over,
+  tags: [{ id: 't1', name: 'Family/Holidays' }], tagsSupported: true, filterSupported: true, people: [{ id: 'p1', name: 'Maya' }], ...over,
 });
 
 const view = (p: WallSourcesPage, extra: Record<string, unknown> = {}) =>
@@ -95,6 +95,17 @@ describe('renders the approved states', () => {
     const html = view(page({ tags: null, tagsSupported: false }));
     expect(html).toContain('Not available');
     expect(html).toContain("This Immich doesn&#x27;t support tags.");
+  });
+
+  test('an Immich older than 1.135: says so, and Add is off while mode and Remove stay usable', () => {
+    const html = view(page({ filterSupported: false, picks: [row(pick('album', 'include', 'a1'), 'Best of 2024')] }));
+    expect(html).toContain('Choosing photos for the wall needs Immich 1.135 or newer.');
+    const adds = html.match(/<button[^>]*class="wp-add"[^>]*>/g) ?? [];
+    expect(adds.length).toBeGreaterThan(0);
+    for (const add of adds) expect(add).toContain('disabled');
+    expect(html).not.toMatch(/<button[^>]*class="wp-rm"[^>]*disabled/);
+    expect(html).not.toMatch(/<button[^>]*class="wp-mode"[^>]*disabled/);
+    expect(view(page())).not.toContain('needs Immich 1.135');
   });
 
   test('not connected: a short line, and nothing can be edited', () => {

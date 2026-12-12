@@ -37,6 +37,8 @@ export type WallSourcesPage = {
   albums: { id: string; name: string; count: number }[] | null;
   tags: { id: string; name: string }[] | null;
   tagsSupported: boolean | null;
+  /** False when this Immich is too old to filter wall photos; null when it cannot be asked. */
+  filterSupported: boolean | null;
   people: { id: string; name: string }[];
 };
 
@@ -97,6 +99,8 @@ export type WallPhotosViewProps = {
   onBack: () => void;
 };
 
+export const FILTER_TOO_OLD = 'Choosing photos for the wall needs Immich 1.135 or newer.';
+
 const KIND_WORDS: Record<PickKind, string> = { album: 'Albums', tag: 'Tags', person: 'People' };
 
 /** What Immich lists for a kind, or null when it cannot be read now. */
@@ -114,7 +118,8 @@ function Group({ kind, role, props }: { kind: PickKind; role: PickRole; props: W
   const locked = page.immich === 'not_connected';
   const full = page.picks.length >= MAX_PICKS;
   const open = adding?.kind === kind && adding.role === role;
-  const addOff = busy || locked || notTags || choices === null || (full && !open);
+  const tooOld = page.filterSupported === false;
+  const addOff = busy || locked || tooOld || notTags || choices === null || (full && !open);
   const left = (choices ?? []).filter((c) => !mine.some((p) => p.id === c.id));
   return (
     <div className="wp-group" data-kind={kind} data-role={role}>
@@ -163,6 +168,7 @@ export function WallPhotosView(props: WallPhotosViewProps) {
       </div>
       {problem ? <p className="wp-warn" role="alert">{problem}</p> : null}
       {banner ? <p className="wp-warn" role="alert">{notice}</p> : null}
+      {page.filterSupported === false ? <p className="wp-warn" role="alert">{FILTER_TOO_OLD}</p> : null}
       <div className="wp-card">
         <h2>Which photos</h2>
         <div className="wp-modes">
