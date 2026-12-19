@@ -4,8 +4,9 @@ import { houseShortDate } from '../timers/model.ts';
 import { TimerPills } from '../timers/Timers.tsx';
 import type { WallPlaceId } from './places.ts';
 import { HeaderWeather } from '../weather/HeaderWeather.tsx';
-import { HeaderRoomGate, useHeaderRoom } from '../weather/HeaderRoom.tsx';
+import { HeaderRoomGate, useHeaderRoom, type HeaderRoom } from '../weather/HeaderRoom.tsx';
 import { TimerControl } from '../timer-start/TimerControl.tsx';
+import { PrintControl } from '../print/PrintControl.tsx';
 
 export type WallHeaderProps = {
   now: Date;
@@ -15,6 +16,16 @@ export type WallHeaderProps = {
   /** The board's places that are on. */
   places?: readonly WallPlaceId[];
 };
+
+/**
+ * The Print button shares the header's row on the weather's terms (the daily printout spec §4): with no timer or one,
+ * it sits right after the Timer control; with two or more running, or the quiet notice standing, it steps out so the
+ * timers keep the room they were measured for. While the house is lost and a timer runs, the lost line holds THE
+ * BURROW's corner and the row is at its tightest, so it steps out then too, as the weather does.
+ */
+export function headerPrintOn(places: readonly WallPlaceId[], room: HeaderRoom, lost: string | null = null): boolean {
+  return places.includes('print') && room.weather && !(lost && room.timers);
+}
 
 /**
  * The home board's header: THE BURROW, the house's date and a large clock, in
@@ -66,6 +77,7 @@ function WallHeaderRow({ now, lost, weather, places = [] }: WallHeaderProps) {
       </div>
       {timers ? <TimerPills /> : null}
       {places.includes('timer') ? <div className="wall-place" data-place="timer"><TimerControl /></div> : null}
+      {headerPrintOn(places, room, lost) ? <div className="wall-place" data-place="print"><PrintControl /></div> : null}
       {weatherOn ? <div className="wall-place" data-place="weather"><HeaderWeather weather={weather} now={now} /></div> : null}
       <div className="wall-when">
         {dateUnder ? null : <div className="wall-date">{timers ? houseShortDate(now) : clock.date}</div>}

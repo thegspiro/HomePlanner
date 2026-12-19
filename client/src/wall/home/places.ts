@@ -23,6 +23,7 @@ import { READY as DINNER } from '../dinner/DinnerLine.tsx';
 import { READY as COUNTDOWN } from '../countdowns/CountdownLine.tsx';
 import { READY as KOIN } from '../koin/KoinBadge.tsx';
 import { READY as PEOPLE } from '../people/EventPeople.tsx';
+import { READY as PRINT } from '../print/PrintControl.tsx';
 import { facesChosen } from '../people/faces.tsx';
 import { TODAY_BUDGET, TODAY_ROW_PX, type TodayRowKind } from './today.ts';
 import { createContext } from 'react';
@@ -31,12 +32,12 @@ import { comingCountdowns } from '../countdowns/countdowns.ts';
 import { dinnerOn } from '../dinner/dinner.ts';
 import { currentWeather } from '../weather/sky.ts';
 
-export const WALL_PLACE_IDS = ['weather', 'timer', 'note', 'dinner', 'countdown', 'koin', 'people'] as const;
+export const WALL_PLACE_IDS = ['weather', 'timer', 'note', 'dinner', 'countdown', 'koin', 'people', 'print'] as const;
 export type WallPlaceId = (typeof WALL_PLACE_IDS)[number];
 
 /** Each place's lane switch, read from the lane's own file. */
 export const WALL_PLACE_READY: Readonly<Record<WallPlaceId, boolean>> = {
-  weather: WEATHER, timer: TIMER, note: NOTE, dinner: DINNER, countdown: COUNTDOWN, koin: KOIN, people: PEOPLE,
+  weather: WEATHER, timer: TIMER, note: NOTE, dinner: DINNER, countdown: COUNTDOWN, koin: KOIN, people: PEOPLE, print: PRINT,
 };
 
 /** The places that are on, in a fixed order; empty while every lane is off. */
@@ -59,7 +60,8 @@ export function wallPlacesOn(ready: Readonly<Record<WallPlaceId, boolean>> = WAL
  * Today-card rule, 2026-11-22). The countdown takes the Tasks card's foot only
  * on a day with a countdown still to come; with none (none in reach, or the
  * calendar block withheld) the foot keeps its "Tap your name" line, as the live
- * card does. The shell names these in the stage's `data-places`; the
+ * card does. The header's Print button waits on the people the panel names: a wall that names nobody has nobody
+ * to print for, so its place is left out. The shell names these in the stage's `data-places`; the
  * board draws these and hands them to its cards.
  */
 export function wallPlacesToday(
@@ -76,6 +78,7 @@ export function wallPlacesToday(
     if (id === 'countdown') return comingCountdowns(countdowns, day).length > 0;
     if (id === 'weather') return now !== undefined && currentWeather(weather, now) !== null;
     if (id === 'people') return facesChosen(people);
+    if (id === 'print') return (people?.length ?? 0) > 0;
     return true;
   });
 }
@@ -86,7 +89,7 @@ export function wallPlacesToday(
  * outside the board knows no day's dinner, no weather, no chosen face and no
  * countdown, so it leaves none of them room.
  */
-export const WallPlacesShown = createContext<readonly WallPlaceId[]>(wallPlacesOn().filter((id) => id !== 'dinner' && id !== 'weather' && id !== 'people' && id !== 'countdown'));
+export const WallPlacesShown = createContext<readonly WallPlaceId[]>(wallPlacesOn().filter((id) => id !== 'dinner' && id !== 'weather' && id !== 'people' && id !== 'countdown' && id !== 'print'));
 
 /** A box on the 1920 by 1080 stage, in CSS px; `rotate` in degrees about its centre. */
 export type WallBox = { left: number; top: number; width: number; height: number; rotate?: number };
@@ -110,6 +113,8 @@ export const WALL_PLACES = {
   koin: { lane: 'G', in: 'tasks', width: 160, height: 52 },
   /** Each Today row, between the time and the title: the event's faces (ISC-12); `pastHeight` on a struck row. */
   people: { lane: 'C', in: 'today', width: 120, height: 54, pastHeight: 48 },
+  /** The header, right after the Timer control: the round Print button (the daily printout spec §4). */
+  print: { lane: 'P', in: 'header', width: 80, height: 80 },
 } as const satisfies Record<WallPlaceId, {
   lane: string;
   in: 'header' | 'today' | 'tasks' | 'stage';

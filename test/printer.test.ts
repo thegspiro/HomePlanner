@@ -20,6 +20,8 @@ import {
   printPeople, printPersonPatch, restorePrinter, setPrintPerson, sweepJobs, JOB_TTL_MS,
 } from '../server/printer/store.ts';
 import { houseClock, printTick } from '../server/printer/schedule.ts';
+import { printerOverview } from '../server/admin.ts';
+import { tz } from '../server/modules/calendar/time.ts';
 
 type App = ReturnType<typeof createApp>;
 let tmp: string;
@@ -89,6 +91,27 @@ describe('the receipt', () => {
       '',
     ].join('\n'));
     for (const line of text.split('\n')) expect(line.length).toBeLessThanOrEqual(RECEIPT_COLUMNS);
+  });
+
+  test('tasks across parts print under part headings, in part order', () => {
+    const tasks: SheetData['tasks'] = [
+      { name: 'Read', done: false, part: 'evening' },
+      { name: 'Make the bed', done: true, part: 'morning' },
+      { name: 'Feed the dogs', done: false },
+    ];
+    const lines = receiptText(dailySheet({ ...SAMPLE, tasks }, ['tasks'])).split('\n');
+    const start = lines.indexOf('TASKS');
+    expect(lines.slice(start, start + 7)).toEqual([
+      'TASKS', ' Morning', ' [x] Make the bed', ' Evening', ' [ ] Read', ' Anytime', ' [ ] Feed the dogs',
+    ]);
+    for (const line of lines) expect(line.length).toBeLessThanOrEqual(RECEIPT_COLUMNS);
+  });
+
+  test('tasks in a single part print with no heading', () => {
+    const tasks: SheetData['tasks'] = [{ name: 'Make the bed', done: false, part: 'morning' }, { name: 'Brush teeth', done: false, part: 'morning' }];
+    const lines = receiptText(dailySheet({ ...SAMPLE, tasks }, ['tasks'])).split('\n');
+    expect(lines).not.toContain(' Morning');
+    expect(lines).toContain(' [ ] Make the bed');
   });
 
   test('sections print only when chosen, in the chosen order', () => {
@@ -268,6 +291,24 @@ describe('the Keeper\'s routes', () => {
     expect((await call(app, `/api/admin/printer/test/${SAM}`, { method: 'POST', cookie: alex })).status).toBe(200);
     const actions = app.db.query<{ action: string }, []>("SELECT action FROM audit_log WHERE action LIKE 'admin.printer.%' ORDER BY rowid").all().map((r) => r.action);
     expect(actions).toEqual(['admin.printer.person', 'admin.printer.test']);
+  });
+
+  test('the overview names the house zone and each person\'s time now', async () => {
+    const db = freshDb();
+    setPrintPerson(db, ALEX, { enabled: true, ha_entity: 'input_datetime.alex_print', fallback_time: '05:00' });
+    setPrintPerson(db, SAM, { enabled: true, ha_entity: 'input_datetime.sam_print', fallback_time: '06:30' });
+    setPrintPerson(db, NORA, { enabled: false, fallback_time: '06:00' });
+    const read = async (entity: string) => (entity === 'input_datetime.alex_print' ? '06:45:00' : undefined);
+    const overview = await printerOverview(db, read);
+    expect(overview.zone).toBe(tz());
+    const of = (id: string) => overview.people.find((p) => p.user_id === id)!;
+    expect(of(ALEX).effective).toEqual({ time: '06:45', from: 'home-assistant' });
+    expect(of(SAM).effective).toEqual({ time: '06:30', from: 'fallback' });
+    expect(of(NORA).effective).toBeNull();
+    expect(of(NORA).fallback_time).toBe('06:00');
+    expect(typeof of(ALEX).glyph).toBe('string');
+    expect(of(NORA).saved).toBe(true);
+    expect(overview.people.filter((p) => ![ALEX, SAM, NORA].includes(p.user_id)).every((p) => p.saved === false)).toBe(true);
   });
 
   test('a member cannot reach them', async () => {

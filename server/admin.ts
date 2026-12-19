@@ -36,7 +36,8 @@ import { houseSettings, houseSettingsPatch, setHouseSettings } from './house-set
 import { DEFAULT_PRINT_TIME, DEFAULT_SECTIONS, enqueue, pendingJobs, printPeople, printPerson, printPersonPatch, setPrintPerson } from './printer/store.ts';
 import { dailySheet, gatherSheet } from './printer/sheet.ts';
 import { receiptText } from './printer/receipt.ts';
-import { dayOf } from './modules/calendar/time.ts';
+import { dayOf, tz } from './modules/calendar/time.ts';
+import { homeAssistantHelper, printTimes, type HelperReader } from './printer/schedule.ts';
 
 type BodyReader = <T>() => Promise<T>;
 
@@ -460,9 +461,15 @@ function illuminatorSettings(db: DB, actor: Actor) {
   };
 }
 
-/** Everyone who could get a printout (not guests), with their settings or the defaults, and the queue's length. */
-function printerOverview(db: DB) {
+/**
+ * Everyone who could get a printout (not guests), with their settings or the defaults, the queue's length, the house
+ * zone their times are in, and each person's time right now (`effective`): their Home Assistant helper's while it
+ * answers, else their fallback; null while they are off. `saved` says whether the person has settings of their own
+ * yet: until they do, the first save makes their row, which starts on.
+ */
+export async function printerOverview(db: DB, readHelper: HelperReader = homeAssistantHelper) {
   const settings = new Map(printPeople(db).map((p) => [p.user_id, p]));
+  const times = await printTimes(db, readHelper);
   const people = listUsers(db)
     .filter((u) => u.role !== 'guest' && !u.disabled_at)
     .map((u) => {
@@ -470,13 +477,16 @@ function printerOverview(db: DB) {
       return {
         user_id: u.id,
         name: u.name,
+        glyph: u.glyph,
         enabled: s?.enabled ?? false,
         fallback_time: s?.fallback_time ?? DEFAULT_PRINT_TIME,
         ha_entity: s?.ha_entity ?? null,
         sections: s?.sections ?? [...DEFAULT_SECTIONS],
+        effective: times.get(u.id) ?? null,
+        saved: s !== undefined,
       };
     });
-  return { people, pending: pendingJobs(db).length };
+  return { zone: tz(), people, pending: pendingJobs(db).length };
 }
 
 /**
@@ -533,7 +543,7 @@ export async function handleAdmin(
 
   // ── the daily printout (server/printer) ──
   if (sub === '/printer' && req.method === 'GET') {
-    return printerOverview(db);
+    return await printerOverview(db);
   }
 
   const printerPersonRoute = matchPath('/printer/people/:id', sub);

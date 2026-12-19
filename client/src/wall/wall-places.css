@@ -20,9 +20,12 @@
 /* ---------- the header: the Timer control and the weather ---------- */
 /* The gap only while a place is in the row: a weather that has stepped out for the timers (two or more running, or
    the quiet notice, weather/HeaderRoom.tsx) leaves the header exactly as with no weather on. */
-.wall:is([data-places~="weather"], [data-places~="timer"]) .wall-header:has(> .wall-place) { gap: 22px; }
+.wall:is([data-places~="weather"], [data-places~="timer"], [data-places~="print"]) .wall-header:has(> .wall-place) { gap: 22px; }
 .wall-header > .wall-place[data-place="timer"] {
   flex: none; display: flex; align-items: center; min-width: 80px; max-width: 240px; height: 80px;
+}
+.wall-header > .wall-place[data-place="print"] {
+  flex: none; display: flex; align-items: center; width: 80px; height: 80px;
 }
 .wall-header > .wall-place[data-place="weather"] {
   flex: none; display: flex; align-items: center; width: 340px; height: 104px;

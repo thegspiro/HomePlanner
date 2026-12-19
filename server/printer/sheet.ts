@@ -27,8 +27,13 @@ export type SheetData = {
   /** "F" or "C", or '' when unknown. */
   unit: string;
   events: { allDay: boolean; time: string | null; title: string }[];
-  tasks: { name: string; done: boolean }[];
+  /** `part` is the time of day a task belongs to; missing counts as anytime. */
+  tasks: { name: string; done: boolean; part?: TaskPart }[];
 };
+
+export type TaskPart = 'morning' | 'afternoon' | 'evening' | 'anytime';
+const PART_ORDER: readonly TaskPart[] = ['morning', 'afternoon', 'evening', 'anytime'];
+const PART_HEADING: Record<TaskPart, string> = { morning: ' Morning', afternoon: ' Afternoon', evening: ' Evening', anytime: ' Anytime' };
 
 const LABEL_COL = 9;
 
@@ -71,12 +76,28 @@ function calendarLines(data: SheetData): ReceiptLine[] {
   return lines;
 }
 
+/**
+ * The tasks, in part order (morning, afternoon, evening, anytime), otherwise as listed. A list that spans two or more
+ * parts prints a heading at each part, so a task done twice a day never reads as a duplicate; a list in one part prints
+ * exactly as it always has.
+ */
 function taskLines(data: SheetData): ReceiptLine[] {
   const lines: ReceiptLine[] = [{ kind: 'text', text: 'TASKS', bold: true }];
   if (data.tasks.length === 0) lines.push({ kind: 'text', text: ' No tasks today.' });
-  for (const task of data.tasks) {
-    wrap(task.name, RECEIPT_COLUMNS - 5).forEach((part, i) => {
-      lines.push({ kind: 'text', text: (i === 0 ? (task.done ? ' [x] ' : ' [ ] ') : '     ') + part.trimStart() });
+  const partOf = (task: SheetData['tasks'][number]): TaskPart => task.part ?? 'anytime';
+  const tasks = data.tasks
+    .map((task, i) => ({ task, i }))
+    .sort((a, b) => PART_ORDER.indexOf(partOf(a.task)) - PART_ORDER.indexOf(partOf(b.task)) || a.i - b.i)
+    .map(({ task }) => task);
+  const headed = new Set(tasks.map(partOf)).size > 1;
+  let part: TaskPart | null = null;
+  for (const task of tasks) {
+    if (headed && partOf(task) !== part) {
+      part = partOf(task);
+      lines.push({ kind: 'text', text: PART_HEADING[part] });
+    }
+    wrap(task.name, RECEIPT_COLUMNS - 5).forEach((piece, i) => {
+      lines.push({ kind: 'text', text: (i === 0 ? (task.done ? ' [x] ' : ' [ ] ') : '     ') + piece.trimStart() });
     });
   }
   return lines;
@@ -133,6 +154,6 @@ export function gatherSheet(db: DB, userId: string, day: string, at: Date): Shee
     weather: days.map((f) => ({ label: f.day === day ? 'Today' : weekdayShort(f.day), condition: f.condition, high: f.high, low: f.low })),
     unit,
     events: calendar.events.map((e) => ({ allDay: e.all_day, time: e.start_label, title: e.title })),
-    tasks: listFor(db, userId, day, at.getTime()).map((item: { name: string; done: boolean }) => ({ name: item.name, done: item.done })),
+    tasks: listFor(db, userId, day, at.getTime()).map((item: { name: string; done: boolean; part: TaskPart }) => ({ name: item.name, done: item.done, part: item.part })),
   };
 }

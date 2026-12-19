@@ -44,6 +44,29 @@ import type { DinnerResult } from '../../server/modules/map/dinner.ts';
 import { setWords } from './words.ts';
 import type { HouseSettings } from '../../server/house-settings.ts';
 export type { HouseSettings } from '../../server/house-settings.ts';
+
+/** One part of the daily slip (server/printer/store.ts PRINT_SECTIONS), in the slip's order. */
+export type PrintSection = 'weather' | 'calendar' | 'tasks';
+export const PRINT_SECTIONS: readonly PrintSection[] = ['weather', 'calendar', 'tasks'];
+/** One person's daily printout settings, as GET /api/admin/printer returns them. */
+export type AdminPrinterPerson = {
+  user_id: string;
+  name: string;
+  glyph: string;
+  enabled: boolean;
+  /** HH:MM, 24-hour, house time. */
+  fallback_time: string;
+  ha_entity: string | null;
+  sections: PrintSection[];
+  /** The time the slip prints at today and where it came from; null while the person is off. */
+  effective: { time: string; from: 'home-assistant' | 'fallback' } | null;
+  /** Whether the person has settings of their own yet; their first save makes them, switched on unless told otherwise. */
+  saved: boolean;
+};
+export type AdminPrinter = { zone: string; pending: number; people: AdminPrinterPerson[] };
+export type AdminPrinterPatch = Partial<{ enabled: boolean; fallback_time: string; ha_entity: string; sections: PrintSection[] }>;
+/** A print job as the server keeps it (server/printer/store.ts PrintJob). */
+export type PrintJob = { id: string; user_id: string; reason: 'daily' | 'button' | 'test'; day: string; requested_at: string; claimed_at: string | null; printed_at: string | null };
 export type { GuidedView, TaskView as GuidedTask } from '../../server/modules/scriptorium/guided/store.ts';
 export type { Answer as GuidedAnswer } from '../../server/modules/scriptorium/guided/rules.ts';
 export type Person = {
@@ -3997,6 +4020,13 @@ export const api = {
   adminHouse: () => call<HouseSettings>('/api/admin/house'),
   adminSetHouse: (patch: Partial<HouseSettings>) =>
     call<HouseSettings>('/api/admin/house', { method: 'PATCH', body: JSON.stringify(patch) }),
+  adminPrinter: () => call<AdminPrinter>('/api/admin/printer'),
+  adminPrinterPatch: (id: string, patch: AdminPrinterPatch) =>
+    call<Omit<AdminPrinterPerson, 'name' | 'glyph' | 'effective'>>(`/api/admin/printer/people/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+  adminPrinterTest: (id: string) =>
+    call<PrintJob>(`/api/admin/printer/test/${encodeURIComponent(id)}`, { method: 'POST' }),
+  adminPrinterPreview: (id: string) =>
+    call<{ text: string; sections: PrintSection[] }>(`/api/admin/printer/preview/${encodeURIComponent(id)}`, { cache: 'no-store' }),
   adminIlluminator: () => call<AdminIlluminator>('/api/admin/illuminator'),
   adminSetIlluminatorCap: (image_daily_cap: number) =>
     call<AdminIlluminator>('/api/admin/illuminator', {
