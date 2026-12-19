@@ -78,7 +78,7 @@ export function durationSeconds(value: unknown): number | null {
   return Number.isFinite(seconds) ? Math.round(seconds) : null;
 }
 
-function text(value: unknown): string | null {
+export function text(value: unknown): string | null {
   if (typeof value !== 'string') return null;
   const trimmed = value.replace(/[\r\n\u2028\u2029]+/g, ' ').trim();
   return trimmed ? trimmed : null;

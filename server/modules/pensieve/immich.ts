@@ -11,6 +11,8 @@
  * status and the path, never a body Immich sent back.
  */
 
+import { text, uuid } from './items.ts';
+
 export type ImmichConfig = { base: string; key: string };
 
 /** Read per call so a test can stand a fake Immich up without a fresh process. */
@@ -209,6 +211,78 @@ export async function listPeople(cfg: ImmichConfig, signal?: AbortSignal): Promi
   const people = (value as { people?: unknown } | null)?.people;
   if (!Array.isArray(people)) throw new ImmichError(200, 'Immich sent a people answer without people');
   return people;
+}
+
+export type ImmichVersion = { major: number; minor: number; patch: number };
+
+/** The oldest Immich whose `/search/metadata` honours `albumIds` and `tagIds` (tags 1.126, albums 1.135). */
+export const MIN_FILTER_VERSION: ImmichVersion = { major: 1, minor: 135, patch: 0 };
+
+/** Whether `v` is `min` or newer. */
+export function versionAtLeast(v: ImmichVersion, min: ImmichVersion): boolean {
+  return v.major !== min.major ? v.major > min.major : v.minor !== min.minor ? v.minor > min.minor : v.patch >= min.patch;
+}
+
+/** The server's version, from `GET /server/version`. */
+export async function serverVersion(cfg: ImmichConfig, signal?: AbortSignal): Promise<ImmichVersion> {
+  const value = await readJson(cfg, { method: 'GET', path: '/server/version' }, signal) as Record<string, unknown> | null;
+  const { major, minor, patch } = value ?? {};
+  const whole = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0;
+  if (!whole(major) || !whole(minor) || !whole(patch)) throw new ImmichError(200, 'Immich sent a version answer without a version');
+  return { major, minor, patch };
+}
+
+export type ImmichAlbum = { id: string; name: string; assetCount: number };
+export type ImmichTag = { id: string; name: string; value: string; parentId: string | null };
+
+/**
+ * Every album the key can see: its own and the ones shared with it. An older
+ * Immich (1.135 among them) answers a plain `GET /albums` with owned albums
+ * only, so the shared ones are asked for apart (`shared=true`) and merged by
+ * id. A newer Immich lists both to the plain ask; should it refuse the old
+ * filter (a 400), the plain answer already holds them. Entries without a
+ * UUID or a name are dropped.
+ */
+export async function listAlbums(cfg: ImmichConfig, signal?: AbortSignal): Promise<ImmichAlbum[]> {
+  const [owned, shared] = await Promise.all([
+    readJson(cfg, { method: 'GET', path: '/albums' }, signal),
+    readJson(cfg, { method: 'GET', path: '/albums?shared=true' }, signal).catch((error: unknown) => {
+      if (error instanceof ImmichError && error.status === 400) return [];
+      throw error;
+    }),
+  ]);
+  if (!Array.isArray(owned) || !Array.isArray(shared)) throw new ImmichError(200, 'Immich sent an albums answer that is not a list');
+  const out: ImmichAlbum[] = [];
+  const seen = new Set<string>();
+  for (const raw of [...owned, ...shared] as Record<string, unknown>[]) {
+    const id = uuid(raw?.id);
+    const name = text(raw?.albumName);
+    if (!id || !name || seen.has(id)) continue;
+    seen.add(id);
+    const count = raw.assetCount;
+    out.push({ id, name, assetCount: typeof count === 'number' && Number.isFinite(count) && count > 0 ? Math.floor(count) : 0 });
+  }
+  return out;
+}
+
+/** Every tag, `value` being its full path. Null when this Immich has no tags endpoint (404). */
+export async function listTags(cfg: ImmichConfig, signal?: AbortSignal): Promise<ImmichTag[] | null> {
+  let value: unknown;
+  try {
+    value = await readJson(cfg, { method: 'GET', path: '/tags' }, signal);
+  } catch (error) {
+    if (error instanceof ImmichError && error.status === 404) return null;
+    throw error;
+  }
+  if (!Array.isArray(value)) throw new ImmichError(200, 'Immich sent a tags answer that is not a list');
+  const out: ImmichTag[] = [];
+  for (const raw of value as Record<string, unknown>[]) {
+    const id = uuid(raw?.id);
+    const name = text(raw?.name);
+    if (!id || !name) continue;
+    out.push({ id, name, value: text(raw.value) ?? name, parentId: uuid(raw.parentId) });
+  }
+  return out;
 }
 
 /** One asset's info, or null when Immich says there is no such asset. */

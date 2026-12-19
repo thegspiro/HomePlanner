@@ -13,7 +13,8 @@ import { dayOf, tz } from '../calendar/time.ts';
 import { immichConfig, searchMetadata, searchMetadataPage, searchSmart, type ImmichConfig } from './immich.ts';
 import { agoWords, rankImages, renderItem, storedItems, uuid, type PensieveItem, type PensieveStatus, type StoredItem } from './items.ts';
 import { familyPerson, mappedNames, mappedUsers, mappingRows } from './mapping.ts';
-import { pullDay, statusOf, storedPeople, storedToday, yearWindow, type LibraryYear } from './sync.ts';
+import { wallFingerprint, wallSettings } from './wall-sources.ts';
+import { pullDay, statusOf, storedPeople, storedToday, yearWindow, type LibraryYear, type TodayPayload } from './sync.ts';
 import { demoPensieveStoredView, isPensieveDemo } from '../../demo/index.ts';
 
 export type PensieveYear = { year: number; ago: string; count: number; videos: number; items: PensieveItem[] };
@@ -42,6 +43,8 @@ type StoredView = {
   years: { year: number; ago: string; count: number; videos: number; items: StoredItem[]; live?: StoredItem[] }[];
   total: number;
   library: LibraryYear[];
+  /** The stored payload as parsed once for this request; absent for demo. The wall reads its plan fields from it. */
+  payload?: TodayPayload;
 };
 
 /** The stored set, or null when there is none to show (unconfigured counts as none unless demo mode is active). */
@@ -64,7 +67,34 @@ function storedView(db: DB): StoredView | null {
       ago: agoWords(thisYear - year.year),
     })),
     library: Array.isArray(stored.payload.library) ? stored.payload.library : [],
+    payload: stored.payload,
   };
+}
+
+/**
+ * What the kitchen wall shows: the stored set, narrowed to the wall pool when
+ * the sync filtered one. It fails closed. A set stored under other settings
+ * than today's (saved, no sync since) gives the wall no years at all, while
+ * `asOf` and `day` stay so the status reads normally. Demo and an unfiltered
+ * set are `storedView` itself. The stored payload is parsed once, by
+ * `storedView`, and rides on the view (`payload`) for the wall's other reads.
+ */
+function wallView(db: DB): StoredView | null {
+  const stored = storedView(db);
+  if (!stored || !immichConfig()) return stored;
+  const payload = stored.payload;
+  const was = payload?.wallFingerprint ?? 'all|';
+  const now = wallFingerprint(wallSettings(db));
+  if (was === 'all|' && now === 'all|') return stored;
+  if (was !== now) return { ...stored, years: [] };
+  const pool = new Map((payload?.years ?? []).map((year) => [year.year, year] as const));
+  const years: StoredView['years'] = [];
+  for (const year of stored.years) {
+    const mine = pool.get(year.year);
+    if (!mine?.wall?.length) continue;
+    years.push({ ...year, items: mine.wall, live: mine.wallLive, count: mine.wallIds?.length ?? 0, videos: 0 });
+  }
+  return { ...stored, years };
 }
 
 export function todayView(db: DB, at: number, viewerId: string | null): PensieveToday {
@@ -257,7 +287,7 @@ function liveSlidesFromStored(stored: StoredView, names: ReadonlyMap<string, str
  * year at a time newest first so the wall moves across the years quickly.
  */
 export function slidesView(db: DB): { asOf: string | null; slides: PensieveSlide[]; ids: Set<string> } {
-  const stored = storedView(db);
+  const stored = wallView(db);
   if (!stored) return { asOf: null, slides: [], ids: new Set() };
   return { asOf: stored.asOf, ...slidesFromStored(stored, mappedNames(db, null)) };
 }
@@ -267,18 +297,18 @@ export function slidesView(db: DB): { asOf: string | null; slides: PensieveSlide
  * today's stored set, dealt round-robin newest year first up to MAX_SLIDES.
  */
 export function liveSlidesView(db: DB): { asOf: string | null; slides: PensieveSlide[]; ids: Set<string> } {
-  const stored = storedView(db);
+  const stored = wallView(db);
   if (!stored) return { asOf: null, slides: [], ids: new Set() };
   return { asOf: stored.asOf, ...liveSlidesFromStored(stored, mappedNames(db, null)) };
 }
 
-/** Both `liveSlidesView` and `slidesView` from a single `pensieve_sync` JSON parse and `pensieve_people` read. */
+/** Both `liveSlidesView` and `slidesView` from a single `wallView` and one `pensieve_people` read. */
 export function bothSlidesView(db: DB): {
   asOf: string | null;
   live: { slides: PensieveSlide[]; ids: Set<string> };
   base: { slides: PensieveSlide[]; ids: Set<string> };
 } {
-  const stored = storedView(db);
+  const stored = wallView(db);
   if (!stored) {
     return {
       asOf: null,
@@ -365,7 +395,7 @@ function wallPhoto(item: StoredItem, names: ReadonlyMap<string, string>): Pensie
  * a video is left out. Built from the stored set alone: it asks Immich nothing.
  */
 export function memoriesView(db: DB, at: number): PensieveWallDay {
-  const stored = storedView(db);
+  const stored = wallView(db);
   if (!stored) return { status: statusOf(null, at), asOf: null, date: dayOf(at, tz()), years: [] };
   const names = mappedNames(db, null);
   const years: PensieveWallYear[] = [];
@@ -405,7 +435,16 @@ type WallDays = {
 };
 const wallDays = new WeakMap<DB, WallDays>();
 
-/** What the wall has asked for on one stored day. When the set turns over to a new day, everything asked the day before goes. */
+/**
+ * The key the whole-day cache lives under: the stored day and the plan the
+ * set was stored under. Anything asked under an older day or plan is never
+ * kept nor handed out.
+ */
+function wallDayKey(view: Pick<StoredView, 'day' | 'payload'>): string {
+  return `${view.day}|${view.payload?.wallFingerprint ?? 'all|'}`;
+}
+
+/** What the wall has asked for on one stored day and plan. When either turns over, everything asked before goes. */
 function wallDaysFor(db: DB, day: string): WallDays {
   let held = wallDays.get(db);
   if (!held || held.day !== day) {
@@ -428,6 +467,12 @@ function storedFirst(stored: readonly StoredItem[], read: readonly StoredItem[])
   return [...first, ...read.filter((item) => !taken.has(item.id))];
 }
 
+/** The eligible image ids of one year's whole day when the stored set was filtered; null when it was not. */
+function wallAllowed(payload: TodayPayload | undefined, year: number): Set<string> | null {
+  if ((payload?.wallFingerprint ?? 'all|') === 'all|') return null;
+  return new Set(payload?.years.find((one) => one.year === year)?.wallIds ?? []);
+}
+
 /** Tests only: forget every whole day the wall has asked for. */
 export function forgetWallDays(db: DB): void {
   wallDays.delete(db);
@@ -444,7 +489,7 @@ export function forgetWallDays(db: DB): void {
  * deadline, never one caller's, because others may be waiting on it.
  */
 export async function wallDayView(db: DB, rawYear: unknown, at: number): Promise<PensieveWallYearDay> {
-  const stored = storedView(db);
+  const stored = wallView(db);
   const cfg = immichConfig();
   const year = yearParam(rawYear);
   const held = year === null ? undefined : stored?.years.find((one) => one.year === year && one.items.some((item) => item.kind === 'image'));
@@ -459,10 +504,15 @@ export async function wallDayView(db: DB, rawYear: unknown, at: number): Promise
     };
   }
   if (!stored || !cfg || year === null || !held) throw notFound('no such year');
-  const days = wallDaysFor(db, stored.day);
+  const key = wallDayKey(stored);
+  const days = wallDaysFor(db, key);
+  // A filtering plan names every eligible photo of the day; nothing else of a whole-day read may reach the wall.
+  const allowed = wallAllowed(stored.payload, year);
   const names = mappedNames(db, null);
+  // A kept list is checked again on every answer: a sync under the same plan can still move a photo out of the
+  // eligible set (it was added to a Keep off album), and the photo must leave the wall then, not when the list ages.
   const answer = (status: PensieveStatus, items: readonly StoredItem[]): PensieveWallYearDay => ({
-    status, date: stored.day, year, ago: held.ago, items: items.map((item) => wallPhoto(item, names)),
+    status, date: stored.day, year, ago: held.ago, items: items.filter((item) => !allowed || allowed.has(item.id)).map((item) => wallPhoto(item, names)),
   });
   const kept = days.years.get(year);
   if (kept && at - kept.at < WALL_DAY_MS) return answer('ok', kept.items);
@@ -473,15 +523,15 @@ export async function wallDayView(db: DB, rawYear: unknown, at: number): Promise
   if (!asking && failedAt !== undefined && at - failedAt < WALL_DAY_RETRY_MS) return unanswered();
   if (!asking) {
     asking = pullDay(cfg, year, stored.day, tz())
-      .then((pulled) => storedFirst(held.items, rankImages(pulled)))
+      .then((pulled) => storedFirst(held.items, rankImages(pulled).filter((item) => !allowed || allowed.has(item.id))))
       .finally(() => { days.asking.delete(year); });
     days.asking.set(year, asking);
   }
   // The stored set may turn to another day, or drop this year, while Immich is being asked. Then the read is for
   // a set the wall no longer shows: nothing is kept and nothing is handed out, a fresh list or an older one.
   const stillShown = () => {
-    const current = storedView(db);
-    return !!current && current.day === stored.day && current.years.some((one) => one.year === year && one.items.some((item) => item.kind === 'image'));
+    const current = wallView(db);
+    return !!current && current.day === stored.day && wallDayKey(current) === key && current.years.some((one) => one.year === year && one.items.some((item) => item.kind === 'image'));
   };
   let items: StoredItem[];
   try {
@@ -508,11 +558,14 @@ export async function wallDayView(db: DB, rawYear: unknown, at: number): Promise
  * as it does for the list read, and each photo's own answer bounds its bytes.
  */
 export async function wallDayHolds(db: DB, id: string, at: number): Promise<boolean> {
-  const stored = storedView(db);
+  const stored = wallView(db);
   const held = wallDays.get(db);
-  if (!stored || !held || held.day !== stored.day) return false;
+  if (!stored || !held || held.day !== wallDayKey(stored)) return false;
   for (const [year, kept] of held.years) {
     if (!kept.items.some((item) => item.id === id)) continue;
+    // The eligible set the current sync stored, not the one the list was kept under.
+    const allowed = wallAllowed(stored.payload, year);
+    if (allowed && !allowed.has(id)) return false;
     if (at - kept.at < WALL_DAY_MS) return stored.years.some((one) => one.year === year && one.items.some((item) => item.kind === 'image'));
     try {
       return (await wallDayView(db, String(year), at)).items.some((item) => item.id === id);
@@ -525,7 +578,7 @@ export async function wallDayHolds(db: DB, id: string, at: number): Promise<bool
 
 /** Every photo id of the stored set: what the wall's own networks may ask bytes for (ISC-21). Never a video's id. */
 export function wallImageIds(db: DB): Set<string> {
-  const stored = storedView(db);
+  const stored = wallView(db);
   const ids = new Set<string>();
   for (const year of stored?.years ?? []) {
     for (const item of [...year.items, ...(year.live ?? [])]) {

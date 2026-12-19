@@ -136,7 +136,13 @@ export function localToday(ms = Date.now()): string {
   return dayOf(ms, ZONE);
 }
 
-type Options = { key: string; assets: FakeAsset[]; people?: FakePerson[]; smart?: Record<string, string[]>; fail?: (path: string) => Response | null };
+/** `shared`: shared with the key's user by someone else, so Immich 1.x lists it only under `?shared=true`. */
+export type FakeAlbum = { id: string; albumName: string; assetIds: string[]; shared?: boolean };
+export type FakeTag = { id: string; name: string; value: string; parentId?: string | null; assetIds: string[] };
+
+type Options = {
+  key: string; assets: FakeAsset[]; people?: FakePerson[]; albums?: FakeAlbum[]; tags?: FakeTag[]; version?: { major: number; minor: number; patch: number }; smart?: Record<string, string[]>; fail?: (path: string, body: unknown, search: string) => Response | null | Promise<Response | null>;
+};
 
 function visibleRow(a: FakeAsset, withPeople: boolean, withExif: boolean) {
   const { people, exifInfo, ...rest } = a;
@@ -162,10 +168,13 @@ export function fakeImmich(options: Options) {
       if (req.method === 'POST') body = await req.json().catch(() => null);
       seen.push({ method: req.method, path: url.pathname, search: url.search, key: req.headers.get('x-api-key'), range: req.headers.get('range'), body, url: req.url });
       if (req.headers.get('x-api-key') !== options.key) return Response.json({ message: 'Invalid API key' }, { status: 401 });
-      const failed = options.fail?.(url.pathname);
+      const failed = await options.fail?.(url.pathname, body, url.search);
       if (failed) return failed;
       const path = url.pathname;
       let m: RegExpExecArray | null;
+      if (req.method === 'GET' && path === '/api/server/version') {
+        return Response.json(options.version ?? { major: 1, minor: 135, patch: 0 });
+      }
       if (req.method === 'GET' && path === '/api/timeline/buckets') {
         const counts = new Map<string, number>();
         for (const a of options.assets) {
@@ -175,8 +184,25 @@ export function fakeImmich(options: Options) {
         return Response.json([...counts].map(([timeBucket, count]) => ({ timeBucket, count })));
       }
       if (req.method === 'POST' && path === '/api/search/metadata') {
-        const b = body as { takenAfter?: string; takenBefore?: string; personIds?: string[]; size?: number; page?: number; order?: string; withPeople?: boolean; withExif?: boolean };
+        const b = body as { takenAfter?: string; takenBefore?: string; personIds?: string[]; albumIds?: string[]; tagIds?: string[]; size?: number; page?: number; order?: string; withPeople?: boolean; withExif?: boolean };
+        const albums = options.albums ?? [];
+        const tags = options.tags ?? [];
+        if ((b.albumIds ?? []).some((id) => !albums.some((al) => al.id === id)) || (b.tagIds ?? []).some((id) => !tags.some((t) => t.id === id))) {
+          return Response.json({ message: 'Unknown album or tag' }, { status: 400 });
+        }
+        // Immich's tag closure: a tag matches its own assets and those of every descendant.
+        const closure = (id: string): Set<string> => {
+          const ids = new Set<string>([id]);
+          for (let grew = true; grew;) {
+            grew = false;
+            for (const t of tags) if (t.parentId && ids.has(t.parentId) && !ids.has(t.id)) { ids.add(t.id); grew = true; }
+          }
+          return ids;
+        };
+        const inAlbums = (a: FakeAsset) => (b.albumIds ?? []).every((id) => albums.find((al) => al.id === id)!.assetIds.includes(a.id));
+        const inTags = (a: FakeAsset) => (b.tagIds ?? []).every((id) => { const family = closure(id); return tags.some((t) => family.has(t.id) && t.assetIds.includes(a.id)); });
         let items = options.assets.filter((a) => (!b.takenAfter || a.fileCreatedAt >= b.takenAfter) && (!b.takenBefore || a.fileCreatedAt <= b.takenBefore)
+          && inAlbums(a) && inTags(a)
           && (!b.personIds || b.personIds.every((id) => (a.people ?? []).some((p) => p.id === id))));
         items = items.sort((x, y) => (b.order === 'desc' ? y.fileCreatedAt.localeCompare(x.fileCreatedAt) : x.fileCreatedAt.localeCompare(y.fileCreatedAt)));
         // Paged as Immich pages: `page` from 1, and `nextPage` as a string while there is more.
@@ -191,6 +217,14 @@ export function fakeImmich(options: Options) {
         const ids = options.smart?.[b.query.toLowerCase()] ?? [];
         const items = ids.map((id) => byId.get(id)!).filter(Boolean).map((a) => visibleRow(a, false, !!b.withExif));
         return Response.json({ assets: { items, nextPage: null } });
+      }
+      if (req.method === 'GET' && path === '/api/albums') {
+        // As Immich 1.x: the plain ask lists owned albums only; `shared=true` lists the shared ones.
+        const sharedAsk = url.searchParams.get('shared') === 'true';
+        return Response.json((options.albums ?? []).filter((a) => !!a.shared === sharedAsk).map((a) => ({ id: a.id, albumName: a.albumName, assetCount: a.assetIds.length })));
+      }
+      if (req.method === 'GET' && path === '/api/tags') {
+        return Response.json((options.tags ?? []).map((t) => ({ id: t.id, name: t.name, value: t.value, parentId: t.parentId ?? null })));
       }
       if (req.method === 'GET' && path === '/api/people') {
         return Response.json({ people, total: people.length, hidden: 1, hasNextPage: false });

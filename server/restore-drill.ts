@@ -286,6 +286,8 @@ export const NOT_COMPARED_COLUMNS: Record<string, Record<string, string>> = {
   print_people: { user_id: 'an id; the row is named by its person (username in printer.md)' },
   // The night hours (wall beats Skylight F5): one row for the house, always id 1, which pensieve/front.json does not write.
   pensieve_front: { id: 'always 1: the house has one pair of night hours' },
+  // Wall photo sources: one mode row for the house, always id 1, which pensieve/wall.json does not write.
+  pensieve_wall_mode: { id: 'always 1: the house has one wall setting' },
   decks: {
     id: 'an id; a deck is named by its slug',
     visibility: 'family on every deck in v1 (ISC-29); the deck markdown does not write it',
@@ -436,6 +438,9 @@ const CARRIED_COLUMNS: Record<string, readonly string[]> = {
   pensieve_faces: ['person_id', 'names'],
   // The night hours (wall beats Skylight F5): pensieve/front.json carries both times, the setter by username and when.
   pensieve_front: ['rest_from', 'wake_at', 'set_by', 'set_at'],
+  // Wall photo sources: pensieve/wall.json carries the mode, the setter by username and when, and every pick.
+  pensieve_wall_mode: ['mode', 'set_by', 'set_at'],
+  pensieve_wall_sources: ['server', 'kind', 'role', 'immich_id', 'immich_name'],
   // Countdowns (wall beats Skylight F4): calendar/countdowns.json carries every column, its people by username.
   calendar_countdowns: ['id', 'kind', 'event_id', 'name', 'day', 'added_by', 'via'],
   calendar_countdown_hidden: ['kind', 'person_id', 'day', 'hidden_by'],
@@ -717,6 +722,19 @@ function facesOf(db: DB, columns: string[]): Map<string, Fields> {
   );
 }
 
+/** The house's wall photo setting: its mode row, the setter by name. */
+function wallModeOf(db: DB, columns: string[]): Map<string, Fields> {
+  return keyed(namedPeople(db, db.query<Row, []>(`SELECT 'wall' AS "@row", ${selected('w', columns)} FROM pensieve_wall_mode w`).all(), ['set_by']), () => 'wall');
+}
+
+/** The wall's picks, each named by its kind, role and Immich id. */
+function wallSourcesOf(db: DB, columns: string[]): Map<string, Fields> {
+  return keyed(
+    db.query<Row, []>(`SELECT w.server || ':' || w.kind || ':' || w.role || ':' || w.immich_id AS "@row", ${selected('w', columns)} FROM pensieve_wall_sources w`).all(),
+    (row) => String(row['@row']),
+  );
+}
+
 /** The house's night hours (wall beats Skylight F5), its one row, the setter by name. */
 function frontOf(db: DB, columns: string[]): Map<string, Fields> {
   return keyed(namedPeople(db, db.query<Row, []>(`SELECT 'night' AS "@row", ${selected('f', columns)} FROM pensieve_front f`).all(), ['set_by']), () => 'night');
@@ -854,6 +872,8 @@ export function contentDifferences(a: DB, b: DB, sides: Sides = LIVE_AND_RESTORE
     ...both('grocery_dinners', dinnersOf),
     ...(hasTable(a, 'pensieve_faces') && hasTable(b, 'pensieve_faces') ? both('pensieve_faces', facesOf) : []),
     ...(hasTable(a, 'pensieve_front') && hasTable(b, 'pensieve_front') ? both('pensieve_front', frontOf) : []),
+    ...(hasTable(a, 'pensieve_wall_mode') && hasTable(b, 'pensieve_wall_mode') ? both('pensieve_wall_mode', wallModeOf) : []),
+    ...(hasTable(a, 'pensieve_wall_sources') && hasTable(b, 'pensieve_wall_sources') ? both('pensieve_wall_sources', wallSourcesOf) : []),
     ...both('calendar_countdowns', countdownsOf),
     ...both('calendar_countdown_hidden', countdownHidesOf),
     ...GUIDED_TABLES.flatMap(table => both(table, (db, columns) => guidedOf(db, table, columns))),

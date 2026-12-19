@@ -18,6 +18,7 @@ import * as earners from './koin/EarnersSection.tsx';
 import * as faces from './FacesSection.tsx';
 import * as countdowns from './CountdownsSection.tsx';
 import * as dinner from './DinnerSection.tsx';
+import * as photos from './WallPhotosSection.tsx';
 import * as night from './NightHoursSection.tsx';
 import * as calendar from './CalendarSection.tsx';
 import * as note from './NoteSection.tsx';
@@ -45,6 +46,7 @@ export const WALL_SETTINGS_SECTIONS: readonly WallSettingsSection[] = [
   { id: 'faces', label: 'Faces', lane: 'C', ready: faces.READY, Section: faces.FacesSection },
   { id: 'countdowns', label: 'Countdowns', lane: 'D4', ready: countdowns.READY, Section: countdowns.CountdownsSection },
   { id: 'dinner', label: 'Dinner', lane: 'D10', ready: dinner.READY, Section: dinner.DinnerSection },
+  { id: 'photos', label: 'Wall photos', lane: 'W', ready: photos.READY, Section: photos.WallPhotosSection },
   { id: 'night', label: 'Night hours', lane: 'F', ready: night.READY, Section: night.NightHoursSection },
   { id: 'calendar', label: 'Adding events at the wall', lane: 'H', ready: calendar.READY, Section: calendar.CalendarSection },
   { id: 'note', label: 'The note', lane: 'E', ready: note.READY, Section: note.NoteSection },

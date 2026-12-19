@@ -152,7 +152,7 @@ describe('F0 · registry and family-only (C1, C2, C3)', () => {
     const home = await h.json('/api/home', 'guest');
     expect('pensieve' in home.body.widgets).toBe(false);
     const routes = pensieve.routes;
-    expect(routes.length).toBe(18); // C42-C43: /years, /year/:year and /today/:year joined the ten; Phase 56 C1: GET /faces and its two PUTs; lane F: GET and PUT /front
+    expect(routes.length).toBe(20); // Wall photo sources: GET and PUT /wall-sources; C42-C43: /years, /year/:year and /today/:year joined the ten; Phase 56 C1: GET /faces and its two PUTs; lane F: GET and PUT /front
     for (const route of routes) {
       const path = P + route.path.replace(':id', h.lib.y24[0]!.id).replace(':personId', PEOPLE.nora.id);
       const r = await h.json(path, 'guest', route.method === 'GET' ? {} : { method: route.method, body: { userId: null } });
@@ -202,7 +202,7 @@ describe('F1 · the Immich door (C9, C10, C11)', () => {
     const paths = [...immich.matchAll(/path: [`']([^`']+)[`']/g), ...immich.matchAll(/readImage\(cfg, `([^`]+)`/g)].map((m) => m[1]!);
     expect(paths.length).toBeGreaterThanOrEqual(8);
     const allowed = [
-      /^\/timeline\/buckets\?size=MONTH$/, /^\/search\/metadata$/, /^\/search\/smart$/, /^\/people\?withHidden=false&size=\d+$/,
+      /^\/timeline\/buckets\?size=MONTH$/, /^\/search\/metadata$/, /^\/search\/smart$/, /^\/albums(\?shared=true)?$/, /^\/tags$/, /^\/server\/version$/, /^\/people\?withHidden=false&size=\d+$/,
       /^\/people\/\$\{id\}\/thumbnail$/, /^\/assets\/\$\{id\}$/, /^\/assets\/\$\{id\}\/thumbnail\?size=\$\{size\}$/, /^\/assets\/\$\{id\}\/video\/playback$/,
     ];
     for (const path of paths) expect(allowed.some((re) => re.test(path)), path).toBe(true);
@@ -666,7 +666,7 @@ describe('F4 · Immich stays the record (C26, C27, C28)', () => {
   test('C27: every other pensieve table is transient and named with a reason; the mapping is counted', async () => {
     const h = await synced();
     const tables = h.db.query<{ name: string }, []>("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'pensieve_%' ORDER BY name").all().map((r) => r.name);
-    expect(tables).toEqual(['pensieve_cache', 'pensieve_faces', 'pensieve_front', 'pensieve_people', 'pensieve_sync']);
+    expect(tables).toEqual(['pensieve_cache', 'pensieve_faces', 'pensieve_front', 'pensieve_people', 'pensieve_sync', 'pensieve_wall_mode', 'pensieve_wall_sources']);
     for (const t of ['pensieve_cache', 'pensieve_sync']) {
       expect(NOT_IN_THE_EXPORT[t]!.length, t).toBeGreaterThan(30);
       expect(t in countOf(h.db), t).toBe(false);
