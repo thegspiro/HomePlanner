@@ -1,0 +1,248 @@
+/**
+ * THE KEEPER'S DESK — Connections (spec docs/superpowers/specs/2026-12-20-connections-tab-design.md).
+ *
+ * One read of how each outside connection, and the two in-app systems the house leans on, stand right now: live,
+ * demo, not set up, a problem, or (the printer) a slip left waiting. Everything here is read from what The Burrow
+ * already keeps, or asked of the connection as the tab is read. Nothing is stored and nothing is written.
+ *
+ * It never returns a key, a token or any other value from `.env`: only each variable's name and whether it is set,
+ * and an address cut down to its scheme, host and port, so a secret written into a URL cannot show.
+ */
+import type { DB } from './db.ts';
+import type { Actor } from './auth.ts';
+import { isCalendarDemo, isMapDemo, isMusicDemo, isPensieveDemo } from './demo/index.ts';
+import { sharedHomeAssistant, type HASync } from './ha.ts';
+import { feedConfig, viewFeeds, wallConfig } from './modules/calendar/feeds.ts';
+import { addsAllowed } from './modules/calendar/write/store.ts';
+import { clockLabel, dayOf } from './modules/calendar/time.ts';
+import { musicSetupMessage } from './modules/map/music.ts';
+import { immichConfig, ImmichError, timelineBuckets, type ImmichConfig } from './modules/pensieve/immich.ts';
+import { family, tasksIn } from './modules/tasks/model.ts';
+import { earnsKoin } from './modules/tasks/koin-pay.ts';
+import { parentAsks } from './modules/tasks/koin-shop.ts';
+import { isProvidedHabit } from './daily-habits.ts';
+import { CLAIM_TIMEOUT_MS, lastPrinted, pendingJobs, printPeople } from './printer/store.ts';
+import { homeAssistantHelper, printTimes, type HelperReader } from './printer/schedule.ts';
+
+export type ConnectionId = 'calendar' | 'immich' | 'home-assistant' | 'music' | 'printer' | 'tasks';
+export type ConnectionState = 'live' | 'demo' | 'off' | 'problem' | 'waiting' | 'house';
+export type ConnectionFact = { label: string; value: string };
+export type ConnectionVar = { name: string; set: boolean };
+export type Connection = {
+  id: ConnectionId;
+  state: ConnectionState;
+  /** Scheme, host and port of the configured server; null when the connection has none or none is set. */
+  address: string | null;
+  facts: ConnectionFact[];
+  /** What is wrong, in the house's words, when the state is a problem. */
+  problem: string | null;
+  /** The `.env` names this connection reads, shown when it is not live. Never a value. */
+  vars: ConnectionVar[];
+};
+export type ConnectionsOverview = {
+  checked_at: string;
+  /** The person signed in, for Print my day; null for an agent key. */
+  me: { user_id: string; name: string } | null;
+  connections: Connection[];
+};
+
+/** The outside calls, injected so tests run with no network. */
+export type ConnectionDeps = {
+  probeImmich: (cfg: ImmichConfig) => Promise<void>;
+  homeAssistant: () => Promise<{ getSync(): HASync } | undefined>;
+  readHelper: HelperReader;
+};
+
+/** How long an Immich answer stands before the tab asks again (Check again always asks). */
+export const IMMICH_PROBE_TTL_MS = 60_000;
+const PROBE_TIMEOUT_MS = 5_000;
+
+const DEFAULT_DEPS: ConnectionDeps = {
+  probeImmich: async (cfg) => { await timelineBuckets(cfg, AbortSignal.timeout(PROBE_TIMEOUT_MS)); },
+  homeAssistant: () => sharedHomeAssistant(AbortSignal.timeout(PROBE_TIMEOUT_MS)),
+  readHelper: homeAssistantHelper,
+};
+
+const env = (name: string): string => process.env[name]?.trim() ?? '';
+const vars = (...names: string[]): ConnectionVar[] => names.map((name) => ({ name, set: env(name) !== '' }));
+
+/** A configured URL as scheme, host and port only; null when unset; a value that is not an http(s) URL says so. */
+export function addressOf(raw: string | undefined): string | null {
+  const value = raw?.trim() ?? '';
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return 'Not a valid address';
+    return `${url.protocol}//${url.host}`;
+  } catch {
+    return 'Not a valid address';
+  }
+}
+
+/** "just now", "4 min ago", "3 h ago", "2 days ago". */
+export function ago(iso: string | null, at: Date): string {
+  const then = iso ? Date.parse(iso) : NaN;
+  if (Number.isNaN(then)) return 'never';
+  const seconds = Math.max(0, Math.round((at.getTime() - then) / 1000));
+  if (seconds < 60) return 'just now';
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours} h ago`;
+  const days = Math.round(hours / 24);
+  return `${days} ${days === 1 ? 'day' : 'days'} ago`;
+}
+
+function when(iso: string, at: Date): string {
+  const ms = Date.parse(iso);
+  const day = dayOf(ms);
+  const word = day === dayOf(at.getTime()) ? 'Today' : day === dayOf(at.getTime() - 86_400_000) ? 'Yesterday' : day;
+  return `${word} ${clockLabel(ms)}`;
+}
+
+const card = (id: ConnectionId, state: ConnectionState, rest: Partial<Omit<Connection, 'id' | 'state'>> = {}): Connection =>
+  ({ id, state, address: null, facts: [], problem: null, vars: [], ...rest });
+
+const CALENDAR_VARS = ['BURROW_CAL_CLIENT_ID', 'BURROW_CAL_CLIENT_SECRET', 'BURROW_CAL_FAMILY_REFRESH_TOKEN',
+  'BURROW_CAL_FAMILY_CALENDAR_ID', 'BURROW_CAL_WORK_REFRESH_TOKEN', 'BURROW_CAL_WALL_REFRESH_TOKEN'];
+
+function calendar(db: DB, at: Date): Connection {
+  if (isCalendarDemo(db)) return card('calendar', 'demo', { vars: vars(...CALENDAR_VARS) });
+  const shown = viewFeeds(db, at.getTime()).filter((feed) => feed.state !== 'not_connected' || feedConfig(feed.id).configured);
+  const wall = wallConfig();
+  const wallFact = { label: 'Wall adds', value: !wall.refreshToken ? 'Not set up' : addsAllowed(db) ? `On · ${wall.account ?? 'no account named'}` : 'Off' };
+  if (shown.length === 0) return card('calendar', 'off', { facts: [wallFact], vars: vars(...CALENDAR_VARS) });
+  const facts = shown.map((feed) => {
+    const account = feed.account_email ?? 'no account yet';
+    const state = feed.state === 'connected' ? `synced ${ago(feed.last_synced_at, at)}`
+      : feed.state === 'disconnected' ? 'disconnected' : feed.state === 'paused' ? 'paused' : 'not connected yet';
+    return { label: `${feed.label} feed`, value: `${account} · ${state}` };
+  });
+  const broken = shown.find((feed) => feed.state === 'disconnected' || (feed.state === 'connected' && feed.stale) || feed.state === 'not_connected');
+  if (!broken) return card('calendar', 'live', { facts: [...facts, wallFact] });
+  const problem = broken.last_error
+    ?? (broken.state === 'not_connected' ? `The ${broken.label} feed is set in .env but has not connected yet.` : `The ${broken.label} feed has not synced in over 2 hours.`);
+  return card('calendar', 'problem', { facts: [...facts, wallFact], problem, vars: vars(...CALENDAR_VARS) });
+}
+
+let immichAnswer: { at: number; problem: string | null } | null = null;
+/** Forget the last Immich answer (tests). */
+export function resetConnectionsCache(): void { immichAnswer = null; }
+
+async function immich(db: DB, deps: ConnectionDeps, at: Date, fresh: boolean): Promise<Connection> {
+  const names = vars('BURROW_IMMICH_URL', 'BURROW_IMMICH_KEY');
+  const address = addressOf(process.env.BURROW_IMMICH_URL);
+  const cfg = immichConfig();
+  if (!cfg) {
+    if (isPensieveDemo(db)) return card('immich', 'demo', { address, vars: names });
+    return names.some((v) => v.set)
+      ? card('immich', 'problem', { address, problem: 'Both BURROW_IMMICH_URL and BURROW_IMMICH_KEY are needed.', vars: names })
+      : card('immich', 'off', { address, vars: names });
+  }
+  if (fresh || !immichAnswer || at.getTime() - immichAnswer.at >= IMMICH_PROBE_TTL_MS) {
+    let problem: string | null = null;
+    try {
+      await deps.probeImmich(cfg);
+    } catch (error) {
+      const status = error instanceof ImmichError ? error.status : null;
+      problem = status === null ? 'Immich could not be reached. The server may be off, or the address may be wrong.'
+        : status === 401 || status === 403 ? `Immich answered ${status}: the API key was refused. It may have been deleted or lost a permission.`
+        : `Immich answered ${status}.`;
+    }
+    immichAnswer = { at: at.getTime(), problem };
+  }
+  const facts = [{ label: 'Address', value: address ?? 'Not set' }];
+  return immichAnswer.problem
+    ? card('immich', 'problem', { address, facts, problem: immichAnswer.problem, vars: names })
+    : card('immich', 'live', { address, facts });
+}
+
+async function homeAssistant(deps: ConnectionDeps, at: Date): Promise<{ card: Connection; client: { getSync(): HASync } | undefined }> {
+  const names = vars('BURROW_HASS_URL', 'BURROW_HASS_TOKEN');
+  const rawUrl = env('BURROW_HASS_URL') || env('BURROW_HA_URL');
+  const rawToken = env('BURROW_HASS_TOKEN') || env('BURROW_HA_TOKEN');
+  const address = addressOf(rawUrl);
+  if (!rawUrl && !rawToken) {
+    return { card: card('home-assistant', isMapDemo() ? 'demo' : 'off', { vars: names }), client: undefined };
+  }
+  if (!rawUrl || !rawToken) {
+    return { card: card('home-assistant', 'problem', { address, problem: 'Both BURROW_HASS_URL and BURROW_HASS_TOKEN are needed.', vars: names }), client: undefined };
+  }
+  const facts = [{ label: 'Address', value: address ?? 'Not set' }];
+  let client: { getSync(): HASync } | undefined;
+  try {
+    client = await deps.homeAssistant();
+  } catch (error) {
+    const words = error instanceof Error ? error.message : 'Home Assistant could not be started.';
+    return { card: card('home-assistant', 'problem', { address, facts, problem: words, vars: names }), client: undefined };
+  }
+  const sync = client?.getSync() ?? { mode: 'offline', fresh: false, last_success: null };
+  const heard = `last heard ${ago(sync.last_success, at)}`;
+  if (sync.mode === 'offline' || !sync.fresh) {
+    facts.push({ label: 'Connection', value: `Not answering · ${heard}` });
+    return { card: card('home-assistant', 'problem', { address, facts, problem: 'Home Assistant is not answering. It may be restarting, or the token may have been revoked.', vars: names }), client };
+  }
+  facts.push({ label: 'Connection', value: `${sync.mode === 'push' ? 'Live updates' : 'Checking every 15 s'} · ${heard}` });
+  return { card: card('home-assistant', 'live', { address, facts }), client };
+}
+
+const MUSIC_VARS = ['BURROW_MUSIC_ASSISTANT_URL', 'BURROW_MUSIC_ASSISTANT_TOKEN', 'BURROW_MUSIC_ASSISTANT_ENTRY', 'BURROW_MUSIC_ASSISTANT_PROVIDER'];
+
+function music(client: { getSync(): HASync } | undefined): Connection {
+  const names = vars(...MUSIC_VARS);
+  const address = addressOf(process.env.BURROW_MUSIC_ASSISTANT_URL);
+  const facts = [{ label: 'Address', value: address ?? 'Not set' }];
+  if (isMusicDemo()) return card('music', 'demo', { address, facts, vars: names });
+  if (!names.some((v) => v.set)) return card('music', 'off', { address, facts, vars: names });
+  const problem = musicSetupMessage(client);
+  return problem ? card('music', 'problem', { address, facts, problem, vars: names }) : card('music', 'live', { address, facts });
+}
+
+async function printer(db: DB, deps: ConnectionDeps, at: Date): Promise<Connection> {
+  const names = new Map(family(db).map((p) => [p.id, p.name]));
+  const nameOf = (id: string) => names.get(id) ?? 'Someone';
+  const times = await printTimes(db, deps.readHelper);
+  const on = printPeople(db).filter((p) => p.enabled && names.has(p.user_id));
+  const slips = on.map((p) => {
+    const time = times.get(p.user_id);
+    return time ? `${nameOf(p.user_id)} ${time.time}${time.from === 'home-assistant' ? ' (from HA)' : ''}` : nameOf(p.user_id);
+  });
+  const pending = pendingJobs(db);
+  const last = lastPrinted(db);
+  const facts: ConnectionFact[] = [{ label: 'Daily slips', value: slips.length ? slips.join(' · ') : 'Off for everyone' }];
+  if (pending.length) {
+    const oldest = pending[0]!;
+    facts.push({ label: 'Waiting', value: `${pending.length} ${pending.length === 1 ? 'slip' : 'slips'} · ${nameOf(oldest.user_id)}'s day, asked ${ago(oldest.requested_at, at)}` });
+  }
+  facts.push({ label: 'Last printed', value: last?.printed_at ? `${when(last.printed_at, at)} · ${nameOf(last.user_id)}` : 'Nothing in the last 2 days' });
+  const stuck = pending.some((job) => at.getTime() - Date.parse(job.requested_at) > CLAIM_TIMEOUT_MS);
+  const state: ConnectionState = stuck ? 'waiting' : on.length === 0 && !last && pending.length === 0 ? 'off' : 'live';
+  return card('printer', state, { facts });
+}
+
+function tasks(db: DB, at: Date): Connection {
+  const count = tasksIn(db).filter((t) => !t.archived_at && !isProvidedHabit(t.id)).length;
+  const earners = family(db).filter((p) => earnsKoin(db, p.id)).map((p) => p.name);
+  const asks = parentAsks(db, at.getTime()).waiting.length;
+  const facts: ConnectionFact[] = [
+    { label: 'Tasks', value: count ? String(count) : 'None yet' },
+    { label: 'Earning Koin', value: earners.length ? earners.join(', ') : 'Nobody yet' },
+  ];
+  if (asks) facts.push({ label: 'Waiting asks', value: String(asks) });
+  return card('tasks', 'house', { facts });
+}
+
+/** The Connections tab's one read. `fresh` asks Immich again even inside IMMICH_PROBE_TTL_MS. */
+export async function connectionsOverview(
+  db: DB,
+  actor: Actor,
+  deps: ConnectionDeps = DEFAULT_DEPS,
+  { fresh = false, at = new Date() }: { fresh?: boolean; at?: Date } = {},
+): Promise<ConnectionsOverview> {
+  const [photos, house] = await Promise.all([immich(db, deps, at, fresh), homeAssistant(deps, at)]);
+  return {
+    checked_at: at.toISOString(),
+    me: actor.kind === 'user' ? { user_id: actor.user.id, name: actor.user.name } : null,
+    connections: [calendar(db, at), photos, house.card, music(house.client), await printer(db, deps, at), tasks(db, at)],
+  };
+}

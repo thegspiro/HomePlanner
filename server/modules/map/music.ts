@@ -42,13 +42,18 @@ function topology(client: HomeAssistantClient | undefined, ids: string[]): strin
       state?.attributes.source ?? null, state?.attributes.queue_size ?? null];
   }))).digest('hex').slice(0, 24);
 }
-export function musicStatus(client: HomeAssistantClient | undefined, devices: Device[]) {
-  const c = config(); const speakers = eligible(devices);
-  const message = !c.entry || !c.provider ? 'Music library is not connected yet.'
+/** Why music cannot play yet, from its setup and the house connection alone (no speakers), or null when both are ready. */
+export function musicSetupMessage(client: Pick<HomeAssistantClient, 'getSync'> | undefined): string | null {
+  const c = config();
+  return !c.entry || !c.provider ? 'Music library is not connected yet.'
     : !c.resolverUrl || !c.resolverToken ? 'Music library item resolution is not connected yet.'
     : !c.verified ? 'Independent speaker playback is awaiting its house test.'
-    : !client?.getSync().fresh ? 'The house connection is not current.'
-    : !speakers.some(id => available(client.getState(id))) ? 'The mapped speakers are unavailable.' : null;
+    : !client?.getSync().fresh ? 'The house connection is not current.' : null;
+}
+export function musicStatus(client: HomeAssistantClient | undefined, devices: Device[]) {
+  const speakers = eligible(devices);
+  const message = musicSetupMessage(client)
+    ?? (!speakers.some(id => available(client!.getState(id))) ? 'The mapped speakers are unavailable.' : null);
   return { available: message === null, message, speakers, topology: topology(client, speakers) };
 }
 
