@@ -1,0 +1,141 @@
+/* ============================================================
+   THE KEEPER'S DESK — Connections (ConnectionsKeeper.tsx).
+   Tokens only; nothing transitions a colour. The summary and the
+   foot sit on the ground and take the --on-* inks; everything inside
+   a card takes the --ink* inks.
+   ============================================================ */
+
+.cn-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  color: var(--on-bg-2);
+  font-size: 14px;
+}
+.cn-summary > [role='status'] { color: var(--on-bg); font-family: var(--display); }
+.cn-again {
+  margin-left: auto;
+  background-color: transparent;
+  border-color: var(--on-bg-3);
+  color: var(--on-bg);
+}
+
+.cn-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--section-gap);
+}
+@media (max-width: 760px) {
+  .cn-grid { grid-template-columns: minmax(0, 1fr); }
+  .cn-again { margin-left: 0; }
+}
+
+.cn-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.cn-card[data-state='problem'] { border-color: var(--accent); }
+.cn-card[data-state='waiting'] { border-color: var(--gold); }
+
+.cn-top { display: flex; align-items: flex-start; gap: 12px; }
+.cn-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border: var(--border) solid var(--line-soft);
+  border-radius: 50%;
+  background-color: var(--surface-3);
+  color: var(--ink-2);
+}
+.cn-icon svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.cn-title { flex: 1; min-width: 0; }
+.cn-title h2 { margin: 0; color: var(--ink); font: 400 18px/1.25 var(--display); }
+.cn-title p { margin: 2px 0 0; color: var(--ink-2); font-size: 13px; }
+
+.cn-pill {
+  flex: none;
+  padding: 4px 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  color: var(--ink-2);
+  font: 11px/1.4 var(--display);
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.cn-pill::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background-color: currentColor;
+  vertical-align: 1px;
+}
+.cn-pill[data-state='live'] { border-color: var(--accent-2); color: var(--accent-2); }
+.cn-pill[data-state='demo'],
+.cn-pill[data-state='off'] { border-color: var(--gold); border-style: dashed; color: var(--gold-ink); }
+.cn-pill[data-state='demo']::before,
+.cn-pill[data-state='off']::before { width: 7px; height: 7px; border: 1.5px solid currentColor; background-color: transparent; }
+.cn-pill[data-state='problem'] { border-color: var(--accent); background-color: var(--accent); color: var(--surface); }
+.cn-pill[data-state='waiting'] { border-color: var(--gold); background-color: var(--surface-3); color: var(--gold-ink); }
+.cn-pill[data-state='house']::before { display: none; }
+
+.cn-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; margin: 0; font-size: 14px; }
+.cn-facts > div { display: contents; }
+.cn-facts dt { color: var(--ink-2); font: 11px/1.9 var(--display); letter-spacing: .14em; text-transform: uppercase; }
+.cn-facts dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+
+.cn-problem,
+.cn-sent {
+  margin: 0;
+  padding: 8px 10px;
+  background-color: var(--surface-3);
+  color: var(--ink);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.cn-problem { border-left: 3px solid var(--accent); }
+.cn-problem b { color: var(--accent-ink); font-family: var(--display); font-weight: 400; }
+.cn-sent { border-left: 3px solid var(--accent-2); }
+
+.cn-how { margin: 0; color: var(--ink-2); font-size: 14px; line-height: 1.45; }
+.cn-aside { margin: 0; color: var(--ink-2); font-size: 13px; font-style: italic; }
+
+.cn-vars { display: flex; flex-wrap: wrap; gap: 6px 12px; margin: 0; padding: 0; list-style: none; }
+.cn-vars li { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-2); font-size: 12px; }
+.cn-vars li[data-set='true'] span { color: var(--accent-2); }
+.cn-vars code {
+  padding: 1px 5px;
+  border-radius: var(--radius-sm);
+  background-color: var(--surface-3);
+  color: var(--ink);
+  font: 12.5px/1.4 ui-monospace, Menlo, monospace;
+  overflow-wrap: anywhere;
+}
+
+.cn-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid var(--line-soft);
+}
+
+.cn-foot { margin: 0; color: var(--on-bg-3); font-size: 13px; text-align: center; }

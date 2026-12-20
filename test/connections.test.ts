@@ -111,6 +111,13 @@ describe('the cards', () => {
     }
   });
 
+  test('the three connections with a server always say their address, as Not set until there is one', async () => {
+    setEnv({ BURROW_DEMO_MODE: 'on' });
+    for (const id of ['immich', 'home-assistant', 'music'] as const) expect((await cardOf(id)).facts).toContainEqual({ label: 'Address', value: 'Not set' });
+    setEnv({ BURROW_DEMO_MODE: 'off', BURROW_HASS_URL: 'http://homeassistant.local:8123' });
+    expect((await cardOf('home-assistant')).facts).toContainEqual({ label: 'Address', value: 'http://homeassistant.local:8123' });
+  });
+
   test('with demo mode off and nothing set, they are not set up', async () => {
     setEnv({ BURROW_DEMO_MODE: 'off' });
     for (const id of ['calendar', 'immich', 'home-assistant', 'music'] as const) expect((await cardOf(id)).state).toBe('off');

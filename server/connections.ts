@@ -100,6 +100,8 @@ function when(iso: string, at: Date): string {
   return `${word} ${clockLabel(ms)}`;
 }
 
+const addressFact = (address: string | null): ConnectionFact => ({ label: 'Address', value: address ?? 'Not set' });
+
 const card = (id: ConnectionId, state: ConnectionState, rest: Partial<Omit<Connection, 'id' | 'state'>> = {}): Connection =>
   ({ id, state, address: null, facts: [], problem: null, vars: [], ...rest });
 
@@ -132,12 +134,13 @@ export function resetConnectionsCache(): void { immichAnswer = null; }
 async function immich(db: DB, deps: ConnectionDeps, at: Date, fresh: boolean): Promise<Connection> {
   const names = vars('BURROW_IMMICH_URL', 'BURROW_IMMICH_KEY');
   const address = addressOf(process.env.BURROW_IMMICH_URL);
+  const facts = [addressFact(address)];
   const cfg = immichConfig();
   if (!cfg) {
-    if (isPensieveDemo(db)) return card('immich', 'demo', { address, vars: names });
+    if (isPensieveDemo(db)) return card('immich', 'demo', { address, facts, vars: names });
     return names.some((v) => v.set)
-      ? card('immich', 'problem', { address, problem: 'Both BURROW_IMMICH_URL and BURROW_IMMICH_KEY are needed.', vars: names })
-      : card('immich', 'off', { address, vars: names });
+      ? card('immich', 'problem', { address, facts, problem: 'Both BURROW_IMMICH_URL and BURROW_IMMICH_KEY are needed.', vars: names })
+      : card('immich', 'off', { address, facts, vars: names });
   }
   if (fresh || !immichAnswer || at.getTime() - immichAnswer.at >= IMMICH_PROBE_TTL_MS) {
     let problem: string | null = null;
@@ -151,7 +154,6 @@ async function immich(db: DB, deps: ConnectionDeps, at: Date, fresh: boolean): P
     }
     immichAnswer = { at: at.getTime(), problem };
   }
-  const facts = [{ label: 'Address', value: address ?? 'Not set' }];
   return immichAnswer.problem
     ? card('immich', 'problem', { address, facts, problem: immichAnswer.problem, vars: names })
     : card('immich', 'live', { address, facts });
@@ -162,13 +164,13 @@ async function homeAssistant(deps: ConnectionDeps, at: Date): Promise<{ card: Co
   const rawUrl = env('BURROW_HASS_URL') || env('BURROW_HA_URL');
   const rawToken = env('BURROW_HASS_TOKEN') || env('BURROW_HA_TOKEN');
   const address = addressOf(rawUrl);
+  const facts = [addressFact(address)];
   if (!rawUrl && !rawToken) {
-    return { card: card('home-assistant', isMapDemo() ? 'demo' : 'off', { vars: names }), client: undefined };
+    return { card: card('home-assistant', isMapDemo() ? 'demo' : 'off', { facts, vars: names }), client: undefined };
   }
   if (!rawUrl || !rawToken) {
-    return { card: card('home-assistant', 'problem', { address, problem: 'Both BURROW_HASS_URL and BURROW_HASS_TOKEN are needed.', vars: names }), client: undefined };
+    return { card: card('home-assistant', 'problem', { address, facts, problem: 'Both BURROW_HASS_URL and BURROW_HASS_TOKEN are needed.', vars: names }), client: undefined };
   }
-  const facts = [{ label: 'Address', value: address ?? 'Not set' }];
   let client: { getSync(): HASync } | undefined;
   try {
     client = await deps.homeAssistant();
@@ -191,7 +193,7 @@ const MUSIC_VARS = ['BURROW_MUSIC_ASSISTANT_URL', 'BURROW_MUSIC_ASSISTANT_TOKEN'
 function music(client: { getSync(): HASync } | undefined): Connection {
   const names = vars(...MUSIC_VARS);
   const address = addressOf(process.env.BURROW_MUSIC_ASSISTANT_URL);
-  const facts = [{ label: 'Address', value: address ?? 'Not set' }];
+  const facts = [addressFact(address)];
   if (isMusicDemo()) return card('music', 'demo', { address, facts, vars: names });
   if (!names.some((v) => v.set)) return card('music', 'off', { address, facts, vars: names });
   const problem = musicSetupMessage(client);

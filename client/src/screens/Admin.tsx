@@ -34,9 +34,10 @@ import { KeeperMapArea } from './KeeperMap.tsx';
 import { TasksKeeperArea } from './TasksKeeper.tsx';
 import { MusicKeeperArea } from './Music.tsx';
 import { PrinterKeeperArea } from './PrinterKeeper.tsx';
+import { ConnectionsKeeperArea } from './ConnectionsKeeper.tsx';
 import { words as houseWords } from '../words.ts';
 
-type AdminView = 'people' | 'memory' | 'map' | 'tasks' | 'stats' | 'history' | 'keys' | 'music' | 'house' | 'printer';
+type AdminView = 'people' | 'memory' | 'map' | 'tasks' | 'stats' | 'history' | 'keys' | 'music' | 'house' | 'printer' | 'connections';
 type PersonForm = {
   name: string;
   username: string;
@@ -69,6 +70,7 @@ const AREAS: { id: AdminView; label: string; note: string }[] = [
   { id: 'keys', label: 'Agent keys', note: 'careful access' },
   { id: 'house', label: 'House', note: 'theme' },
   { id: 'printer', label: 'Daily printout', note: 'slips each morning' },
+  { id: 'connections', label: 'Connections', note: 'calendar, photos, house' },
 ];
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -382,6 +384,7 @@ export function Admin({ remembrall }: { remembrall?: Person['remembrall'] } = {}
         <div hidden={view !== 'keys'}><AgentKeysArea /></div>
         <div hidden={view !== 'house'}><HouseArea /></div>
         <div hidden={view !== 'printer'}><PrinterKeeperArea /></div>
+        <div hidden={view !== 'connections'}><ConnectionsKeeperArea onOpenArea={setView} /></div>
       </div>
     </main>
   );
