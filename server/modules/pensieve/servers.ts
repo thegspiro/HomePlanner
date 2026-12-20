@@ -216,6 +216,7 @@ export function removeServer(db: DB, id: string): void {
   if (!row(db, id)) throw notFound('no such server');
   db.transaction(() => {
     db.query('DELETE FROM pensieve_wall_sources WHERE server = ?').run(id);
+    db.query('DELETE FROM pensieve_wall_mode WHERE server = ?').run(id);
     dropSecret(db, secretId(id));
     db.query('DELETE FROM pensieve_servers WHERE id = ?').run(id);
   }).immediate();

@@ -22,7 +22,7 @@ import { requireParent } from './mapping.ts';
 import { nudgePensieve } from './sync.ts';
 import { forgetWallDays, peopleList } from './view.ts';
 import {
-  checkPicks, MAX_PICKS, saveWallSettings, wallFingerprint, wallSettings, wallSettingsSet, type WallMode, type WallPick, type WallSettings,
+  checkPicks, MAX_PICKS, PRIMARY_SERVER, saveWallSettings, wallFingerprint, wallSettings, wallSettingsSet, type WallMode, type WallPick, type WallSettings,
 } from './wall-sources.ts';
 
 type Lists = { albums: ImmichAlbum[]; tags: ImmichTag[] | null; supported: boolean };
@@ -60,8 +60,8 @@ function people(db: DB, parent: string): { id: string; name: string }[] {
 }
 
 async function page(db: DB, parent: string, signal: AbortSignal): Promise<WallSourcesPage> {
-  const settings = wallSettings(db);
-  const base = { mode: settings.mode, set: wallSettingsSet(db), maxPicks: MAX_PICKS, people: people(db, parent) };
+  const settings = wallSettings(db, PRIMARY_SERVER);
+  const base = { mode: settings.mode, set: wallSettingsSet(db, PRIMARY_SERVER), maxPicks: MAX_PICKS, people: people(db, parent) };
   const flat = (gone: (p: WallPick) => boolean) => settings.picks.map(p => ({ ...p, missing: gone(p) }));
   const never = () => false;
   if (!immichConfig()) {
@@ -114,13 +114,13 @@ export const ROUTES: Route[] = [
     if (!immichConfig()) throw badRequest('Connect Immich first.');
 
     const slot = (p: WallPick) => `${keyOf(p)}:${p.role}`;
-    const savedNow = () => new Map(wallSettings(ctx.db).picks.map(p => [slot(p), p]));
+    const savedNow = () => new Map(wallSettings(ctx.db, PRIMARY_SERVER).picks.map(p => [slot(p), p]));
     const fresh = asked.picks.filter(p => !savedNow().has(slot(p)));
     // Settings that filter need an Immich that honours albumIds and tagIds; an older one would make every sync
     // refuse. When the version is known to be too old nothing may filter more than before: no new pick and no
     // switch to matching. Removing picks and going back to the whole library always save, one step at a time.
     const filters = wallFingerprint(asked) !== 'all|';
-    const widens = fresh.length > 0 || (asked.mode === 'matching' && wallSettings(ctx.db).mode !== 'matching');
+    const widens = fresh.length > 0 || (asked.mode === 'matching' && wallSettings(ctx.db, PRIMARY_SERVER).mode !== 'matching');
     let lists: Lists | null = null;
     if ((filters && widens) || fresh.some(p => p.kind !== 'person')) {
       lists = await liveLists(ctx.req.signal);
@@ -146,7 +146,7 @@ export const ROUTES: Route[] = [
         return { ...p, name };
       });
       settings = { mode: asked.mode, picks };
-      saveWallSettings(ctx.db, settings, parent, now());
+      saveWallSettings(ctx.db, PRIMARY_SERVER, settings, parent, now());
       // Counts and ids only: no album, tag or person names in the audit trail.
       audit(ctx.db, ctx.actor, 'pensieve.wall_sources.set', 'wall', {
         mode: settings.mode,

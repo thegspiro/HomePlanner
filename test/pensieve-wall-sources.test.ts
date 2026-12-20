@@ -9,7 +9,7 @@ import { openDb, type DB } from '../server/db.ts';
 import { peopleInDb } from '../server/lib/restore.ts';
 import { allMigrations, MODULES } from '../server/modules/index.ts';
 import {
-  checkPicks, exportWall, FILES, restoreWall, saveWallSettings, wallFingerprint, wallSettings, wallSettingsSet,
+  checkPicks, exportWall, FILES, restoreWall, allWallSettings, saveWallSettings, wallFingerprint, wallSettings, wallSettingsSet,
   type WallPick, type WallSettings,
 } from '../server/modules/pensieve/wall-sources.ts';
 import { ImmichError, listAlbums, listTags, MIN_FILTER_VERSION, serverVersion, versionAtLeast } from '../server/modules/pensieve/immich.ts';
@@ -35,7 +35,7 @@ const A = '11111111-1111-4111-8111-111111111111';
 const B = '22222222-2222-4222-8222-222222222222';
 const C = '33333333-3333-4333-8333-333333333333';
 const pick = (id: string, over: Partial<WallPick> = {}): WallPick => ({ server: 'primary', kind: 'album', role: 'include', id, name: `Name ${id.slice(0, 2)}`, ...over });
-const save = (db: DB, s: WallSettings) => db.transaction(() => saveWallSettings(db, s, userId('alex'), '2026-12-09T10:00:00.000Z')).immediate();
+const save = (db: DB, s: WallSettings, server = 'primary') => db.transaction(() => saveWallSettings(db, server, s, userId('alex'), '2026-12-09T10:00:00.000Z')).immediate();
 const counts = (db: DB) => [
   db.query<{ n: number }, []>('SELECT COUNT(*) AS n FROM pensieve_wall_mode').get()!.n,
   db.query<{ n: number }, []>('SELECT COUNT(*) AS n FROM pensieve_wall_sources').get()!.n,
@@ -44,8 +44,8 @@ const counts = (db: DB) => [
 describe('wall photo sources: the durable setting', () => {
   test('defaults: no row reads as whole library with no picks', () => {
     const db = fresh();
-    expect(wallSettings(db)).toEqual({ mode: 'all', picks: [] });
-    expect(wallSettingsSet(db)).toBe(false);
+    expect(wallSettings(db, 'primary')).toEqual({ mode: 'all', picks: [] });
+    expect(wallSettingsSet(db, 'primary')).toBe(false);
   });
 
   test('fingerprint: whole library ignores include picks; excludes and matching count; order does not matter', () => {
@@ -71,10 +71,10 @@ describe('wall photo sources: the durable setting', () => {
   test('save replaces the whole set and the mode in one call', () => {
     const db = fresh();
     save(db, { mode: 'matching', picks: [pick(A), pick(B, { role: 'exclude' })] });
-    expect(wallSettingsSet(db)).toBe(true);
+    expect(wallSettingsSet(db, 'primary')).toBe(true);
     const second: WallSettings = { mode: 'all', picks: [pick(C, { kind: 'tag', role: 'exclude' })] };
     save(db, second);
-    expect(wallSettings(db)).toEqual(second);
+    expect(wallSettings(db, 'primary')).toEqual(second);
   });
 
   test('export/restore round-trips pensieve/wall.json; the setter is written by username', () => {
@@ -86,17 +86,87 @@ describe('wall photo sources: the durable setting', () => {
     expect(files.map((f) => f.path)).toEqual(['pensieve/wall.json']);
     expect(FILES).toEqual(['pensieve/wall.json']);
     const rows = JSON.parse(files[0]!.content as string);
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ mode: 'matching', set_by: 'alex', set_at: '2026-12-09T10:00:00.000Z' });
-    expect(Object.keys(rows[0]).sort()).toEqual(['mode', 'picks', 'set_at', 'set_by']);
-    expect(rows[0].picks).toContainEqual({ server: 'primary', kind: 'album', role: 'include', id: A, name: `Name ${A.slice(0, 2)}` });
+    expect(Object.keys(rows)).toEqual(['servers']);
+    expect(Object.keys(rows.servers)).toEqual(['primary']);
+    const row = rows.servers.primary;
+    expect(row).toMatchObject({ mode: 'matching', set_by: 'alex', set_at: '2026-12-09T10:00:00.000Z' });
+    expect(Object.keys(row).sort()).toEqual(['mode', 'picks', 'set_at', 'set_by']);
+    expect(row.picks).toContainEqual({ server: 'primary', kind: 'album', role: 'include', id: A, name: `Name ${A.slice(0, 2)}` });
 
     const other = fresh();
     restoreWall(other, files, peopleInDb(other));
     const byKey = (a: WallPick, b: WallPick) => `${a.kind}${a.role}${a.id}`.localeCompare(`${b.kind}${b.role}${b.id}`);
-    expect({ ...wallSettings(other), picks: [...wallSettings(other).picks].sort(byKey) }).toEqual({ ...s, picks: [...s.picks].sort(byKey) });
-    expect(wallSettings(other)).toEqual(wallSettings(db));
+    expect({ ...wallSettings(other, 'primary'), picks: [...wallSettings(other, 'primary').picks].sort(byKey) }).toEqual({ ...s, picks: [...s.picks].sort(byKey) });
+    expect(wallSettings(other, 'primary')).toEqual(wallSettings(db, 'primary'));
     expect(exportWall(other)).toEqual(files);
+  });
+
+  test('the old single row migrates to primary', () => {
+    const path = join(mkdtempSync(join(tmpdir(), 'burrow-wall-')), 'old.sqlite');
+    cleanups.push(() => rmSync(path, { force: true }));
+    // A house from before: migrations up to 005, one `id = 1` mode row.
+    const old = openDb(path, allMigrations().filter((m) => !m.name.includes('007_wall_mode')));
+    seedUsers(old);
+    expect(old.query("SELECT name FROM pragma_table_info('pensieve_wall_mode') WHERE name = 'id'").all()).toHaveLength(1);
+    old.query("INSERT INTO pensieve_wall_mode (id, mode, set_by, set_at) VALUES (1, 'matching', ?, '2026-12-01T08:00:00.000Z')").run(userId('alex'));
+    old.query("INSERT INTO pensieve_wall_sources (server, kind, role, immich_id, immich_name) VALUES ('primary', 'album', 'include', ?, 'Wall')").run(A);
+    old.close();
+    const db = openDb(path, allMigrations());
+    cleanups.push(() => db.close());
+    expect(db.query('SELECT server, mode, set_by, set_at FROM pensieve_wall_mode').all()).toEqual([
+      { server: 'primary', mode: 'matching', set_by: userId('alex'), set_at: '2026-12-01T08:00:00.000Z' },
+    ]);
+    expect(wallSettings(db, 'primary')).toEqual({ mode: 'matching', picks: [pick(A, { name: 'Wall' })] });
+    expect(wallSettingsSet(db, 'primary')).toBe(true);
+    // Reopening, and running the rebuild again, leaves the one row where it is.
+    const again = allMigrations().find((m) => m.name.includes('007_wall_mode'))!;
+    again.run!(db);
+    expect(db.query('SELECT server FROM pensieve_wall_mode').all()).toEqual([{ server: 'primary' }]);
+  });
+
+  test('a house with no old row gets an empty per-server table', () => {
+    const db = fresh();
+    expect(counts(db)).toEqual([0, 0]);
+    expect(db.query("SELECT name FROM pragma_table_info('pensieve_wall_mode') ORDER BY cid").all()).toEqual([{ name: 'server' }, { name: 'mode' }, { name: 'set_by' }, { name: 'set_at' }]);
+  });
+
+  test("saving s2's settings leaves primary's mode, picks and fingerprint untouched", () => {
+    const db = fresh();
+    save(db, { mode: 'matching', picks: [pick(A), pick(B, { role: 'exclude' })] });
+    const before = [wallSettings(db, 'primary'), wallFingerprint(wallSettings(db, 'primary')), db.query("SELECT * FROM pensieve_wall_mode WHERE server = 'primary'").get()];
+    const s2: WallSettings = { mode: 'all', picks: [pick(C, { server: 's2', role: 'exclude' })] };
+    save(db, s2, 's2');
+    expect(wallSettings(db, 's2')).toEqual(s2);
+    expect(wallSettingsSet(db, 's2')).toBe(true);
+    expect([wallSettings(db, 'primary'), wallFingerprint(wallSettings(db, 'primary')), db.query("SELECT * FROM pensieve_wall_mode WHERE server = 'primary'").get()]).toEqual(before);
+    expect(wallSettings(db, 's3')).toEqual({ mode: 'all', picks: [] });
+    expect(wallSettingsSet(db, 's3')).toBe(false);
+    expect([...allWallSettings(db).keys()]).toEqual(['primary', 's2']);
+    expect(allWallSettings(db).get('s2')).toEqual(s2);
+    save(db, { mode: 'matching', picks: [] }, 's2');
+    expect(wallSettings(db, 'primary')).toEqual(before[0] as WallSettings);
+    expect(() => save(db, { mode: 'all', picks: [pick(A)] }, 's2')).toThrow(/cannot be saved under s2/);
+  });
+
+  test('export/restore keeps each server apart; an old-shape wall.json restores as primary\'s', () => {
+    const db = fresh();
+    save(db, { mode: 'matching', picks: [pick(A)] });
+    save(db, { mode: 'all', picks: [pick(B, { server: 's2', role: 'exclude' })] }, 's2');
+    const files = exportWall(db);
+    expect(Object.keys(JSON.parse(files[0]!.content as string).servers)).toEqual(['primary', 's2']);
+    const other = fresh();
+    restoreWall(other, files, peopleInDb(other));
+    expect(allWallSettings(other)).toEqual(allWallSettings(db));
+    expect(exportWall(other)).toEqual(files);
+
+    const old = { mode: 'matching', set_by: 'alex', set_at: '2026-12-09T10:00:00.000Z', picks: [pick(A)] };
+    const legacy = fresh();
+    restoreWall(legacy, [{ path: 'pensieve/wall.json', content: JSON.stringify([old]) }], peopleInDb(legacy));
+    expect([...allWallSettings(legacy).keys()]).toEqual(['primary']);
+    expect(wallSettings(legacy, 'primary')).toEqual({ mode: 'matching', picks: [pick(A)] });
+    const mismatched = fresh();
+    const bad = { servers: { s2: { ...old, picks: [pick(A)] } } };
+    expect(() => restoreWall(mismatched, [{ path: 'pensieve/wall.json', content: JSON.stringify(bad) }], peopleInDb(mismatched))).toThrow(/server s2/);
   });
 
   test('restore refuses a malformed wall.json by name', () => {
@@ -110,7 +180,7 @@ describe('wall photo sources: the durable setting', () => {
       { ...good, set_by: null },
     ]) {
       const db = fresh();
-      expect(() => restoreWall(db, [{ path: 'pensieve/wall.json', content: JSON.stringify([bad]) }], peopleInDb(db))).toThrow(/pensieve\/wall\.json/);
+      expect(() => restoreWall(db, [{ path: 'pensieve/wall.json', content: JSON.stringify({ servers: { primary: bad } }) }], peopleInDb(db))).toThrow(/pensieve\/wall\.json/);
       expect(counts(db)).toEqual([0, 0]);
     }
   });
@@ -663,7 +733,7 @@ describe('wall photo sources: the parents\' page', () => {
       return { status: response.status, body: text ? JSON.parse(text) : null };
     }
     const put = (body: unknown, who = 'Alex') => call(who, { method: 'PUT', body });
-    const rows = () => [wallSettings(app.db), wallSettingsSet(app.db), app.db.query('SELECT COUNT(*) AS n FROM audit_log WHERE action = ?').get('pensieve.wall_sources.set')];
+    const rows = () => [wallSettings(app.db, 'primary'), wallSettingsSet(app.db, 'primary'), app.db.query('SELECT COUNT(*) AS n FROM audit_log WHERE action = ?').get('pensieve.wall_sources.set')];
     return { ...h, app, db: app.db, ids, call, put, rows, offline: (on: boolean) => { broken = on; }, version: (v: typeof reported) => { reported = v; } };
   }
   const HOUSE_IP = '192.0.2.150';
@@ -700,7 +770,7 @@ describe('wall photo sources: the parents\' page', () => {
     // ...then each Keep off pick removed.
     expect((await h.put({ mode: 'all', picks: [kept[0]] })).status).toBe(200);
     expect((await h.put({ mode: 'all', picks: [] })).status).toBe(200);
-    expect(wallFingerprint(wallSettings(h.db))).toBe('all|');
+    expect(wallFingerprint(wallSettings(h.db, 'primary'))).toBe('all|');
     // Removing a pick while still matching saves too.
     save(h.db, { mode: 'matching', picks: [pick(h.wall.id, { role: 'exclude', name: 'Wall' })] });
     expect((await h.put({ mode: 'matching', picks: [] })).status).toBe(200);
@@ -708,7 +778,7 @@ describe('wall photo sources: the parents\' page', () => {
     save(h.db, { mode: 'all', picks: [] });
     h.offline(true);
     expect((await h.put({ mode: 'matching', picks: [] })).status).toBe(200);
-    expect(wallSettings(h.db).mode).toBe('matching');
+    expect(wallSettings(h.db, 'primary').mode).toBe('matching');
   });
 
   test('only a parent reads or writes', async () => {
@@ -747,7 +817,7 @@ describe('wall photo sources: the parents\' page', () => {
     const flags = (body: { picks: { id: string; missing: boolean }[] }) => Object.fromEntries(body.picks.map(p => [p.id, p.missing]));
     const want = { [goneAlbum]: true, [goneTag]: true, [goneMan]: true, [h.wall.id]: false, [PEOPLE.maya.id]: false };
     expect(flags((await h.call('Alex')).body)).toEqual(want);
-    save(h.db, { mode: 'matching', picks: wallSettings(h.db).picks });
+    save(h.db, { mode: 'matching', picks: wallSettings(h.db, 'primary').picks });
     expect(flags((await h.call('Alex')).body)).toEqual(want);
   });
 
@@ -766,14 +836,14 @@ describe('wall photo sources: the parents\' page', () => {
     expect(body.mode).toBe('matching');
     expect(body.set).toBe(true);
     expect(body.picks).toHaveLength(4);
-    expect(wallSettings(h.db).picks.map((p) => p.name).sort()).toEqual(['Family/Holidays', 'Maya Reed', 'Not wall', 'Wall']);
+    expect(wallSettings(h.db, 'primary').picks.map((p) => p.name).sort()).toEqual(['Family/Holidays', 'Maya Reed', 'Not wall', 'Wall']);
     const row = h.db.query<{ actor: string; target: string; meta: string }, []>("SELECT * FROM audit_log WHERE action = 'pensieve.wall_sources.set'").get()!;
     expect(row).toMatchObject({ actor: `user:${h.ids.Alex}`, target: 'wall' });
     const meta = JSON.parse(row.meta);
     expect(meta).toEqual({ mode: 'matching', include: 3, exclude: 1, ids: expect.any(Array) });
     expect(meta.ids.sort()).toEqual([h.wall.id, h.holidays.id, h.notWall.id, PEOPLE.maya.id].sort());
     expect(row.meta).not.toMatch(/Wall|Maya|Holidays/);
-    expect(wallSettings(h.db)).toEqual({ mode: 'matching', picks: expect.any(Array) });
+    expect(wallSettings(h.db, 'primary')).toEqual({ mode: 'matching', picks: expect.any(Array) });
     expect(h.db.query<{ set_by: string }, []>('SELECT set_by FROM pensieve_wall_mode').get()!.set_by).toBe(h.ids.Alex);
   });
 
@@ -815,7 +885,7 @@ describe('wall photo sources: the parents\' page', () => {
     const r = await h.put({ mode: 'matching', picks: [ask('album', gone), ask('album', h.wall.id)] });
     expect(r.status).toBe(200);
     expect(r.body.picks.find((p: { id: string }) => p.id === gone)).toMatchObject({ name: 'Deleted', missing: true });
-    expect(wallSettings(h.db).picks.map((p) => p.name).sort()).toEqual(['Deleted', 'Wall']);
+    expect(wallSettings(h.db, 'primary').picks.map((p) => p.name).sort()).toEqual(['Deleted', 'Wall']);
   });
 
   test('Immich offline: a mode-only or remove-only PUT succeeds; adding an album or tag is refused naming the outage', async () => {

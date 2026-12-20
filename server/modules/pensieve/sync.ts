@@ -23,7 +23,7 @@ import { assetPeople, rankImages, rankYear, YEAR_ITEMS, storedItems, type Pensie
 import { sweepOrphans } from './cache.ts';
 import { isPensieveDemo } from '../../demo/index.ts';
 import { eligibleImages, filtering, wallPlan, type DayMembership, type WallPlan } from './wall-filter.ts';
-import { wallFingerprint, wallSettings } from './wall-sources.ts';
+import { PRIMARY_SERVER, wallFingerprint, wallSettings } from './wall-sources.ts';
 
 const syncListeners: Array<(db: DB) => void> = [];
 
@@ -292,7 +292,7 @@ export function syncPensieve(db: DB, at = Date.now()): Promise<SyncOutcome> {
       recordFailure(db, 'people', error, at);
     }
     try {
-      const settings = wallSettings(db);
+      const settings = wallSettings(db, PRIMARY_SERVER);
       let plan: WallPlan | undefined;
       if (wallFingerprint(settings) !== 'all|') {
         // An Immich older than the filter fields ignores them, which would read as "everything included": refuse instead.

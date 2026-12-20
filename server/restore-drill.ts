@@ -287,8 +287,6 @@ export const NOT_COMPARED_COLUMNS: Record<string, Record<string, string>> = {
   print_people: { user_id: 'an id; the row is named by its person (username in printer.md)' },
   // The night hours (wall beats Skylight F5): one row for the house, always id 1, which pensieve/front.json does not write.
   pensieve_front: { id: 'always 1: the house has one pair of night hours' },
-  // Wall photo sources: one mode row for the house, always id 1, which pensieve/wall.json does not write.
-  pensieve_wall_mode: { id: 'always 1: the house has one wall setting' },
   // Immich servers: the id-sequence row, always id 1, which pensieve/servers.json does not write (it writes `last`).
   pensieve_server_seq: { id: 'always 1: the house has one server-id sequence' },
   decks: {
@@ -441,8 +439,8 @@ const CARRIED_COLUMNS: Record<string, readonly string[]> = {
   pensieve_faces: ['person_id', 'names'],
   // The night hours (wall beats Skylight F5): pensieve/front.json carries both times, the setter by username and when.
   pensieve_front: ['rest_from', 'wake_at', 'set_by', 'set_at'],
-  // Wall photo sources: pensieve/wall.json carries the mode, the setter by username and when, and every pick.
-  pensieve_wall_mode: ['mode', 'set_by', 'set_at'],
+  // Wall photo sources: pensieve/wall.json carries, per server, the mode, the setter by username and when, and every pick.
+  pensieve_wall_mode: ['server', 'mode', 'set_by', 'set_at'],
   pensieve_wall_sources: ['server', 'kind', 'role', 'immich_id', 'immich_name'],
   // Immich servers: pensieve/servers.json carries every row (never its key, which a restore asks for again), the setter by username, and the last id issued.
   pensieve_servers: ['id', 'name', 'url', 'position', 'set_by', 'set_at'],
@@ -728,9 +726,9 @@ function facesOf(db: DB, columns: string[]): Map<string, Fields> {
   );
 }
 
-/** The house's wall photo setting: its mode row, the setter by name. */
+/** The wall's photo mode, one row per Immich server named by its id, the setter by name. */
 function wallModeOf(db: DB, columns: string[]): Map<string, Fields> {
-  return keyed(namedPeople(db, db.query<Row, []>(`SELECT 'wall' AS "@row", ${selected('w', columns)} FROM pensieve_wall_mode w`).all(), ['set_by']), () => 'wall');
+  return keyed(namedPeople(db, db.query<Row, []>(`SELECT w.server AS "@row", ${selected('w', columns)} FROM pensieve_wall_mode w`).all(), ['set_by']), (row) => String(row['@row']));
 }
 
 /** The wall's picks, each named by its kind, role and Immich id. */

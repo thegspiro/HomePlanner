@@ -13,7 +13,7 @@ import { dayOf, tz } from '../calendar/time.ts';
 import { immichConfig, searchMetadata, searchMetadataPage, searchSmart, type ImmichConfig } from './immich.ts';
 import { agoWords, rankImages, renderItem, storedItems, uuid, type PensieveItem, type PensieveStatus, type StoredItem } from './items.ts';
 import { familyPerson, mappedNames, mappedUsers, mappingRows } from './mapping.ts';
-import { wallFingerprint, wallSettings } from './wall-sources.ts';
+import { PRIMARY_SERVER, wallFingerprint, wallSettings } from './wall-sources.ts';
 import { pullDay, statusOf, storedPeople, storedToday, yearWindow, type LibraryYear, type TodayPayload } from './sync.ts';
 import { demoPensieveStoredView, isPensieveDemo } from '../../demo/index.ts';
 
@@ -84,7 +84,7 @@ function wallView(db: DB): StoredView | null {
   if (!stored || !immichConfig()) return stored;
   const payload = stored.payload;
   const was = payload?.wallFingerprint ?? 'all|';
-  const now = wallFingerprint(wallSettings(db));
+  const now = wallFingerprint(wallSettings(db, PRIMARY_SERVER));
   if (was === 'all|' && now === 'all|') return stored;
   if (was !== now) return { ...stored, years: [] };
   const pool = new Map((payload?.years ?? []).map((year) => [year.year, year] as const));

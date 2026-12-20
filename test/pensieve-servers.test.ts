@@ -71,14 +71,16 @@ describe('the Immich server registry', () => {
       { id: 's3', name: 'Dad', url: 'https://dad.example.com/immich', position: 2, problem: null },
     ]);
     expect(await serverById(db, 's3')).toEqual({ id: 's3', name: 'Dad', source: 'page', base: 'https://dad.example.com/immich/api', key: KEY });
-    db.transaction(() => saveWallSettings(db, {
+    db.transaction(() => saveWallSettings(db, 'primary', {
       mode: 'all',
       picks: [{ server: 'primary', kind: 'album', role: 'exclude', id: '11111111-1111-4111-8111-111111111111', name: 'A' }],
     }, ALEX, '2026-12-20T10:00:00.000Z'))();
     db.query("INSERT INTO pensieve_wall_sources (server, kind, role, immich_id, immich_name) VALUES ('s2', 'album', 'exclude', 'x', 'X')").run();
+    db.query("INSERT INTO pensieve_wall_mode (server, mode, set_by, set_at) VALUES ('s2', 'matching', ?, '2026-12-20T10:00:00.000Z')").run(ALEX);
     removeServer(db, 's2');
     expect(await openSecret(db, 'immich:s2')).toBeNull();
     expect(db.query('SELECT server FROM pensieve_wall_sources').all()).toEqual([{ server: 'primary' }]);
+    expect(db.query('SELECT server FROM pensieve_wall_mode').all()).toEqual([{ server: 'primary' }]);
     expect(await serverById(db, 's2')).toBeNull();
     expect(await add('Mum again')).toBe('s4');
     expect((await immichServers(db)).map((s) => s.id)).toEqual(['s3', 's4']);
