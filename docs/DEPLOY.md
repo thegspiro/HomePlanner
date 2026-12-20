@@ -136,8 +136,11 @@ new commits, and backs up first. In order it:
 It changes nothing if the container is stopped, if the snapshot fails, or if
 the checkout has edits to tracked files or commits that `main` does not have.
 Untracked files such as `.env`, `family.local.json` and `local/overlay/` are
-left alone. If the build fails, the checkout goes back to where it was and the
-old container keeps running, so the next night tries again. If the new server
+left alone. If `main` starts tracking a path one of them occupies, the update
+is refused rather than overwrite it. If the build fails, the checkout goes back
+to where it was and the old container keeps running, so the next night tries
+again. A run stopped part-way (a reboot, Ctrl+C) after the code moved is
+finished by the next run. If the new server
 does not answer, the script exits with an error and leaves it for you. It does
 not put the old code back, because the new code may already have updated the
 database.

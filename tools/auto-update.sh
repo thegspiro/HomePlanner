@@ -11,9 +11,11 @@
 #   4. waits for the server to answer /healthz.
 # If the snapshot fails, or the stack is not running, nothing changes. If the
 # build fails, the checkout goes back to where it was and the old container
-# keeps running, so the next night tries again. If the new server does not
-# answer, that is reported and left for a person: its migrations may already
-# have run, so the old code is not put back automatically.
+# keeps running, so the next night tries again. A run stopped after the code
+# moved but before the container was recreated leaves a pending mark in .git,
+# and the next run finishes that deploy. If the new server does not answer,
+# that is reported and left for a person: its migrations may already have run,
+# so the old code is not put back automatically.
 #
 # Usage:
 #   sh tools/auto-update.sh [--dir PATH] [--dry-run]
@@ -35,7 +37,7 @@ while [ "$#" -gt 0 ]; do
   case "$1" in
     --dir) [ "$#" -ge 2 ] || { echo "--dir needs a value" >&2; exit 2; }; DIR="$2"; shift 2 ;;
     --dry-run) DRY=1; shift ;;
-    --help|-h) sed -n '18,26p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --help|-h) sed -n '/^# Usage:/,/^# wait for/p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "Unknown option: $1" >&2; exit 2 ;;
   esac
 done
@@ -63,6 +65,9 @@ GITDIR=$(git rev-parse --absolute-git-dir) || fail "cannot find the .git folder"
 LOCK="$GITDIR/homeplanner-update.lock"
 mkdir "$LOCK" 2>/dev/null || fail "another update is already running (remove $LOCK if it is not)"
 trap 'rmdir "$LOCK" 2>/dev/null' EXIT
+# Written before the code moves, removed once the new container is up: while it
+# exists the running container may be older than the checkout.
+PENDING="$GITDIR/homeplanner-update.pending"
 trap 'exit 130' INT TERM HUP
 
 UPSTREAM=$(git rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null) \
@@ -76,21 +81,28 @@ OLD=$(git rev-parse HEAD)
 NEW=$(git rev-parse '@{u}')
 short() { printf '%.7s' "$1"; }
 
-if [ "$OLD" = "$NEW" ]; then
+WAS_PENDING=0
+[ -f "$PENDING" ] && WAS_PENDING=1
+
+if [ "$OLD" = "$NEW" ] && [ "$WAS_PENDING" -eq 0 ]; then
   log "already up to date at $(short "$OLD")"
   exit 0
 fi
-if ! git merge-base --is-ancestor "$OLD" "$NEW"; then
+if [ "$OLD" != "$NEW" ] && ! git merge-base --is-ancestor "$OLD" "$NEW"; then
   fail "this checkout has commits $UPSTREAM does not, so it cannot fast-forward; left as it is"
 fi
 if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
   fail "this checkout has local changes to tracked files (git status); left as it is"
 fi
 
-COUNT=$(git rev-list --count "$OLD..$NEW")
-log "$COUNT new commit(s) on $UPSTREAM: $(short "$OLD") -> $(short "$NEW")"
+if [ "$OLD" = "$NEW" ]; then
+  log "the last update (to $(short "$NEW")) stopped before the container was recreated; finishing it"
+else
+  COUNT=$(git rev-list --count "$OLD..$NEW")
+  log "$COUNT new commit(s) on $UPSTREAM: $(short "$OLD") -> $(short "$NEW")"
+fi
 if [ "$DRY" -eq 1 ]; then
-  git log --oneline "$OLD..$NEW"
+  [ "$OLD" = "$NEW" ] || git log --oneline "$OLD..$NEW"
   log "dry run: nothing changed"
   exit 0
 fi
@@ -103,23 +115,38 @@ log "taking a snapshot into the data volume (/app/var/backups)"
 docker compose exec -T -e BURROW_BACKUP=/app/var/backups burrow bun run snapshot \
   || fail "snapshot failed; nothing was updated"
 
-git merge --quiet --ff-only "$NEW" || fail "fast-forward to $(short "$NEW") failed; nothing was updated"
+printf '%s\n' "$NEW" > "$PENDING" || fail "cannot write $PENDING; nothing was updated"
+# --no-overwrite-ignore: a household's ignored files (local/overlay/, .env) are
+# never replaced by a file main starts tracking; the fast-forward is refused.
+if ! git merge --quiet --ff-only --no-overwrite-ignore "$NEW"; then
+  [ "$WAS_PENDING" -eq 1 ] || rm -f "$PENDING"
+  fail "fast-forward to $(short "$NEW") failed (an ignored local file may be in the way); nothing was updated"
+fi
 
 log "building the new image"
 if ! docker compose build; then
-  git reset --quiet --keep "$OLD" || fail "build failed, and putting the checkout back to $(short "$OLD") failed too"
-  fail "build failed; the checkout is back at $(short "$OLD") and the old container is still running"
+  if [ "$OLD" != "$NEW" ]; then
+    git reset --quiet --keep "$OLD" || fail "build failed, and putting the checkout back to $(short "$OLD") failed too"
+    # Back where the running container was built from, unless an earlier deploy was already unfinished.
+    [ "$WAS_PENDING" -eq 1 ] || rm -f "$PENDING"
+  fi
+  fail "build failed; the checkout is at $(short "$(git rev-parse HEAD)") and the old container is still running"
 fi
 
 log "restarting the container"
 docker compose up -d \
-  || fail "docker compose up -d failed at $(short "$NEW"); run it by hand. The pre-update snapshot is in /app/var/backups"
+  || fail "docker compose up -d failed at $(short "$NEW"); the next run tries again, or run it by hand. The pre-update snapshot is in /app/var/backups"
+rm -f "$PENDING"
 
 log "waiting up to ${WAIT}s for the server to answer"
+# Over loopback, but with BURROW_ALLOWED_HOSTS set the server refuses the name
+# 127.0.0.1 (421), so the probe sends the first allowed name as its Host.
 START=$(date +%s)
 while :; do
   if docker compose exec -T burrow bun -e \
-    'const r = await fetch(`http://127.0.0.1:${process.env.BURROW_PORT ?? 7780}/healthz`); process.exit(r.ok ? 0 : 1)' \
+    'const host = (process.env.BURROW_ALLOWED_HOSTS ?? "").split(",").map((h) => h.trim()).find(Boolean);
+     const r = await fetch(`http://127.0.0.1:${process.env.BURROW_PORT ?? 7780}/healthz`, host ? { headers: { host } } : {});
+     process.exit(r.ok ? 0 : 1)' \
     >/dev/null 2>&1; then
     log "updated to $(short "$NEW") and answering"
     exit 0

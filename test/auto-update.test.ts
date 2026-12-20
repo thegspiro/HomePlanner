@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createApp } from '../server/app.ts';
 
 const SCRIPT = join(import.meta.dir, '..', 'tools', 'auto-update.sh');
 
@@ -51,11 +52,15 @@ function setup() {
 }
 
 function run(c: ReturnType<typeof setup>, fail = '', ...args: string[]) {
+  return runWith(c, { FAKE_DOCKER_FAIL: fail }, ...args);
+}
+function runWith(c: ReturnType<typeof setup>, env: Record<string, string>, ...args: string[]) {
   const r = sh(['sh', SCRIPT, '--dir', c.home, ...args], c.dir, {
     PATH: `${bin}:${process.env.PATH}`,
     FAKE_DOCKER_LOG: c.calls,
-    FAKE_DOCKER_FAIL: fail,
+    FAKE_DOCKER_FAIL: '',
     HOMEPLANNER_UPDATE_WAIT: '0',
+    ...env,
   });
   const calls = existsSync(c.calls) ? readFileSync(c.calls, 'utf8').trim().split('\n') : [];
   return { ...r, calls };
@@ -75,9 +80,17 @@ case "$*" in
   "compose version") exit 0 ;;
   *"ps --status running --quiet burrow"*) [ "$FAKE_DOCKER_FAIL" = stopped ] || echo abc123; exit 0 ;;
   *"run snapshot"*) [ "$FAKE_DOCKER_FAIL" = snapshot ] && exit 1; echo "snapshot /app/var/backups/burrow-x.sqlite"; exit 0 ;;
-  *"compose build"*) [ "$FAKE_DOCKER_FAIL" = build ] && exit 1; exit 0 ;;
+  *"compose build"*)
+    [ "$FAKE_DOCKER_FAIL" = build ] && exit 1
+    # The operator (or a shutdown) stops the job mid-build: TERM to the updater.
+    [ "$FAKE_DOCKER_FAIL" = killbuild ] && { kill -TERM "$PPID"; exit 1; }
+    exit 0 ;;
   *"compose up -d"*) [ "$FAKE_DOCKER_FAIL" = up ] && exit 1; exit 0 ;;
-  *healthz*) [ "$FAKE_DOCKER_FAIL" = health ] && exit 1; exit 0 ;;
+  *healthz*)
+    [ "$FAKE_DOCKER_FAIL" = health ] && exit 1
+    # Run the updater's own probe for real (compose exec -T burrow <bun -e CODE>).
+    [ -n "\${FAKE_DOCKER_REAL_HEALTH:-}" ] && { shift 4; exec "$@"; }
+    exit 0 ;;
 esac
 exit 0
 `,
@@ -230,6 +243,83 @@ describe('auto-update.sh', () => {
     const r = sh(['sh', SCRIPT, '--dir', c.dir], c.dir, { PATH: `${bin}:${process.env.PATH}`, FAKE_DOCKER_LOG: c.calls });
     expect(r.code).toBe(2);
     expect(r.out).toContain('docker-compose.yml');
+  });
+
+  test('a build stopped by TERM leaves the update pending, and the next run deploys it', () => {
+    const c = setup();
+    const target = c.push('two');
+    const r = run(c, 'killbuild');
+    expect(r.code).not.toBe(0);
+    expect(r.calls.some((l) => l.includes('up -d'))).toBe(false);
+    const again = run(c);
+    expect(again.code, again.out).toBe(0);
+    expect(again.out).not.toContain('already up to date');
+    expect(again.calls.filter((l) => l.includes('compose build')).length).toBe(2);
+    expect(again.calls.some((l) => l.includes('up -d'))).toBe(true);
+    expect(c.head()).toBe(target);
+    // and once deployed, the night after is quiet again
+    expect(run(c).out).toContain('already up to date');
+  });
+
+  test('an ignored household file that main starts tracking is not overwritten', () => {
+    const c = setup();
+    const dev = join(c.dir, 'dev');
+    writeFileSync(join(dev, '.gitignore'), '/local/\n');
+    git(dev, 'add', '.');
+    git(dev, 'commit', '-q', '-m', 'ignore local');
+    git(dev, 'push', '-q', 'origin', 'HEAD:main');
+    git(c.home, 'pull', '-q', '--ff-only');
+    mkdirSync(join(c.home, 'local', 'overlay'), { recursive: true });
+    writeFileSync(join(c.home, 'local', 'overlay', 'kitchen.svg'), 'our kitchen');
+    mkdirSync(join(dev, 'local', 'overlay'), { recursive: true });
+    writeFileSync(join(dev, 'local', 'overlay', 'kitchen.svg'), 'sample kitchen');
+    git(dev, 'add', '-f', 'local/overlay/kitchen.svg');
+    git(dev, 'commit', '-q', '-m', 'track a sample');
+    git(dev, 'push', '-q', 'origin', 'HEAD:main');
+    const before = c.head();
+    const r = run(c);
+    expect(r.code).toBe(1);
+    expect(readFileSync(join(c.home, 'local', 'overlay', 'kitchen.svg'), 'utf8')).toBe('our kitchen');
+    expect(c.head()).toBe(before);
+    expect(r.calls.some((l) => l.includes('compose build'))).toBe(false);
+    // and nothing is left pending: the next run tries the fast-forward again, not a build
+    const again = run(c);
+    expect(again.code).toBe(1);
+    expect(again.calls.filter((l) => l.includes('compose build')).length).toBe(0);
+  });
+
+  test('the health probe passes a server that only allows its LAN host names', async () => {
+    const c = setup();
+    const target = c.push('two');
+    const saved = process.env.BURROW_ALLOWED_HOSTS;
+    process.env.BURROW_ALLOWED_HOSTS = '10.0.0.5:7780,server.tailnet.ts.net';
+    const app = createApp(join(c.dir, 'probe.sqlite'));
+    const server = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: (req) => app.fetch(req, '127.0.0.1') });
+    try {
+      // The server really refuses the loopback name.
+      expect((await fetch(`http://127.0.0.1:${server.port}/healthz`)).status).toBe(421);
+      const proc = Bun.spawn(['sh', SCRIPT, '--dir', c.home], {
+        cwd: c.dir,
+        env: {
+          ...process.env,
+          PATH: `${bin}:${process.env.PATH}`,
+          FAKE_DOCKER_LOG: c.calls,
+          FAKE_DOCKER_FAIL: '',
+          FAKE_DOCKER_REAL_HEALTH: '1',
+          HOMEPLANNER_UPDATE_WAIT: '0',
+          BURROW_PORT: String(server.port),
+        },
+        stdout: 'pipe',
+        stderr: 'pipe',
+      });
+      const code = await proc.exited;
+      const out = (await new Response(proc.stdout).text()) + (await new Response(proc.stderr).text());
+      expect(code, out).toBe(0);
+      expect(out).toContain(`updated to ${target.slice(0, 7)} and answering`);
+    } finally {
+      server.stop(true);
+      if (saved === undefined) delete process.env.BURROW_ALLOWED_HOSTS; else process.env.BURROW_ALLOWED_HOSTS = saved;
+    }
   });
 
   test('unknown options are refused', () => {
