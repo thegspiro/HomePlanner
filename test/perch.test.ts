@@ -348,6 +348,8 @@ describe('the Perch letter half and schema', () => {
       'pensieve_faces',
       'pensieve_front',
       'pensieve_people',
+      'pensieve_server_seq',
+      'pensieve_servers',
       'pensieve_sync',
       'pensieve_wall_mode',
       'pensieve_wall_sources',

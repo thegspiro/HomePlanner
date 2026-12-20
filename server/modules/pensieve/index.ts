@@ -28,6 +28,7 @@ import type { BurrowModule, Ctx, ExportFile, PanelApiCtx, RestorePeople } from '
 import * as faces from './faces.ts';
 import * as front from './front.ts';
 import * as wall from './wall-sources.ts';
+import * as servers from './servers.ts';
 import * as wallRoutes from './wall-routes.ts';
 import * as motion from './motion.ts';
 import { assetImageResponse, faceResponse, videoResponse } from './bytes.ts';
@@ -100,6 +101,7 @@ function exportPensieve(db: DB, text?: TextNormalization): ExportFile[] {
     ...(faces.READY ? faces.exportFaces(db, text) : []),
     ...(front.READY ? front.exportFront(db, text) : []),
     ...wall.exportWall(db),
+    ...servers.exportServers(db),
   ];
 }
 
@@ -108,9 +110,11 @@ function restorePensieve(db: DB, files: readonly ExportFile[], people: RestorePe
   const faceFiles = laneFiles(files, faces, faces.FILES);
   const frontFiles = laneFiles(files, front, front.FILES);
   const wallFiles = files.filter((f) => wall.FILES.includes(f.path));
-  const rest = unclaimedFiles(files, [faceFiles, frontFiles, wallFiles]);
+  const serverFiles = files.filter((f) => servers.FILES.includes(f.path));
+  const rest = unclaimedFiles(files, [faceFiles, frontFiles, wallFiles, serverFiles]);
   db.transaction(() => {
     restoreMapping(db, rest, people);
+    servers.restoreServers(db, serverFiles, people);
     if (faces.READY) faces.restoreFaces(db, faceFiles, people, text);
     if (front.READY) front.restoreFront(db, frontFiles, people, text);
     wall.restoreWall(db, wallFiles, people);
@@ -126,6 +130,7 @@ export const pensieve: BurrowModule = {
     ...laneList(faces, faces.MIGRATIONS),
     ...laneList(front, front.MIGRATIONS),
     ...wall.MIGRATIONS,
+    ...servers.MIGRATIONS,
     ...laneList(motion, motion.MIGRATIONS),
   ],
   routes: [

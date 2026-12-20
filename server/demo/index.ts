@@ -75,7 +75,7 @@ export function isCalendarDemo(db?: DB): boolean {
   return true;
 }
 
-/** Pensieve demo mode is active when demo mode is on and no `BURROW_IMMICH_*` credentials or stored sync exist. */
+/** Pensieve demo mode is active when demo mode is on and no `BURROW_IMMICH_*` credentials, stored sync or page-added servers exist. */
 export function isPensieveDemo(db?: DB): boolean {
   if (!isDemoMode()) return false;
   if (hasEnv('BURROW_IMMICH_URL', 'BURROW_IMMICH_KEY')) return false;
@@ -83,6 +83,12 @@ export function isPensieveDemo(db?: DB): boolean {
     try {
       const hasSync = db.query<{ one: number }, []>('SELECT 1 AS one FROM pensieve_sync LIMIT 1').get();
       if (hasSync) return false;
+    } catch {
+      // Table not migrated yet
+    }
+    try {
+      const hasServer = db.query<{ one: number }, []>('SELECT 1 AS one FROM pensieve_servers LIMIT 1').get();
+      if (hasServer) return false;
     } catch {
       // Table not migrated yet
     }

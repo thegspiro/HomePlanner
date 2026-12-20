@@ -12,6 +12,7 @@
  * 'unreadable': the caller asks a parent to enter that key again. Plain keys
  * never leave this file except as openSecret's answer; errors never carry them.
  */
+import { createHmac, hkdfSync } from 'node:crypto';
 import type { DB } from './db.ts';
 import { badRequest } from './lib/http.ts';
 
@@ -115,4 +116,20 @@ export async function openSecret(db: DB, id: string): Promise<string | 'unreadab
 /** Forget row `id`'s key. */
 export function dropSecret(db: DB, id: string): void {
   db.query('DELETE FROM connection_secrets WHERE id = ?').run(id);
+}
+
+/**
+ * Whether row `id` was sealed under the current master key, answered without
+ * opening it: 'sealed' when its key check matches, 'unreadable' when it does
+ * not (or no master key is set), null when there is no row. Synchronous, for a
+ * page listing; openSecret stays the one that proves a row opens.
+ */
+export function secretState(db: DB, id: string): 'sealed' | 'unreadable' | null {
+  const row = db.query<{ key_check: string }, [string]>('SELECT key_check FROM connection_secrets WHERE id = ?').get(id);
+  if (!row) return null;
+  const master = masterBytes();
+  if (!master) return 'unreadable';
+  const hmacKey = Buffer.from(hkdfSync('sha256', master, new Uint8Array(0), CHECK_INFO, 32));
+  const check = createHmac('sha256', hmacKey).update(CHECK_MESSAGE).digest('base64');
+  return row.key_check === check ? 'sealed' : 'unreadable';
 }
