@@ -17,6 +17,7 @@ import { addsAllowed } from './modules/calendar/write/store.ts';
 import { isStandaloneCalendar } from './modules/calendar/write/add.ts';
 import { clockLabel, dayOf } from './modules/calendar/time.ts';
 import { musicSetupMessage } from './modules/map/music.ts';
+import { musicLibraryAnswers } from './modules/music/catalogue.ts';
 import { immichConfig, ImmichError, timelineBuckets, type ImmichConfig } from './modules/pensieve/immich.ts';
 import { family, tasksIn } from './modules/tasks/model.ts';
 import { earnsKoin } from './modules/tasks/koin-pay.ts';
@@ -51,6 +52,8 @@ export type ConnectionsOverview = {
 export type ConnectionDeps = {
   probeImmich: (cfg: ImmichConfig) => Promise<void>;
   homeAssistant: () => Promise<{ getSync(): HASync } | undefined>;
+  /** Resolves when Home Assistant's Music Assistant integration answers a one-item library read. */
+  probeMusic: () => Promise<void>;
   readHelper: HelperReader;
 };
 
@@ -63,6 +66,11 @@ export const HELPER_DEADLINE_MS = 2_000;
 const DEFAULT_DEPS: ConnectionDeps = {
   probeImmich: async (cfg) => { await timelineBuckets(cfg, AbortSignal.timeout(PROBE_TIMEOUT_MS)); },
   homeAssistant: () => sharedHomeAssistant(AbortSignal.timeout(PROBE_TIMEOUT_MS)),
+  probeMusic: async () => {
+    const client = await sharedHomeAssistant(AbortSignal.timeout(PROBE_TIMEOUT_MS));
+    if (!client) throw new Error('Home Assistant is not configured');
+    await musicLibraryAnswers(client, AbortSignal.timeout(PROBE_TIMEOUT_MS));
+  },
   readHelper: homeAssistantHelper,
 };
 
@@ -206,7 +214,7 @@ const MUSIC_VARS = ['BURROW_MUSIC_ASSISTANT_URL', 'BURROW_MUSIC_ASSISTANT_TOKEN'
  * entry and provider), so music is live while Home Assistant answers. Starting music from the Map also needs the item
  * resolver and the speaker house test; its own check is shown as a fact, never as the card's state.
  */
-function music(client: { getSync(): HASync } | undefined, house: ConnectionState): Connection {
+async function music(deps: ConnectionDeps, client: { getSync(): HASync } | undefined, house: ConnectionState): Promise<Connection> {
   const names = vars(...MUSIC_VARS);
   const address = addressOf(process.env.BURROW_MUSIC_ASSISTANT_URL);
   const facts = [addressFact(address)];
@@ -214,6 +222,12 @@ function music(client: { getSync(): HASync } | undefined, house: ConnectionState
   if (house === 'off' || house === 'demo') return card('music', 'off', { address, facts, vars: names });
   if (!client?.getSync().fresh) {
     return card('music', 'problem', { address, facts, problem: 'Music plays through Home Assistant, which is not answering.', vars: names });
+  }
+  // A fresh Home Assistant does not prove its Music Assistant integration is there: ask it for one playlist.
+  try {
+    await deps.probeMusic();
+  } catch {
+    return card('music', 'problem', { address, facts, problem: 'Home Assistant answers, but its Music Assistant integration did not. Check that it is installed and running in Home Assistant.', vars: names });
   }
   const map = musicSetupMessage(client);
   facts.push({ label: 'Map playback', value: map ?? 'Ready' });
@@ -285,9 +299,11 @@ export async function connectionsOverview(
   { fresh = false, at = new Date() }: { fresh?: boolean; at?: Date } = {},
 ): Promise<ConnectionsOverview> {
   const [photos, house] = await Promise.all([immich(db, deps, at, fresh), homeAssistant(deps, at)]);
+  // Music and the printer both lean on Home Assistant's answer, and are asked side by side.
+  const [tunes, slips] = await Promise.all([music(deps, house.client, house.card.state), printer(db, deps, at, house.card.state === 'live')]);
   return {
     checked_at: at.toISOString(),
     me: actor.kind === 'user' ? { user_id: actor.user.id, name: actor.user.name } : null,
-    connections: [calendar(db, at), photos, house.card, music(house.client, house.card.state), await printer(db, deps, at, house.card.state === 'live'), tasks(db, at)],
+    connections: [calendar(db, at), photos, house.card, tunes, slips, tasks(db, at)],
   };
 }

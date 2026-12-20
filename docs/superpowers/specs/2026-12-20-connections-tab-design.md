@@ -21,7 +21,7 @@ Every fact is something The Burrow already keeps, or can ask for when the tab is
 | Google Calendar | demo (`isCalendarDemo`), off (no feed configured, demo mode off), problem (a configured feed is disconnected, stale or not yet connected; or every feed is paused), live. Only feeds set in `.env` are shown | Each configured feed: its Google account and how long since it last synced (or Disconnected / Paused / Not connected yet). Wall adds: Saved in The Burrow (no Google account), On · account, Off, or Not set up. |
 | Immich photos | demo (`isPensieveDemo`), off, problem, live | Address. When configured, a live probe (`timelineBuckets`, 5 s timeout) decides live or problem: unreachable, key refused (401/403), or another answer. |
 | Home Assistant | demo (`isMapDemo`), off, problem (only one of URL/token set; the client could not start; offline; not fresh), live | Address. Connection: Live updates or Checking every 15 s, with when it was last heard. |
-| Music Assistant | demo (`isMusicDemo`), off (no Home Assistant), problem (Home Assistant not answering: the Music screen plays through it), live | Address of the item resolver. Map playback: Ready, or the Map's own setup message (its settings are listed until it is ready). |
+| Music Assistant | demo (`isMusicDemo`), off (no Home Assistant), problem (Home Assistant not answering, since the Music screen plays through it; or its Music Assistant integration not answering a one-playlist library read, 5 s limit), live | Address of the item resolver. Map playback: Ready, or the Map's own setup message (its settings are listed until it is ready). |
 | Receipt printer | off (nothing printed in 2 days and nothing queued), waiting (a slip unclaimed for more than `CLAIM_TIMEOUT_MS`), live | Daily slips (each person on, their time, "from HA" when the helper answered; helpers are asked only while Home Assistant is live, and for at most 2 s in all). Waiting (count, the oldest person's day and how long ago). Last printed (when and whose). |
 | Tasks & Burrow Koin | always in the app | Task count, who earns Koin, waiting asks. |
 
@@ -34,7 +34,7 @@ address: the server does not know the printer's or the Pi's.
 
 ## Behaviour
 
-- The tab reads the first time it is shown, not on every visit to `/admin` (the desk keeps every tab mounted). A read takes at most about 7 s: Immich and Home Assistant are asked side by side with 5 s limits, then printer helpers for at most 2 s.
+- The tab reads the first time it is shown, not on every visit to `/admin` (the desk keeps every tab mounted). A read takes at most about 10 s: Immich and Home Assistant are asked side by side with 5 s limits, then the Music Assistant library (5 s) and the printer helpers (2 s in all) side by side.
 - `GET /api/admin/connections` returns `{ checked_at, me, connections }`. It is a read, so it writes no audit row
   and changes no table. The Immich probe's answer is kept in memory for 60 s. `?fresh=1` (the Check again button)
   asks again. `me` is the signed-in person (`{ user_id, name }`), or null for an agent key.

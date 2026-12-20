@@ -54,6 +54,7 @@ function deps(over: Partial<ConnectionDeps> = {}): ConnectionDeps & { probes: nu
     probes: 0,
     probeImmich: async () => { made.probes += 1; },
     homeAssistant: async () => ({ getSync: () => sync() }),
+    probeMusic: async () => {},
     readHelper: async () => undefined,
     ...over,
   };
@@ -264,6 +265,15 @@ describe('Music Assistant', () => {
     const c = await cardOf('music');
     expect(c.state).toBe('live');
     expect(c.facts).toContainEqual({ label: 'Map playback', value: 'Music library is not connected yet.' });
+  });
+
+  test('Home Assistant answering without its Music Assistant integration is a problem of its own', async () => {
+    setEnv({ ...ha });
+    let asked = 0;
+    const c = await cardOf('music', deps({ probeMusic: async () => { asked += 1; throw new Error('Music catalogue unavailable'); } }));
+    expect(asked).toBe(1);
+    expect(c.state).toBe('problem');
+    expect(c.problem).toBe('Home Assistant answers, but its Music Assistant integration did not. Check that it is installed and running in Home Assistant.');
   });
 
   test('with Home Assistant not answering, music cannot play', async () => {

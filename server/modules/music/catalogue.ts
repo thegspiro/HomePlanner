@@ -1,4 +1,5 @@
 import { sharedMusicHomeAssistant as sharedHomeAssistant } from '../../demo/index.ts';
+import type { HomeAssistantClient } from '../../ha.ts';
 import { badRequest, HttpError, tooMany } from '../../lib/http.ts';
 import { normalizeLine } from '../../lib/text.ts';
 import { DEFAULT_MA_ENTRY, DEFAULT_MA_PROVIDER, musicItem, type MusicItem } from './store.ts';
@@ -35,6 +36,11 @@ export async function searchCatalogue(user: string, query: string, signal?: Abor
     const section = (key: string) => r[key].map(normalize).filter((i): i is MusicItem => !!i);
     return { sections: { songs: section('tracks'), artists: section('artists'), albums: section('albums'), playlists: section('playlists') }, message: null, raw: r.tracks };
   } catch { throw new HttpError(503, 'The music library is unavailable. Try again in a moment.'); }
+}
+/** A one-item, read-only library read through the Music screen's own entry: resolves when Music Assistant answers. */
+export async function musicLibraryAnswers(client: Pick<HomeAssistantClient, 'musicCatalogue'>, signal?: AbortSignal): Promise<void> {
+  const response = await client.musicCatalogue('get_library', { config_entry_id: config().entry, media_type: 'playlist', limit: 1, offset: 0, order_by: 'name' }, signal) as { service_response?: { items?: unknown } };
+  if (!Array.isArray(response.service_response?.items)) throw new Error('Malformed library answer');
 }
 export async function savedPlaylists(signal?: AbortSignal) {
   const client = await sharedHomeAssistant(); if (!client) return { playlists: [] as MusicItem[], message: 'The music library is not connected yet.' };
