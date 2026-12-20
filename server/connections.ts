@@ -56,6 +56,8 @@ export type ConnectionDeps = {
 /** How long an Immich answer stands before the tab asks again (Check again always asks). */
 export const IMMICH_PROBE_TTL_MS = 60_000;
 const PROBE_TIMEOUT_MS = 5_000;
+/** How long the printer card waits, in all, for people's Home Assistant print times before their fallbacks stand in. */
+export const HELPER_DEADLINE_MS = 2_000;
 
 const DEFAULT_DEPS: ConnectionDeps = {
   probeImmich: async (cfg) => { await timelineBuckets(cfg, AbortSignal.timeout(PROBE_TIMEOUT_MS)); },
@@ -110,7 +112,8 @@ const CALENDAR_VARS = ['BURROW_CAL_CLIENT_ID', 'BURROW_CAL_CLIENT_SECRET', 'BURR
 
 function calendar(db: DB, at: Date): Connection {
   if (isCalendarDemo(db)) return card('calendar', 'demo', { vars: vars(...CALENDAR_VARS) });
-  const shown = viewFeeds(db, at.getTime()).filter((feed) => feed.state !== 'not_connected' || feedConfig(feed.id).configured);
+  // Only feeds set in .env: a row left behind after its settings were removed is not a connection any more.
+  const shown = viewFeeds(db, at.getTime()).filter((feed) => feedConfig(feed.id).configured);
   const wall = wallConfig();
   const wallFact = { label: 'Wall adds', value: !wall.refreshToken ? 'Not set up' : addsAllowed(db) ? `On · ${wall.account ?? 'no account named'}` : 'Off' };
   if (shown.length === 0) return card('calendar', 'off', { facts: [wallFact], vars: vars(...CALENDAR_VARS) });
@@ -121,6 +124,9 @@ function calendar(db: DB, at: Date): Connection {
     return { label: `${feed.label} feed`, value: `${account} · ${state}` };
   });
   const broken = shown.find((feed) => feed.state === 'disconnected' || (feed.state === 'connected' && feed.stale) || feed.state === 'not_connected');
+  if (!broken && shown.every((feed) => feed.state === 'paused')) {
+    return card('calendar', 'problem', { facts: [...facts, wallFact], problem: 'Every feed is paused, so nothing new comes in. Resume it on the Calendar desk.', vars: vars(...CALENDAR_VARS) });
+  }
   if (!broken) return card('calendar', 'live', { facts: [...facts, wallFact] });
   const problem = broken.last_error
     ?? (broken.state === 'not_connected' ? `The ${broken.label} feed is set in .env but has not connected yet.` : `The ${broken.label} feed has not synced in over 2 hours.`);
@@ -149,6 +155,7 @@ async function immich(db: DB, deps: ConnectionDeps, at: Date, fresh: boolean): P
     } catch (error) {
       const status = error instanceof ImmichError ? error.status : null;
       problem = status === null ? 'Immich could not be reached. The server may be off, or the address may be wrong.'
+        : status >= 200 && status < 300 ? 'That address answered, but not as Immich. Check BURROW_IMMICH_URL.'
         : status === 401 || status === 403 ? `Immich answered ${status}: the API key was refused. It may have been deleted or lost a permission.`
         : `Immich answered ${status}.`;
     }
@@ -160,9 +167,10 @@ async function immich(db: DB, deps: ConnectionDeps, at: Date, fresh: boolean): P
 }
 
 async function homeAssistant(deps: ConnectionDeps, at: Date): Promise<{ card: Connection; client: { getSync(): HASync } | undefined }> {
-  const names = vars('BURROW_HASS_URL', 'BURROW_HASS_TOKEN');
   const rawUrl = env('BURROW_HASS_URL') || env('BURROW_HA_URL');
   const rawToken = env('BURROW_HASS_TOKEN') || env('BURROW_HA_TOKEN');
+  // The older BURROW_HA_* names still work, so either spelling counts as set.
+  const names = [{ name: 'BURROW_HASS_URL', set: rawUrl !== '' }, { name: 'BURROW_HASS_TOKEN', set: rawToken !== '' }];
   const address = addressOf(rawUrl);
   const facts = [addressFact(address)];
   if (!rawUrl && !rawToken) {
@@ -188,22 +196,43 @@ async function homeAssistant(deps: ConnectionDeps, at: Date): Promise<{ card: Co
   return { card: card('home-assistant', 'live', { address, facts }), client };
 }
 
-const MUSIC_VARS = ['BURROW_MUSIC_ASSISTANT_URL', 'BURROW_MUSIC_ASSISTANT_TOKEN', 'BURROW_MUSIC_ASSISTANT_ENTRY', 'BURROW_MUSIC_ASSISTANT_PROVIDER'];
+const MUSIC_VARS = ['BURROW_MUSIC_ASSISTANT_URL', 'BURROW_MUSIC_ASSISTANT_TOKEN', 'BURROW_MUSIC_ASSISTANT_ENTRY', 'BURROW_MUSIC_ASSISTANT_PROVIDER', 'BURROW_SONOS_INDEPENDENT_VERIFIED'];
 
 function music(client: { getSync(): HASync } | undefined): Connection {
   const names = vars(...MUSIC_VARS);
   const address = addressOf(process.env.BURROW_MUSIC_ASSISTANT_URL);
   const facts = [addressFact(address)];
   if (isMusicDemo()) return card('music', 'demo', { address, facts, vars: names });
-  if (!names.some((v) => v.set)) return card('music', 'off', { address, facts, vars: names });
+  if (!names.slice(0, 4).some((v) => v.set)) return card('music', 'off', { address, facts, vars: names });
   const problem = musicSetupMessage(client);
   return problem ? card('music', 'problem', { address, facts, problem, vars: names }) : card('music', 'live', { address, facts });
 }
 
-async function printer(db: DB, deps: ConnectionDeps, at: Date): Promise<Connection> {
+/**
+ * A helper reader that gives up, for everyone together, at HELPER_DEADLINE_MS: past it each read is no answer, and
+ * the person's fallback time stands in, as it would for a print.
+ */
+function boundedReader(read: HelperReader): HelperReader {
+  const deadline = Date.now() + HELPER_DEADLINE_MS;
+  return async (entityId) => {
+    const left = deadline - Date.now();
+    if (left <= 0) return undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<undefined>((resolve) => { timer = setTimeout(() => resolve(undefined), left); });
+    try {
+      return await Promise.race([read(entityId).catch(() => undefined), late]);
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+}
+const noAnswer: HelperReader = async () => undefined;
+
+async function printer(db: DB, deps: ConnectionDeps, at: Date, houseLive: boolean): Promise<Connection> {
   const names = new Map(family(db).map((p) => [p.id, p.name]));
   const nameOf = (id: string) => names.get(id) ?? 'Someone';
-  const times = await printTimes(db, deps.readHelper);
+  // Home Assistant is asked for print times only while it answers, and never for longer than HELPER_DEADLINE_MS.
+  const times = await printTimes(db, houseLive ? boundedReader(deps.readHelper) : noAnswer);
   const on = printPeople(db).filter((p) => p.enabled && names.has(p.user_id));
   const slips = on.map((p) => {
     const time = times.get(p.user_id);
@@ -218,7 +247,8 @@ async function printer(db: DB, deps: ConnectionDeps, at: Date): Promise<Connecti
   }
   facts.push({ label: 'Last printed', value: last?.printed_at ? `${when(last.printed_at, at)} · ${nameOf(last.user_id)}` : 'Nothing in the last 2 days' });
   const stuck = pending.some((job) => at.getTime() - Date.parse(job.requested_at) > CLAIM_TIMEOUT_MS);
-  const state: ConnectionState = stuck ? 'waiting' : on.length === 0 && !last && pending.length === 0 ? 'off' : 'live';
+  // Nothing printed in two days and nothing on its way: no printer has shown it is there, whoever is switched on.
+  const state: ConnectionState = stuck ? 'waiting' : !last && pending.length === 0 ? 'off' : 'live';
   return card('printer', state, { facts });
 }
 
@@ -245,6 +275,6 @@ export async function connectionsOverview(
   return {
     checked_at: at.toISOString(),
     me: actor.kind === 'user' ? { user_id: actor.user.id, name: actor.user.name } : null,
-    connections: [calendar(db, at), photos, house.card, music(house.client), await printer(db, deps, at), tasks(db, at)],
+    connections: [calendar(db, at), photos, house.card, music(house.client), await printer(db, deps, at, house.card.state === 'live'), tasks(db, at)],
   };
 }

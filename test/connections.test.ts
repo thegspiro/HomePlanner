@@ -15,7 +15,7 @@ import { ImmichError } from '../server/modules/pensieve/immich.ts';
 import type { HASync } from '../server/ha.ts';
 import { enqueue, claimNext, lastPrinted, markPrinted, setPrintPerson, CLAIM_TIMEOUT_MS } from '../server/printer/store.ts';
 import {
-  addressOf, ago, connectionsOverview, IMMICH_PROBE_TTL_MS, resetConnectionsCache,
+  addressOf, ago, connectionsOverview, HELPER_DEADLINE_MS, IMMICH_PROBE_TTL_MS, resetConnectionsCache,
   type Connection, type ConnectionDeps, type ConnectionId,
 } from '../server/connections.ts';
 import type { Actor } from '../server/auth.ts';
@@ -158,6 +158,12 @@ describe('Immich', () => {
     expect(odd.problem).toBe('Immich answered 500.');
   });
 
+  test('an address that answers but not as Immich says so', async () => {
+    setEnv(live);
+    const c = await cardOf('immich', deps({ probeImmich: async () => { throw new ImmichError(200, 'Immich answered with unreadable JSON'); } }));
+    expect(c.problem).toBe('That address answered, but not as Immich. Check BURROW_IMMICH_URL.');
+  });
+
   test('only one of the two set is a problem that names both', async () => {
     setEnv({ BURROW_DEMO_MODE: 'off', BURROW_IMMICH_URL: 'http://immich.local:2283' });
     const c = await cardOf('immich');
@@ -202,6 +208,33 @@ describe('Home Assistant', () => {
     expect(read.connections).toHaveLength(6);
   });
 
+  test('the older BURROW_HA_* names count as set', async () => {
+    setEnv({ BURROW_DEMO_MODE: 'off', BURROW_HA_URL: 'http://homeassistant.local:8123' });
+    const c = await cardOf('home-assistant');
+    expect(c.vars).toContainEqual({ name: 'BURROW_HASS_URL', set: true });
+    expect(c.vars).toContainEqual({ name: 'BURROW_HASS_TOKEN', set: false });
+  });
+
+  test('a helper that never answers cannot hold the tab: the fallback time stands in', async () => {
+    setEnv(live);
+    const db = freshDb();
+    setPrintPerson(db, ALEX, { enabled: true, fallback_time: '06:30', ha_entity: 'input_datetime.alex_print' });
+    setPrintPerson(db, SAM, { enabled: true, fallback_time: '06:45', ha_entity: 'input_datetime.sam_print' });
+    const started = Date.now();
+    const c = await cardOf('printer', deps({ readHelper: () => new Promise<string | undefined>(() => {}) }), db);
+    expect(Date.now() - started).toBeLessThan(HELPER_DEADLINE_MS + 1_000);
+    expect(c.facts.find((f) => f.label === 'Daily slips')!.value).toBe('Alex 06:30 · Sam 06:45');
+  });
+
+  test('with Home Assistant not answering, the printer does not ask it for anyone\'s time', async () => {
+    setEnv(live);
+    const db = freshDb();
+    setPrintPerson(db, ALEX, { enabled: true, fallback_time: '06:30', ha_entity: 'input_datetime.alex_print' });
+    let asked = 0;
+    await cardOf('printer', deps({ homeAssistant: async () => ({ getSync: () => sync({ mode: 'offline', fresh: false }) }), readHelper: async () => { asked += 1; return '07:00:00'; } }), db);
+    expect(asked).toBe(0);
+  });
+
   test('only one of URL and token is a problem, without starting a client', async () => {
     setEnv({ BURROW_DEMO_MODE: 'off', BURROW_HASS_URL: 'http://homeassistant.local:8123' });
     let started = false;
@@ -222,6 +255,11 @@ describe('Music Assistant', () => {
     expect(c.address).toBe('http://ma.local:8095');
   });
 
+  test('the house-test switch the music message names is listed with the rest', async () => {
+    setEnv({ ...ha, BURROW_MUSIC_ASSISTANT_URL: 'http://ma.local:8095' });
+    expect((await cardOf('music')).vars.map((v) => v.name)).toContain('BURROW_SONOS_INDEPENDENT_VERIFIED');
+  });
+
   test('every setting and a fresh house connection is live', async () => {
     setEnv({ ...ha, BURROW_MUSIC_ASSISTANT_URL: 'http://ma.local:8095', BURROW_MUSIC_ASSISTANT_TOKEN: 't',
       BURROW_MUSIC_ASSISTANT_ENTRY: 'e', BURROW_MUSIC_ASSISTANT_PROVIDER: 'p', BURROW_SONOS_INDEPENDENT_VERIFIED: '1' });
@@ -237,6 +275,27 @@ describe('Google Calendar', () => {
     expect(c.state).toBe('problem');
     expect(c.facts[0]).toEqual({ label: 'Family feed', value: 'no account yet · not connected yet' });
     expect(c.problem).toContain('has not connected yet');
+  });
+
+  test('every feed paused needs attention, not a Live pill', async () => {
+    setEnv({ BURROW_DEMO_MODE: 'off', BURROW_CAL_CLIENT_ID: 'c', BURROW_CAL_CLIENT_SECRET: 's',
+      BURROW_CAL_FAMILY_REFRESH_TOKEN: 'r', BURROW_CAL_FAMILY_CALENDAR_ID: 'family@example.com' });
+    const db = freshDb();
+    db.query(`INSERT INTO calendar_feeds (id, person_id, label, account_email, state, last_synced_at, last_error, paused_at, attempts, next_attempt_at, updated_at)
+      VALUES ('family', NULL, 'Family', 'family@example.com', 'paused', '2026-12-20T14:56:00Z', NULL, '2026-12-20T14:57:00Z', 0, NULL, '2026-12-20T14:57:00Z')`).run();
+    const c = await cardOf('calendar', deps(), db);
+    expect(c.state).toBe('problem');
+    expect(c.problem).toContain('paused');
+  });
+
+  test('a feed no longer set in .env is not shown as live', async () => {
+    setEnv({ BURROW_DEMO_MODE: 'off', BURROW_CAL_CLIENT_ID: 'c', BURROW_CAL_CLIENT_SECRET: 's' });
+    const db = freshDb();
+    db.query(`INSERT INTO calendar_feeds (id, person_id, label, account_email, state, last_synced_at, last_error, paused_at, attempts, next_attempt_at, updated_at)
+      VALUES ('family', NULL, 'Family', 'family@example.com', 'connected', '2026-12-20T14:56:00Z', NULL, NULL, 0, NULL, '2026-12-20T14:56:00Z')`).run();
+    const c = await cardOf('calendar', deps(), db);
+    expect(c.state).toBe('off');
+    expect(c.facts.some((f) => f.label === 'Family feed')).toBe(false);
   });
 
   test('a feed that synced within two hours is live, with its account and when', async () => {
@@ -256,6 +315,13 @@ describe('the receipt printer', () => {
   test('nobody on and nothing printed is not set up', async () => {
     setEnv({});
     expect((await cardOf('printer')).state).toBe('off');
+  });
+
+  test('slips switched on with nothing ever printed is not called Printing', async () => {
+    setEnv({});
+    const db = freshDb();
+    setPrintPerson(db, ALEX, { enabled: true, fallback_time: '06:30' });
+    expect((await cardOf('printer', deps(), db)).state).toBe('off');
   });
 
   test('a slip unclaimed past the claim timeout is waiting, and names whose day it is', async () => {

@@ -384,7 +384,7 @@ export function Admin({ remembrall }: { remembrall?: Person['remembrall'] } = {}
         <div hidden={view !== 'keys'}><AgentKeysArea /></div>
         <div hidden={view !== 'house'}><HouseArea /></div>
         <div hidden={view !== 'printer'}><PrinterKeeperArea /></div>
-        <div hidden={view !== 'connections'}><ConnectionsKeeperArea onOpenArea={setView} /></div>
+        <div hidden={view !== 'connections'}><ConnectionsKeeperArea active={view === 'connections'} onOpenArea={setView} /></div>
       </div>
     </main>
   );

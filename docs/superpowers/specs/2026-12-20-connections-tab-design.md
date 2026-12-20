@@ -18,11 +18,11 @@ Every fact is something The Burrow already keeps, or can ask for when the tab is
 
 | Card | States | Facts |
 |---|---|---|
-| Google Calendar | demo (`isCalendarDemo`), off (no feed configured, demo mode off), problem (a configured feed is disconnected or stale), live | Each configured feed: its Google account and how long since it last synced (or Disconnected / Paused / Not connected yet). Wall adds: On · account, Off, or Not set up. |
+| Google Calendar | demo (`isCalendarDemo`), off (no feed configured, demo mode off), problem (a configured feed is disconnected, stale or not yet connected; or every feed is paused), live. Only feeds set in `.env` are shown | Each configured feed: its Google account and how long since it last synced (or Disconnected / Paused / Not connected yet). Wall adds: On · account, Off, or Not set up. |
 | Immich photos | demo (`isPensieveDemo`), off, problem, live | Address. When configured, a live probe (`timelineBuckets`, 5 s timeout) decides live or problem: unreachable, key refused (401/403), or another answer. |
 | Home Assistant | demo (`isMapDemo`), off, problem (only one of URL/token set; the client could not start; offline; not fresh), live | Address. Connection: Live updates or Checking every 15 s, with when it was last heard. |
 | Music Assistant | demo (`isMusicDemo`), problem (the first setup message the music screen would give), live | Address of the item resolver. |
-| Receipt printer | off (nobody's slip on and nothing printed in 2 days), waiting (a slip unclaimed for more than `CLAIM_TIMEOUT_MS`), live | Daily slips (each person on, their time, "from HA" when the helper answered). Waiting (count, the oldest person's day and how long ago). Last printed (when and whose). |
+| Receipt printer | off (nothing printed in 2 days and nothing queued), waiting (a slip unclaimed for more than `CLAIM_TIMEOUT_MS`), live | Daily slips (each person on, their time, "from HA" when the helper answered; helpers are asked only while Home Assistant is live, and for at most 2 s in all). Waiting (count, the oldest person's day and how long ago). Last printed (when and whose). |
 | Tasks & Burrow Koin | always in the app | Task count, who earns Koin, waiting asks. |
 
 **Address** means the scheme, host and port of the configured URL (`new URL(raw)`: `protocol//host`), never a
@@ -30,10 +30,11 @@ path, query or user info, so no secret placed in a URL can show. A value that is
 "Not a valid address". Google Calendar has no address; it shows the account each feed reads. The printer has no
 address: the server does not know the printer's or the Pi's.
 
-**Variables:** each card in demo, off or problem lists its `.env` variable names with set / not set.
+**Variables:** each card in demo, off or problem lists its `.env` variable names with set / not set. The older `BURROW_HA_*` names count as set for Home Assistant.
 
 ## Behaviour
 
+- The tab reads the first time it is shown, not on every visit to `/admin` (the desk keeps every tab mounted). A read takes at most about 7 s: Immich and Home Assistant are asked side by side with 5 s limits, then printer helpers for at most 2 s.
 - `GET /api/admin/connections` returns `{ checked_at, me, connections }`. It is a read, so it writes no audit row
   and changes no table. The Immich probe's answer is kept in memory for 60 s. `?fresh=1` (the Check again button)
   asks again. `me` is the signed-in person (`{ user_id, name }`), or null for an agent key.

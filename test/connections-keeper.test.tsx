@@ -63,6 +63,8 @@ describe('a card', () => {
     expect(out).toContain('>Problem<');
     expect(out).toContain('Immich answered 500.');
     expect(out).toContain('data-state="problem"');
+    // One announcement per read comes from the summary; a card's problem is not a live region of its own.
+    expect(out).not.toContain('role="status"');
   });
 
   test('the printer has Print my day for the person signed in, and only then', () => {

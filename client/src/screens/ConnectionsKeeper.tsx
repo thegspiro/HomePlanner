@@ -81,7 +81,7 @@ const COPY: Record<AdminConnectionId, { name: string; powers: string; links: Car
     powers: 'Daily printout slips, the wall Print button',
     links: [{ label: 'Daily printout settings', href: '/admin#printer', area: 'printer', main: true }, { label: 'Setup guide', href: `${GUIDE}DEPLOY.md` }],
     how: {
-      off: 'Plug a 58 mm receipt printer into the wall Pi and run setup-kiosk.sh --printer. Then turn on each person\u2019s daily slip.',
+      off: 'Nothing has printed in the last 2 days. If there is no printer yet, plug a 58 mm receipt printer into the wall Pi and run setup-kiosk.sh --printer, then turn on each person\u2019s daily slip.',
       waiting: 'Nothing has collected this slip yet. The printer may be off or unplugged, or the print agent on the wall Pi may have stopped. It prints by itself once the printer is back.',
     },
   },
@@ -173,7 +173,7 @@ export function ConnectionCardView({ connection, me, busy, note, onOpenArea, onP
           ))}
         </dl>
       ) : null}
-      {connection.problem ? <p className="cn-problem" role="status"><b>What&apos;s wrong</b><br />{connection.problem}</p> : null}
+      {connection.problem ? <p className="cn-problem"><b>What&apos;s wrong</b><br />{connection.problem}</p> : null}
       {printer && note ? <p className="cn-sent" role="status">{note}</p> : null}
       {how ? <p className="cn-how">{how}</p> : null}
       {connection.vars.length ? (
@@ -203,8 +203,12 @@ function checkedWords(iso: string): string {
   return Number.isNaN(at.getTime()) ? '' : `Checked at ${at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
 }
 
-/** The tab itself: reads the desk on open, again on Check again, and after Print my day. */
-export function ConnectionsKeeperArea({ onOpenArea }: { onOpenArea: (area: DeskArea) => void }) {
+/**
+ * The tab itself: reads the desk the first time the tab is shown (the desk keeps every tab mounted, so this waits for
+ * `active` rather than asking Immich and Home Assistant on every visit to /admin), again on Check again, and after
+ * Print my day.
+ */
+export function ConnectionsKeeperArea({ active, onOpenArea }: { active: boolean; onOpenArea: (area: DeskArea) => void }) {
   const [read, setRead] = useState<AdminConnections | null>(() => kept(() => api.adminConnections()) ?? null);
   const [notice, setNotice] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
@@ -212,6 +216,7 @@ export function ConnectionsKeeperArea({ onOpenArea }: { onOpenArea: (area: DeskA
   const [note, setNote] = useState<string | null>(null);
   // Set at the tap, so a second tap before the next draw sends nothing.
   const sending = useRef(false);
+  const loaded = useRef(false);
 
   function load(fresh: boolean) {
     setChecking(true);
@@ -224,7 +229,11 @@ export function ConnectionsKeeperArea({ onOpenArea }: { onOpenArea: (area: DeskA
       .finally(() => setChecking(false));
   }
 
-  useEffect(() => { load(false); }, []);
+  useEffect(() => {
+    if (!active || loaded.current) return;
+    loaded.current = true;
+    load(false);
+  }, [active]);
 
   async function printMine() {
     const me = read?.me;
@@ -254,7 +263,7 @@ export function ConnectionsKeeperArea({ onOpenArea }: { onOpenArea: (area: DeskA
       <div className="cn-summary">
         <span role="status">{read ? connectionsSummary(read.connections) : 'Reading the connections…'}</span>
         {read ? <span className="cn-checked">{checkedWords(read.checked_at)}</span> : null}
-        <button className="btn cn-again" type="button" disabled={checking} onClick={() => load(true)}>
+        <button className="btn cn-again" type="button" disabled={checking} onClick={() => { setNote(null); load(true); }}>
           {checking ? 'Checking…' : 'Check again'}
         </button>
       </div>
