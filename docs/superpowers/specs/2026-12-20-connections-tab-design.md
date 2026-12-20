@@ -41,8 +41,8 @@ address: the server does not know the printer's or the Pi's.
 - **Print my day** calls the existing `POST /api/admin/printer/test/:id` with `me.user_id`. It is shown only when
   `me` is set. After it, the card says "Your day is in the queue. It prints as soon as the print agent collects it."
   and the tab reads again.
-- The summary line counts live, demo, need attention (problem + waiting) and not set up, and says how long ago the
-  tab was checked.
+- The summary line counts live, demo, need attention (problem + waiting) and not set up, and gives the clock time
+  the tab was checked ("Checked at 3:07 PM"), which stays true while the page sits open.
 - Links to other Keeper's Desk tabs switch the tab in place. Links to other screens are ordinary links. Setup
   guides link to the repository's docs on GitHub, because the app does not serve `docs/`.
 
