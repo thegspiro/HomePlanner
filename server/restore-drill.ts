@@ -58,6 +58,7 @@ export const NOT_IN_THE_EXPORT: Record<string, string> = {
   print_jobs: 'transient print queue: each sheet is built from the day\'s data when claimed, and jobs are swept after two days',
   sessions: 'secret — a restore must never resurrect a login',
   agent_tokens: 'secret',
+  connection_secrets: 'encrypted connection keys; a restore asks a parent to enter them again',
   login_attempts: 'transient rate-limit state, minutes old',
   bell_seen:
     'transient read-position state, not family content — same class as login_attempts',

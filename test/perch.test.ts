@@ -314,6 +314,7 @@ describe('the Perch letter half and schema', () => {
       'calendar_wall_setting',
       'calendar_wall_writes',
       'cards',
+      'connection_secrets',
       'deck_members',
       'decks',
       'draft_sets',
