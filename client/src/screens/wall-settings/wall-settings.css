@@ -1,0 +1,61 @@
+/* ============================================================
+   THE PARENTS' WALL SETTINGS — the hub (/wall-settings)
+   (approved mockup var/mockup-wall-settings.html).
+
+   The group headings sit on the jewel ground (--on-* inks); the
+   rows sit on cream cards (--ink inks). Tokens only, nothing
+   transitions a colour, every row at least 64 px tall. On a wide
+   screen the two cards stand side by side, on a phone one above
+   the other.
+   ============================================================ */
+
+.wall-settings { padding-bottom: 32px; }
+.ws-hub {
+  display: grid;
+  gap: 22px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  align-items: start;
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 4px var(--page-gutter) 0;
+}
+.ws-hub-group { min-width: 0; }
+.ws-hub-head {
+  margin: 0 0 8px 4px;
+  font: 400 13px/1.4 var(--display);
+  letter-spacing: .2em;
+  text-transform: uppercase;
+  color: var(--on-bg-2);
+}
+.ws-hub-list {
+  list-style: none;
+  margin: 0;
+  padding: 4px 0;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+.ws-hub-list li + li { border-top: 1.5px solid var(--surface-3); }
+.ws-hub-list a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 10px 18px;
+  color: var(--ink);
+  text-decoration: none;
+}
+.ws-hub-list a:hover .ws-hub-name { text-decoration: underline; text-underline-offset: .2em; }
+.ws-hub-list a:focus-visible { outline: 3px solid var(--gold); outline-offset: -3px; border-radius: var(--radius); }
+.ws-hub-tx { flex: 1; min-width: 0; }
+.ws-hub-name { display: block; font: 600 20px/1.2 var(--display); color: var(--ink); }
+.ws-hub-note { display: block; margin-top: 2px; font-size: 16px; font-style: italic; color: var(--ink-2); }
+.ws-hub-go {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-top: 2.5px solid var(--gold-ink);
+  border-right: 2.5px solid var(--gold-ink);
+  transform: rotate(45deg);
+}
