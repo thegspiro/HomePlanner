@@ -223,14 +223,14 @@ async function music(deps: ConnectionDeps, client: { getSync(): HASync } | undef
   if (!client?.getSync().fresh) {
     return card('music', 'problem', { address, facts, problem: 'Music plays through Home Assistant, which is not answering.', vars: names });
   }
+  const map = musicSetupMessage(client);
+  facts.push({ label: 'Map playback', value: map ?? 'Ready' });
   // A fresh Home Assistant does not prove its Music Assistant integration is there: ask it for one playlist.
   try {
     await deps.probeMusic();
   } catch {
     return card('music', 'problem', { address, facts, problem: 'Home Assistant answers, but its Music Assistant integration did not. Check that it is installed and running in Home Assistant.', vars: names });
   }
-  const map = musicSetupMessage(client);
-  facts.push({ label: 'Map playback', value: map ?? 'Ready' });
   // Until the Map can play, show the settings its message points at.
   return card('music', 'live', { address, facts, vars: map ? names : [] });
 }
@@ -298,9 +298,13 @@ export async function connectionsOverview(
   deps: ConnectionDeps = DEFAULT_DEPS,
   { fresh = false, at = new Date() }: { fresh?: boolean; at?: Date } = {},
 ): Promise<ConnectionsOverview> {
-  const [photos, house] = await Promise.all([immich(db, deps, at, fresh), homeAssistant(deps, at)]);
-  // Music and the printer both lean on Home Assistant's answer, and are asked side by side.
-  const [tunes, slips] = await Promise.all([music(deps, house.client, house.card.state), printer(db, deps, at, house.card.state === 'live')]);
+  // Immich runs beside Home Assistant; music and the printer lean on Home Assistant's answer and start the moment it
+  // comes, side by side, without waiting on Immich. The worst case is two 5 s waits (requestTimeoutSeconds allows 25 s).
+  const houseSide = homeAssistant(deps, at).then(async (house) => {
+    const [tunes, slips] = await Promise.all([music(deps, house.client, house.card.state), printer(db, deps, at, house.card.state === 'live')]);
+    return { house, tunes, slips };
+  });
+  const [photos, { house, tunes, slips }] = await Promise.all([immich(db, deps, at, fresh), houseSide]);
   return {
     checked_at: at.toISOString(),
     me: actor.kind === 'user' ? { user_id: actor.user.id, name: actor.user.name } : null,

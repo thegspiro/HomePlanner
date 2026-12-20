@@ -276,6 +276,21 @@ describe('Music Assistant', () => {
     expect(c.problem).toBe('Home Assistant answers, but its Music Assistant integration did not. Check that it is installed and running in Home Assistant.');
   });
 
+  test('a failed library read keeps the Map playback line', async () => {
+    setEnv({ ...ha });
+    const c = await cardOf('music', deps({ probeMusic: async () => { throw new Error('Music catalogue unavailable'); } }));
+    expect(c.state).toBe('problem');
+    expect(c.facts).toContainEqual({ label: 'Map playback', value: 'Music library is not connected yet.' });
+  });
+
+  test('the music check does not wait on Immich: the two slow checks overlap', async () => {
+    setEnv({ ...ha, BURROW_IMMICH_URL: 'http://immich.local:2283', BURROW_IMMICH_KEY: 'k' });
+    const slow = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+    const started = Date.now();
+    await cardOf('music', deps({ probeImmich: () => slow(400), probeMusic: () => slow(400) }));
+    expect(Date.now() - started).toBeLessThan(700);
+  });
+
   test('with Home Assistant not answering, music cannot play', async () => {
     setEnv({ ...ha });
     const c = await cardOf('music', deps({ homeAssistant: async () => ({ getSync: () => sync({ mode: 'offline', fresh: false }) }) }));

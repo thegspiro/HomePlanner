@@ -34,7 +34,7 @@ address: the server does not know the printer's or the Pi's.
 
 ## Behaviour
 
-- The tab reads the first time it is shown, not on every visit to `/admin` (the desk keeps every tab mounted). A read takes at most about 10 s: Immich and Home Assistant are asked side by side with 5 s limits, then the Music Assistant library (5 s) and the printer helpers (2 s in all) side by side.
+- The tab reads the first time it is shown, not on every visit to `/admin` (the desk keeps every tab mounted). A read takes at most about 10 s: Immich (5 s) runs beside Home Assistant (5 s), and the Music Assistant library (5 s) and the printer helpers (2 s in all) start as soon as Home Assistant answers. The route is allowed 25 s before the server drops it (`requestTimeoutSeconds`).
 - `GET /api/admin/connections` returns `{ checked_at, me, connections }`. It is a read, so it writes no audit row
   and changes no table. The Immich probe's answer is kept in memory for 60 s. `?fresh=1` (the Check again button)
   asks again. `me` is the signed-in person (`{ user_id, name }`), or null for an agent key.
