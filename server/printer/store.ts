@@ -171,6 +171,11 @@ export function markPrinted(db: DB, id: string, at: Date): PrintJob {
   return job(db, id)!;
 }
 
+/** The newest slip the agent reported printed, while it is still kept (JOB_TTL_MS); null when none is. */
+export function lastPrinted(db: DB): PrintJob | null {
+  return db.query<PrintJob, []>('SELECT id, user_id, reason, day, requested_at, claimed_at, printed_at FROM print_jobs WHERE printed_at IS NOT NULL ORDER BY printed_at DESC, id DESC LIMIT 1').get() ?? null;
+}
+
 /** Drop jobs older than JOB_TTL_MS. */
 export function sweepJobs(db: DB, at: Date): number {
   return db.query('DELETE FROM print_jobs WHERE requested_at < ?').run(new Date(at.getTime() - JOB_TTL_MS).toISOString()).changes;

@@ -38,6 +38,7 @@ import { dailySheet, gatherSheet } from './printer/sheet.ts';
 import { receiptText } from './printer/receipt.ts';
 import { dayOf, tz } from './modules/calendar/time.ts';
 import { homeAssistantHelper, printTimes, type HelperReader } from './printer/schedule.ts';
+import { connectionsOverview } from './connections.ts';
 
 type BodyReader = <T>() => Promise<T>;
 
@@ -539,6 +540,11 @@ export async function handleAdmin(
       audit(db, actor, 'admin.house.set', 'house_settings', { before, after });
       return after;
     })();
+  }
+
+  // ── Connections (server/connections.ts): a read, so no audit row; ?fresh=1 (Check again) asks Immich again ──
+  if (sub === '/connections' && req.method === 'GET') {
+    return await connectionsOverview(db, actor, undefined, { fresh: url.searchParams.get('fresh') === '1' });
   }
 
   // ── the daily printout (server/printer) ──

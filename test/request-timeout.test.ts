@@ -44,3 +44,8 @@ test('the wall\'s add and a parent\'s writer check may stay quiet longer than th
   }
   expect(requestTimeoutSeconds('POST', '/api/panel/m/calendar/wall/events/family%3Ab0abc/shown')).toBeNull();
 });
+
+test('the Keeper\'s Connections read outlasts its own probes (Home Assistant then Music Assistant, 5 s each, beside Immich)', () => {
+  expect(requestTimeoutSeconds('GET', '/api/admin/connections')).toBe(25);
+  expect(requestTimeoutSeconds('POST', '/api/admin/connections')).toBeNull();
+});

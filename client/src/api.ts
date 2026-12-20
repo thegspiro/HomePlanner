@@ -65,6 +65,18 @@ export type AdminPrinterPerson = {
 };
 export type AdminPrinter = { zone: string; pending: number; people: AdminPrinterPerson[] };
 export type AdminPrinterPatch = Partial<{ enabled: boolean; fallback_time: string; ha_entity: string; sections: PrintSection[] }>;
+/** The Connections tab (server/connections.ts). Never a value from .env: names with set or not set, addresses as scheme, host and port. */
+export type AdminConnectionId = 'calendar' | 'immich' | 'home-assistant' | 'music' | 'printer' | 'tasks';
+export type AdminConnectionState = 'live' | 'demo' | 'off' | 'problem' | 'waiting' | 'house';
+export type AdminConnection = {
+  id: AdminConnectionId;
+  state: AdminConnectionState;
+  address: string | null;
+  facts: { label: string; value: string }[];
+  problem: string | null;
+  vars: { name: string; set: boolean }[];
+};
+export type AdminConnections = { checked_at: string; me: { user_id: string; name: string } | null; connections: AdminConnection[] };
 /** A print job as the server keeps it (server/printer/store.ts PrintJob). */
 export type PrintJob = { id: string; user_id: string; reason: 'daily' | 'button' | 'test'; day: string; requested_at: string; claimed_at: string | null; printed_at: string | null };
 export type { GuidedView, TaskView as GuidedTask } from '../../server/modules/scriptorium/guided/store.ts';
@@ -4021,6 +4033,7 @@ export const api = {
   adminSetHouse: (patch: Partial<HouseSettings>) =>
     call<HouseSettings>('/api/admin/house', { method: 'PATCH', body: JSON.stringify(patch) }),
   adminPrinter: () => call<AdminPrinter>('/api/admin/printer'),
+  adminConnections: (fresh = false) => call<AdminConnections>(`/api/admin/connections${fresh ? '?fresh=1' : ''}`),
   adminPrinterPatch: (id: string, patch: AdminPrinterPatch) =>
     call<Omit<AdminPrinterPerson, 'name' | 'glyph' | 'effective'>>(`/api/admin/printer/people/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(patch) }),
   adminPrinterTest: (id: string) =>
