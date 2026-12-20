@@ -122,6 +122,67 @@ docker compose build && docker compose up -d
 
 Data lives in the `burrow-data` volume and survives rebuilds.
 
+### Updating automatically every night
+
+`tools/auto-update.sh` does the update above on its own, only when `main` has
+new commits, and backs up first. In order it:
+
+1. takes a verified snapshot of the database inside the running container, into
+   the data volume at `/app/var/backups` (the newest 14 are kept);
+2. fast-forwards the checkout;
+3. runs `docker compose build` and `docker compose up -d`;
+4. waits for the server to answer.
+
+It changes nothing if the container is stopped, if the snapshot fails, or if
+the checkout has edits to tracked files or commits that `main` does not have.
+Untracked files such as `.env`, `family.local.json` and `local/overlay/` are
+left alone. If `main` starts tracking a path one of them occupies, the update
+is refused rather than overwrite it. If the build fails, the checkout goes back
+to where it was and the old container keeps running, so the next night tries
+again. A run stopped part-way (a reboot, Ctrl+C) after the code moved is
+finished by the next run. If the new server
+does not answer, the script exits with an error and leaves it for you. It does
+not put the old code back, because the new code may already have updated the
+database.
+
+Try it by hand first:
+
+```sh
+cd /mnt/user/appdata/homeplanner
+sh tools/auto-update.sh --dry-run     # says whether an update is waiting; changes nothing
+sh tools/auto-update.sh               # the real thing
+```
+
+**On Unraid,** use the **User Scripts** plugin (Apps → search "User Scripts"):
+
+1. Settings → User Scripts → **Add New Script**, and name it `homeplanner-update`.
+2. Edit the script so it reads:
+   ```sh
+   #!/bin/sh
+   sh /mnt/user/appdata/homeplanner/tools/auto-update.sh
+   ```
+3. Set the schedule to **Custom** with `17 3 * * *` (3:17 every night).
+
+The plugin keeps each run's output; open it with the log icon next to the
+script.
+
+**On any other Linux host,** add a line with `crontab -e` as a user that can run
+`docker`:
+
+```sh
+17 3 * * * sh /path/to/homeplanner/tools/auto-update.sh >> /path/to/homeplanner-update.log 2>&1
+```
+
+If a run fails with `detected dubious ownership`, the folder belongs to a
+different user from the one running the script. Run the script as the folder's
+owner, or run
+`git config --global --add safe.directory /mnt/user/appdata/homeplanner` once.
+
+Each snapshot is a complete, integrity-checked copy of the database
+(`burrow-<date>-<time>.sqlite`), and photos and other media are copied beside
+the snapshots into `/app/var/backups/media`. List them with
+`docker compose exec burrow ls /app/var/backups`.
+
 ### Backups
 
 ```sh
