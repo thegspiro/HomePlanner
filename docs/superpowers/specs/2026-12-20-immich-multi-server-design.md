@@ -1,6 +1,6 @@
 # Pensieve: more than one Immich server, set up from the Keeper's Desk
 
-Status: draft for approval · 2026-12-20
+Status: for approval · 2026-12-20
 
 ## Intent
 
@@ -219,10 +219,27 @@ considered further, since every later connection needs the same thing.
 
 ### 7. Wall photo sources across servers
 
-- The parents' Wall photos page lists albums and tags from every server, each
-  marked with its server's name; a pick saves that server's id in `server`.
+- **Each server has its own mode** (decided): "Whole library" or "Only
+  matching photos" is chosen per server, so one server showing only chosen
+  albums never empties another server's photos from the wall.
+  - `pensieve_wall_mode` changes from one row (`id = 1`) to one row per
+    server (`server` PK, `mode`, `set_by`, `set_at`). The migration turns the
+    existing row into `primary`'s row without loss. A server with no row is
+    "Whole library", as today.
+  - `pensieve/wall.json` carries the modes per server; restore still reads the
+    old single-mode shape as `primary`'s, so existing exports restore.
+  - Each server's wall fingerprint is built from that server's mode and picks
+    only, so saving one server's section never changes another's.
+- The parents' Wall photos page has **one section per server**, headed with the
+  server's name, each holding its own mode switch, its "Show on the wall"
+  (in matching mode) and its "Keep off the wall", listing that server's albums,
+  tags and people. With only one server the page looks as it does today.
+- The `PUT /wall-sources` body grows to carry a mode per server; the current
+  single-server body (`{ mode, picks }`) is still accepted as `primary`'s, so an
+  open page from before the upgrade keeps working. (My call.)
 - `MAX_PICKS` (20) stays house-wide. Offline and too-old rules apply per server:
-  one server being away blocks adding albums or tags of that server only.
+  one server being away blocks adding albums or tags of that server only, and a
+  too-old server can only step back to its whole library.
 
 ### 8. The Connections tab
 
