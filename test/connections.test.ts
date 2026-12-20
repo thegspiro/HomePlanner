@@ -247,11 +247,10 @@ describe('Home Assistant', () => {
 describe('Music Assistant', () => {
   const ha = { BURROW_DEMO_MODE: 'off', BURROW_HASS_URL: 'http://homeassistant.local:8123', BURROW_HASS_TOKEN: 't' };
 
-  test('the music screen\'s own setup message is the problem', async () => {
+  test('the Map\'s own playback check is shown as a fact, with the resolver\'s address', async () => {
     setEnv({ ...ha, BURROW_MUSIC_ASSISTANT_URL: 'http://ma.local:8095' });
     const c = await cardOf('music');
-    expect(c.state).toBe('problem');
-    expect(c.problem).toBe('Music library is not connected yet.');
+    expect(c.facts).toContainEqual({ label: 'Map playback', value: 'Music library is not connected yet.' });
     expect(c.address).toBe('http://ma.local:8095');
   });
 
@@ -260,10 +259,27 @@ describe('Music Assistant', () => {
     expect((await cardOf('music')).vars.map((v) => v.name)).toContain('BURROW_SONOS_INDEPENDENT_VERIFIED');
   });
 
+  test('Music plays through Home Assistant, so a fresh house connection is live without the Map\'s extra settings', async () => {
+    setEnv({ ...ha });
+    const c = await cardOf('music');
+    expect(c.state).toBe('live');
+    expect(c.facts).toContainEqual({ label: 'Map playback', value: 'Music library is not connected yet.' });
+  });
+
+  test('with Home Assistant not answering, music cannot play', async () => {
+    setEnv({ ...ha });
+    const c = await cardOf('music', deps({ homeAssistant: async () => ({ getSync: () => sync({ mode: 'offline', fresh: false }) }) }));
+    expect(c.state).toBe('problem');
+    expect(c.problem).toContain('Home Assistant');
+  });
+
   test('every setting and a fresh house connection is live', async () => {
     setEnv({ ...ha, BURROW_MUSIC_ASSISTANT_URL: 'http://ma.local:8095', BURROW_MUSIC_ASSISTANT_TOKEN: 't',
       BURROW_MUSIC_ASSISTANT_ENTRY: 'e', BURROW_MUSIC_ASSISTANT_PROVIDER: 'p', BURROW_SONOS_INDEPENDENT_VERIFIED: '1' });
-    expect((await cardOf('music')).state).toBe('live');
+    const c = await cardOf('music');
+    expect(c.state).toBe('live');
+    expect(c.facts).toContainEqual({ label: 'Map playback', value: 'Ready' });
+    expect(c.vars).toEqual([]);
   });
 });
 
@@ -296,6 +312,11 @@ describe('Google Calendar', () => {
     const c = await cardOf('calendar', deps(), db);
     expect(c.state).toBe('off');
     expect(c.facts.some((f) => f.label === 'Family feed')).toBe(false);
+  });
+
+  test('with no Google account, wall adds are saved in The Burrow, not reported as not set up', async () => {
+    setEnv({ BURROW_DEMO_MODE: 'off' });
+    expect((await cardOf('calendar')).facts).toContainEqual({ label: 'Wall adds', value: 'Saved in The Burrow' });
   });
 
   test('a feed that synced within two hours is live, with its account and when', async () => {

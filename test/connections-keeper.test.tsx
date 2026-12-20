@@ -94,9 +94,16 @@ describe('a card', () => {
     const desk = found.find((el) => el.type === 'a' && el.props.children === 'Daily printout settings')!;
     expect(desk.props.href).toBe('/admin#printer');
     let prevented = false;
-    desk.props.onClick({ preventDefault: () => { prevented = true; } });
+    desk.props.onClick({ button: 0, preventDefault: () => { prevented = true; } });
     expect(opened).toEqual(['printer']);
     expect(prevented).toBe(true);
+    // A modified or middle click is the browser's: a new tab or window, not a switch in place.
+    for (const held of [{ metaKey: true }, { ctrlKey: true }, { shiftKey: true }, { altKey: true }, { button: 1 }]) {
+      let stopped = false;
+      desk.props.onClick({ button: 0, ...held, preventDefault: () => { stopped = true; } });
+      expect(stopped).toBe(false);
+    }
+    expect(opened).toEqual(['printer']);
     const guide = found.find((el) => el.type === 'a' && el.props.children === 'Setup guide')!;
     expect(guide.props.onClick).toBeUndefined();
     expect(guide.props.href).toStartWith('https://github.com/thegspiro/HomePlanner/blob/main/docs/');

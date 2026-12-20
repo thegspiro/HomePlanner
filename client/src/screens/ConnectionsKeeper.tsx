@@ -73,7 +73,7 @@ const COPY: Record<AdminConnectionId, { name: string; powers: string; links: Car
     how: {
       demo: `${DEMO} Speaker control also needs Home Assistant.`,
       off: `${OFF} Speaker control also needs Home Assistant.`,
-      problem: 'The music screen gives the same reason. Finish the Music Assistant settings in .env and restart The Burrow.',
+      problem: 'Music plays through Home Assistant. Once Home Assistant answers again, music comes back by itself.',
     },
   },
   printer: {
@@ -138,7 +138,12 @@ export function ConnectionCardView({ connection, me, busy, note, onOpenArea, onP
       key={link.label}
       className={link.main ? 'btn' : 'btn btn-quiet'}
       href={link.href}
-      onClick={link.area ? (event: Pick<MouseEvent, 'preventDefault'>) => { event.preventDefault(); onOpenArea(link.area!); } : undefined}
+      onClick={link.area ? (event: Pick<MouseEvent, 'preventDefault' | 'button' | 'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey'>) => {
+        // A modified or middle click is the browser's (a new tab or window); a plain click switches the tab in place.
+        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        onOpenArea(link.area!);
+      } : undefined}
       {...(link.href.startsWith('https://') ? { target: '_blank', rel: 'noreferrer' } : {})}
     >
       {link.label}

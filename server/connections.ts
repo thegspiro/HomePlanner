@@ -14,6 +14,7 @@ import { isCalendarDemo, isMapDemo, isMusicDemo, isPensieveDemo } from './demo/i
 import { sharedHomeAssistant, type HASync } from './ha.ts';
 import { feedConfig, viewFeeds, wallConfig } from './modules/calendar/feeds.ts';
 import { addsAllowed } from './modules/calendar/write/store.ts';
+import { isStandaloneCalendar } from './modules/calendar/write/add.ts';
 import { clockLabel, dayOf } from './modules/calendar/time.ts';
 import { musicSetupMessage } from './modules/map/music.ts';
 import { immichConfig, ImmichError, timelineBuckets, type ImmichConfig } from './modules/pensieve/immich.ts';
@@ -115,7 +116,9 @@ function calendar(db: DB, at: Date): Connection {
   // Only feeds set in .env: a row left behind after its settings were removed is not a connection any more.
   const shown = viewFeeds(db, at.getTime()).filter((feed) => feedConfig(feed.id).configured);
   const wall = wallConfig();
-  const wallFact = { label: 'Wall adds', value: !wall.refreshToken ? 'Not set up' : addsAllowed(db) ? `On · ${wall.account ?? 'no account named'}` : 'Off' };
+  // With no Google account the wall saves new events in The Burrow itself, and needs no wall token.
+  const wallFact = { label: 'Wall adds', value: isStandaloneCalendar(db) ? 'Saved in The Burrow'
+    : !wall.refreshToken ? 'Not set up' : addsAllowed(db) ? `On · ${wall.account ?? 'no account named'}` : 'Off' };
   if (shown.length === 0) return card('calendar', 'off', { facts: [wallFact], vars: vars(...CALENDAR_VARS) });
   const facts = shown.map((feed) => {
     const account = feed.account_email ?? 'no account yet';
@@ -198,14 +201,24 @@ async function homeAssistant(deps: ConnectionDeps, at: Date): Promise<{ card: Co
 
 const MUSIC_VARS = ['BURROW_MUSIC_ASSISTANT_URL', 'BURROW_MUSIC_ASSISTANT_TOKEN', 'BURROW_MUSIC_ASSISTANT_ENTRY', 'BURROW_MUSIC_ASSISTANT_PROVIDER', 'BURROW_SONOS_INDEPENDENT_VERIFIED'];
 
-function music(client: { getSync(): HASync } | undefined): Connection {
+/**
+ * The Music screen plays and browses through Home Assistant's Music Assistant service (with its own defaults for the
+ * entry and provider), so music is live while Home Assistant answers. Starting music from the Map also needs the item
+ * resolver and the speaker house test; its own check is shown as a fact, never as the card's state.
+ */
+function music(client: { getSync(): HASync } | undefined, house: ConnectionState): Connection {
   const names = vars(...MUSIC_VARS);
   const address = addressOf(process.env.BURROW_MUSIC_ASSISTANT_URL);
   const facts = [addressFact(address)];
   if (isMusicDemo()) return card('music', 'demo', { address, facts, vars: names });
-  if (!names.slice(0, 4).some((v) => v.set)) return card('music', 'off', { address, facts, vars: names });
-  const problem = musicSetupMessage(client);
-  return problem ? card('music', 'problem', { address, facts, problem, vars: names }) : card('music', 'live', { address, facts });
+  if (house === 'off' || house === 'demo') return card('music', 'off', { address, facts, vars: names });
+  if (!client?.getSync().fresh) {
+    return card('music', 'problem', { address, facts, problem: 'Music plays through Home Assistant, which is not answering.', vars: names });
+  }
+  const map = musicSetupMessage(client);
+  facts.push({ label: 'Map playback', value: map ?? 'Ready' });
+  // Until the Map can play, show the settings its message points at.
+  return card('music', 'live', { address, facts, vars: map ? names : [] });
 }
 
 /**
@@ -275,6 +288,6 @@ export async function connectionsOverview(
   return {
     checked_at: at.toISOString(),
     me: actor.kind === 'user' ? { user_id: actor.user.id, name: actor.user.name } : null,
-    connections: [calendar(db, at), photos, house.card, music(house.client), await printer(db, deps, at, house.card.state === 'live'), tasks(db, at)],
+    connections: [calendar(db, at), photos, house.card, music(house.client, house.card.state), await printer(db, deps, at, house.card.state === 'live'), tasks(db, at)],
   };
 }
