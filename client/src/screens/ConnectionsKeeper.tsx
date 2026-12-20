@@ -258,8 +258,8 @@ export function ConnectionsKeeperArea({ active, onOpenArea }: { active: boolean;
   }
 
   return (
-    <section className="ad-section cn-section" aria-labelledby="cn-heading">
-      <div className="ad-section-head">
+    <section className="kd-section cn-section" aria-labelledby="cn-heading">
+      <div className="kd-section-head">
         <div>
           <p className="label">Connections</p>
           <h1 id="cn-heading">What the house is connected to</h1>
@@ -272,7 +272,7 @@ export function ConnectionsKeeperArea({ active, onOpenArea }: { active: boolean;
           {checking ? 'Checking…' : 'Check again'}
         </button>
       </div>
-      {notice ? <p className="ad-notice" role="status">{notice}</p> : null}
+      {notice ? <p className="kd-notice" role="status">{notice}</p> : null}
       {read ? (
         <div className="cn-grid">
           {read.connections.map((connection) => (

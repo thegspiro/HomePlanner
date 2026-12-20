@@ -512,7 +512,7 @@
   outline-offset: 3px;
 }
 
-.ad-map-names-switch {
+.kd-map-names-switch {
   min-height: 44px;
   display: inline-flex;
   align-items: center;
@@ -529,17 +529,17 @@
   text-transform: uppercase;
 }
 
-.ad-map-names-switch[aria-checked='true'] {
+.kd-map-names-switch[aria-checked='true'] {
   border-color: var(--accent);
   color: var(--accent-ink);
 }
 
-.ad-map-names-switch:focus-visible {
+.kd-map-names-switch:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
-.ad-map-names-track {
+.kd-map-names-track {
   width: 30px;
   height: 18px;
   display: flex;
@@ -550,12 +550,12 @@
   border-radius: 999px;
 }
 
-.ad-map-names-switch[aria-checked='true'] .ad-map-names-track {
+.kd-map-names-switch[aria-checked='true'] .kd-map-names-track {
   background-color: var(--accent);
   border-color: var(--accent);
 }
 
-.ad-map-names-knob {
+.kd-map-names-knob {
   width: 12px;
   height: 12px;
   background-color: var(--surface);
@@ -566,14 +566,14 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ad-map-names-knob { transition: none; }
+  .kd-map-names-knob { transition: none; }
 }
 
-.ad-map-names-switch[aria-checked='true'] .ad-map-names-knob {
+.kd-map-names-switch[aria-checked='true'] .kd-map-names-knob {
   transform: translateX(12px);
 }
 
-.ad-map-marker-name {
+.kd-map-marker-name {
   --map-label-anchor-x: clamp(22px, calc(var(--map-x) * 1%), calc(100% - 22px));
 
   position: absolute;
@@ -596,51 +596,51 @@
   white-space: nowrap;
 }
 
-.ad-map-marker-name-right {
+.kd-map-marker-name-right {
   max-width: min(180px, calc(100% - var(--map-label-anchor-x) - 28px));
   transform: translate(26px, -50%);
 }
 
-.ad-map-marker-name-left {
+.kd-map-marker-name-left {
   max-width: min(180px, calc(var(--map-label-anchor-x) - 28px));
   transform: translate(calc(-100% - 26px), -50%);
 }
 
-.ad-map-marker-name-with-hero.ad-map-marker-name-right {
+.kd-map-marker-name-with-hero.kd-map-marker-name-right {
   max-width: min(180px, calc(100% - var(--map-label-anchor-x) - 74px));
   transform: translate(72px, -50%);
 }
 
-.ad-map-marker-name-with-hero.ad-map-marker-name-left {
+.kd-map-marker-name-with-hero.kd-map-marker-name-left {
   max-width: min(180px, calc(var(--map-label-anchor-x) - 74px));
   transform: translate(calc(-100% - 72px), -50%);
 }
 
-.ad-map-marker-name-dim {
+.kd-map-marker-name-dim {
   opacity: .22;
 }
 
-.ad-map-spells {
+.kd-map-spells {
   display: grid;
   gap: var(--sp-3);
   margin-top: var(--sp-4);
 }
 
-.ad-map-spells-help {
+.kd-map-spells-help {
   margin: 0;
   color: var(--ink-2);
   font-size: 12px;
   line-height: 1.55;
 }
 
-.ad-map-spells-grid {
+.kd-map-spells-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.4fr) minmax(260px, .6fr);
   gap: var(--sp-4);
 }
 
-.ad-map-spellbook,
-.ad-map-spell-browser {
+.kd-map-spellbook,
+.kd-map-spell-browser {
   min-width: 0;
   display: grid;
   align-content: start;
@@ -651,8 +651,8 @@
   border-radius: var(--radius-sm);
 }
 
-.ad-map-spellbook h3,
-.ad-map-spell-browser h3 {
+.kd-map-spellbook h3,
+.kd-map-spell-browser h3 {
   margin: 0;
   color: var(--ink);
   font-family: var(--display);
@@ -660,7 +660,7 @@
   font-weight: 400;
 }
 
-.ad-map-spell-row {
+.kd-map-spell-row {
   display: grid;
   grid-template-columns: 70px minmax(150px, 1fr) minmax(135px, .55fr) auto;
   align-items: end;
@@ -669,43 +669,43 @@
   border-top: 1px dotted var(--line-soft);
 }
 
-.ad-map-spell-row .ad-field input,
-.ad-map-spell-row .ad-field select,
-.ad-map-spell-browser .ad-field input,
-.ad-map-spells .ad-button {
+.kd-map-spell-row .kd-field input,
+.kd-map-spell-row .kd-field select,
+.kd-map-spell-browser .kd-field input,
+.kd-map-spells .kd-button {
   min-height: 44px;
 }
 
-.ad-map-spell-glyph input {
+.kd-map-spell-glyph input {
   text-align: center;
   font-size: 20px;
 }
 
-.ad-map-spell-name small {
+.kd-map-spell-name small {
   margin-top: 3px;
   overflow-wrap: anywhere;
   color: var(--ink-2);
   font-size: 12px;
 }
 
-.ad-map-spell-actions {
+.kd-map-spell-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
 }
 
-.ad-map-spell-actions .ad-button:first-child,
-.ad-map-spell-actions .ad-button:nth-child(2) {
+.kd-map-spell-actions .kd-button:first-child,
+.kd-map-spell-actions .kd-button:nth-child(2) {
   min-width: 44px;
   padding-inline: var(--sp-2);
 }
 
-.ad-map-spell-candidates {
+.kd-map-spell-candidates {
   display: grid;
   gap: 0;
 }
 
-.ad-map-spell-candidate {
+.kd-map-spell-candidate {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
@@ -714,16 +714,16 @@
   border-top: 1px dotted var(--line-soft);
 }
 
-.ad-map-spell-candidate span {
+.kd-map-spell-candidate span {
   min-width: 0;
 }
 
-.ad-map-spell-candidate strong,
-.ad-map-spell-candidate small {
+.kd-map-spell-candidate strong,
+.kd-map-spell-candidate small {
   display: block;
 }
 
-.ad-map-spell-candidate strong {
+.kd-map-spell-candidate strong {
   overflow: hidden;
   color: var(--ink);
   font-family: var(--display);
@@ -733,45 +733,45 @@
   white-space: nowrap;
 }
 
-.ad-map-spell-candidate small {
+.kd-map-spell-candidate small {
   margin-top: 3px;
   overflow-wrap: anywhere;
   color: var(--ink-2);
   font-size: 12px;
 }
 
-.ad-map-spell-row :focus-visible,
-.ad-map-spell-browser :focus-visible {
+.kd-map-spell-row :focus-visible,
+.kd-map-spell-browser :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
 @media (max-width: 980px) {
-  .ad-map-spells-grid {
+  .kd-map-spells-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .ad-map-spell-row {
+  .kd-map-spell-row {
     grid-template-columns: 70px minmax(0, 1fr) minmax(135px, .55fr);
   }
 
-  .ad-map-spell-actions {
+  .kd-map-spell-actions {
     grid-column: 1 / -1;
   }
 }
 
 @media (max-width: 620px) {
-  .ad-map-spell-row {
+  .kd-map-spell-row {
     grid-template-columns: 64px minmax(0, 1fr);
   }
 
-  .ad-map-spell-audience,
-  .ad-map-spell-actions {
+  .kd-map-spell-audience,
+  .kd-map-spell-actions {
     grid-column: 1 / -1;
   }
 
   /* The Map protects its compact parchment pin workspace. */
-  .ad-map-spell-actions .ad-button {
+  .kd-map-spell-actions .kd-button {
     flex: 1 1 92px;
   }
 }

@@ -292,26 +292,26 @@ describe('keeper desk client policy', () => {
     expect(versesInput).toContain('min={0}');
     expect(versesInput).toContain('max={20}');
     expect(adminSource).not.toContain('ladderBlockerDiagnosis');
-    expect(adminSource).not.toContain('ad-ladder-blockers');
-    expect(cssSource).not.toContain('ad-ladder-blockers');
+    expect(adminSource).not.toContain('kd-ladder-blockers');
+    expect(cssSource).not.toContain('kd-ladder-blockers');
     expect(apiSource).toContain('gate_days: number');
     expect(apiSource).toContain('new_verses_per_day: number');
     expect(apiSource).toContain("'/api/m/scriptorium/ladder'");
     expect(statsSource).not.toContain('gate_days');
 
-    const dialCss = cssSource.match(/\.ad-dial-pair[\s\S]*?(?=\.ad-ladder-list)/)?.[0] ?? '';
+    const dialCss = cssSource.match(/\.kd-dial-pair[\s\S]*?(?=\.kd-ladder-list)/)?.[0] ?? '';
     expect(dialCss).toMatch(
-      /\.ad-dial-pair \{[\s\S]*border-top: 1px dotted var\(--line-soft\);/,
+      /\.kd-dial-pair \{[\s\S]*border-top: 1px dotted var\(--line-soft\);/,
     );
     expect(dialCss).toMatch(
-      /\.ad-dial-pair > \.ad-dial \{ border-top: 0; \}/,
+      /\.kd-dial-pair > \.kd-dial \{ border-top: 0; \}/,
     );
     expect(dialCss).toMatch(
-      /\.ad-dial-pair > \.ad-dial \+ \.ad-dial \{ border-top: 1px dotted var\(--line-soft\); \}/,
+      /\.kd-dial-pair > \.kd-dial \+ \.kd-dial \{ border-top: 1px dotted var\(--line-soft\); \}/,
     );
     expect(dialCss).not.toContain('border-left');
     expect(cssSource).toMatch(
-      /@media \(min-width: 900px\)[\s\S]*\.ad-dial-pair > \.ad-dial \+ \.ad-dial \{[\s\S]*border-top: 0;[\s\S]*border-left: 1px dotted var\(--line-soft\);/,
+      /@media \(min-width: 900px\)[\s\S]*\.kd-dial-pair > \.kd-dial \+ \.kd-dial \{[\s\S]*border-top: 0;[\s\S]*border-left: 1px dotted var\(--line-soft\);/,
     );
   });
 
@@ -321,28 +321,28 @@ describe('keeper desk client policy', () => {
   // exhaustive over the status values, pinned to the CSS, and rendered.
   test('a climbed rung, the rung she is on, and a rung ahead are three distinct rows', () => {
     expect(ladderRungPresentation({ status: 'done' })).toEqual({
-      className: 'ad-ladder-rung-done',
+      className: 'kd-ladder-rung-done',
       status: 'climbed',
     });
     expect(ladderRungPresentation({ status: 'current' })).toEqual({
-      className: 'ad-ladder-rung-current',
+      className: 'kd-ladder-rung-current',
       status: 'current rung',
     });
     expect(ladderRungPresentation({ status: 'ahead' })).toEqual({
-      className: 'ad-ladder-rung-ahead',
+      className: 'kd-ladder-rung-ahead',
       status: 'not yet',
     });
     expect(adminSource).toContain('ladderRungPresentation(rung)');
     expect(cssSource).toMatch(
-      /\.ad-ladder-rung-ahead \{[\s\S]*border-left: 2px dotted var\(--line-soft\);/,
+      /\.kd-ladder-rung-ahead \{[\s\S]*border-left: 2px dotted var\(--line-soft\);/,
     );
     expect(cssSource).toMatch(
-      /\.ad-ladder-rung-done \{[\s\S]*border-left: 2px solid var\(--line\);/,
+      /\.kd-ladder-rung-done \{[\s\S]*border-left: 2px solid var\(--line\);/,
     );
     // The current rung is the strongest ink on the card, NOT --accent: the
     // Keeper's ladder block is contrast-guarded against accent and --ink-3.
     expect(cssSource).toMatch(
-      /\.ad-ladder-rung-current \{[\s\S]*border-left: 4px solid var\(--ink\);/,
+      /\.kd-ladder-rung-current \{[\s\S]*border-left: 4px solid var\(--ink\);/,
     );
 
     const base: LadderRung = {
@@ -359,12 +359,12 @@ describe('keeper desk client policy', () => {
     const current = renderToStaticMarkup(
       LadderRungRow({ rung: { ...base, status: 'current' } }),
     );
-    expect(ahead).toContain('class="ad-ladder-rung-ahead"');
+    expect(ahead).toContain('class="kd-ladder-rung-ahead"');
     expect(ahead).toContain('not yet');
     expect(ahead).not.toContain('climbed');
-    expect(done).toContain('class="ad-ladder-rung-done"');
+    expect(done).toContain('class="kd-ladder-rung-done"');
     expect(done).toContain('climbed');
-    expect(current).toContain('class="ad-ladder-rung-current"');
+    expect(current).toContain('class="kd-ladder-rung-current"');
     expect(current).toContain('current rung');
     // The rung's own index IS its level — no separate card level any more.
     for (const html of [ahead, done, current]) {
@@ -386,15 +386,15 @@ describe('keeper desk client policy', () => {
   test('the Keeper names an empty ladder and keeps every new cream-card status readable', () => {
     expect(adminSource).toContain('No verse passages are on this shelf yet.');
 
-    const ladderCss = cssSource.match(/\.ad-ladder-list[\s\S]*?(?=\.ad-bulk-grid)/)?.[0] ?? '';
+    const ladderCss = cssSource.match(/\.kd-ladder-list[\s\S]*?(?=\.kd-bulk-grid)/)?.[0] ?? '';
     const shelfCss = cssSource.match(/\.rm-growing-passages[\s\S]*?(?=\.field\.area)/)?.[0] ?? '';
     expect(ladderCss.length).toBeGreaterThan(500);
     expect(shelfCss.length).toBeGreaterThan(100);
     expect(ladderCss).not.toMatch(/var\(--(?:accent|ink-3)\)/);
     expect(shelfCss).not.toMatch(/var\(--(?:accent|ink-3)\)/);
-    expect(ladderCss).toMatch(/\.ad-ladder-passage header p \{[\s\S]*font-size: 12px;/);
-    expect(ladderCss).toMatch(/\.ad-ladder-rungs small \{[\s\S]*font-size: 12px;/);
-    expect(ladderCss).toMatch(/\.ad-ladder-empty \{[\s\S]*font-size: 12px;/);
+    expect(ladderCss).toMatch(/\.kd-ladder-passage header p \{[\s\S]*font-size: 12px;/);
+    expect(ladderCss).toMatch(/\.kd-ladder-rungs small \{[\s\S]*font-size: 12px;/);
+    expect(ladderCss).toMatch(/\.kd-ladder-empty \{[\s\S]*font-size: 12px;/);
     expect(shelfCss).toMatch(/\.rm-growing-passages \.label \{[\s\S]*font-size: 12px;/);
   });
 

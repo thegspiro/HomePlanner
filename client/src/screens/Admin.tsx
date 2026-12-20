@@ -120,7 +120,7 @@ export function GuestAccessFields({
   const disabled = person.disabled_at !== null;
   return (
     <>
-      <fieldset className="ad-scopes ad-guest-grants">
+      <fieldset className="kd-scopes kd-guest-grants">
         <legend>Rooms this guest can enter</legend>
         {modules.map((module) => (
           <label key={module.id}>
@@ -141,7 +141,7 @@ export function GuestAccessFields({
           </label>
         ))}
       </fieldset>
-      <div className="ad-guest-standing">
+      <div className="kd-guest-standing">
         <div>
           <strong>{disabled ? 'This guest is disabled' : 'This guest can sign in'}</strong>
           <small>
@@ -151,7 +151,7 @@ export function GuestAccessFields({
           </small>
         </div>
         <button
-          className="ad-button btn btn-quiet"
+          className="kd-button btn btn-quiet"
           type="button"
           disabled={pending}
           onClick={() => onStandingChange(!disabled)}
@@ -194,12 +194,12 @@ export function ladderRungPresentation(
   rung: Pick<LadderPassage['rungs'][number], 'status'>,
 ): { className: string; status: string } {
   if (rung.status === 'done') {
-    return { className: 'ad-ladder-rung-done', status: 'climbed' };
+    return { className: 'kd-ladder-rung-done', status: 'climbed' };
   }
   if (rung.status === 'current') {
-    return { className: 'ad-ladder-rung-current', status: 'current rung' };
+    return { className: 'kd-ladder-rung-current', status: 'current rung' };
   }
-  return { className: 'ad-ladder-rung-ahead', status: 'not yet' };
+  return { className: 'kd-ladder-rung-ahead', status: 'not yet' };
 }
 
 export function LadderRungRow({
@@ -220,7 +220,7 @@ export function LadderRungRow({
 
 export function LadderPassageRow({ passage }: { passage: LadderPassage }) {
   return (
-    <article className="ad-ladder-passage">
+    <article className="kd-ladder-passage">
       <header>
         <div>
           <h3>{passage.reference}</h3>
@@ -235,7 +235,7 @@ export function LadderPassageRow({ passage }: { passage: LadderPassage }) {
           )}
         </strong>
       </header>
-      <ol className="ad-ladder-rungs">
+      <ol className="kd-ladder-rungs">
         {passage.rungs.map((rung) => (
           <LadderRungRow rung={rung} key={rung.index} />
         ))}
@@ -312,14 +312,14 @@ function formatCopyworkMoment(value: string): string {
  */
 export function RemembrallMoved() {
   return (
-    <section className="ad-section" aria-labelledby="ad-memory-heading">
-      <div className="ad-section-head">
+    <section className="kd-section" aria-labelledby="kd-memory-heading">
+      <div className="kd-section-head">
         <div>
           <p className="label">The Remembrall</p>
-          <h1 id="ad-memory-heading">Decks live in the Remembrall now</h1>
+          <h1 id="kd-memory-heading">Decks live in the Remembrall now</h1>
         </div>
       </div>
-      <div className="card ad-card">
+      <div className="card kd-card">
         <p>
           Each deck's options, its verse order and one person's new cards a day are set from the
           Remembrall's deck list. Stats shows how everyone is doing.
@@ -352,15 +352,15 @@ export function Admin({ remembrall }: { remembrall?: Person['remembrall'] } = {}
   }, [view]);
 
   return (
-    <main className="touch wide ad-page">
+    <main className="touch wide kd-page">
       <Masthead title="The Keeper's Desk" sub="run the family without opening a shell" />
       <p style={{ margin: '0 0 var(--sp-3)' }}>
         <a className="cta quiet" href="/wall-settings">The kitchen wall</a>
       </p>
-      <nav ref={areasRef} className="ad-areas" aria-label="Keeper's Desk areas">
+      <nav ref={areasRef} className="kd-areas" aria-label="Keeper's Desk areas">
         {AREAS.map((area) => (
           <button
-            className="ad-area"
+            className="kd-area"
             type="button"
             key={area.id}
             data-area={area.id}
@@ -373,7 +373,7 @@ export function Admin({ remembrall }: { remembrall?: Person['remembrall'] } = {}
         ))}
       </nav>
 
-      <div className="ad-work">
+      <div className="kd-work">
         <div hidden={view !== 'people'}><PeopleArea /></div>
         <div hidden={view !== 'memory'}>{remembrall === 'decks' ? <RemembrallMoved /> : <RemembrallArea />}</div>
         <div hidden={view !== 'map'}><KeeperMapArea /></div>
@@ -446,28 +446,28 @@ function ActivityStatsArea() {
   }, [page]);
 
   return (
-    <section className="ad-section ad-activity" aria-labelledby="ad-activity-heading">
-      <div className="ad-section-head">
+    <section className="kd-section kd-activity" aria-labelledby="kd-activity-heading">
+      <div className="kd-section-head">
         <div>
           <p className="label">Family activity</p>
-          <h1 id="ad-activity-heading">What the house has been doing</h1>
+          <h1 id="kd-activity-heading">What the house has been doing</h1>
         </div>
       </div>
-      <p className="ad-activity-note">
+      <p className="kd-activity-note">
         Eight weeks of dated work, with each person’s bars scaled only to their own busiest week.
       </p>
-      {notice ? <p className="ad-notice" aria-live="polite">{notice}</p> : null}
+      {notice ? <p className="kd-notice" aria-live="polite">{notice}</p> : null}
 
-      <div className="ad-activity-people">
+      <div className="kd-activity-people">
         {overview === null ? <p className="meta">Counting the family’s work…</p> : null}
         {overview?.people.map((person) => (
-          <article className="card ad-card ad-activity-person" key={person.user_id}>
+          <article className="card kd-card kd-activity-person" key={person.user_id}>
             <header>
               <span aria-hidden="true">{person.glyph}</span>
               <h2>{person.name}</h2>
             </header>
             <div
-              className="ad-activity-weeks"
+              className="kd-activity-weeks"
               aria-label={`${person.name}'s last eight weeks`}
               role="list"
             >
@@ -475,13 +475,13 @@ function ActivityStatsArea() {
                 const count = week.reviews + week.letters + week.copywork + week.map + week.other;
                 return (
                   <div
-                    className="ad-activity-week"
+                    className="kd-activity-week"
                     key={week.start}
                     role="listitem"
                     aria-label={`Week of ${activityWeekLabel(week.start)}: ${count} ${count === 1 ? 'activity' : 'activities'}`}
                   >
                     <span>{activityWeekLabel(week.start)}</span>
-                    <div className="ad-activity-track" aria-hidden="true">
+                    <div className="kd-activity-track" aria-hidden="true">
                       <i
                         style={{ '--ad-activity-fill': `${activityWeekFill(person.weeks, week)}%` } as CSSProperties}
                       />
@@ -491,7 +491,7 @@ function ActivityStatsArea() {
                 );
               })}
             </div>
-            <ul className="ad-activity-mix">
+            <ul className="kd-activity-mix">
               <li><strong>{person.totals.reviews}</strong> memory cards</li>
               <li><strong>{Number(person.totals.minutes.toFixed(1))}</strong> study minutes</li>
               <li><strong>{person.totals.letters}</strong> letters</li>
@@ -502,17 +502,17 @@ function ActivityStatsArea() {
         ))}
       </div>
 
-      <section className="card ad-card ad-activity-log" aria-labelledby="ad-activity-log-heading">
-        <div className="ad-card-title">
+      <section className="card kd-card kd-activity-log" aria-labelledby="kd-activity-log-heading">
+        <div className="kd-card-title">
           <div>
             <p className="label">Recent work</p>
-            <h2 id="ad-activity-log-heading">Who did what</h2>
+            <h2 id="kd-activity-log-heading">Who did what</h2>
           </div>
         </div>
         {log === null ? <p className="meta">Opening the recent work…</p> : null}
         {log?.items.length === 0 ? <p className="meta">Nothing has been recorded yet.</p> : null}
         {log && log.items.length > 0 ? (
-          <ol className="ad-activity-feed">
+          <ol className="kd-activity-feed">
             {log.items.map((item) => (
               <li key={item.id}>
                 <span aria-hidden="true">{item.glyph}</span>
@@ -522,9 +522,9 @@ function ActivityStatsArea() {
             ))}
           </ol>
         ) : null}
-        <div className="ad-actions">
+        <div className="kd-actions">
           <button
-            className="ad-button btn btn-quiet"
+            className="kd-button btn btn-quiet"
             type="button"
             disabled={page === 1}
             onClick={() => setPage((current) => Math.max(1, current - 1))}
@@ -533,7 +533,7 @@ function ActivityStatsArea() {
           </button>
           <span className="meta">Page {page}</span>
           <button
-            className="ad-button btn btn-quiet"
+            className="kd-button btn btn-quiet"
             type="button"
             disabled={!log?.has_more}
             onClick={() => setPage((current) => current + 1)}
@@ -560,7 +560,7 @@ function PeopleRoster({
   onOpen: (person: AdminPerson) => void;
 }) {
   if (people === null) return <p className="meta">Opening the people list…</p>;
-  if (people.length === 0) return <p className="meta ad-roster-empty">{empty}</p>;
+  if (people.length === 0) return <p className="meta kd-roster-empty">{empty}</p>;
   return people.map((person) => {
     const disabled = person.disabled_at !== null;
     const state = disabled ? 'disabled' : person.locked ? 'locked' : 'ready';
@@ -569,15 +569,15 @@ function PeopleRoster({
       : person.role === 'admin' ? 'keeper' : 'member';
     return (
       <button
-        className="ad-person"
+        className="kd-person"
         type="button"
         key={person.id}
         disabled={pending}
         aria-pressed={editingId === person.id}
         onClick={() => onOpen(person)}
       >
-        <span className="ad-person-glyph" aria-hidden="true">{person.glyph}</span>
-        <span className="ad-person-copy">
+        <span className="kd-person-glyph" aria-hidden="true">{person.glyph}</span>
+        <span className="kd-person-copy">
           <strong>{person.name}</strong>
           <small>
             {detail}
@@ -585,7 +585,7 @@ function PeopleRoster({
             {!person.has_secret ? ' · sign-in not set' : ''}
           </small>
         </span>
-        <span className={`ad-state ${state === 'ready' ? '' : 'ad-state-warn'}`}>
+        <span className={`kd-state ${state === 'ready' ? '' : 'kd-state-warn'}`}>
           {state}
         </span>
       </button>
@@ -816,14 +816,14 @@ function PeopleArea() {
 
   if (secretFlow?.step === 'revealed') {
     return (
-      <section className="ad-section" aria-labelledby="ad-people-heading">
-        <div className="ad-section-head">
+      <section className="kd-section" aria-labelledby="kd-people-heading">
+        <div className="kd-section-head">
           <div>
             <p className="label">People & secrets</p>
-            <h1 id="ad-people-heading">Everybody who lives here</h1>
+            <h1 id="kd-people-heading">Everybody who lives here</h1>
           </div>
         </div>
-        {notice ? <p className="ad-notice" aria-live="polite">{notice}</p> : null}
+        {notice ? <p className="kd-notice" aria-live="polite">{notice}</p> : null}
         <SecretPanel
           flow={secretFlow}
           pending={pending}
@@ -838,14 +838,14 @@ function PeopleArea() {
   }
 
   return (
-    <section className="ad-section" aria-labelledby="ad-people-heading">
-      <div className="ad-section-head">
+    <section className="kd-section" aria-labelledby="kd-people-heading">
+      <div className="kd-section-head">
         <div>
           <p className="label">People & secrets</p>
-          <h1 id="ad-people-heading">Everybody who lives here</h1>
+          <h1 id="kd-people-heading">Everybody who lives here</h1>
         </div>
         <button
-          className="ad-button ad-button-primary btn"
+          className="kd-button kd-button-primary btn"
           type="button"
           disabled={pending}
           onClick={() => {
@@ -863,9 +863,9 @@ function PeopleArea() {
         </button>
       </div>
 
-      {notice ? <p className="ad-notice" aria-live="polite">{notice}</p> : null}
+      {notice ? <p className="kd-notice" aria-live="polite">{notice}</p> : null}
 
-      <div className="card ad-card ad-roster">
+      <div className="card kd-card kd-roster">
         <PeopleRoster
           people={familyPeople}
           pending={pending}
@@ -875,15 +875,15 @@ function PeopleArea() {
         />
       </div>
 
-      <section className="card ad-card ad-guest-section" aria-labelledby="ad-guests-heading">
-        <div className="ad-guest-head">
+      <section className="card kd-card kd-guest-section" aria-labelledby="kd-guests-heading">
+        <div className="kd-guest-head">
           <div>
             <p className="label">A key for the door</p>
-            <h2 id="ad-guests-heading">Guests</h2>
+            <h2 id="kd-guests-heading">Guests</h2>
             <p>Guests see Home and only the rooms you choose here.</p>
           </div>
           <button
-            className="ad-button ad-button-primary btn"
+            className="kd-button kd-button-primary btn"
             type="button"
             disabled={pending}
             onClick={() => {
@@ -900,7 +900,7 @@ function PeopleArea() {
             Add a guest
           </button>
         </div>
-        <div className="ad-roster">
+        <div className="kd-roster">
           <PeopleRoster
             people={guests}
             pending={pending}
@@ -912,14 +912,14 @@ function PeopleArea() {
       </section>
 
       {editingPerson && edit ? (
-        <form className="card ad-card ad-form" onSubmit={saveEdit}>
-          <div className="ad-card-title">
+        <form className="card kd-card kd-form" onSubmit={saveEdit}>
+          <div className="kd-card-title">
             <div>
               <p className="label">Edit a person</p>
               <h2>{editingPerson.name}</h2>
             </div>
             <button
-              className="ad-close"
+              className="kd-close"
               type="button"
               aria-label="Close person editor"
               disabled={pending}
@@ -951,12 +951,12 @@ function PeopleArea() {
                 void changeGuestStanding(editingPerson, disabled)}
             />
           ) : null}
-          <div className="ad-actions">
-            <button className="ad-button ad-button-primary btn" type="submit" disabled={pending}>
+          <div className="kd-actions">
+            <button className="kd-button kd-button-primary btn" type="submit" disabled={pending}>
               {pending ? 'Saving…' : 'Save this person'}
             </button>
             <button
-              className="ad-button btn btn-quiet"
+              className="kd-button btn btn-quiet"
               type="button"
               onClick={() =>
                 setSecretFlow({
@@ -971,7 +971,7 @@ function PeopleArea() {
             </button>
             {editingPerson.role !== 'admin' && !editingPerson.disabled_at ? (
               <button
-                className="ad-button btn btn-quiet"
+                className="kd-button btn btn-quiet"
                 type="button"
                 style={{ minHeight: 44 }}
                 disabled={pending}
@@ -981,7 +981,7 @@ function PeopleArea() {
               </button>
             ) : null}
             {editingPerson.locked ? (
-              <button className="ad-button btn btn-quiet" type="button" onClick={() => unlock(editingPerson)}>
+              <button className="kd-button btn btn-quiet" type="button" onClick={() => unlock(editingPerson)}>
                 Unlock · clears this device's tries too
               </button>
             ) : null}
@@ -991,7 +991,7 @@ function PeopleArea() {
 
       {adding ? (
         <form
-          className="card ad-card ad-form"
+          className="card kd-card kd-form"
           onSubmit={(event) => {
             event.preventDefault();
             if (adding.secret.length < 8) {
@@ -1001,7 +1001,7 @@ function PeopleArea() {
             setAddConfirm(true);
           }}
         >
-          <div className="ad-card-title">
+          <div className="kd-card-title">
             <div>
               <p className="label">{adding.role === 'guest' ? 'Add a guest' : 'Add a person'}</p>
               <h2>
@@ -1011,7 +1011,7 @@ function PeopleArea() {
               </h2>
             </div>
             <button
-              className="ad-close"
+              className="kd-close"
               type="button"
               aria-label="Close new person form"
               onClick={() => { setAdding(null); setAddConfirm(false); }}
@@ -1021,20 +1021,20 @@ function PeopleArea() {
           </div>
           {addConfirm ? (
             <>
-              <p className="ad-confirm-copy">
+              <p className="kd-confirm-copy">
                 Create {adding.name} as a {adding.role} who signs in with a password.
                 The password will be shown one time after the card is made.
               </p>
-              <div className="ad-actions">
+              <div className="kd-actions">
                 <button
-                  className="ad-button ad-button-primary btn"
+                  className="kd-button kd-button-primary btn"
                   type="button"
                   disabled={pending}
                   onClick={createPerson}
                 >
                   {pending ? 'Making the card…' : `Yes, add ${adding.name}`}
                 </button>
-                <button className="ad-button btn btn-quiet" type="button" onClick={() => setAddConfirm(false)}>
+                <button className="kd-button btn btn-quiet" type="button" onClick={() => setAddConfirm(false)}>
                   Go back
                 </button>
               </div>
@@ -1047,7 +1047,7 @@ function PeopleArea() {
                 includeSecret
                 guest={adding.role === 'guest'}
               />
-              <button className="ad-button ad-button-primary btn" type="submit">
+              <button className="kd-button kd-button-primary btn" type="submit">
                 Review this person
               </button>
             </>
@@ -1088,7 +1088,7 @@ export function PersonFields({
   guest: boolean;
 }) {
   return (
-    <div className="ad-fields">
+    <div className="kd-fields">
       <Field label="Name">
         <input value={value.name} required onChange={(event) => onChange('name', event.currentTarget.value)} />
       </Field>
@@ -1173,24 +1173,24 @@ function SecretPanel({
 }) {
   if (flow.step === 'revealed') {
     return (
-      <aside className="card ad-card ad-reveal" role="status">
+      <aside className="card kd-card kd-reveal" role="status">
         <p className="label">Shown this once</p>
         <h2>{flow.name}'s new password — shown this once</h2>
-        <output className="ad-secret">{flow.secret}</output>
+        <output className="kd-secret">{flow.secret}</output>
         <p className="meta">Once this panel closes, The Burrow cannot show it again.</p>
-        <button className="ad-button ad-button-primary btn" type="button" onClick={onDismiss}>
+        <button className="kd-button kd-button-primary btn" type="button" onClick={onDismiss}>
           I have it · dismiss
         </button>
       </aside>
     );
   }
   return (
-    <aside className="card ad-card ad-confirm">
+    <aside className="card kd-card kd-confirm">
       <p className="label">Reset password</p>
       <h2>{flow.step === 'type' ? `A new password for ${flow.name}` : `Change ${flow.name}'s password?`}</h2>
       {flow.step === 'type' ? (
         <>
-          <label className="ad-field">
+          <label className="kd-field">
             <span>New password · at least 8 characters</span>
             <input
               type="password"
@@ -1201,20 +1201,20 @@ function SecretPanel({
               onChange={(event) => onChange(event.currentTarget.value)}
             />
           </label>
-          <button className="ad-button ad-button-primary btn" type="button" onClick={onContinue}>
+          <button className="kd-button kd-button-primary btn" type="button" onClick={onContinue}>
             Continue
           </button>
         </>
       ) : (
         <>
-          <p className="ad-confirm-copy">
+          <p className="kd-confirm-copy">
             The old password stops working immediately. The new one appears once, on this screen.
           </p>
-          <div className="ad-actions">
-            <button className="ad-button ad-button-primary btn" type="button" disabled={pending} onClick={onConfirm}>
+          <div className="kd-actions">
+            <button className="kd-button kd-button-primary btn" type="button" disabled={pending} onClick={onConfirm}>
               {pending ? 'Changing…' : 'Yes, change the password'}
             </button>
-            <button className="ad-button btn btn-quiet" type="button" onClick={onBack}>Go back</button>
+            <button className="kd-button btn btn-quiet" type="button" onClick={onBack}>Go back</button>
           </div>
         </>
       )}
@@ -1368,17 +1368,17 @@ function RemembrallArea() {
   const chosenDeck = decks.find((deck) => deck.slug === (pendingBulk?.deck ?? bulkDeck));
 
   return (
-    <section className="ad-section" aria-labelledby="ad-memory-heading">
-      <div className="ad-section-head">
+    <section className="kd-section" aria-labelledby="kd-memory-heading">
+      <div className="kd-section-head">
         <div>
           <p className="label">The Remembrall</p>
-          <h1 id="ad-memory-heading">Everybody's shelf, one at a time</h1>
+          <h1 id="kd-memory-heading">Everybody's shelf, one at a time</h1>
         </div>
       </div>
-      {notice ? <p className="ad-notice" aria-live="polite">{notice}</p> : null}
+      {notice ? <p className="kd-notice" aria-live="polite">{notice}</p> : null}
 
-      <div className="card ad-card ad-person-picker">
-        <label className="ad-field">
+      <div className="card kd-card kd-person-picker">
+        <label className="kd-field">
           <span>Whose shelf</span>
           <select
             value={selected}
@@ -1401,13 +1401,13 @@ function RemembrallArea() {
       </div>
 
       {prefs && person ? (
-        <div className="card ad-card ad-dials">
-          <div className="ad-card-title">
+        <div className="card kd-card kd-dials">
+          <div className="kd-card-title">
             <div>
               <p className="label">{person.name}'s dials{saving ? ' · saving' : ''}</p>
               <h2>How much comes back, and when</h2>
             </div>
-            <span className="ad-person-glyph" aria-hidden="true">{person.glyph}</span>
+            <span className="kd-person-glyph" aria-hidden="true">{person.glyph}</span>
           </div>
           <GuidedSettings key={selected} keeper user={selected} />
           <AdminDial label="How often to remember" value={`${Math.round(prefs.desired_retention * 100)}%`}>
@@ -1443,7 +1443,7 @@ function RemembrallArea() {
               onChange={(event) => void changePrefs({ max_reviews_per_day: Number(event.currentTarget.value) })}
             />
           </AdminDial>
-          <div className="ad-dial-pair">
+          <div className="kd-dial-pair">
             <AdminDial label="When a card becomes tricky" value={`${prefs.leech_threshold} misses`}>
               <input
                 className="slider"
@@ -1490,7 +1490,7 @@ function RemembrallArea() {
             />
           </AdminDial>
 
-          <div className="ad-dial">
+          <div className="kd-dial">
             <p className="label">Lighter days</p>
             <div className="days">
               {DAY_NAMES.map((day, index) => {
@@ -1515,8 +1515,8 @@ function RemembrallArea() {
             </div>
           </div>
 
-          <div className="ad-dial">
-            <label className="ad-field">
+          <div className="kd-dial">
+            <label className="kd-field">
               <span>Fitted scheduler set</span>
               <input
                 value={params}
@@ -1526,7 +1526,7 @@ function RemembrallArea() {
             </label>
             <p className="meta">Leave blank for the stock scheduler. A fitted set must belong to this person.</p>
             <button
-              className="ad-button ad-button-primary btn"
+              className="kd-button kd-button-primary btn"
               type="button"
               disabled={saving}
               onClick={() => void changePrefs({ params_id: params.trim() || null }, paramsEdit)}
@@ -1538,16 +1538,16 @@ function RemembrallArea() {
       ) : null}
 
       {ladder && person ? (
-        <section className="card ad-card ad-ladder" aria-labelledby="ad-ladder-heading">
-          <div className="ad-card-title">
+        <section className="card kd-card kd-ladder" aria-labelledby="kd-ladder-heading">
+          <div className="kd-card-title">
             <div>
               <p className="label">Passage ladders</p>
-              <h2 id="ad-ladder-heading">Where {person.name}'s verses are growing</h2>
+              <h2 id="kd-ladder-heading">Where {person.name}'s verses are growing</h2>
             </div>
           </div>
-          <div className="ad-ladder-list">
+          <div className="kd-ladder-list">
             {ladder.length === 0 ? (
-              <p className="ad-ladder-empty">No verse passages are on this shelf yet.</p>
+              <p className="kd-ladder-empty">No verse passages are on this shelf yet.</p>
             ) : null}
             {ladder.map((passage) => (
               <LadderPassageRow passage={passage} key={passage.passage_key} />
@@ -1557,19 +1557,19 @@ function RemembrallArea() {
       ) : null}
 
       {person ? (
-        <div className="card ad-card ad-bulk">
+        <div className="card kd-card kd-bulk">
           <p className="label">Whole-shelf actions</p>
           <h2>Nothing moves without a second press</h2>
-          <div className="ad-bulk-grid">
-            <div className="ad-bulk-deck">
-              <label className="ad-field">
+          <div className="kd-bulk-grid">
+            <div className="kd-bulk-deck">
+              <label className="kd-field">
                 <span>Deck</span>
                 <select value={bulkDeck} onChange={(event) => setBulkDeckEdit(edited(event.currentTarget.value))}>
                   {decks.map((deck) => <option value={deck.slug} key={deck.id}>{deck.name}</option>)}
                 </select>
               </label>
               <button
-                className="ad-button btn btn-quiet"
+                className="kd-button btn btn-quiet"
                 type="button"
                 disabled={!bulkDeck}
                 onClick={() => setPendingBulk({ action: 'forget-deck', deck: bulkDeck })}
@@ -1577,16 +1577,16 @@ function RemembrallArea() {
                 Put this deck back to new
               </button>
             </div>
-            <button className="ad-button btn btn-quiet" type="button" onClick={() => setPendingBulk({ action: 'forget-all' })}>
+            <button className="kd-button btn btn-quiet" type="button" onClick={() => setPendingBulk({ action: 'forget-all' })}>
               Put every card back to new
             </button>
-            <button className="ad-button btn btn-quiet" type="button" onClick={() => setPendingBulk({ action: 'unsuspend-all' })}>
+            <button className="kd-button btn btn-quiet" type="button" onClick={() => setPendingBulk({ action: 'unsuspend-all' })}>
               Return every put-away card
             </button>
-            <button className="ad-button btn btn-quiet" type="button" onClick={() => setPendingBulk({ action: 'clear-leeches' })}>
+            <button className="kd-button btn btn-quiet" type="button" onClick={() => setPendingBulk({ action: 'clear-leeches' })}>
               Clear every tricky flag
             </button>
-            <button className="ad-button btn btn-quiet" type="button" onClick={() => setPendingBulk({ action: 'unbury-all' })}>
+            <button className="kd-button btn btn-quiet" type="button" onClick={() => setPendingBulk({ action: 'unbury-all' })}>
               Bring every buried card back
             </button>
           </div>
@@ -1594,17 +1594,17 @@ function RemembrallArea() {
       ) : null}
 
       {pendingBulk && person ? (
-        <aside className="card ad-card ad-confirm">
+        <aside className="card kd-card kd-confirm">
           <p className="label">Confirm the whole-shelf action</p>
           <h2>For {person.name}</h2>
-          <p className="ad-confirm-copy">
+          <p className="kd-confirm-copy">
             {bulkConfirmation(pendingBulk.action, person.name, chosenDeck?.name)}
           </p>
-          <div className="ad-actions">
-            <button className="ad-button ad-button-primary btn" type="button" disabled={saving} onClick={runBulk}>
+          <div className="kd-actions">
+            <button className="kd-button kd-button-primary btn" type="button" disabled={saving} onClick={runBulk}>
               {saving ? 'Working…' : 'Yes, do exactly this'}
             </button>
-            <button className="ad-button btn btn-quiet" type="button" onClick={() => setPendingBulk(null)}>Leave it alone</button>
+            <button className="kd-button btn btn-quiet" type="button" onClick={() => setPendingBulk(null)}>Leave it alone</button>
           </div>
         </aside>
       ) : null}
@@ -1616,8 +1616,8 @@ function RemembrallArea() {
 
 function AdminDial({ label, value, children }: { label: string; value: string; children: React.ReactNode }) {
   return (
-    <label className="ad-dial">
-      <span className="ad-dial-head">
+    <label className="kd-dial">
+      <span className="kd-dial-head">
         <span>{label}</span>
         <strong>{value}</strong>
       </span>
@@ -1628,10 +1628,10 @@ function AdminDial({ label, value, children }: { label: string; value: string; c
 
 function OverviewTable({ rows }: { rows: AdminOverview[] | null }) {
   return (
-    <div className="card ad-card">
+    <div className="card kd-card">
       <p className="label">Where everyone stands</p>
-      <div className="ad-table-wrap">
-        <table className="ad-table">
+      <div className="kd-table-wrap">
+        <table className="kd-table">
           <thead>
             <tr>
               <th>Person</th>
@@ -1712,29 +1712,29 @@ function SessionsLogArea() {
   }
 
   return (
-    <section className="ad-section" aria-labelledby="ad-history-heading">
-      <div className="ad-section-head">
+    <section className="kd-section" aria-labelledby="kd-history-heading">
+      <div className="kd-section-head">
         <div>
           <p className="label">Sessions & the log</p>
-          <h1 id="ad-history-heading">Open doors and changed things</h1>
+          <h1 id="kd-history-heading">Open doors and changed things</h1>
         </div>
       </div>
-      {notice ? <p className="ad-notice" aria-live="polite">{notice}</p> : null}
+      {notice ? <p className="kd-notice" aria-live="polite">{notice}</p> : null}
 
       <IlluminatorAdminBlock />
 
-      <div className="card ad-card">
+      <div className="card kd-card">
         <p className="label">Live sessions</p>
-        <div className="ad-session-list">
+        <div className="kd-session-list">
           {sessions?.map((session) => (
-            <article className="ad-session" key={session.id}>
-              <div className="ad-session-copy">
+            <article className="kd-session" key={session.id}>
+              <div className="kd-session-copy">
                 <h2>{session.name}</h2>
                 <p>{deviceName(session.user_agent)}</p>
                 <small>opened {ageAgo(session.created_at)} · expires {formatDate(session.expires_at)}</small>
               </div>
               <button
-                className="ad-button btn btn-quiet btn-danger"
+                className="kd-button btn btn-quiet btn-danger"
                 type="button"
                 disabled={pending === session.id}
                 onClick={() => endSession(session)}
@@ -1743,14 +1743,14 @@ function SessionsLogArea() {
               </button>
             </article>
           ))}
-          {sessions?.length === 0 ? <p className="meta ad-empty">No live sessions.</p> : null}
+          {sessions?.length === 0 ? <p className="meta kd-empty">No live sessions.</p> : null}
           {sessions === null ? <p className="meta">Opening the session list…</p> : null}
         </div>
       </div>
 
-      <div className="card ad-card">
+      <div className="card kd-card">
         <p className="label">Audit log</p>
-        <form className="ad-filters" onSubmit={loadAudit}>
+        <form className="kd-filters" onSubmit={loadAudit}>
           <Field label="Action starts with">
             <input value={action} placeholder="tasks." onChange={(event) => setAction(event.currentTarget.value)} />
           </Field>
@@ -1760,11 +1760,11 @@ function SessionsLogArea() {
           <Field label="Limit">
             <input type="number" min={1} max={500} value={limit} onChange={(event) => setLimit(event.currentTarget.value)} />
           </Field>
-          <button className="ad-button btn btn-quiet" type="submit">Read the log</button>
+          <button className="kd-button btn btn-quiet" type="submit">Read the log</button>
         </form>
-        <div className="ad-log">
+        <div className="kd-log">
           {rows?.map((row) => (
-            <article className="ad-log-row" key={row.id}>
+            <article className="kd-log-row" key={row.id}>
               <div>
                 <strong>{row.action}</strong>
                 <small>{row.actor} · {formatDate(row.at)}</small>
@@ -1831,14 +1831,14 @@ function IlluminatorAdminBlock() {
   }
 
   return (
-    <div className="card ad-card ad-dials ad-illuminator">
-      <div className="ad-card-title">
+    <div className="card kd-card kd-dials kd-illuminator">
+      <div className="kd-card-title">
         <div>
           <p className="label">The Illuminator</p>
           <h2>Today&apos;s painting desk</h2>
         </div>
       </div>
-      {notice ? <p className="ad-notice" aria-live="polite">{notice}</p> : null}
+      {notice ? <p className="kd-notice" aria-live="polite">{notice}</p> : null}
       <AdminDial label="Images per person each day" value={String(cap)}>
         <input
           className="slider"
@@ -1851,9 +1851,9 @@ function IlluminatorAdminBlock() {
           onChange={(event) => setCapEdit(edited(Number(event.currentTarget.value)))}
         />
       </AdminDial>
-      <div className="ad-actions">
+      <div className="kd-actions">
         <button
-          className="ad-button ad-button-primary btn"
+          className="kd-button kd-button-primary btn"
           type="button"
           disabled={!settings || saving || cap === settings.image_daily_cap}
           onClick={() => void saveCap()}
@@ -1861,8 +1861,8 @@ function IlluminatorAdminBlock() {
           {saving ? 'Setting the dial…' : 'Set the dial'}
         </button>
       </div>
-      <div className="ad-table-wrap">
-        <table className="ad-table ad-illuminator-table">
+      <div className="kd-table-wrap">
+        <table className="kd-table kd-illuminator-table">
           <thead>
             <tr>
               <th>Person</th>
@@ -1907,7 +1907,7 @@ export function AgentTokenPersonPicker({
     ({ role, disabled_at }) => role !== 'guest' && disabled_at === null,
   );
   return (
-    <label className="ad-field ad-field-wide">
+    <label className="kd-field kd-field-wide">
       Bind this key to a person
       <select
         value={value}
@@ -1926,7 +1926,7 @@ export function AgentTokenPersonPicker({
 
 export function AgentTokenBindingDisplay({ token }: { token: AgentToken }) {
   return (
-    <p className="ad-token-binding">
+    <p className="kd-token-binding">
       {token.user_id && token.user_name
         ? `Bound to ${token.user_name}`
         : 'Unbound — house key'}
@@ -2094,21 +2094,21 @@ function AgentKeysArea() {
 
   if (revealed) {
     return (
-      <section className="ad-section" aria-labelledby="ad-keys-heading">
-        <div className="ad-section-head">
+      <section className="kd-section" aria-labelledby="kd-keys-heading">
+        <div className="kd-section-head">
           <div>
             <p className="label">Agent keys</p>
-            <h1 id="ad-keys-heading">Small doors with names on them</h1>
+            <h1 id="kd-keys-heading">Small doors with names on them</h1>
           </div>
         </div>
-        {notice ? <p className="ad-notice" aria-live="polite">{notice}</p> : null}
-        <aside className="card ad-card ad-reveal" role="status">
+        {notice ? <p className="kd-notice" aria-live="polite">{notice}</p> : null}
+        <aside className="card kd-card kd-reveal" role="status">
           <p className="label">Shown this once</p>
           <h2>Copy it now — {houseWords().house.name} keeps only its fingerprint</h2>
-          <output className="ad-secret ad-token">{revealed}</output>
-          <div className="ad-actions">
-            <button className="ad-button ad-button-primary btn" type="button" onClick={copyToken}>Copy the key</button>
-            <button className="ad-button btn btn-quiet" type="button" onClick={() => setRevealed(null)}>Dismiss forever</button>
+          <output className="kd-secret kd-token">{revealed}</output>
+          <div className="kd-actions">
+            <button className="kd-button kd-button-primary btn" type="button" onClick={copyToken}>Copy the key</button>
+            <button className="kd-button btn btn-quiet" type="button" onClick={() => setRevealed(null)}>Dismiss forever</button>
           </div>
         </aside>
       </section>
@@ -2116,16 +2116,16 @@ function AgentKeysArea() {
   }
 
   return (
-    <section className="ad-section" aria-labelledby="ad-keys-heading">
-      <div className="ad-section-head">
+    <section className="kd-section" aria-labelledby="kd-keys-heading">
+      <div className="kd-section-head">
         <div>
           <p className="label">Agent keys</p>
-          <h1 id="ad-keys-heading">Small doors with names on them</h1>
+          <h1 id="kd-keys-heading">Small doors with names on them</h1>
         </div>
       </div>
-      {notice ? <p className="ad-notice" aria-live="polite">{notice}</p> : null}
+      {notice ? <p className="kd-notice" aria-live="polite">{notice}</p> : null}
 
-      <form className="card ad-card ad-form" onSubmit={mint}>
+      <form className="card kd-card kd-form" onSubmit={mint}>
         <p className="label">Mint a key</p>
         <Field label="Key name" wide>
           <input value={name} required placeholder="Kitchen display" onChange={(event) => setName(event.currentTarget.value)} />
@@ -2136,7 +2136,7 @@ function AgentKeysArea() {
           disabled={pending}
           onChange={setBoundUserId}
         />
-        <fieldset className="ad-scopes">
+        <fieldset className="kd-scopes">
           <legend>What this key may do</legend>
           {scopes.map((option) => (
             <label key={option.scope}>
@@ -2149,16 +2149,16 @@ function AgentKeysArea() {
             </label>
           ))}
         </fieldset>
-        <button className="ad-button ad-button-primary btn" type="submit" disabled={pending}>
+        <button className="kd-button kd-button-primary btn" type="submit" disabled={pending}>
           {pending ? 'Minting…' : 'Mint this key'}
         </button>
       </form>
 
-      <div className="card ad-card">
+      <div className="card kd-card">
         <p className="label">Existing keys</p>
-        <div className="ad-token-list">
+        <div className="kd-token-list">
           {tokens?.map((token) => (
-            <article className="ad-token-row" key={token.id}>
+            <article className="kd-token-row" key={token.id}>
               <div>
                 <h2>{token.name}</h2>
                 <ul>
@@ -2172,27 +2172,27 @@ function AgentKeysArea() {
                 </p>
               </div>
               {token.revoked_at ? (
-                <span className="ad-state">revoked</span>
+                <span className="kd-state">revoked</span>
               ) : (
-                <button className="ad-button btn btn-quiet btn-danger" type="button" onClick={() => setRevoke(token)}>Revoke</button>
+                <button className="kd-button btn btn-quiet btn-danger" type="button" onClick={() => setRevoke(token)}>Revoke</button>
               )}
             </article>
           ))}
-          {tokens?.length === 0 ? <p className="meta ad-empty">No agent keys yet.</p> : null}
+          {tokens?.length === 0 ? <p className="meta kd-empty">No agent keys yet.</p> : null}
           {tokens === null ? <p className="meta">Opening the key list…</p> : null}
         </div>
       </div>
 
       {revoke ? (
-        <aside className="card ad-card ad-confirm">
+        <aside className="card kd-card kd-confirm">
           <p className="label">Confirm revoke</p>
           <h2>Close {revoke.name}'s door?</h2>
-          <p className="ad-confirm-copy">Anything using this key is refused immediately.</p>
-          <div className="ad-actions">
-            <button className="ad-button btn btn-quiet btn-danger" type="button" disabled={pending} onClick={revokeToken}>
+          <p className="kd-confirm-copy">Anything using this key is refused immediately.</p>
+          <div className="kd-actions">
+            <button className="kd-button btn btn-quiet btn-danger" type="button" disabled={pending} onClick={revokeToken}>
               {pending ? 'Revoking…' : 'Yes, revoke it'}
             </button>
-            <button className="ad-button btn btn-quiet" type="button" onClick={() => setRevoke(null)}>Keep it</button>
+            <button className="kd-button btn btn-quiet" type="button" onClick={() => setRevoke(null)}>Keep it</button>
           </div>
         </aside>
       ) : null}
@@ -2210,7 +2210,7 @@ function Field({
   children: React.ReactNode;
 }) {
   return (
-    <label className={`ad-field ${wide ? 'ad-field-wide' : ''}`}>
+    <label className={`kd-field ${wide ? 'kd-field-wide' : ''}`}>
       <span>{label}</span>
       {children}
     </label>

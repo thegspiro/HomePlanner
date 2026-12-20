@@ -877,7 +877,7 @@ details[open] > :is(.disclosure, .tk-summary)::after,
   .training-target-form { grid-template-columns: minmax(0, 1fr) 8.5rem; }
 }
 
-.ad-map > .meta { color: var(--on-bg-2); }
+.kd-map > .meta { color: var(--on-bg-2); }
 
 /* ---------------- sign in ---------------- */
 
@@ -1045,7 +1045,7 @@ details[open] > :is(.disclosure, .tk-summary)::after,
 }
 .map-panel-mini-canvas,
 .map-plan-canvas,
-.ad-map-plan-canvas {
+.kd-map-plan-canvas {
   position: absolute;
   display: block;
 }
@@ -3832,16 +3832,16 @@ body > .tasks-family-modal > .tasks-overlay {
 }
 
 /* ── the keeper's desk ─────────────────────────────────────────────────────
-   Every custom selector is ad-prefixed. The desk is ground; every working
+   Every custom selector is kd-prefixed. The desk is ground; every working
    area paints its own cream card and therefore uses the --ink scale. */
-.ad-page {
+.kd-page {
   padding: 0 var(--page-gutter) var(--sp-5);
   color: var(--on-bg);
 }
 /* The sticky phone bar occupies normal flow; the desk needs one footer gap. */
-.main:has(> .ad-page) { padding-bottom: 0; }
-.ad-page .subline { text-wrap: balance; }
-.ad-areas {
+.main:has(> .kd-page) { padding-bottom: 0; }
+.kd-page .subline { text-wrap: balance; }
+.kd-areas {
   display: flex;
   min-width: 0;
   overflow-x: auto;
@@ -3852,7 +3852,7 @@ body > .tasks-family-modal > .tasks-overlay {
   overscroll-behavior-x: contain;
   scroll-snap-type: x mandatory;
 }
-.ad-area {
+.kd-area {
   flex: 0 0 calc((100% - 8px) / 2);
   scroll-snap-align: start;
   min-height: 62px;
@@ -3865,13 +3865,13 @@ body > .tasks-family-modal > .tasks-overlay {
   font-family: var(--display);
   text-align: left;
 }
-.ad-area span {
+.kd-area span {
   display: block;
   font-size: 12px;
   letter-spacing: .04em;
   white-space: nowrap;
 }
-.ad-area small {
+.kd-area small {
   display: block;
   margin-top: 4px;
   color: var(--on-bg-3);
@@ -3882,93 +3882,93 @@ body > .tasks-family-modal > .tasks-overlay {
   line-height: 1.3;
   text-wrap: balance;
 }
-.ad-area[aria-pressed='true'] {
+.kd-area[aria-pressed='true'] {
   background-color: var(--surface);
   border-color: var(--line);
   color: var(--accent-ink);
   text-decoration: underline;
   text-underline-offset: .2em;
 }
-.ad-area[aria-pressed='true'] small { color: var(--ink-2); }
-.ad-work { min-width: 0; width: 100%; margin: 0 auto; }
-.ad-section {
+.kd-area[aria-pressed='true'] small { color: var(--ink-2); }
+.kd-work { min-width: 0; width: 100%; margin: 0 auto; }
+.kd-section {
   display: grid;
   min-width: 0;
   gap: 14px;
 }
-.ad-section-head {
+.kd-section-head {
   display: flex;
   align-items: end;
   justify-content: space-between;
   gap: 14px;
   padding: 0 2px 2px;
 }
-.ad-section-head .label {
+.kd-section-head .label {
   margin-bottom: 4px;
   color: var(--on-bg-3);
 }
-.ad-section-head h1 {
+.kd-section-head h1 {
   margin: 0;
   color: var(--on-bg);
   font-family: var(--display);
   font-size: clamp(20px, 5vw, 30px);
   font-weight: 400;
 }
-header.ad-section-head { display: grid; justify-content: start; gap: var(--sp-1); }
-.ad-card {
+header.kd-section-head { display: grid; justify-content: start; gap: var(--sp-1); }
+.kd-card {
   display: grid;
   min-width: 0;
   gap: 14px;
   color: var(--ink);
 }
-.ad-card h2 {
+.kd-card h2 {
   margin: 0;
   color: var(--ink);
   font-family: var(--display);
   font-size: 19px;
   font-weight: 400;
 }
-.ad-card-title {
+.kd-card-title {
   display: flex;
   align-items: start;
   justify-content: space-between;
   gap: 12px;
 }
-.ad-notice {
+.kd-notice {
   margin: 0;
   color: var(--on-accent);
   font-size: 13px;
   text-align: center;
 }
-.ad-card .ad-notice { color: var(--gold-ink); }
-.ad-roster { gap: 0; padding: var(--card-padding); }
-.ad-roster-empty { padding: var(--sp-4); text-align: center; font-style: italic; }
-.ad-guest-section {
+.kd-card .kd-notice { color: var(--gold-ink); }
+.kd-roster { gap: 0; padding: var(--card-padding); }
+.kd-roster-empty { padding: var(--sp-4); text-align: center; font-style: italic; }
+.kd-guest-section {
   display: grid;
   gap: 10px;
   margin-top: 0;
 }
-.ad-guest-head {
+.kd-guest-head {
   display: flex;
   align-items: end;
   justify-content: space-between;
   gap: 14px;
   padding: 0 2px 2px;
 }
-.ad-guest-head .label { margin-bottom: 4px; color: var(--ink-2); }
-.ad-guest-head h2 {
+.kd-guest-head .label { margin-bottom: 4px; color: var(--ink-2); }
+.kd-guest-head h2 {
   margin: 0;
   color: var(--ink);
   font-family: var(--display);
   font-size: clamp(19px, 4vw, 25px);
   font-weight: 400;
 }
-.ad-guest-head p:last-child {
+.kd-guest-head p:last-child {
   margin: 4px 0 0;
   color: var(--ink-2);
   font-size: 12px;
 }
-.ad-person {
+.kd-person {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -3983,9 +3983,9 @@ header.ad-section-head { display: grid; justify-content: start; gap: var(--sp-1)
   font-family: var(--body);
   text-align: left;
 }
-.ad-person:last-child { border-bottom: 0; }
-.ad-person[aria-pressed='true'] .ad-person-copy strong { color: var(--accent-ink); text-decoration: underline; text-underline-offset: .2em; }
-.ad-person-glyph {
+.kd-person:last-child { border-bottom: 0; }
+.kd-person[aria-pressed='true'] .kd-person-copy strong { color: var(--accent-ink); text-decoration: underline; text-underline-offset: .2em; }
+.kd-person-glyph {
   display: grid;
   width: 38px;
   height: 38px;
@@ -3996,24 +3996,24 @@ header.ad-section-head { display: grid; justify-content: start; gap: var(--sp-1)
   border-radius: 50%;
   font-size: 19px;
 }
-.ad-person-copy {
+.kd-person-copy {
   min-width: 0;
   flex: 1;
 }
-.ad-person-copy strong {
+.kd-person-copy strong {
   display: block;
   color: var(--ink);
   font-family: var(--display);
   font-size: 15px;
   font-weight: 400;
 }
-.ad-person-copy small {
+.kd-person-copy small {
   display: block;
   margin-top: 3px;
   color: var(--ink-2);
   font-size: 12px;
 }
-.ad-state {
+.kd-state {
   flex: 0 0 auto;
   padding: 4px 8px;
   border: 1px solid var(--line-soft);
@@ -4024,17 +4024,17 @@ header.ad-section-head { display: grid; justify-content: start; gap: var(--sp-1)
   letter-spacing: .12em;
   text-transform: uppercase;
 }
-.ad-state-warn {
+.kd-state-warn {
   border-color: var(--accent);
   color: var(--accent-ink);
 }
-.ad-form { align-items: start; }
-.ad-fields {
+.kd-form { align-items: start; }
+.kd-fields {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
-.ad-field {
+.kd-field {
   display: grid;
   gap: 5px;
   min-width: 0;
@@ -4044,18 +4044,18 @@ header.ad-section-head { display: grid; justify-content: start; gap: var(--sp-1)
   letter-spacing: .13em;
   text-transform: uppercase;
 }
-.ad-field-wide { grid-column: 1 / -1; }
-.ad-field > small {
+.kd-field-wide { grid-column: 1 / -1; }
+.kd-field > small {
   font: 12px/1.5 var(--body);
   letter-spacing: normal;
   text-transform: none;
   color: var(--ink-2);
 }
-.ad-page .narration-cap input,
-.ad-page .guided-settings input,
-.ad-field input,
-.ad-field select,
-.ad-field textarea {
+.kd-page .narration-cap input,
+.kd-page .guided-settings input,
+.kd-field input,
+.kd-field select,
+.kd-field textarea {
   width: 100%;
   min-height: 44px;
   padding: 9px 10px;
@@ -4068,22 +4068,22 @@ header.ad-section-head { display: grid; justify-content: start; gap: var(--sp-1)
   letter-spacing: normal;
   text-transform: none;
 }
-.ad-field textarea {
+.kd-field textarea {
   min-height: 84px;
   resize: vertical;
 }
-.ad-field input::placeholder, .ad-field textarea::placeholder {
+.kd-field input::placeholder, .kd-field textarea::placeholder {
   color: var(--ink-2);
   opacity: 1;
   font-style: italic;
 }
-.ad-actions {
+.kd-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
-.ad-button {
+.kd-button {
   min-height: 44px;
   padding: 10px 13px;
   cursor: pointer;
@@ -4097,9 +4097,9 @@ header.ad-section-head { display: grid; justify-content: start; gap: var(--sp-1)
   text-transform: uppercase;
   line-height: 1.3;
 }
-.ad-button-primary,
-.ad-page .ad-button-primary,
-.ad-page .guided-settings-button[type='submit'] {
+.kd-button-primary,
+.kd-page .kd-button-primary,
+.kd-page .guided-settings-button[type='submit'] {
   min-height: var(--tap-target);
   padding: var(--sp-3) var(--sp-4);
   border: 1px solid var(--accent);
@@ -4111,12 +4111,12 @@ header.ad-section-head { display: grid; justify-content: start; gap: var(--sp-1)
   text-transform: uppercase;
   text-align: center;
 }
-.ad-page .guided-settings { padding-top: var(--sp-4); margin: 0; }
-.ad-page .guided-settings-form { display: grid; grid-template-columns: minmax(0, 1fr); }
-.ad-page .guided-settings-form label { font: 11px/1.4 var(--display); letter-spacing: .13em; text-transform: uppercase; }
-.ad-page .guided-settings input { max-width: none; }
-.ad-page .guided-settings-button { width: auto; justify-self: start; }
-.ad-page .guided-settings-button[role='switch'] {
+.kd-page .guided-settings { padding-top: var(--sp-4); margin: 0; }
+.kd-page .guided-settings-form { display: grid; grid-template-columns: minmax(0, 1fr); }
+.kd-page .guided-settings-form label { font: 11px/1.4 var(--display); letter-spacing: .13em; text-transform: uppercase; }
+.kd-page .guided-settings input { max-width: none; }
+.kd-page .guided-settings-button { width: auto; justify-self: start; }
+.kd-page .guided-settings-button[role='switch'] {
   min-height: var(--tap-target);
   padding: var(--sp-2) var(--sp-3);
   background-color: var(--surface-2);
@@ -4127,19 +4127,19 @@ header.ad-section-head { display: grid; justify-content: start; gap: var(--sp-1)
   letter-spacing: normal;
   text-transform: none;
 }
-.ad-page .guided-settings-button[aria-checked='true'] {
+.kd-page .guided-settings-button[aria-checked='true'] {
   border-style: double;
   border-width: 3px;
   font-weight: 600;
 }
-.ad-dial .days { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-2); }
-.ad-dial .day { width: 100%; min-width: 0; }
-.ad-dial .day:last-child { grid-column: auto; }
+.kd-dial .days { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-2); }
+.kd-dial .day { width: 100%; min-width: 0; }
+.kd-dial .day:last-child { grid-column: auto; }
 /* The dense Keeper desk keeps danger at quiet button weight; its underline remains the non-colour cue. */
-.ad-button.btn-danger, .ch-keeper-button.btn-danger { border: 1px solid var(--accent-ink); font-weight: 400; }
-.ad-session > .ad-button { flex: 0 0 auto; }
-.ad-button:disabled,
-.ad-page .guided-settings-button:disabled {
+.kd-button.btn-danger, .ch-keeper-button.btn-danger { border: 1px solid var(--accent-ink); font-weight: 400; }
+.kd-session > .kd-button { flex: 0 0 auto; }
+.kd-button:disabled,
+.kd-page .guided-settings-button:disabled {
   cursor: default;
   opacity: 1;
   background-color: var(--disabled-bg);
@@ -4147,7 +4147,7 @@ header.ad-section-head { display: grid; justify-content: start; gap: var(--sp-1)
   border: 1px dashed var(--disabled-line);
   font-weight: 400;
 }
-.ad-close {
+.kd-close {
   width: 38px;
   height: 38px;
   flex: 0 0 auto;
@@ -4160,20 +4160,20 @@ header.ad-section-head { display: grid; justify-content: start; gap: var(--sp-1)
   place-items: center;
   padding: 0;
 }
-.ad-close svg { width: 18px; height: 18px; }
-.ad-confirm {
+.kd-close svg { width: 18px; height: 18px; }
+.kd-confirm {
   border-color: var(--accent);
 }
-.ad-confirm-copy {
+.kd-confirm-copy {
   margin: 0;
   color: var(--ink-2);
   font-size: 14px;
   line-height: 1.55;
 }
-.ad-reveal {
+.kd-reveal {
   border: 4px double var(--gold);
 }
-.ad-secret {
+.kd-secret {
   display: block;
   max-width: 100%;
   padding: 13px;
@@ -4188,21 +4188,21 @@ header.ad-section-head { display: grid; justify-content: start; gap: var(--sp-1)
   text-align: center;
   user-select: all;
 }
-.ad-token { font-size: 13px; text-align: left; }
-.ad-person-picker { grid-template-columns: minmax(0, 320px); }
-.ad-dials { gap: 0; }
-.ad-dial-pair {
+.kd-token { font-size: 13px; text-align: left; }
+.kd-person-picker { grid-template-columns: minmax(0, 320px); }
+.kd-dials { gap: 0; }
+.kd-dial-pair {
   display: grid;
   border-top: 1px dotted var(--line-soft);
 }
-.ad-dial-pair > .ad-dial { border-top: 0; }
-.ad-dial-pair > .ad-dial + .ad-dial { border-top: 1px dotted var(--line-soft); }
-.ad-dial {
+.kd-dial-pair > .kd-dial { border-top: 0; }
+.kd-dial-pair > .kd-dial + .kd-dial { border-top: 1px dotted var(--line-soft); }
+.kd-dial {
   padding: 15px 0;
   border-top: 1px dotted var(--line-soft);
 }
-.ad-dial:first-of-type { border-top: 0; }
-.ad-dial-head {
+.kd-dial:first-of-type { border-top: 0; }
+.kd-dial-head {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
@@ -4211,49 +4211,49 @@ header.ad-section-head { display: grid; justify-content: start; gap: var(--sp-1)
   font-family: var(--display);
   font-size: 14px;
 }
-.ad-dial-head strong {
+.kd-dial-head strong {
   color: var(--accent-ink);
   font-size: 18px;
   font-weight: 400;
 }
-.ad-dial .ad-button { margin-top: 10px; }
-.ad-ladder-list {
+.kd-dial .kd-button { margin-top: 10px; }
+.kd-ladder-list {
   display: grid;
   gap: 16px;
   min-width: 0;
 }
-.ad-ladder .label {
+.kd-ladder .label {
   color: var(--ink-2);
   font-size: 12px;
 }
-.ad-ladder-passage {
+.kd-ladder-passage {
   min-width: 0;
   padding-top: 16px;
   border-top: 1px dotted var(--line-soft);
   color: var(--ink);
 }
-.ad-ladder-passage:first-child { padding-top: 0; border-top: 0; }
-.ad-ladder-passage > header {
+.kd-ladder-passage:first-child { padding-top: 0; border-top: 0; }
+.kd-ladder-passage > header {
   display: flex;
   align-items: start;
   justify-content: space-between;
   gap: 12px;
 }
-.ad-ladder-passage h3,
-.ad-ladder-passage h4 {
+.kd-ladder-passage h3,
+.kd-ladder-passage h4 {
   margin: 0;
   color: var(--ink);
   font-family: var(--display);
   font-weight: 400;
 }
-.ad-ladder-passage h3 { font-size: 16px; }
-.ad-ladder-passage h4 { font-size: 13px; }
-.ad-ladder-passage header p {
+.kd-ladder-passage h3 { font-size: 16px; }
+.kd-ladder-passage h4 { font-size: 13px; }
+.kd-ladder-passage header p {
   margin: 3px 0 0;
   color: var(--ink-2);
   font-size: 12px;
 }
-.ad-ladder-passage header > strong {
+.kd-ladder-passage header > strong {
   flex: 0 1 auto;
   min-width: 0;
   overflow-wrap: anywhere;
@@ -4263,14 +4263,14 @@ header.ad-section-head { display: grid; justify-content: start; gap: var(--sp-1)
   font-weight: 400;
   text-align: right;
 }
-.ad-ladder-rungs {
+.kd-ladder-rungs {
   display: grid;
   gap: 6px;
   margin: 12px 0 0;
   padding: 0;
   list-style: none;
 }
-.ad-ladder-rungs li {
+.kd-ladder-rungs li {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 10px;
@@ -4278,40 +4278,40 @@ header.ad-section-head { display: grid; justify-content: start; gap: var(--sp-1)
   color: var(--ink-2);
   font-size: 12px;
 }
-.ad-ladder-rungs span { overflow-wrap: anywhere; }
+.kd-ladder-rungs span { overflow-wrap: anywhere; }
 /* Not there yet, climbed, and the one she is on. Nothing blocks anything. */
-.ad-ladder-rung-ahead {
+.kd-ladder-rung-ahead {
   padding-left: 8px;
   border-left: 2px dotted var(--line-soft);
 }
-.ad-ladder-rung-done {
+.kd-ladder-rung-done {
   padding-left: 8px;
   border-left: 2px solid var(--line);
 }
 /* The rung she is ON: the strongest ink on the cream card, never --accent —
    the Keeper's ladder block is contrast-guarded against accent and --ink-3. */
-.ad-ladder-rung-current {
+.kd-ladder-rung-current {
   padding-left: 6px;
   border-left: 4px solid var(--ink);
   color: var(--ink);
 }
-.ad-ladder-rungs small {
+.kd-ladder-rungs small {
   color: var(--ink-2);
   font-size: 12px;
   text-align: right;
 }
-.ad-ladder-empty {
+.kd-ladder-empty {
   margin: 0;
   color: var(--ink-2);
   font-size: 12px;
 }
-.ad-bulk-grid {
+.kd-bulk-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
-.ad-bulk-grid > .ad-button { width: 100%; }
-.ad-bulk-deck {
+.kd-bulk-grid > .kd-button { width: 100%; }
+.kd-bulk-deck {
   display: grid;
   grid-column: 1 / -1;
   grid-template-columns: minmax(0, 1fr);
@@ -4319,7 +4319,7 @@ header.ad-section-head { display: grid; justify-content: start; gap: var(--sp-1)
   padding-bottom: 10px;
   border-bottom: 1px dotted var(--line-soft);
 }
-.ad-table-wrap {
+.kd-table-wrap {
   min-width: 0;
   max-width: 100%;
   overflow-x: auto;
@@ -4327,7 +4327,7 @@ header.ad-section-head { display: grid; justify-content: start; gap: var(--sp-1)
   border-radius: var(--radius-sm);
   overscroll-behavior-x: contain;
 }
-.ad-table {
+.kd-table {
   width: 100%;
   min-width: 690px;
   border-collapse: collapse;
@@ -4335,13 +4335,13 @@ header.ad-section-head { display: grid; justify-content: start; gap: var(--sp-1)
   font-size: 12px;
   text-align: left;
 }
-.ad-table th,
-.ad-table td {
+.kd-table th,
+.kd-table td {
   padding: 10px 8px;
   border-bottom: 1px solid var(--line-soft);
   white-space: nowrap;
 }
-.ad-table thead th {
+.kd-table thead th {
   color: var(--ink-2);
   font-family: var(--display);
   font-size: 11px;
@@ -4349,37 +4349,37 @@ header.ad-section-head { display: grid; justify-content: start; gap: var(--sp-1)
   letter-spacing: .12em;
   text-transform: uppercase;
 }
-.ad-table tbody th {
+.kd-table tbody th {
   color: var(--ink);
   font-family: var(--display);
   font-weight: 400;
 }
 /* The painting ledger has two columns, so every value fits the cream card. */
-.ad-illuminator-table {
+.kd-illuminator-table {
   min-width: 0;
   table-layout: fixed;
 }
-.ad-illuminator-table th,
-.ad-illuminator-table td {
+.kd-illuminator-table th,
+.kd-illuminator-table td {
   white-space: normal;
   overflow-wrap: anywhere;
 }
-.ad-illuminator-table th:first-child { width: 40%; }
-.ad-illuminator .ad-actions { margin-bottom: var(--sp-3); }
-.ad-illuminator .ad-button-primary:disabled {
+.kd-illuminator-table th:first-child { width: 40%; }
+.kd-illuminator .kd-actions { margin-bottom: var(--sp-3); }
+.kd-illuminator .kd-button-primary:disabled {
   border-style: solid;
   font-style: italic;
   font-weight: 400;
 }
-.ad-session-list,
-.ad-token-list,
-.ad-log {
+.kd-session-list,
+.kd-token-list,
+.kd-log {
   display: grid;
   gap: 0;
 }
-.ad-session,
-.ad-token-row,
-.ad-log-row {
+.kd-session,
+.kd-token-row,
+.kd-log-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -4387,60 +4387,60 @@ header.ad-section-head { display: grid; justify-content: start; gap: var(--sp-1)
   padding: 12px 0;
   border-top: 1px solid var(--line-soft);
 }
-.ad-session:first-child,
-.ad-token-row:first-child,
-.ad-log-row:first-child { border-top: 0; }
-.ad-session-copy,
-.ad-token-row > div,
-.ad-log-row > div {
+.kd-session:first-child,
+.kd-token-row:first-child,
+.kd-log-row:first-child { border-top: 0; }
+.kd-session-copy,
+.kd-token-row > div,
+.kd-log-row > div {
   min-width: 0;
   flex: 1;
 }
-.ad-session h2,
-.ad-token-row h2 { font-size: 15px; }
-.ad-session p,
-.ad-session small,
-.ad-token-row p {
+.kd-session h2,
+.kd-token-row h2 { font-size: 15px; }
+.kd-session p,
+.kd-session small,
+.kd-token-row p {
   display: block;
   margin: 3px 0 0;
   color: var(--ink-2);
   font-size: 12px;
 }
-.ad-filters {
+.kd-filters {
   display: grid;
   grid-template-columns: 1fr;
   gap: 10px;
 }
-.ad-log-row {
+.kd-log-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-items: start;
 }
-.ad-log-row strong {
+.kd-log-row strong {
   display: block;
   color: var(--ink);
   font-family: var(--display);
   font-size: 12px;
   font-weight: 400;
 }
-.ad-log-row small {
+.kd-log-row small {
   display: block;
   margin-top: 3px;
   color: var(--ink-2);
   font-size: 12px;
 }
-.ad-log-row p {
+.kd-log-row p {
   margin: 0;
   color: var(--ink-2);
   font-size: 12px;
 }
-.ad-log-row code {
+.kd-log-row code {
   max-width: 100%;
   overflow-wrap: anywhere;
   color: var(--ink-2);
   font-size: 12px;
 }
-.ad-scopes {
+.kd-scopes {
   display: grid;
   grid-template-columns: 1fr;
   gap: 7px;
@@ -4449,7 +4449,7 @@ header.ad-section-head { display: grid; justify-content: start; gap: var(--sp-1)
   border: 1px solid var(--line-soft);
   border-radius: var(--radius-sm);
 }
-.ad-scopes legend {
+.kd-scopes legend {
   padding: 0 5px;
   color: var(--ink-2);
   font-family: var(--display);
@@ -4457,7 +4457,7 @@ header.ad-section-head { display: grid; justify-content: start; gap: var(--sp-1)
   letter-spacing: .13em;
   text-transform: uppercase;
 }
-.ad-scopes label {
+.kd-scopes label {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -4465,22 +4465,22 @@ header.ad-section-head { display: grid; justify-content: start; gap: var(--sp-1)
   color: var(--ink-2);
   font-size: 12px;
 }
-.ad-scopes input {
+.kd-scopes input {
   width: 18px;
   height: 18px;
   accent-color: var(--accent);
   flex: 0 0 18px;
   margin: 0;
 }
-.ad-guest-grants label > span {
+.kd-guest-grants label > span {
   display: grid;
   gap: 2px;
 }
-.ad-guest-grants small {
+.kd-guest-grants small {
   color: var(--ink-2);
   font-size: 12px;
 }
-.ad-guest-standing {
+.kd-guest-standing {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -4490,22 +4490,22 @@ header.ad-section-head { display: grid; justify-content: start; gap: var(--sp-1)
   border: 1px solid var(--line-soft);
   border-radius: var(--radius-sm);
 }
-.ad-guest-standing > div {
+.kd-guest-standing > div {
   display: grid;
   gap: 3px;
   color: var(--ink-2);
 }
-.ad-guest-standing strong {
+.kd-guest-standing strong {
   color: var(--ink);
   font-family: var(--display);
   font-size: 12px;
   font-weight: 400;
 }
-.ad-guest-standing small { color: var(--ink-2); font-size: 12px; }
-.ad-token-row {
+.kd-guest-standing small { color: var(--ink-2); font-size: 12px; }
+.kd-token-row {
   align-items: start;
 }
-.ad-token-row ul {
+.kd-token-row ul {
   display: flex;
   flex-wrap: wrap;
   gap: 5px;
@@ -4513,7 +4513,7 @@ header.ad-section-head { display: grid; justify-content: start; gap: var(--sp-1)
   padding: 0;
   list-style: none;
 }
-.ad-token-row li {
+.kd-token-row li {
   padding: 3px 7px;
   border: 1px solid var(--line-soft);
   border-radius: 999px;
@@ -4522,80 +4522,80 @@ header.ad-section-head { display: grid; justify-content: start; gap: var(--sp-1)
 }
 /* :not(:active): the hover dim steps aside while the control is held, so the shared press
    rule's own opacity (every press style's still cue, and Dim) shows under a pointer. */
-.ad-area:hover:not(:active),
-.ad-button:hover:not(:active),
-.ad-person:hover:not(:active),
-.ad-close:hover:not(:active) { opacity: .82; }
-.ad-area:focus-visible,
-.ad-button:focus-visible,
-.ad-person:focus-visible,
-.ad-close:focus-visible,
-.ad-field input:focus-visible,
-.ad-field select:focus-visible,
-.ad-field textarea:focus-visible,
-.ad-scopes input:focus-visible {
+.kd-area:hover:not(:active),
+.kd-button:hover:not(:active),
+.kd-person:hover:not(:active),
+.kd-close:hover:not(:active) { opacity: .82; }
+.kd-area:focus-visible,
+.kd-button:focus-visible,
+.kd-person:focus-visible,
+.kd-close:focus-visible,
+.kd-field input:focus-visible,
+.kd-field select:focus-visible,
+.kd-field textarea:focus-visible,
+.kd-scopes input:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-.ad-area:focus-visible { outline-color: var(--on-accent); }
+.kd-area:focus-visible { outline-color: var(--on-accent); }
 
-.ad-quill .ad-button,
-.ad-quill .ad-field input,
-.ad-quill .ad-field select { min-height: 44px; }
-.ad-quill-preview {
+.kd-quill .kd-button,
+.kd-quill .kd-field input,
+.kd-quill .kd-field select { min-height: 44px; }
+.kd-quill-preview {
   padding: 16px;
   background-color: var(--surface-2);
   border: 1px solid var(--line-soft);
   border-radius: var(--radius-sm);
   color: var(--ink);
 }
-.ad-quill-preview .label { margin-bottom: 8px; }
-.ad-quill-preview > p:last-child {
+.kd-quill-preview .label { margin-bottom: 8px; }
+.kd-quill-preview > p:last-child {
   margin: 0;
   font-family: var(--display);
   font-size: 17px;
   line-height: 1.6;
 }
-.ad-quill-records { display: grid; gap: 0; }
-.ad-quill-record-card { gap: var(--sp-2); }
-.ad-quill-record-card > .label { margin: 0; }
-.ad-quill .ad-form .ad-actions > button { flex: 1 1 100%; }
-.ad-quill-record {
+.kd-quill-records { display: grid; gap: 0; }
+.kd-quill-record-card { gap: var(--sp-2); }
+.kd-quill-record-card > .label { margin: 0; }
+.kd-quill .kd-form .kd-actions > button { flex: 1 1 100%; }
+.kd-quill-record {
   padding: 16px 0;
   border-top: 1px solid var(--line-soft);
 }
-.ad-quill-record:first-child { border-top: 0; }
-.ad-quill-record-head {
+.kd-quill-record:first-child { border-top: 0; }
+.kd-quill-record-head {
   display: flex;
   align-items: start;
   justify-content: space-between;
   gap: 12px;
 }
-.ad-quill-record-head p {
+.kd-quill-record-head p {
   margin: 5px 0 0;
   color: var(--ink-2);
   font-size: 12px;
 }
-.ad-quill-cancel {
+.kd-quill-cancel {
   margin-top: 12px;
   padding: 12px;
   background-color: var(--surface-2);
   border: 1px solid var(--accent);
   border-radius: var(--radius-sm);
 }
-.ad-quill-cancel p {
+.kd-quill-cancel p {
   margin: 0 0 10px;
   color: var(--ink-2);
   font-size: 13px;
 }
-.ad-quill-reps {
+.kd-quill-reps {
   display: grid;
   gap: 0;
   margin: 13px 0 0;
   padding: 0;
   list-style: none;
 }
-.ad-quill-reps li {
+.kd-quill-reps li {
   display: grid;
   grid-template-columns: minmax(62px, .6fr) minmax(150px, 1.5fr) 1fr 1fr;
   gap: 8px;
@@ -4604,7 +4604,7 @@ header.ad-section-head { display: grid; justify-content: start; gap: var(--sp-1)
   color: var(--ink-2);
   font-size: 12px;
 }
-.ad-quill-reps strong {
+.kd-quill-reps strong {
   color: var(--ink);
   font-family: var(--display);
   font-weight: 400;
@@ -4612,18 +4612,18 @@ header.ad-section-head { display: grid; justify-content: start; gap: var(--sp-1)
 
 @media (min-width: 900px) {
   .ow-mailbox, .ow-chest { grid-template-columns: 1fr 1fr; }
-  .ad-areas { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); overflow-x: visible; }
-  .ad-area { min-width: 0; }
-  .ad-area:last-child { grid-column: 1 / -1; }
-  .ad-area span { white-space: nowrap; }
-  .ad-fields { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .ad-bulk-deck { grid-template-columns: minmax(0, 1fr) minmax(220px, auto); }
-  .ad-filters { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 120px auto; align-items: end; }
-  .ad-log-row { grid-template-columns: minmax(220px, 1fr) minmax(120px, .6fr) minmax(240px, 1.2fr); }
-  .ad-scopes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .ad-dial-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .ad-dial-pair > .ad-dial:first-child { padding-right: 20px; }
-  .ad-dial-pair > .ad-dial + .ad-dial {
+  .kd-areas { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); overflow-x: visible; }
+  .kd-area { min-width: 0; }
+  .kd-area:last-child { grid-column: 1 / -1; }
+  .kd-area span { white-space: nowrap; }
+  .kd-fields { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .kd-bulk-deck { grid-template-columns: minmax(0, 1fr) minmax(220px, auto); }
+  .kd-filters { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 120px auto; align-items: end; }
+  .kd-log-row { grid-template-columns: minmax(220px, 1fr) minmax(120px, .6fr) minmax(240px, 1.2fr); }
+  .kd-scopes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kd-dial-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kd-dial-pair > .kd-dial:first-child { padding-right: 20px; }
+  .kd-dial-pair > .kd-dial + .kd-dial {
     padding-left: 20px;
     border-top: 0;
     border-left: 1px dotted var(--line-soft);
@@ -4631,21 +4631,21 @@ header.ad-section-head { display: grid; justify-content: start; gap: var(--sp-1)
 }
 
 @media (max-width: 620px) {
-  .ad-section-head,
-  .ad-guest-head,
-  .ad-guest-standing {
+  .kd-section-head,
+  .kd-guest-head,
+  .kd-guest-standing {
     align-items: stretch;
     flex-direction: column;
   }
   .rm-growing-passages li,
-  .ad-ladder-rungs li { grid-template-columns: minmax(0, 1fr); }
-  .ad-ladder-passage > header { display: grid; }
+  .kd-ladder-rungs li { grid-template-columns: minmax(0, 1fr); }
+  .kd-ladder-passage > header { display: grid; }
   .rm-growing-marker,
-  .ad-ladder-passage header > strong,
-  .ad-ladder-rungs small { text-align: left; }
-  .ad-quill-record-head { display: grid; }
-  .ad-quill-reps li { grid-template-columns: 1fr 1fr; }
-  .ad-session { align-items: stretch; flex-direction: column; }
+  .kd-ladder-passage header > strong,
+  .kd-ladder-rungs small { text-align: left; }
+  .kd-quill-record-head { display: grid; }
+  .kd-quill-reps li { grid-template-columns: 1fr 1fr; }
+  .kd-session { align-items: stretch; flex-direction: column; }
 }
 
 /* ---------------- The Illuminator ----------------
@@ -6240,12 +6240,12 @@ header.ad-section-head { display: grid; justify-content: start; gap: var(--sp-1)
 }
 
 /* ---------------- Keeper's map editor ---------------- */
-.ad-map-floor-picker {
+.kd-map-floor-picker {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
-.ad-map-floor-picker button {
+.kd-map-floor-picker button {
   min-height: 44px;
   padding: 9px 12px;
   cursor: pointer;
@@ -6257,35 +6257,35 @@ header.ad-section-head { display: grid; justify-content: start; gap: var(--sp-1)
   font-size: 12px;
   letter-spacing: .08em;
 }
-.ad-map-floor-picker button[aria-pressed='true'] {
+.kd-map-floor-picker button[aria-pressed='true'] {
   background-color: var(--surface);
   border-color: var(--line);
   color: var(--accent-ink);
 }
-.ad-map-board {
+.kd-map-board {
   gap: var(--sp-3);
   padding: var(--sp-3);
 }
-.ad-map-board-head {
+.kd-map-board-head {
   display: flex;
   align-items: end;
   justify-content: space-between;
   gap: var(--sp-3);
 }
-.ad-map-board-note {
+.kd-map-board-note {
   display: grid;
   justify-items: end;
   gap: 7px;
   max-width: 48%;
 }
-.ad-map-board-note > p {
+.kd-map-board-note > p {
   margin: 0;
   color: var(--ink-2);
   font-family: var(--body);
   font-size: 14px;
   text-align: right;
 }
-.ad-map-plan {
+.kd-map-plan {
   position: relative;
   width: 100%;
   overflow: hidden;
@@ -6293,12 +6293,12 @@ header.ad-section-head { display: grid; justify-content: start; gap: var(--sp-1)
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
 }
-.ad-map-plan[data-placing='true'] {
+.kd-map-plan[data-placing='true'] {
   cursor: crosshair;
   outline: 3px double var(--accent);
   outline-offset: 3px;
 }
-.ad-map-place-target {
+.kd-map-place-target {
   position: absolute;
   z-index: 3;
   inset: 0;
@@ -6311,14 +6311,14 @@ header.ad-section-head { display: grid; justify-content: start; gap: var(--sp-1)
   border: 0;
   color: var(--ink);
 }
-.ad-map-place-target:focus-visible {
+.kd-map-place-target:focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: -4px;
 }
-.ad-map-placement-cursor {
+.kd-map-placement-cursor {
   pointer-events: none;
 }
-.ad-map-plan-canvas > img {
+.kd-map-plan-canvas > img {
   position: absolute;
   inset: 0;
   display: block;
@@ -6328,7 +6328,7 @@ header.ad-section-head { display: grid; justify-content: start; gap: var(--sp-1)
   pointer-events: none;
   user-select: none;
 }
-.ad-map-marker {
+.kd-map-marker {
   position: absolute;
   z-index: 2;
   left: clamp(22px, calc(var(--map-x) * 1%), calc(100% - 22px));
@@ -6349,12 +6349,12 @@ header.ad-section-head { display: grid; justify-content: start; gap: var(--sp-1)
   box-shadow: var(--shadow-sm);
   transform: translate(-50%, -50%);
 }
-.ad-map-marker:active { cursor: grabbing; }
-.ad-map-marker:disabled {
+.kd-map-marker:active { cursor: grabbing; }
+.kd-map-marker:disabled {
   cursor: wait;
   opacity: .65;
 }
-.ad-map-marker-hero-toggle {
+.kd-map-marker-hero-toggle {
   position: absolute;
   z-index: 4;
   left: clamp(22px, calc(var(--map-x) * 1%), calc(100% - 22px));
@@ -6375,13 +6375,13 @@ header.ad-section-head { display: grid; justify-content: start; gap: var(--sp-1)
   letter-spacing: .04em;
   text-transform: uppercase;
 }
-.ad-map-marker-hero-right {
+.kd-map-marker-hero-right {
   transform: translate(calc(-50% + 46px), -50%);
 }
-.ad-map-marker-hero-left {
+.kd-map-marker-hero-left {
   transform: translate(calc(-50% - 46px), -50%);
 }
-.ad-map-marker-hero-toggle[aria-pressed='true'] {
+.kd-map-marker-hero-toggle[aria-pressed='true'] {
   background-color: var(--accent);
   color: var(--surface);
   border-style: solid;
@@ -6389,51 +6389,51 @@ header.ad-section-head { display: grid; justify-content: start; gap: var(--sp-1)
   text-underline-offset: .2em;
   font-weight: 700;
 }
-.ad-map-marker-hero-toggle:focus-visible {
+.kd-map-marker-hero-toggle:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-.ad-map-marker svg,
-.ad-map-kind svg {
+.kd-map-marker svg,
+.kd-map-kind svg {
   width: 24px;
   height: 24px;
 }
-.ad-map-marker-media,
-.ad-map-kind-media {
+.kd-map-marker-media,
+.kd-map-kind-media {
   color: var(--gold-ink);
 }
-.ad-map-marker-door .map-door-leaf,
-.ad-map-kind-door .map-door-leaf {
+.kd-map-marker-door .map-door-leaf,
+.kd-map-kind-door .map-door-leaf {
   transform: perspective(24px) rotateY(-18deg);
 }
-.ad-map-marker:focus-visible,
-.ad-map-floor-picker button:focus-visible,
-.ad-map-room select:focus-visible,
-.ad-map-drive select:focus-visible,
-.ad-map-rename input:focus-visible {
+.kd-map-marker:focus-visible,
+.kd-map-floor-picker button:focus-visible,
+.kd-map-room select:focus-visible,
+.kd-map-drive select:focus-visible,
+.kd-map-rename input:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-.ad-map-floor-picker button:focus-visible {
+.kd-map-floor-picker button:focus-visible {
   outline-color: var(--on-accent);
 }
-.ad-map-floor-picker button[aria-pressed='true']:focus-visible {
+.kd-map-floor-picker button[aria-pressed='true']:focus-visible {
   outline-color: var(--accent);
 }
-.ad-map .ad-button,
-.ad-map .ad-field input,
-.ad-map .ad-field select {
+.kd-map .kd-button,
+.kd-map .kd-field input,
+.kd-map .kd-field select {
   min-height: 44px;
 }
-.ad-map-filter {
+.kd-map-filter {
   gap: var(--sp-3);
 }
-.ad-map-filter-kinds {
+.kd-map-filter-kinds {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
 }
-.ad-map-filter-kinds button {
+.kd-map-filter-kinds button {
   min-height: var(--tap-target);
   padding: 8px 12px;
   cursor: pointer;
@@ -6445,25 +6445,25 @@ header.ad-section-head { display: grid; justify-content: start; gap: var(--sp-1)
   font-size: 12px;
   letter-spacing: .09em;
 }
-.ad-map-filter-kinds button[aria-pressed='true'] {
+.kd-map-filter-kinds button[aria-pressed='true'] {
   background-color: var(--accent);
   border-color: var(--accent);
   color: var(--surface);
 }
-.ad-map-marker-ghost {
+.kd-map-marker-ghost {
   opacity: .45;
 }
-.ad-map-marker-dim {
+.kd-map-marker-dim {
   opacity: .22;
 }
-.ad-map-placed {
+.kd-map-placed {
   gap: var(--sp-3);
 }
-.ad-map-placed-list {
+.kd-map-placed-list {
   display: grid;
   gap: 0;
 }
-.ad-map-placed-row {
+.kd-map-placed-row {
   display: grid;
   grid-template-columns: minmax(220px, 1.2fr) minmax(180px, .8fr) auto;
   align-items: end;
@@ -6471,20 +6471,20 @@ header.ad-section-head { display: grid; justify-content: start; gap: var(--sp-1)
   padding: 14px 0;
   border-top: 1px dotted var(--line-soft);
 }
-.ad-map-drawer {
+.kd-map-drawer {
   gap: var(--sp-3);
 }
-.ad-map-drawer-help {
+.kd-map-drawer-help {
   margin: 0;
   color: var(--ink-2);
   font-size: 12px;
   line-height: 1.55;
 }
-.ad-map-drawer-list {
+.kd-map-drawer-list {
   display: grid;
   gap: 0;
 }
-.ad-map-drawer-row {
+.kd-map-drawer-row {
   display: grid;
   grid-template-columns: minmax(220px, 1.2fr) minmax(180px, .8fr) auto;
   align-items: end;
@@ -6492,7 +6492,7 @@ header.ad-section-head { display: grid; justify-content: start; gap: var(--sp-1)
   padding: 14px 0;
   border-top: 1px dotted var(--line-soft);
 }
-.ad-map-device-name {
+.kd-map-device-name {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -6500,15 +6500,15 @@ header.ad-section-head { display: grid; justify-content: start; gap: var(--sp-1)
   min-width: 0;
   align-self: center;
 }
-.ad-map-device-name > span:nth-child(2) {
+.kd-map-device-name > span:nth-child(2) {
   min-width: 0;
   flex: 1;
 }
-.ad-map-drive {
+.kd-map-drive {
   min-width: 140px;
   margin-left: auto;
 }
-.ad-map-device-name strong {
+.kd-map-device-name strong {
   display: block;
   overflow: hidden;
   color: var(--ink);
@@ -6518,14 +6518,14 @@ header.ad-section-head { display: grid; justify-content: start; gap: var(--sp-1)
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.ad-map-device-name small {
+.kd-map-device-name small {
   display: block;
   margin-top: 3px;
   overflow-wrap: anywhere;
   color: var(--ink-2);
   font-size: 12px;
 }
-.ad-map-kind {
+.kd-map-kind {
   position: relative;
   width: 44px;
   height: 44px;
@@ -6537,17 +6537,17 @@ header.ad-section-head { display: grid; justify-content: start; gap: var(--sp-1)
   border-radius: 50%;
   color: var(--ink-2);
 }
-.ad-map-room {
+.kd-map-room {
   min-width: 180px;
 }
-.ad-map-room select { font-size: 15px; }
-.ad-map-row-actions {
+.kd-map-room select { font-size: 15px; }
+.kd-map-row-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 7px;
 }
-.ad-map-room-plan { cursor: crosshair; }
-.ad-map-room-marker {
+.kd-map-room-plan { cursor: crosshair; }
+.kd-map-room-marker {
   position: absolute;
   z-index: 2;
   left: clamp(22px, calc(var(--map-x) * 1%), calc(100% - 22px));
@@ -6566,22 +6566,22 @@ header.ad-section-head { display: grid; justify-content: start; gap: var(--sp-1)
   box-shadow: var(--shadow-sm);
   transform: translate(-50%, -50%);
 }
-.ad-map-room-marker-selected {
+.kd-map-room-marker-selected {
   z-index: 3;
   cursor: grab;
   border: 3px double var(--accent);
 }
-.ad-map-room-marker-selected:active { cursor: grabbing; }
-.ad-map-room-marker-hero { box-shadow: 0 0 0 3px var(--wash); }
-.ad-map-room-marker svg {
+.kd-map-room-marker-selected:active { cursor: grabbing; }
+.kd-map-room-marker-hero { box-shadow: 0 0 0 3px var(--wash); }
+.kd-map-room-marker svg {
   width: 24px;
   height: 24px;
 }
-.ad-map-room-marker:focus-visible {
+.kd-map-room-marker:focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 3px;
 }
-.ad-map-room-controls {
+.kd-map-room-controls {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -6590,17 +6590,17 @@ header.ad-section-head { display: grid; justify-content: start; gap: var(--sp-1)
   padding-top: var(--sp-3);
   border-top: 1px solid var(--line-soft);
 }
-.ad-map-room-controls > p {
+.kd-map-room-controls > p {
   margin: 0;
   color: var(--ink-2);
   font-family: var(--hand);
 }
-.ad-map-unsorted-actions {
+.kd-map-unsorted-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 7px;
 }
-.ad-map-rename {
+.kd-map-rename {
   display: grid;
   grid-column: 1 / -1;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -6613,121 +6613,121 @@ header.ad-section-head { display: grid; justify-content: start; gap: var(--sp-1)
 }
 
 @media (min-width: 900px) {
-  .ad-areas {
+  .kd-areas {
     grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
   }
 }
 
 @media (max-width: 820px) {
-  .ad-map-drawer-row {
+  .kd-map-drawer-row {
     grid-template-columns: minmax(0, 1fr);
     align-items: stretch;
   }
-  .ad-map-placed-row {
+  .kd-map-placed-row {
     grid-template-columns: minmax(0, 1fr);
     align-items: stretch;
   }
   /* The Map protects its compact parchment pin workspace. */
-  .ad-map-unsorted-actions .ad-button,
-  .ad-map-row-actions .ad-button {
+  .kd-map-unsorted-actions .kd-button,
+  .kd-map-row-actions .kd-button {
     flex: 1 1 120px;
   }
 }
 
 @media (max-width: 520px) {
-  .ad-map-board-head {
+  .kd-map-board-head {
     display: grid;
   }
-  .ad-map-board-note {
+  .kd-map-board-note {
     max-width: none;
     justify-items: start;
   }
-  .ad-map-board-note > p {
+  .kd-map-board-note > p {
     text-align: left;
   }
   /* The Map protects its compact parchment pin workspace. */
-  .ad-map-board {
+  .kd-map-board {
     padding: 10px;
   }
-  .ad-map-marker {
+  .kd-map-marker {
     min-width: 44px;
     min-height: 44px;
   }
-  .ad-map-rename {
+  .kd-map-rename {
     grid-template-columns: minmax(0, 1fr);
   }
-  .ad-map-room-controls {
+  .kd-map-room-controls {
     align-items: stretch;
     flex-direction: column;
   }
 }
 
 /* Desk pass (2026-10-31), lane 2c: the Keeper's Desk at desk width only.
-   Every selector carries .ad-page so it outranks both the desk's own earlier
+   Every selector carries .kd-page so it outranks both the desk's own earlier
    rules and map-batch.css, which loads after this sheet. */
 @media (min-width: 1100px) {
   /* E-07: twelve areas as equal tiles in full rows (two rows of six, or three
      of four where the frame is narrower), never a stray tile on its own row. */
-  .ad-page .ad-areas { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .kd-page .kd-areas { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   @media (min-width: 1340px) {
-    .ad-page .ad-areas { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    .kd-page .kd-areas { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   }
-  .ad-page .ad-area:last-child { grid-column: auto; }
+  .kd-page .kd-area:last-child { grid-column: auto; }
   /* E-08: the tile's words sit in its middle; the note keeps no reserved line. */
-  .ad-page .ad-area { display: grid; align-content: center; }
-  .ad-page .ad-area small { min-height: 0; }
+  .kd-page .kd-area { display: grid; align-content: center; }
+  .kd-page .kd-area small { min-height: 0; }
   /* E-27: the chosen area wears the shared selected look (.seg): the double
      gold keyline and a bold, underlined name; its note is not underlined. The
      2 px of extra keyline come out of the padding, so nothing shifts. */
-  .ad-page .ad-area[aria-pressed='true'] {
+  .kd-page .kd-area[aria-pressed='true'] {
     padding: 8px 7px;
     border: 3px double var(--gold-ink);
     color: var(--ink);
     text-decoration: none;
   }
-  .ad-page .ad-area[aria-pressed='true'] span { font-weight: 700; text-decoration: underline; text-underline-offset: .2em; }
+  .kd-page .kd-area[aria-pressed='true'] span { font-weight: 700; text-decoration: underline; text-underline-offset: .2em; }
 
   /* E-22: a card's small label sits 8 px over its title wherever the two are
      the card's own children (Whole-shelf actions had 22 px). */
-  .ad-page .ad-card > .label:has(+ h2) { margin-bottom: -6px; }
+  .kd-page .kd-card > .label:has(+ h2) { margin-bottom: -6px; }
 
   /* E-25: main actions are sized by their words and start on the left, as in
      every other area (Quill's two and Keys' Mint were full-width bars). */
-  .ad-page .ad-quill .ad-form .ad-actions > button { flex: 0 0 auto; }
-  .ad-page form.ad-card > .ad-button { justify-self: start; }
+  .kd-page .kd-quill .kd-form .kd-actions > button { flex: 0 0 auto; }
+  .kd-page form.kd-card > .kd-button { justify-self: start; }
 
   /* E-24: a field for a one-to-three digit number is sized for its number,
      not stretched across the card. */
-  .ad-page .ad-field-wide input:is([type='number'], [inputmode='numeric']),
-  .ad-page .narration-cap .ad-field input[type='number'],
-  .ad-page .guided-settings input[type='number'] { max-width: 12rem; }
+  .kd-page .kd-field-wide input:is([type='number'], [inputmode='numeric']),
+  .kd-page .narration-cap .kd-field input[type='number'],
+  .kd-page .guided-settings input[type='number'] { max-width: 12rem; }
 
   /* E-12: the deck reset button stands on the select's line at its height. */
-  .ad-page .ad-bulk-deck { align-items: end; }
+  .kd-page .kd-bulk-deck { align-items: end; }
   /* E-29: seven lighter-day tiles in one row of seven. */
-  .ad-page .ad-dial .days { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .kd-page .kd-dial .days { grid-template-columns: repeat(7, minmax(0, 1fr)); }
   /* E-16: the audit log's columns stand under the filter row's fields. */
-  .ad-page .ad-filters,
-  .ad-page .ad-log-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 120px 11rem; gap: 12px; }
-  .ad-page .ad-log-row > :nth-child(3) { grid-column: 3 / -1; }
+  .kd-page .kd-filters,
+  .kd-page .kd-log-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 120px 11rem; gap: 12px; }
+  .kd-page .kd-log-row > :nth-child(3) { grid-column: 3 / -1; }
 
   /* E-01: a spell's five parts get a row of their own across the whole
      spellbook (glyph, name, audience, place), its four buttons on the line
      under them, never squeezed under the glyph. */
-  .ad-page .ad-map-spells-grid { grid-template-columns: minmax(0, 1fr); }
-  .ad-page .ad-map-spell-row { grid-template-columns: 70px repeat(3, minmax(0, 1fr)); }
-  .ad-page .ad-map-spell-actions { grid-column: 1 / -1; }
+  .kd-page .kd-map-spells-grid { grid-template-columns: minmax(0, 1fr); }
+  .kd-page .kd-map-spell-row { grid-template-columns: 70px repeat(3, minmax(0, 1fr)); }
+  .kd-page .kd-map-spell-actions { grid-column: 1 / -1; }
   /* E-03/E-04/E-13: a placed mark is its name (room for the whole entity id)
      beside a room select wide enough for its room, its actions on one line
      under both. */
-  .ad-page .ad-map-placed-row { grid-template-columns: minmax(0, 1fr) 16rem; align-items: center; }
-  .ad-page .ad-map-placed-row > :not(.ad-map-device-name, .ad-map-room) { grid-column: 1 / -1; }
+  .kd-page .kd-map-placed-row { grid-template-columns: minmax(0, 1fr) 16rem; align-items: center; }
+  .kd-page .kd-map-placed-row > :not(.kd-map-device-name, .kd-map-room) { grid-column: 1 / -1; }
   /* E-14: the board card takes the house card padding. */
-  .ad-page .ad-map-board { padding: var(--card-padding); }
+  .kd-page .kd-map-board { padding: var(--card-padding); }
 
   /* E-19: the Music area is a cream card like every other area: its title in
      the card-title face, every speaker select on one left edge. */
-  .ad-page .ad-work .mu-keeper {
+  .kd-page .kd-work .mu-keeper {
     display: grid;
     gap: var(--sp-3);
     padding: var(--card-padding);
@@ -6738,33 +6738,33 @@ header.ad-section-head { display: grid; justify-content: start; gap: var(--sp-1)
     box-shadow: var(--shadow);
     color: var(--ink);
   }
-  .ad-page .ad-work .mu-keeper > * { margin: 0; }
-  .ad-page .ad-work .mu-keeper h2 { font-size: 19px; font-weight: 400; }
-  .ad-page .ad-work .mu-keeper label { display: grid; grid-template-columns: 10rem minmax(0, 22rem); align-items: center; gap: var(--sp-3); }
-  .ad-page .ad-work .mu-keeper select { width: 100%; min-height: 44px; border-radius: var(--radius-sm); background-color: var(--surface-2); }
+  .kd-page .kd-work .mu-keeper > * { margin: 0; }
+  .kd-page .kd-work .mu-keeper h2 { font-size: 19px; font-weight: 400; }
+  .kd-page .kd-work .mu-keeper label { display: grid; grid-template-columns: 10rem minmax(0, 22rem); align-items: center; gap: var(--sp-3); }
+  .kd-page .kd-work .mu-keeper select { width: 100%; min-height: 44px; border-radius: var(--radius-sm); background-color: var(--surface-2); }
   /* E-20: the Tasks area fills the desk's column like every other area. */
-  .ad-page .ad-work .tasks-page { max-width: none; }
+  .kd-page .kd-work .tasks-page { max-width: none; }
 }
 /* The desk pass's Keeper's Desk roles at every width since the 2026-11-01
    phone pass, with the desk's exact values (E-07, E-10, E-11 on the phone). */
 /* E-21: every area head stacks its label and title the same way, so the
    title sits on one line in every area. */
-.ad-page header.ad-section-head { gap: 0; }
+.kd-page header.kd-section-head { gap: 0; }
 /* E-23: a bare desk button speaks the shared quiet button (.btn-quiet):
    13 px spaced capitals on the quiet face. Danger keeps its underline (the
    non-colour cue) and the guided-learning switch keeps the shared toggle look. */
-.ad-page .ad-button:not(.btn, .ad-button-primary, .btn-danger, :disabled) {
+.kd-page .kd-button:not(.btn, .kd-button-primary, .btn-danger, :disabled) {
   padding: var(--sp-3) var(--sp-4);
   background-color: var(--surface-3);
   font-size: 13px;
 }
 /* E-23 (6): the Illuminator's waiting dial button wears the shared disabled
    look (dashed keyline, upright type) like every other waiting button. */
-.ad-page .ad-illuminator .ad-button-primary:disabled { border-style: dashed; font-style: normal; }
+.kd-page .kd-illuminator .kd-button-primary:disabled { border-style: dashed; font-style: normal; }
 /* E-26: one empty state: the house's (.empty) quiet centred 16 px line
    inside its card. */
-.ad-page .ad-roster-empty,
-.ad-page .ad-empty {
+.kd-page .kd-roster-empty,
+.kd-page .kd-empty {
   margin: 0;
   padding: var(--sp-4);
   color: var(--ink-2);
@@ -6984,33 +6984,33 @@ header.ad-section-head { display: grid; justify-content: start; gap: var(--sp-1)
   /* ── the Keeper's Desk ── */
   /* E-16 and G08: an area's label, title and head button start on the cards'
      edge; the heads' 2 px inset is gone. */
-  .ad-page .ad-section-head,
-  .ad-page .ad-guest-head { padding-inline: 0; }
+  .kd-page .kd-section-head,
+  .kd-page .kd-guest-head { padding-inline: 0; }
   /* E-07: every area head reads the same: its small label in the one label
      ink, its intro line at 13 px like Family activity's. */
-  .ad-page .ad-section .ad-section-head .label { color: var(--on-bg-3); }
-  .ad-page :is(.training-keeper-intro, .bread-keeper-intro) { font-size: 13px; line-height: 1.5; }
+  .kd-page .kd-section .kd-section-head .label { color: var(--on-bg-3); }
+  .kd-page :is(.training-keeper-intro, .bread-keeper-intro) { font-size: 13px; line-height: 1.5; }
   /* E-04: the area switcher shows part of its third tile, so the areas past
      the edge are evident. */
-  .ad-page .ad-area { flex-basis: calc((100% - 16px) / 2.4); }
+  .kd-page .kd-area { flex-basis: calc((100% - 16px) / 2.4); }
   /* E-10: a row of actions fills its card: one button spans it, two or three
      share it, so stacked buttons end on one right edge (the house's phone
      form, as Assign, Save dial and Mint this key already are). */
-  .ad-page .ad-actions > :is(button, a) { flex: 1 1 auto; }
-  .ad-page .guided-settings-button[type='submit'],
-  .ad-page .ad-dial > .ad-button { justify-self: stretch; width: 100%; }
+  .kd-page .kd-actions > :is(button, a) { flex: 1 1 auto; }
+  .kd-page .guided-settings-button[type='submit'],
+  .kd-page .kd-dial > .kd-button { justify-self: stretch; width: 100%; }
   /* E-11: the Guests roster's empty line is the card's own centred line,
      without a second padded block around it. */
-  .ad-page .ad-guest-section .ad-roster { padding: 0; }
+  .kd-page .kd-guest-section .kd-roster { padding: 0; }
   /* E-12: a person's sign-in line and a key's scope never strand one word on
      a line of its own. */
-  .ad-page :is(.ad-person-copy small, .ad-scopes label) { text-wrap: pretty; }
+  .kd-page :is(.kd-person-copy small, .kd-scopes label) { text-wrap: pretty; }
   /* E-12 (Daily Bread): a plan's title has its own line and its pills share
      the line under it, so no pill is wrapped alone below a long title. */
-  .ad-page .bread-plan-name h3 { flex-basis: 100%; }
+  .kd-page .bread-plan-name h3 { flex-basis: 100%; }
   /* E-13: one checkbox: every Keeper checkbox is the drawn 22 px square the
      Training dials use, its tick in the card's red. */
-  .ad-page .ad-scopes input[type='checkbox'] {
+  .kd-page .kd-scopes input[type='checkbox'] {
     appearance: none;
     display: grid;
     place-items: center;
@@ -7021,20 +7021,20 @@ header.ad-section-head { display: grid; justify-content: start; gap: var(--sp-1)
     border: 1px solid var(--line-soft);
     border-radius: var(--radius-sm);
   }
-  .ad-page .ad-scopes input[type='checkbox']:checked { background-color: var(--accent); border-color: var(--accent); }
-  .ad-page .ad-scopes input[type='checkbox']:checked::before { content: '\2713'; color: var(--surface); font: 16px/1 var(--body); }
-  .ad-page .ad-scopes input[type='checkbox']:disabled { background-color: var(--disabled-bg); border: 1px dashed var(--disabled-line); cursor: default; }
-  .ad-page .ad-scopes input[type='checkbox']:disabled::before { color: var(--disabled-ink); }
+  .kd-page .kd-scopes input[type='checkbox']:checked { background-color: var(--accent); border-color: var(--accent); }
+  .kd-page .kd-scopes input[type='checkbox']:checked::before { content: '\2713'; color: var(--surface); font: 16px/1 var(--body); }
+  .kd-page .kd-scopes input[type='checkbox']:disabled { background-color: var(--disabled-bg); border: 1px dashed var(--disabled-line); cursor: default; }
+  .kd-page .kd-scopes input[type='checkbox']:disabled::before { color: var(--disabled-ink); }
   /* E-15: a Quill card's last record ends on the card's own padding, as its
      first starts. */
-  .ad-page .ad-quill-record:last-child,
-  .ad-page .ad-quill-record:last-child .ad-quill-reps li:last-child { padding-bottom: 0; }
-  .ad-page .ad-card > :last-child { margin-bottom: 0; }
+  .kd-page .kd-quill-record:last-child,
+  .kd-page .kd-quill-record:last-child .kd-quill-reps li:last-child { padding-bottom: 0; }
+  .kd-page .kd-card > :last-child { margin-bottom: 0; }
   /* E-03: the family table's scroll edge is visible: a soft shade marks each
      side where more columns wait, and clears when that side is reached. The
      shade is the quiet face (--surface-3), so the card ink over it still
      clears 4.5:1 in both looks. */
-  .ad-page .ad-table-wrap {
+  .kd-page .kd-table-wrap {
     background:
       linear-gradient(to right, var(--surface-2) 40%, transparent) left center / 40px 100% no-repeat local,
       linear-gradient(to left, var(--surface-2) 40%, transparent) right center / 40px 100% no-repeat local,
@@ -7044,19 +7044,19 @@ header.ad-section-head { display: grid; justify-content: start; gap: var(--sp-1)
   }
   /* G07: the Map area's room selects are 16 px, the iPhone's no-zoom floor,
      like every other field. */
-  .ad-page .ad-map-room select { font-size: 16px; }
+  .kd-page .kd-map-room select { font-size: 16px; }
   /* E-09: a spell's parts align by their tops (the labels on one line), the
      glyph field is the name field's 44 px, and the spellbook's rows sit on the
      card's own edge, not in a box inside the card. map-batch.css loads after
-     this sheet, so these carry .ad-page. */
-  .ad-page .ad-map-spell-row { align-items: start; }
-  .ad-page .ad-map-spell-glyph input { height: 44px; padding-block: 0; }
-  .ad-page :is(.ad-map-spellbook, .ad-map-spell-browser) { padding: 0; background-color: transparent; border: 0; }
+     this sheet, so these carry .kd-page. */
+  .kd-page .kd-map-spell-row { align-items: start; }
+  .kd-page .kd-map-spell-glyph input { height: 44px; padding-block: 0; }
+  .kd-page :is(.kd-map-spellbook, .kd-map-spell-browser) { padding: 0; background-color: transparent; border: 0; }
 }
 @media (max-width: 620px) {
   /* E-02: "Where it applies" takes its own full row like "Who may cast",
      never the glyph's 64 px column. */
-  .ad-page .ad-map-spell-zone { grid-column: 1 / -1; }
+  .kd-page .kd-map-spell-zone { grid-column: 1 / -1; }
 }
 
 /* GC Prayer on the phone (phone pass, 2026-11-01).
@@ -7109,7 +7109,7 @@ header.ad-section-head { display: grid; justify-content: start; gap: var(--sp-1)
 /* The Keeper desk's season switch: four words do not fit four across on a
    phone ("Automatic" and "Halloween" were cut), so they sit two by two. */
 @media (max-width: 560px) {
-  .ad-season .grades { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kd-season .grades { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 /* ---------------- press and entry motion (the smooth pass) ----------------
@@ -7126,22 +7126,22 @@ header.ad-section-head { display: grid; justify-content: start; gap: var(--sp-1)
    smaller box makes its row snap again and slide; a plain inline link, where scale
    draws nothing; and a stretched control that paints nothing of its own (below). Each
    dims instead. Tick boxes and radio buttons take the press like any button. */
-:where(button, a[href], [role="button"], summary, input[type="checkbox"], input[type="radio"]):where(:not(:disabled, [aria-disabled="true"], [data-no-press], [class*="backdrop"], .family-more-handle, .ow-object-drag-handle, .ow-ink-drag-handle, .ow-stamp-drag-handle, .ow-inkwrap, .ow-parch, .ad-map-marker, .ad-map-room-marker, .ad-map-place-target, .pcs-swipe, .kt-ftap)) {
+:where(button, a[href], [role="button"], summary, input[type="checkbox"], input[type="radio"]):where(:not(:disabled, [aria-disabled="true"], [data-no-press], [class*="backdrop"], .family-more-handle, .ow-object-drag-handle, .ow-ink-drag-handle, .ow-stamp-drag-handle, .ow-inkwrap, .ow-parch, .kd-map-marker, .kd-map-room-marker, .kd-map-place-target, .pcs-swipe, .kt-ftap)) {
   transition-property: var(--press-property);
   transition-duration: var(--motion-base);
   transition-timing-function: var(--ease-out);
 }
-:where(button, a[href], [role="button"], summary, input[type="checkbox"], input[type="radio"]):where(:not(:disabled, [aria-disabled="true"], [data-no-press], [class*="backdrop"], .family-more-handle, .ow-object-drag-handle, .ow-ink-drag-handle, .ow-stamp-drag-handle, .ow-inkwrap, .ow-parch, .ad-map-marker, .ad-map-room-marker, .ad-map-place-target, .pcs-swipe, .kt-ftap, [data-press-still], .map-room-hotspot, .map-device, .ad-map-marker-hero-toggle, .ad-map-marker-name, .map-panel-mini-marker, .ad-area, .mu-tile, .fc-card-link, .pdetails, a[href]:not([class]))):active {
+:where(button, a[href], [role="button"], summary, input[type="checkbox"], input[type="radio"]):where(:not(:disabled, [aria-disabled="true"], [data-no-press], [class*="backdrop"], .family-more-handle, .ow-object-drag-handle, .ow-ink-drag-handle, .ow-stamp-drag-handle, .ow-inkwrap, .ow-parch, .kd-map-marker, .kd-map-room-marker, .kd-map-place-target, .pcs-swipe, .kt-ftap, [data-press-still], .map-room-hotspot, .map-device, .kd-map-marker-hero-toggle, .kd-map-marker-name, .map-panel-mini-marker, .kd-area, .mu-tile, .fc-card-link, .pdetails, a[href]:not([class]))):active {
   scale: var(--press-scale);
   opacity: var(--press-opacity);
   transition-property: var(--press-in-property);
   transition-duration: var(--motion-fast);
   transition-timing-function: var(--ease-out);
 }
-:where([data-press-still], .map-room-hotspot, .map-device, .ad-map-marker-hero-toggle, .ad-map-marker-name, .map-panel-mini-marker, .ad-area, .mu-tile, .fc-card-link, .pdetails, a[href]:not([class])):where(:not(:disabled, [aria-disabled="true"], [data-no-press], [class*="backdrop"], .family-more-handle, .ow-object-drag-handle, .ow-ink-drag-handle, .ow-stamp-drag-handle, .ow-inkwrap, .ow-parch, .ad-map-marker, .ad-map-room-marker, .ad-map-place-target, .pcs-swipe, .kt-ftap)) {
+:where([data-press-still], .map-room-hotspot, .map-device, .kd-map-marker-hero-toggle, .kd-map-marker-name, .map-panel-mini-marker, .kd-area, .mu-tile, .fc-card-link, .pdetails, a[href]:not([class])):where(:not(:disabled, [aria-disabled="true"], [data-no-press], [class*="backdrop"], .family-more-handle, .ow-object-drag-handle, .ow-ink-drag-handle, .ow-stamp-drag-handle, .ow-inkwrap, .ow-parch, .kd-map-marker, .kd-map-room-marker, .kd-map-place-target, .pcs-swipe, .kt-ftap)) {
   transition-property: opacity;
 }
-:where([data-press-still], .map-room-hotspot, .map-device, .ad-map-marker-hero-toggle, .ad-map-marker-name, .map-panel-mini-marker, .ad-area, .mu-tile, .fc-card-link, .pdetails, a[href]:not([class])):where(:not(:disabled, [aria-disabled="true"], [data-no-press], [class*="backdrop"], .family-more-handle, .ow-object-drag-handle, .ow-ink-drag-handle, .ow-stamp-drag-handle, .ow-inkwrap, .ow-parch, .ad-map-marker, .ad-map-room-marker, .ad-map-place-target, .pcs-swipe, .kt-ftap)):active {
+:where([data-press-still], .map-room-hotspot, .map-device, .kd-map-marker-hero-toggle, .kd-map-marker-name, .map-panel-mini-marker, .kd-area, .mu-tile, .fc-card-link, .pdetails, a[href]:not([class])):where(:not(:disabled, [aria-disabled="true"], [data-no-press], [class*="backdrop"], .family-more-handle, .ow-object-drag-handle, .ow-ink-drag-handle, .ow-stamp-drag-handle, .ow-inkwrap, .ow-parch, .kd-map-marker, .kd-map-room-marker, .kd-map-place-target, .pcs-swipe, .kt-ftap)):active {
   scale: none;
   opacity: var(--press-still);
   transition-property: none;
@@ -7178,10 +7178,10 @@ header.ad-section-head { display: grid; justify-content: start; gap: var(--sp-1)
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :where(button, a[href], [role="button"], summary, input[type="checkbox"], input[type="radio"]):where(:not(:disabled, [aria-disabled="true"], [data-no-press], [class*="backdrop"], .family-more-handle, .ow-object-drag-handle, .ow-ink-drag-handle, .ow-stamp-drag-handle, .ow-inkwrap, .ow-parch, .ad-map-marker, .ad-map-room-marker, .ad-map-place-target, .pcs-swipe, .kt-ftap)) {
+  :where(button, a[href], [role="button"], summary, input[type="checkbox"], input[type="radio"]):where(:not(:disabled, [aria-disabled="true"], [data-no-press], [class*="backdrop"], .family-more-handle, .ow-object-drag-handle, .ow-ink-drag-handle, .ow-stamp-drag-handle, .ow-inkwrap, .ow-parch, .kd-map-marker, .kd-map-room-marker, .kd-map-place-target, .pcs-swipe, .kt-ftap)) {
     transition-property: opacity;
   }
-  :where(button, a[href], [role="button"], summary, input[type="checkbox"], input[type="radio"]):where(:not(:disabled, [aria-disabled="true"], [data-no-press], [class*="backdrop"], .family-more-handle, .ow-object-drag-handle, .ow-ink-drag-handle, .ow-stamp-drag-handle, .ow-inkwrap, .ow-parch, .ad-map-marker, .ad-map-room-marker, .ad-map-place-target, .pcs-swipe, .kt-ftap)):active {
+  :where(button, a[href], [role="button"], summary, input[type="checkbox"], input[type="radio"]):where(:not(:disabled, [aria-disabled="true"], [data-no-press], [class*="backdrop"], .family-more-handle, .ow-object-drag-handle, .ow-ink-drag-handle, .ow-stamp-drag-handle, .ow-inkwrap, .ow-parch, .kd-map-marker, .kd-map-room-marker, .kd-map-place-target, .pcs-swipe, .kt-ftap)):active {
     scale: none;
     opacity: var(--press-still);
     transition-property: none;

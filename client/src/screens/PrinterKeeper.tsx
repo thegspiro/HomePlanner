@@ -83,8 +83,8 @@ export function PrinterRowView({ person, open, busy, problem, preview, testNote,
 
   return (
     <div className="pr-row" data-person={person.user_id}>
-      <span className="ad-person-glyph" aria-hidden="true">{person.glyph}</span>
-      <span className="ad-person-copy">
+      <span className="kd-person-glyph" aria-hidden="true">{person.glyph}</span>
+      <span className="kd-person-copy">
         <strong>{person.name}</strong>
         <small className={summary.warn ? 'pr-warn' : undefined}>{summary.text}</small>
       </span>
@@ -115,14 +115,14 @@ export function PrinterRowView({ person, open, busy, problem, preview, testNote,
         <span className="pr-track" aria-hidden="true"><span className="pr-knob" /></span>
         {person.enabled ? 'On' : 'Off'}
       </button>
-      <button className="ad-button pr-more" type="button" aria-expanded={open} aria-controls={panelId} onClick={onToggleOpen}>
+      <button className="kd-button pr-more" type="button" aria-expanded={open} aria-controls={panelId} onClick={onToggleOpen}>
         {open ? 'Less' : 'More'}
       </button>
       {problem ? <p className="pr-problem" role="alert">{problem}</p> : null}
       {open ? (
         <div className="pr-panel" id={panelId}>
           <div className="pr-panel-settings">
-            <div className="ad-field">
+            <div className="kd-field">
               <span>What prints</span>
               <div className="pr-chips">
                 {PRINT_SECTIONS.map((section) => (
@@ -143,7 +143,7 @@ export function PrinterRowView({ person, open, busy, problem, preview, testNote,
               </div>
               <small>At least one stays on.</small>
             </div>
-            <label className="ad-field">
+            <label className="kd-field">
               Home Assistant time helper
               <input
                 key={person.ha_entity ?? ''}
@@ -156,13 +156,13 @@ export function PrinterRowView({ person, open, busy, problem, preview, testNote,
               />
               <small>Optional. Its time wins while Home Assistant answers. Leave it empty to use the time above.</small>
             </label>
-            <div className="ad-actions">
-              <button className="ad-button ad-button-primary btn" type="button" disabled={busy} onClick={onTest}>Print a test now</button>
+            <div className="kd-actions">
+              <button className="kd-button kd-button-primary btn" type="button" disabled={busy} onClick={onTest}>Print a test now</button>
               {testNote ? <span className="pr-test-note" role="status">{testNote}</span> : null}
             </div>
           </div>
           <div className="pr-panel-slip">
-            <span className="ad-field">Today&apos;s slip</span>
+            <span className="kd-field">Today&apos;s slip</span>
             <pre className="pr-slip" aria-label={`${person.name}'s slip for today`}>{preview ?? 'Reading the slip…'}</pre>
           </div>
         </div>
@@ -248,8 +248,8 @@ export function PrinterKeeperArea() {
 
   const pending = printer?.pending ?? 0;
   return (
-    <section className="ad-section pr-section" aria-labelledby="pr-heading">
-      <div className="ad-section-head">
+    <section className="kd-section pr-section" aria-labelledby="pr-heading">
+      <div className="kd-section-head">
         <div>
           <p className="label">Daily printout</p>
           <h1 id="pr-heading">A slip for each person, every morning</h1>
@@ -265,10 +265,10 @@ export function PrinterKeeperArea() {
         {printer ? ` (house time, ${printer.zone})` : ''}: the weather, their calendar and their tasks. If the printer is
         off, the slip waits and prints when it&apos;s back. The server can&apos;t see whether the printer is on.
       </p>
-      {notice ? <p className="ad-notice" role="status">{notice}</p> : null}
+      {notice ? <p className="kd-notice" role="status">{notice}</p> : null}
       {printer ? (
-        <div className="card ad-card pr-rows">
-          {printer.people.length === 0 ? <p className="ad-roster-empty">Nobody here can get a slip yet.</p> : null}
+        <div className="card kd-card pr-rows">
+          {printer.people.length === 0 ? <p className="kd-roster-empty">Nobody here can get a slip yet.</p> : null}
           {printer.people.map((person) => (
             <PrinterRowView
               key={person.user_id}
