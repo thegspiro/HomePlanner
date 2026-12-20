@@ -52,7 +52,7 @@ function storedView(db: DB): StoredView | null {
   if (!immichConfig()) {
     return isPensieveDemo(db) ? demoPensieveStoredView() : null;
   }
-  const stored = storedToday(db);
+  const stored = storedToday(db, PRIMARY_SERVER);
   if (!stored) return null;
   const thisYear = Number(stored.day.slice(0, 4));
   return {
@@ -596,7 +596,7 @@ export function panelView(db: DB, at: number) {
 /** Named, unhidden people as the family sees them, mapping applied. */
 export function peopleList(db: DB, viewerId: string | null): PensievePerson[] {
   if (!immichConfig()) return [];
-  const stored = storedPeople(db);
+  const stored = storedPeople(db, PRIMARY_SERVER);
   if (!stored) return [];
   const names = mappedNames(db, viewerId);
   const users = mappedUsers(db);
@@ -610,7 +610,7 @@ export function peopleList(db: DB, viewerId: string | null): PensievePerson[] {
 }
 
 export function peopleView(db: DB, at: number, viewerId: string | null): { status: PensieveStatus; people: PensievePerson[] } {
-  const stored = immichConfig() ? storedPeople(db) : null;
+  const stored = immichConfig() ? storedPeople(db, PRIMARY_SERVER) : null;
   return { status: statusOf(stored?.asOf ?? null, at), people: peopleList(db, viewerId) };
 }
 

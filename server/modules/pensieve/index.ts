@@ -34,7 +34,7 @@ import * as motion from './motion.ts';
 import { assetImageResponse, faceResponse, videoResponse } from './bytes.ts';
 import { uuid } from './items.ts';
 import { exportMapping, familyPerson, mappingRows, requireParent, restoreMapping, setMapping } from './mapping.ts';
-import { startPensieve } from './sync.ts';
+import { MIGRATIONS as SYNC_MIGRATIONS, startPensieve } from './sync.ts';
 import {
   dayView, libraryView, mappingView, memoriesView, panelView, peopleList, peopleView, personView, searchView, slidesView, todayView, wallDayHolds,
   wallDayView, wallImageIds, widgetView, yearView,
@@ -131,6 +131,7 @@ export const pensieve: BurrowModule = {
     ...laneList(front, front.MIGRATIONS),
     ...wall.MIGRATIONS,
     ...servers.MIGRATIONS,
+    ...SYNC_MIGRATIONS,
     ...laneList(motion, motion.MIGRATIONS),
   ],
   routes: [

@@ -97,12 +97,16 @@ async function pageServer(db: DB, r: Row): Promise<ImmichServer | null> {
   return { id: r.id, name: r.name, source: 'page', base: apiBase(r.url), key };
 }
 
-/** Every server Pensieve can read now: the `.env` one first, then the page's by position. A row with a key problem is left out. */
+/**
+ * Every server Pensieve can read now: the `.env` one first, then the page's by position, at most MAX_SERVERS.
+ * A row with a key problem is left out. Adding refuses a fifth, but a house with four page servers that later
+ * sets the `.env` one would hold five: the last by position is then not read.
+ */
 export async function immichServers(db: DB): Promise<ImmichServer[]> {
   const out: ImmichServer[] = [];
   const env = envServer();
   if (env) out.push(env);
-  for (const r of rows(db)) {
+  for (const r of rows(db).slice(0, MAX_SERVERS - out.length)) {
     const s = await pageServer(db, r);
     if (s) out.push(s);
   }
@@ -217,6 +221,7 @@ export function removeServer(db: DB, id: string): void {
   db.transaction(() => {
     db.query('DELETE FROM pensieve_wall_sources WHERE server = ?').run(id);
     db.query('DELETE FROM pensieve_wall_mode WHERE server = ?').run(id);
+    db.query('DELETE FROM pensieve_sync WHERE server = ?').run(id);
     dropSecret(db, secretId(id));
     db.query('DELETE FROM pensieve_servers WHERE id = ?').run(id);
   }).immediate();

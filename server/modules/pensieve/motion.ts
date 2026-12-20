@@ -558,7 +558,7 @@ export async function motionPanelApi({ db, req, ip, method, subPath }: PanelApiC
   if (!existsSync(path)) return null;
   if (!(await wallShowsPhoto(db, id, req.signal))) return null;
   if (!existsSync(path)) return null;
-  const currentAsOf = db.query<{ as_of: string | null }, []>("SELECT as_of FROM pensieve_sync WHERE kind = 'today'").get()?.as_of ?? null;
+  const currentAsOf = db.query<{ as_of: string | null }, []>("SELECT as_of FROM pensieve_sync WHERE server = 'primary' AND kind = 'today'").get()?.as_of ?? null;
   if (currentAsOf !== before.asOf && !motionCandidates(db).ids.has(id)) return null;
   return clipResponse(path, req.headers.get('range'));
 }

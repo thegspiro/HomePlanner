@@ -34,6 +34,7 @@ import { immichConfig } from './immich.ts';
 import { uuid } from './items.ts';
 import { familyPerson, requireParent } from './mapping.ts';
 import { storedPeople } from './sync.ts';
+import { PRIMARY_SERVER } from './wall-sources.ts';
 import { knownPerson, peopleList } from './view.ts';
 
 export const READY: boolean = true;
@@ -229,7 +230,7 @@ function facesPage(db: DB, viewerId: string): FacesPage {
   const rows = faceRows(db);
   const library = peopleList(db, viewerId);
   return {
-    library_connected: Boolean(immichConfig() && storedPeople(db)),
+    library_connected: Boolean(immichConfig() && storedPeople(db, PRIMARY_SERVER)),
     people: members(db).map((member) => {
       const row = rows.get(member.id);
       const photo = knownFace(db, row?.personId ?? null);

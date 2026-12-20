@@ -19,7 +19,9 @@ import { cacheDir } from '../server/modules/pensieve/cache.ts';
 import { pensieve } from '../server/modules/pensieve/index.ts';
 import { forgetWallDays, WALL_DAY_MS, WALL_DAY_RETRY_MS, wallDayView } from '../server/modules/pensieve/view.ts';
 import { agoWords, rankYear, storedItem } from '../server/modules/pensieve/items.ts';
-import { pollMs, startPensieve, stopPensieve, syncPensieve, dayWindow, yearWindow } from '../server/modules/pensieve/sync.ts';
+import { pollMs, serverSyncState, startPensieve, stopPensieve, storedPeople, storedPeoples, storedToday, storedTodays, syncPensieve, dayWindow, yearWindow } from '../server/modules/pensieve/sync.ts';
+import { addServer, PRIMARY_SERVER, removeServer } from '../server/modules/pensieve/servers.ts';
+import { saveWallSettings, wallFingerprint, wallSettings } from '../server/modules/pensieve/wall-sources.ts';
 import { MAX_SEARCH_PAGES, searchMetadataAll } from '../server/modules/pensieve/immich.ts';
 import { photosAndVideos, pensieveHomeRow } from '../client/src/pensieve.ts';
 import { countOf, NOT_IN_THE_EXPORT } from '../server/restore-drill.ts';
@@ -1568,5 +1570,207 @@ describe('wall memories · the whole day of one year (ISC-31, ISC-36)', () => {
     expect(once).toBeGreaterThan(0);
     expect((await wallDayView(h.db, '2020', aged + 30_000)).status).toBe('stale');
     expect(searches(h) - mark).toBe(once);
+  });
+});
+
+describe('Task 4 · the sync, per server', () => {
+  const KEY2 = 'SECOND-SENTINEL';
+  const MASTER = Buffer.alloc(32, 7).toString('base64');
+
+  /** The `.env` house plus a page server `s2` on a second fake Immich with its own library. */
+  async function twoServers(opts: { albums?: boolean } = {}) {
+    const h = house({ env: { BURROW_SECRET_KEY: MASTER } });
+    const lib2 = library(h.today);
+    const album = { id: uid(), albumName: 'Wall two', assetIds: [lib2.y24[0]!.id] };
+    let down = false;
+    const fake2 = fakeImmich({
+      key: KEY2, assets: lib2.assets, ...(opts.albums ? { albums: [album] } : {}),
+      fail: () => (down ? new Response('gateway timeout', { status: 504 }) : null),
+    });
+    cleanups.push(fake2.stop);
+    const s2 = await addServer(h.db, { name: 'Grandma', url: fake2.url, key: KEY2 }, h.ids.Alex!);
+    expect(s2).toBe('s2');
+    return { ...h, lib2, fake2, album, setDown: (v: boolean) => { down = v; } };
+  }
+  const ids = (payload: { years: { items: { id: string }[] }[] }) => payload.years.flatMap((y) => y.items.map((i) => i.id));
+
+  test("two servers: each server's set is stored under its own row", async () => {
+    const h = await twoServers();
+    const outcome = await syncPensieve(h.db);
+    expect(outcome.result).toBe('synced');
+    expect(outcome.servers).toEqual([{ id: 'primary', result: 'synced' }, { id: 's2', result: 'synced' }]);
+    const rows = h.db.query<{ server: string; kind: string }, []>('SELECT server, kind FROM pensieve_sync ORDER BY server, kind').all();
+    expect(rows).toEqual([
+      { server: 'primary', kind: 'people' }, { server: 'primary', kind: 'today' },
+      { server: 's2', kind: 'people' }, { server: 's2', kind: 'today' },
+    ]);
+    const one = new Set(h.lib.assets.map((a) => a.id));
+    const two = new Set(h.lib2.assets.map((a) => a.id));
+    const primary = storedToday(h.db, PRIMARY_SERVER)!;
+    const second = storedToday(h.db, 's2')!;
+    expect(ids(primary.payload).length).toBeGreaterThan(0);
+    expect(ids(primary.payload).every((id) => one.has(id))).toBe(true);
+    expect(ids(second.payload).length).toBeGreaterThan(0);
+    expect(ids(second.payload).every((id) => two.has(id))).toBe(true);
+    expect(storedTodays(h.db).map((t) => t.server)).toEqual(['primary', 's2']);
+    expect(storedPeoples(h.db).map((p) => p.server)).toEqual(['primary', 's2']);
+    expect(storedPeople(h.db, 's2')!.people.length).toBeGreaterThan(0);
+    expect(serverSyncState(h.db)).toEqual([
+      { server: 'primary', asOf: primary.asOf, error: null },
+      { server: 's2', asOf: second.asOf, error: null },
+    ]);
+    // Each fake was asked with its own key only.
+    expect(h.fake.seen.every((s) => s.key === KEY)).toBe(true);
+    expect(h.fake2.seen.every((s) => s.key === KEY2)).toBe(true);
+    // The views still read primary alone until the merge.
+    const today = (await h.json(`${P}/today`)).body;
+    expect(today.total).toBe(primary.payload.total);
+  });
+
+  test('server s2 times out: primary updates, s2 keeps its last set and its error', async () => {
+    const h = await twoServers();
+    const t0 = Date.now();
+    expect((await syncPensieve(h.db, t0)).result).toBe('synced');
+    const good = storedToday(h.db, 's2')!;
+    const goodPeople = storedPeople(h.db, 's2')!;
+    h.setDown(true);
+    const log = spyOn(console, 'log');
+    let outcome;
+    try {
+      outcome = await syncPensieve(h.db, t0 + 60_000);
+    } finally {
+      log.mockRestore();
+    }
+    expect(outcome.result).toBe('synced');
+    expect(outcome.servers).toEqual([
+      { id: 'primary', result: 'synced' },
+      { id: 's2', result: 'failed', error: expect.stringContaining('504') },
+    ]);
+    expect(storedToday(h.db, PRIMARY_SERVER)!.asOf).toBe(new Date(t0 + 60_000).toISOString());
+    expect(storedToday(h.db, 's2')).toEqual(good);
+    expect(storedPeople(h.db, 's2')).toEqual(goodPeople);
+    const state = serverSyncState(h.db);
+    expect(state[0]).toEqual({ server: 'primary', asOf: new Date(t0 + 60_000).toISOString(), error: null });
+    expect(state[1]!.server).toBe('s2');
+    expect(state[1]!.asOf).toBe(good.asOf);
+    expect(state[1]!.error).toContain('504');
+    expect(JSON.stringify(state)).not.toContain(KEY2);
+  });
+
+  test("s2's wall picks change only s2's wallFingerprint", async () => {
+    const h = await twoServers({ albums: true });
+    const settings = { mode: 'matching' as const, picks: [{ server: 's2', kind: 'album' as const, role: 'include' as const, id: h.album.id, name: 'Wall two' }] };
+    h.db.transaction(() => saveWallSettings(h.db, 's2', settings, h.ids.Alex!, new Date().toISOString())).immediate();
+    expect((await syncPensieve(h.db)).result).toBe('synced');
+    const primary = storedToday(h.db, PRIMARY_SERVER)!.payload;
+    const second = storedToday(h.db, 's2')!.payload;
+    expect(primary).not.toHaveProperty('wallFingerprint');
+    for (const y of primary.years) expect(y).not.toHaveProperty('wallIds');
+    expect(second.wallFingerprint).toBe(wallFingerprint(wallSettings(h.db, 's2')));
+    expect(second.years.find((y) => y.year === 2024)!.wallIds).toEqual([h.lib2.y24[0]!.id]);
+    // The version gate and the album list are asked of s2 alone.
+    expect(h.fake.seen.some((s) => s.path === '/api/server/version' || s.path === '/api/albums')).toBe(false);
+    expect(h.fake2.seen.some((s) => s.path === '/api/server/version')).toBe(true);
+  });
+
+  test("s2's Immich older than 1.135 fails s2's lane only", async () => {
+    const h = house({ env: { BURROW_SECRET_KEY: MASTER } });
+    const lib2 = library(h.today);
+    const album = { id: uid(), albumName: 'Wall two', assetIds: [lib2.y24[0]!.id] };
+    const fake2 = fakeImmich({ key: KEY2, assets: lib2.assets, albums: [album], version: { major: 1, minor: 134, patch: 0 } });
+    cleanups.push(fake2.stop);
+    await addServer(h.db, { name: 'Old', url: fake2.url, key: KEY2 }, h.ids.Alex!);
+    h.db.transaction(() => saveWallSettings(h.db, 's2', { mode: 'matching', picks: [{ server: 's2', kind: 'album', role: 'include', id: album.id, name: 'Wall two' }] }, h.ids.Alex!, new Date().toISOString())).immediate();
+    const log = spyOn(console, 'log');
+    let outcome;
+    try {
+      outcome = await syncPensieve(h.db);
+    } finally {
+      log.mockRestore();
+    }
+    expect(outcome.result).toBe('synced');
+    expect(outcome.servers![1]).toEqual({ id: 's2', result: 'failed', error: expect.stringContaining('1.135') });
+    expect(storedToday(h.db, PRIMARY_SERVER)).not.toBeNull();
+    expect(storedToday(h.db, 's2')).toBeNull();
+    expect(serverSyncState(h.db)[1]!.error).toContain('1.135');
+  });
+
+  test('a single-server house migrates its sync rows to primary and keeps serving', async () => {
+    isolateEnv({});
+    const dir = mkdtempSync(join(tmpdir(), 'pensieve-sync-migrate-'));
+    cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+    const file = join(dir, 'burrow.sqlite');
+    const before = openDb(file, allMigrations().filter((m) => m.name !== 'pensieve/008_sync_per_server.sql'));
+    expect(before.query<{ name: string }, []>("SELECT name FROM pragma_table_info('pensieve_sync')").all().map((c) => c.name)).not.toContain('server');
+    const payload = { total: 1, years: [{ year: 2020, count: 1, videos: 0, items: [] }] };
+    before.query("INSERT INTO pensieve_sync (kind, day, as_of, attempted_at, error, payload) VALUES ('today', '2026-12-20', '2026-12-20T10:00:00.000Z', '2026-12-20T10:05:00.000Z', 'it was down', ?)").run(JSON.stringify(payload));
+    before.query("INSERT INTO pensieve_sync (kind, day, as_of, attempted_at, error, payload) VALUES ('people', NULL, '2026-12-20T10:00:00.000Z', '2026-12-20T10:00:00.000Z', NULL, '[]')").run();
+    before.close();
+    const after = openDb(file, allMigrations());
+    cleanups.push(() => after.close());
+    const rows = () => after.query('SELECT server, kind, day, as_of, attempted_at, error, payload FROM pensieve_sync ORDER BY kind').all();
+    expect(rows()).toEqual([
+      { server: 'primary', kind: 'people', day: null, as_of: '2026-12-20T10:00:00.000Z', attempted_at: '2026-12-20T10:00:00.000Z', error: null, payload: '[]' },
+      { server: 'primary', kind: 'today', day: '2026-12-20', as_of: '2026-12-20T10:00:00.000Z', attempted_at: '2026-12-20T10:05:00.000Z', error: 'it was down', payload: JSON.stringify(payload) },
+    ]);
+    expect(storedToday(after, PRIMARY_SERVER)).toEqual({ day: '2026-12-20', asOf: '2026-12-20T10:00:00.000Z', payload });
+    expect(storedPeople(after, PRIMARY_SERVER)).toEqual({ asOf: '2026-12-20T10:00:00.000Z', people: [] });
+    // Running the migration again changes nothing.
+    const migration = allMigrations().find((m) => m.name === 'pensieve/008_sync_per_server.sql')!;
+    migration.run!(after);
+    expect(rows()).toHaveLength(2);
+    // Keeps serving: a sync with the house's one server writes the primary rows in place.
+    const h = await synced();
+    expect(h.db.query('SELECT server FROM pensieve_sync').all()).toEqual([{ server: 'primary' }, { server: 'primary' }]);
+  });
+
+  test('a server added while the lane runs is synced without waiting for the poll', async () => {
+    const h = house({ env: { BURROW_SECRET_KEY: MASTER } });
+    const lib2 = library(h.today);
+    const fake2 = fakeImmich({ key: KEY2, assets: lib2.assets });
+    cleanups.push(fake2.stop);
+    const interval = spyOn(globalThis, 'setInterval');
+    const log = spyOn(console, 'log');
+    try {
+      startPensieve(h.db);
+      cleanups.push(() => stopPensieve(h.db));
+      await addServer(h.db, { name: 'Grandma', url: fake2.url, key: KEY2 }, h.ids.Alex!);
+      const deadline = Date.now() + 5000;
+      while (!storedToday(h.db, 's2') && Date.now() < deadline) await Bun.sleep(20);
+      await Bun.sleep(50);
+      expect(interval).toHaveBeenCalledTimes(1);
+    } finally {
+      interval.mockRestore();
+      log.mockRestore();
+    }
+    expect(storedToday(h.db, 's2')).not.toBeNull();
+    // Removing it takes its rows with it, and the readers skip it at once.
+    removeServer(h.db, 's2');
+    expect(h.db.query("SELECT COUNT(*) AS n FROM pensieve_sync WHERE server = 's2'").get()).toEqual({ n: 0 });
+    expect(storedTodays(h.db).map((t) => t.server)).toEqual(['primary']);
+  });
+
+  test('a house with no .env server starts its lane once a page server is added', async () => {
+    const h = house({ connected: false, env: { BURROW_SECRET_KEY: MASTER } });
+    const lib2 = library(h.today);
+    const fake2 = fakeImmich({ key: KEY2, assets: lib2.assets });
+    cleanups.push(fake2.stop);
+    const interval = spyOn(globalThis, 'setInterval');
+    const log = spyOn(console, 'log');
+    try {
+      startPensieve(h.db);
+      cleanups.push(() => stopPensieve(h.db));
+      expect(interval).not.toHaveBeenCalled();
+      await addServer(h.db, { name: 'Grandma', url: fake2.url, key: KEY2 }, h.ids.Alex!);
+      expect(interval).toHaveBeenCalledTimes(1);
+      const deadline = Date.now() + 5000;
+      while (!storedToday(h.db, 's2') && Date.now() < deadline) await Bun.sleep(20);
+      await Bun.sleep(50);
+    } finally {
+      interval.mockRestore();
+      log.mockRestore();
+    }
+    expect(storedToday(h.db, 's2')).not.toBeNull();
+    expect(h.fake.seen).toEqual([]);
   });
 });

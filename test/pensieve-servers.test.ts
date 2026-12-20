@@ -77,7 +77,11 @@ describe('the Immich server registry', () => {
     }, ALEX, '2026-12-20T10:00:00.000Z'))();
     db.query("INSERT INTO pensieve_wall_sources (server, kind, role, immich_id, immich_name) VALUES ('s2', 'album', 'exclude', 'x', 'X')").run();
     db.query("INSERT INTO pensieve_wall_mode (server, mode, set_by, set_at) VALUES ('s2', 'matching', ?, '2026-12-20T10:00:00.000Z')").run(ALEX);
+    for (const server of ['primary', 's2']) {
+      for (const kind of ['today', 'people']) db.query("INSERT INTO pensieve_sync (server, kind, as_of, payload) VALUES (?, ?, '2026-12-20T10:00:00.000Z', '[]')").run(server, kind);
+    }
     removeServer(db, 's2');
+    expect(db.query('SELECT server, kind FROM pensieve_sync ORDER BY kind').all()).toEqual([{ server: 'primary', kind: 'people' }, { server: 'primary', kind: 'today' }]);
     expect(await openSecret(db, 'immich:s2')).toBeNull();
     expect(db.query('SELECT server FROM pensieve_wall_sources').all()).toEqual([{ server: 'primary' }]);
     expect(db.query('SELECT server FROM pensieve_wall_mode').all()).toEqual([{ server: 'primary' }]);
@@ -104,6 +108,18 @@ describe('the Immich server registry', () => {
     expect(err?.status).toBe(400);
     expect(String(err?.message)).toContain('4');
     expect(serverRows(db).length).toBe(3);
+  });
+
+  test('four page servers and then a .env server: immichServers keeps four, .env first', async () => {
+    await add('Two');
+    await add('Three');
+    await add('Four');
+    await add('Five');
+    expect((await immichServers(db)).map((s) => s.id)).toEqual(['s2', 's3', 's4', 's5']);
+    process.env.BURROW_IMMICH_URL = 'http://immich.local:2283';
+    process.env.BURROW_IMMICH_KEY = 'env-key';
+    expect((await immichServers(db)).map((s) => s.id)).toEqual(['primary', 's2', 's3', 's4']);
+    expect(serverRows(db).length).toBe(4);
   });
 
   test('name over 40 characters, an empty name, a URL with user:pass@, a non-http URL are refused', async () => {

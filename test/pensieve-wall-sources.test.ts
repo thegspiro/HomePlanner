@@ -9,7 +9,7 @@ import { openDb, type DB } from '../server/db.ts';
 import { peopleInDb } from '../server/lib/restore.ts';
 import { allMigrations, MODULES } from '../server/modules/index.ts';
 import {
-  checkPicks, exportWall, FILES, restoreWall, allWallSettings, saveWallSettings, wallFingerprint, wallSettings, wallSettingsSet,
+  checkPicks, exportWall, FILES, PRIMARY_SERVER, restoreWall, allWallSettings, saveWallSettings, wallFingerprint, wallSettings, wallSettingsSet,
   type WallPick, type WallSettings,
 } from '../server/modules/pensieve/wall-sources.ts';
 import { ImmichError, listAlbums, listTags, MIN_FILTER_VERSION, serverVersion, versionAtLeast } from '../server/modules/pensieve/immich.ts';
@@ -381,7 +381,7 @@ function wallHouse(fail?: Parameters<typeof fakeImmich>[0]['fail']) {
   return { today, lib, fake, db, wall, notWall, family, holidays, ids: { inAlbum, tagged, maya, screenshot, plain }, mayaPick };
 }
 
-const year = (db: DB, y: number) => storedToday(db)!.payload.years.find(v => v.year === y)!;
+const year = (db: DB, y: number) => storedToday(db, PRIMARY_SERVER)!.payload.years.find(v => v.year === y)!;
 const searchesWith = (fake: { seen: { path: string; body: unknown }[] }, field: string) =>
   fake.seen.filter(s => s.path === '/api/search/metadata' && (s.body as Record<string, unknown>)[field] !== undefined);
 
@@ -389,7 +389,7 @@ describe('wall photo sources: the sync', () => {
   test('whole library, no picks: the payload is byte-for-byte what it was', async () => {
     const h = wallHouse();
     expect((await syncPensieve(h.db)).result).toBe('synced');
-    const payload = storedToday(h.db)!.payload;
+    const payload = storedToday(h.db, PRIMARY_SERVER)!.payload;
     expect(Object.keys(payload)).not.toContain('wallFingerprint');
     for (const y of payload.years) for (const k of ['wall', 'wallLive', 'wallIds']) expect(Object.keys(y), `${y.year} ${k}`).not.toContain(k);
     expect(payload).not.toHaveProperty('wallFingerprint');
@@ -402,14 +402,14 @@ describe('wall photo sources: the sync', () => {
     const h = wallHouse();
     const before = await syncPensieve(h.db);
     expect(before.result).toBe('synced');
-    const plain = storedToday(h.db)!.payload;
+    const plain = storedToday(h.db, PRIMARY_SERVER)!.payload;
     const settings: WallSettings = {
       mode: 'matching',
       picks: [pick(h.wall.id, { name: 'Wall' }), pick(h.family.id, { kind: 'tag', name: 'Family' }), h.mayaPick],
     };
     save(h.db, settings);
     expect((await syncPensieve(h.db)).result).toBe('synced');
-    const payload = storedToday(h.db)!.payload;
+    const payload = storedToday(h.db, PRIMARY_SERVER)!.payload;
     expect(payload.wallFingerprint).toBe(wallFingerprint(settings));
     const y24 = year(h.db, 2024);
     const want = [h.ids.inAlbum.id, h.ids.tagged.id, h.ids.maya.id].sort();
@@ -442,7 +442,7 @@ describe('wall photo sources: the sync', () => {
     await syncPensieve(h.db);
     const asks = h.fake.seen.filter(s => s.path === '/api/search/metadata').map(s => s.body as Record<string, unknown>)
       .filter(b => b.albumIds || b.tagIds);
-    const years = storedToday(h.db)!.payload.years.map(v => v.year);
+    const years = storedToday(h.db, PRIMARY_SERVER)!.payload.years.map(v => v.year);
     // include album, exclude album, and the tag Family plus its descendant Holidays.
     expect(years.length).toBeGreaterThan(0);
     expect(asks.length).toBe(years.length * 4);
@@ -467,12 +467,12 @@ describe('wall photo sources: the sync', () => {
     const first: WallSettings = { mode: 'matching', picks: [pick(h.wall.id)] };
     save(h.db, first);
     expect((await syncPensieve(h.db)).result).toBe('synced');
-    const good = storedToday(h.db)!;
+    const good = storedToday(h.db, PRIMARY_SERVER)!;
     save(h.db, { mode: 'matching', picks: [pick(h.notWall.id)] });
     broken = true;
     const outcome = await syncPensieve(h.db, Date.now() + 60_000);
     expect(outcome.result).toBe('failed');
-    const after = storedToday(h.db)!;
+    const after = storedToday(h.db, PRIMARY_SERVER)!;
     expect(after.payload).toEqual(good.payload);
     expect(after.payload.wallFingerprint).toBe(wallFingerprint(first));
     expect(after.asOf).toBe(good.asOf);
@@ -495,15 +495,15 @@ describe('wall photo sources: the sync', () => {
     const h = wallHouse((path) => (old && path === '/api/server/version' ? Response.json({ major: 1, minor: 134, patch: 0 }) : null));
     save(h.db, { mode: 'matching', picks: [pick(h.wall.id)] });
     expect((await syncPensieve(h.db)).result).toBe('synced');
-    const good = storedToday(h.db)!;
+    const good = storedToday(h.db, PRIMARY_SERVER)!;
     save(h.db, { mode: 'matching', picks: [pick(h.notWall.id)] });
     old = true;
     const searches = h.fake.seen.length;
     const outcome = await syncPensieve(h.db, Date.now() + 60_000);
     expect(outcome.result).toBe('failed');
     expect(outcome.error).toContain('1.135');
-    expect(storedToday(h.db)!.payload).toEqual(good.payload);
-    expect(storedToday(h.db)!.asOf).toBe(good.asOf);
+    expect(storedToday(h.db, PRIMARY_SERVER)!.payload).toEqual(good.payload);
+    expect(storedToday(h.db, PRIMARY_SERVER)!.asOf).toBe(good.asOf);
     const row = h.db.query<{ error: string | null }, []>("SELECT error FROM pensieve_sync WHERE kind = 'today'").get()!;
     expect(row.error).toContain('1.135');
     // The only filter-related asks after the save were the version read: no membership search was sent.
@@ -550,10 +550,10 @@ describe('wall photo sources: the sync', () => {
     nudgePensieve(h.db); // coalesces
     release();
     const deadline = Date.now() + 5000;
-    while (storedToday(h.db)?.payload.wallFingerprint !== wallFingerprint(next) && Date.now() < deadline) await Bun.sleep(20);
+    while (storedToday(h.db, PRIMARY_SERVER)?.payload.wallFingerprint !== wallFingerprint(next) && Date.now() < deadline) await Bun.sleep(20);
     await Bun.sleep(100); // let the lane log its outcome while the spy still holds
     log.mockRestore();
-    expect(storedToday(h.db)!.payload.wallFingerprint).toBe(wallFingerprint(next));
+    expect(storedToday(h.db, PRIMARY_SERVER)!.payload.wallFingerprint).toBe(wallFingerprint(next));
   });
 
   test('nudge is a no-op when the lane is not running', () => {
