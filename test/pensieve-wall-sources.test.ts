@@ -19,6 +19,7 @@ import { seedUsers, userId } from '../server/seed.ts';
 
 import { fakeImmich, library, localToday, PEOPLE, uid, ZONE, type FakeAlbum, type FakeTag } from './fixtures/pensieve-immich.ts';
 import { bothSlidesView, forgetWallDays } from '../server/modules/pensieve/view.ts';
+import { addServer, removeServer } from '../server/modules/pensieve/servers.ts';
 import { dayWindow, nudgePensieve, startPensieve, stopPensieve, storedToday, syncPensieve } from '../server/modules/pensieve/sync.ts';
 
 const cleanups: (() => void)[] = [];
@@ -730,12 +731,134 @@ describe('wall photo sources: the parents\' page', () => {
         body: init.body === undefined ? undefined : JSON.stringify(init.body),
       }), HOUSE_IP);
       const text = await response.text();
-      return { status: response.status, body: text ? JSON.parse(text) : null };
+      const raw = text ? JSON.parse(text) : null;
+      // A page answer: `body` is primary's section with the house-wide counts, `house` the whole answer.
+      const body = raw && Array.isArray(raw.servers)
+        ? { ...raw.servers.find((s: { server: string }) => s.server === 'primary'), maxPicks: raw.maxPicks, picksUsed: raw.picksUsed }
+        : raw;
+      return { status: response.status, body, house: raw };
     }
     const put = (body: unknown, who = 'Alex') => call(who, { method: 'PUT', body });
     const rows = () => [wallSettings(app.db, 'primary'), wallSettingsSet(app.db, 'primary'), app.db.query('SELECT COUNT(*) AS n FROM audit_log WHERE action = ?').get('pensieve.wall_sources.set')];
-    return { ...h, app, db: app.db, ids, call, put, rows, offline: (on: boolean) => { broken = on; }, version: (v: typeof reported) => { reported = v; } };
+    /** Adds a second server, `s2` named Grandma, with its own key, albums and tags; `offline2` makes its lists fail. */
+    async function second() {
+      let broken2 = false;
+      process.env.BURROW_SECRET_KEY = Buffer.alloc(32, 7).toString('base64');
+      const lib2 = library(h.today);
+      const cabin: FakeAlbum = { id: uid(), albumName: 'Cabin', assetIds: [lib2.y24[0]!.id] };
+      const trips: FakeTag = { id: uid(), name: 'Trips', value: 'Trips', parentId: null, assetIds: [] };
+      const fake2 = fakeImmich({
+        key: KEY2, assets: lib2.assets, albums: [cabin], tags: [trips],
+        fail: (path) => (broken2 && (path === '/api/albums' || path === '/api/tags') ? new Response('boom', { status: 500 }) : null),
+      });
+      cleanups.push(fake2.stop);
+      expect(await addServer(app.db, { name: 'Grandma', url: fake2.url, key: KEY2 }, ids.Alex!)).toBe('s2');
+      return { fake2, cabin, trips, offline2: (on: boolean) => { broken2 = on; } };
+    }
+    return { ...h, app, db: app.db, ids, call, put, rows, second, offline: (on: boolean) => { broken = on; }, version: (v: typeof reported) => { reported = v; } };
   }
+  const KEY2 = 'second-key-Hy8Pq2LmXc4Vb7Nz';
+  const ask2 = (kind: string, id: string, role = 'include') => ({ server: 's2', kind, role, id });
+  const section = (house: { servers: Record<string, unknown>[] }, id: string) => house.servers.find((s) => s.server === id) as Record<string, unknown>;
+
+  test('GET answers { maxPicks, picksUsed, servers } with one section per server, each with its own lists', async () => {
+    const h = await parentsApp();
+    const one = await h.call('Alex');
+    expect(Object.keys(one.house).sort()).toEqual(['maxPicks', 'picksUsed', 'servers']);
+    expect(one.house.servers.map((s: { server: string; name: string }) => [s.server, s.name])).toEqual([['primary', 'Immich']]);
+    expect(one.house.servers[0]).not.toHaveProperty('maxPicks');
+    const two = await h.second();
+    const { house } = await h.call('Alex');
+    expect(house.servers.map((s: { server: string; name: string }) => [s.server, s.name])).toEqual([['primary', 'Immich'], ['s2', 'Grandma']]);
+    expect(section(house, 's2')).toMatchObject({ immich: 'ok', mode: 'all', set: false, picks: [], albums: [{ id: two.cabin.id, name: 'Cabin', count: 1 }], tags: [{ id: two.trips.id, name: 'Trips' }] });
+    expect((section(house, 'primary').albums as { name: string }[]).map((a) => a.name).sort()).toEqual(['Not wall', 'Wall']);
+    // Each server's lists were read with that server's own key.
+    expect(two.fake2.seen.some((s) => s.path === '/api/albums')).toBe(true);
+    expect(two.fake2.seen.every((s) => s.key === KEY2)).toBe(true);
+  });
+
+  test("saving s2's section leaves primary's untouched", async () => {
+    const h = await parentsApp();
+    const two = await h.second();
+    expect((await h.put({ mode: 'all', picks: [ask('album', h.notWall.id, 'exclude')] })).status).toBe(200);
+    const before = JSON.stringify(wallSettings(h.db, 'primary'));
+    const res = await h.put({ server: 's2', mode: 'matching', picks: [ask2('album', two.cabin.id), ask2('tag', two.trips.id, 'exclude')] });
+    expect(res.status).toBe(200);
+    expect(JSON.stringify(wallSettings(h.db, 'primary'))).toBe(before);
+    expect(wallSettings(h.db, 's2')).toEqual({ mode: 'matching', picks: expect.arrayContaining([
+      { server: 's2', kind: 'album', role: 'include', id: two.cabin.id, name: 'Cabin' },
+      { server: 's2', kind: 'tag', role: 'exclude', id: two.trips.id, name: 'Trips' },
+    ]) });
+    expect(section(res.house, 's2')).toMatchObject({ mode: 'matching', set: true });
+    expect(res.house.picksUsed).toBe(3);
+    const meta = JSON.parse(h.db.query<{ meta: string }, []>("SELECT meta FROM audit_log WHERE action = 'pensieve.wall_sources.set' ORDER BY rowid DESC").get()!.meta);
+    expect(meta).toMatchObject({ server: 's2', mode: 'matching', include: 1, exclude: 1 });
+    // A pick for primary cannot be saved under s2, and an album only primary lists is not s2's.
+    expect((await h.put({ server: 's2', mode: 'all', picks: [ask('album', h.wall.id)] })).status).toBe(400);
+    expect((await h.put({ server: 's2', mode: 'all', picks: [ask2('album', h.wall.id)] })).status).toBe(400);
+  });
+
+  test("an old-shape PUT saves primary's", async () => {
+    const h = await parentsApp();
+    await h.second();
+    const res = await h.put({ mode: 'matching', picks: [ask('album', h.wall.id)] });
+    expect(res.status).toBe(200);
+    expect(wallSettings(h.db, 'primary')).toEqual({ mode: 'matching', picks: [pick(h.wall.id, { name: 'Wall' })] });
+    expect(wallSettingsSet(h.db, 's2')).toBe(false);
+    expect((await h.put({ server: 'primary', mode: 'all', picks: [] })).status).toBe(200);
+    expect(wallSettings(h.db, 'primary')).toEqual({ mode: 'all', picks: [] });
+  });
+
+  test('an unknown, removed or malformed server is refused and nothing is saved or audited', async () => {
+    const h = await parentsApp();
+    await h.second();
+    const before = JSON.stringify([h.rows(), allWallSettings(h.db).size]);
+    for (const [server, status] of [['s9', 404], ['S2', 400], ['../s2', 400], [2, 400], [null, 400]] as const) {
+      const r = await h.put({ server, mode: 'all', picks: [] });
+      expect(r.status, String(server)).toBe(status);
+      expect(typeof r.house.message).toBe('string');
+    }
+    removeServer(h.db, 's2');
+    expect((await h.put({ server: 's2', mode: 'all', picks: [] })).status).toBe(404);
+    expect(JSON.stringify([h.rows(), allWallSettings(h.db).size])).toBe(before);
+  });
+
+  test("s2 offline blocks adding s2's albums only", async () => {
+    const h = await parentsApp();
+    const two = await h.second();
+    two.offline2(true);
+    const { house } = await h.call('Alex');
+    expect(section(house, 's2')).toMatchObject({ immich: 'offline', albums: null, tags: null });
+    expect(section(house, 'primary')).toMatchObject({ immich: 'ok' });
+    const refused = await h.put({ server: 's2', mode: 'all', picks: [ask2('album', two.cabin.id, 'exclude')] });
+    expect(refused.status).toBe(400);
+    expect(refused.house.message).toMatch(/Immich can't be reached/);
+    expect(wallSettingsSet(h.db, 's2')).toBe(false);
+    // s2's mode still switches; primary still adds albums.
+    expect((await h.put({ server: 's2', mode: 'matching', picks: [] })).status).toBe(200);
+    expect((await h.put({ mode: 'all', picks: [ask('album', h.notWall.id, 'exclude')] })).status).toBe(200);
+    expect(wallSettings(h.db, 'primary').picks.map((p) => p.name)).toEqual(['Not wall']);
+  });
+
+  test('the 20-pick cap counts both servers', async () => {
+    const h = await parentsApp();
+    const two = await h.second();
+    const filler = Array.from({ length: 19 }, (_, i) => pick(`00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, { role: 'exclude', name: `Old ${i}` }));
+    save(h.db, { mode: 'all', picks: filler });
+    expect((await h.call('Alex')).house.picksUsed).toBe(19);
+    expect((await h.put({ server: 's2', mode: 'all', picks: [ask2('album', two.cabin.id, 'exclude')] })).status).toBe(200);
+    expect((await h.call('Alex')).house.picksUsed).toBe(20);
+    const before = JSON.stringify([wallSettings(h.db, 'primary'), wallSettings(h.db, 's2')]);
+    const over = await h.put({ server: 's2', mode: 'all', picks: [ask2('album', two.cabin.id, 'exclude'), ask2('tag', two.trips.id, 'exclude')] });
+    expect(over.status).toBe(400);
+    expect(over.house.message).toBe('Those picks cannot be kept: at most 20 picks.');
+    const overPrimary = await h.put({ mode: 'all', picks: [...filler.map((p) => ask('album', p.id, 'exclude')), ask('album', h.notWall.id, 'exclude')] });
+    expect(overPrimary.status).toBe(400);
+    expect(JSON.stringify([wallSettings(h.db, 'primary'), wallSettings(h.db, 's2')])).toBe(before);
+    // Removing from one server frees a slot for the other.
+    expect((await h.put({ mode: 'all', picks: filler.slice(1).map((p) => ask('album', p.id, 'exclude')) })).status).toBe(200);
+    expect((await h.put({ server: 's2', mode: 'all', picks: [ask2('album', two.cabin.id, 'exclude'), ask2('tag', two.trips.id, 'exclude')] })).status).toBe(200);
+  });
   const HOUSE_IP = '192.0.2.150';
   const ask = (kind: string, id: string, role = 'include') => ({ server: 'primary', kind, role, id });
 
@@ -840,7 +963,7 @@ describe('wall photo sources: the parents\' page', () => {
     const row = h.db.query<{ actor: string; target: string; meta: string }, []>("SELECT * FROM audit_log WHERE action = 'pensieve.wall_sources.set'").get()!;
     expect(row).toMatchObject({ actor: `user:${h.ids.Alex}`, target: 'wall' });
     const meta = JSON.parse(row.meta);
-    expect(meta).toEqual({ mode: 'matching', include: 3, exclude: 1, ids: expect.any(Array) });
+    expect(meta).toEqual({ server: 'primary', mode: 'matching', include: 3, exclude: 1, ids: expect.any(Array) });
     expect(meta.ids.sort()).toEqual([h.wall.id, h.holidays.id, h.notWall.id, PEOPLE.maya.id].sort());
     expect(row.meta).not.toMatch(/Wall|Maya|Holidays/);
     expect(wallSettings(h.db, 'primary')).toEqual({ mode: 'matching', picks: expect.any(Array) });
