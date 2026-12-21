@@ -440,7 +440,11 @@ function forgetHouseCopies(db: DB): void {
 }
 
 function forgetChoices(db: DB): void {
-  if (calendarSources(db).length > 0) forgetHouseCopies(db);
+  const before = calendarSources(db);
+  const house = before.find(({ id }) => id === 'family');
+  if (before.length > 0) forgetHouseCopies(db);
+  // While it is still known which calendar they belong to: the next house calendar may be another one.
+  if (house) moveCountdowns(db, 'family', feedIdFor(house.google_id, new Set(before.map(({ id }) => id))));
   db.query('DELETE FROM calendar_sources').run();
 }
 

@@ -399,6 +399,19 @@ describe('choosing calendars', () => {
     expect(a.db.query('SELECT id, event_id FROM calendar_countdowns').all()).toEqual([{ id: cdId('a'), event_id: away }]);
   });
 
+  test('two calendars with one Google event id keep a countdown each when their roles change over a disconnect', async () => {
+    const { a } = await signedIn();
+    const { local } = wallEvents(a);
+    await ok(choose(a, HOUSE, pick(HOUSE, 'House'), pick(JOINT, 'Ours')));
+    countTo(a, 'a', 'family:shared');
+    countTo(a, 'b', `${sources(a)[1]!.id}:shared`);
+    countTo(a, 'c', `family:${local}`);
+    await ok(ask(a, 'DELETE', '/calendar'));
+    await signIn(a);
+    await ok(choose(a, JOINT, pick(JOINT, 'Ours'), pick(HOUSE, 'House')));
+    expect(counted(a)).toEqual([`${sources(a)[1]!.id}:shared`, 'family:shared', `family:${local}`]);
+  });
+
   test('a calendar chosen again in a restored house has the id its countdowns were saved with', async () => {
     const one = await signedIn();
     await ok(choose(one.a, HOUSE, pick(HOUSE, 'House'), pick(JOINT, 'Ours')));
