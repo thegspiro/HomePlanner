@@ -2,7 +2,7 @@
 
 > Fork of [theNetworkChuck/the-burrow](https://github.com/theNetworkChuck/the-burrow), imported as a snapshot of upstream commit `d7f74fdf396a763a34c1b1fd62ea0b7170e0de0d` (2026-12-03). The upstream README follows unchanged; HomePlanner-specific changes will be documented here as they land.
 >
-> **Start here:** [`docs/DEPLOY.md`](docs/DEPLOY.md) sets up the Unraid server and the Raspberry Pi wall, in order, with the first-run pitfalls. [`docs/CALENDAR-SETUP.md`](docs/CALENDAR-SETUP.md) connects Google Calendar.
+> **Start here:** [`docs/DEPLOY.md`](docs/DEPLOY.md) sets up the Unraid server and the Raspberry Pi wall, in order, with the first-run pitfalls. [`docs/CALENDAR-SETUP.md`](docs/CALENDAR-SETUP.md) connects Google Calendar: give the house its own Google account, share your calendars with it, and sign in on the Connections page.
 >
 > **Your house on the Map:** see [`docs/HOUSE-PACK.md`](docs/HOUSE-PACK.md). Your floorplan lives in the gitignored `local/overlay/` and is baked in only at `docker compose build`.
 >
@@ -118,7 +118,7 @@ The Burrow stores all durable data in a single local SQLite file (`var/burrow.sq
 | Destination | Env Keys | When Called |
 |---|---|---|
 | **None (Default Demo / Standalone Mode)** | *(none, or `BURROW_DEMO_MODE=off`)* | **Zero outbound network requests.** Calendar, Tasks, Groceries, Owlery, Pensieve, Map, Music, and Remembrall run 100% locally. Demo mode is on by default when integrations are unconfigured; setting `BURROW_DEMO_MODE=off` disables all sample demo data immediately. |
-| **Google Calendar API** (`oauth2.googleapis.com`, `www.googleapis.com`) | `HOUSE_CALENDAR_*` | Only when configured to mirror or add events to your Google Calendar. |
+| **Google Calendar API** (`oauth2.googleapis.com`, `www.googleapis.com`) | `HOUSE_CALENDAR_*`, then sign in on the Connections page | Only when configured to mirror or add events to your Google Calendar. |
 | **Home Assistant / Music Assistant** (Local LAN) | `BURROW_HASS_*`, `BURROW_MUSIC_ASSISTANT_*`, `BURROW_MUSIC_SPEAKERS` | Only when configured to sync local smart-home states, weather, or speakers (live Music Assistant playback routes through Home Assistant speaker entities via `BURROW_HASS_URL` + `BURROW_HASS_TOKEN`). |
 | **Immich** (Local LAN) | `BURROW_IMMICH_*` | Only when configured to pull On-This-Day family photos and faces from your local Immich server. |
 | **Optional AI Providers** (`server/ai.ts`: Anthropic, OpenAI, Gemini) | `BURROW_ANTHROPIC_KEY` (`ANTHROPIC_API_KEY`), `BURROW_OPENAI_KEY` (`OPENAI_API_KEY`), `BURROW_GEMINI_KEY` (`GEMINI_API_KEY`) | Only when explicitly configured and an admin triggers Remembrall study-question drafting or card illustration generation. |
