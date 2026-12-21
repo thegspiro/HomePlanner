@@ -472,7 +472,16 @@ export function seedFeeds(db: DB, at: number): void {
 
       // Credentials pulled = the mirror is no longer ours to show.
       if (!config.configured) {
-        db.query('DELETE FROM calendar_events WHERE feed_id = ?').run(config.id);
+        // Except the events The Burrow keeps itself: with no Google account the
+        // wall's adds live only here (`write/add.ts` stamps them `+00:00`), and
+        // this runs at every start, so clearing them would lose them for good.
+        db.query(
+          `DELETE FROM calendar_events
+            WHERE feed_id = ?1
+              AND NOT (feed_id = 'family' AND updated_at LIKE '%+00:00' AND EXISTS (
+                SELECT 1 FROM calendar_wall_events w
+                 WHERE calendar_events.id = 'family:' || w.google_id AND w.state IN ('saved', 'pending')))`,
+        ).run(config.id);
         db.query(
           `UPDATE calendar_feeds
               SET account_email = NULL, last_synced_at = NULL, paused_at = NULL,
