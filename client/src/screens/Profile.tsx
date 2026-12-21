@@ -135,7 +135,7 @@ export function Profile({
         <div className="fc-ground-actions">
           <button className="fc-back" type="button" onClick={() => back('/family', go)}>← back to the family</button>
         </div>
-        <p className="fc-ground-note">Nobody by that name lives in The Burrow.</p>
+        <p className="fc-ground-note">Nobody by that name lives in {houseWords().house.name}.</p>
       </main>
     );
   }

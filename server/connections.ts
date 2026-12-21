@@ -10,6 +10,7 @@
  * It never returns a key, a token or any other value from `.env`: only each variable's name and whether it is set,
  * and an address cut down to its scheme, host and port, so a secret written into a URL cannot show.
  */
+import { houseWords } from './lib/house-words.ts';
 import type { DB } from './db.ts';
 import type { Actor } from './auth.ts';
 import { isCalendarDemo, isMapDemo, isMusicDemo, isPensieveDemo } from './demo/index.ts';
@@ -153,8 +154,8 @@ function calendar(db: DB, at: Date): Connection {
   // Only feeds set in .env: a row left behind after its settings were removed is not a connection any more.
   const shown = viewFeeds(db, at.getTime()).filter((feed) => feedConfig(feed.id, db).configured);
   const wall = wallConfig();
-  // With no Google account the wall saves new events in The Burrow itself, and needs no wall token.
-  const wallFact = { label: 'Wall adds', value: isStandaloneCalendar(db) ? 'Saved in The Burrow'
+  // With no Google account the wall saves new events in the house itself, and needs no wall token.
+  const wallFact = { label: 'Wall adds', value: isStandaloneCalendar(db) ? `Saved in ${houseWords(db).house.name}`
     : !wall.refreshToken ? 'Not set up' : addsAllowed(db) ? `On · ${wall.account ?? 'no account named'}` : 'Off' };
   if (shown.length === 0) return card('calendar', 'off', { facts: [wallFact], vars: calendarVars() });
   const facts = shown.map((feed) => {
@@ -211,7 +212,7 @@ async function probe(deps: ConnectionDeps, server: ImmichServer, at: Date, fresh
 
 const UNREADABLE = 'Key can\'t be read, enter it again.';
 const NO_KEY = 'No key is saved for this server, enter it again.';
-const PAST_CAP = `The Burrow reads up to ${MAX_SERVERS} Immich servers, so this one is not read.`;
+const pastCap = (db: DB) => `${houseWords(db).house.name} reads up to ${MAX_SERVERS} Immich servers, so this one is not read.`;
 
 /**
  * One Immich card per server: the `.env` one first, then the page's. With none at all, the one card of before (demo,
@@ -269,7 +270,7 @@ async function immichCards(db: DB, deps: ConnectionDeps, at: Date, fresh: boolea
     const server = byId.get(r.id);
     const base = { id: r.id, name: r.name, source: 'page' as const };
     if (i >= room) {
-      out.push(Promise.resolve(card('immich', 'problem', { address, facts: [addressFact(address)], problem: PAST_CAP, server: { ...base, problem: null } })));
+      out.push(Promise.resolve(card('immich', 'problem', { address, facts: [addressFact(address)], problem: pastCap(db), server: { ...base, problem: null } })));
       return;
     }
     if (!server) {
@@ -309,7 +310,7 @@ export async function testImmich(db: DB, input: { url: unknown; key?: unknown; s
     if (!server) {
       const row = serverRows(db).find((r) => r.id === id);
       // Inside the cap with no key problem on its row is a key that will not open (a damaged ciphertext).
-      const problem = row?.problem === 'no_key' ? NO_KEY : !row || row.problem === 'unreadable' || registeredIds(db).includes(id) ? UNREADABLE : PAST_CAP;
+      const problem = row?.problem === 'no_key' ? NO_KEY : !row || row.problem === 'unreadable' || registeredIds(db).includes(id) ? UNREADABLE : pastCap(db);
       return { ok: false, problem };
     }
     // Again against the address read with the key: the server may have moved while its key was opened.

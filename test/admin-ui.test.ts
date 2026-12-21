@@ -119,7 +119,7 @@ describe('keeper desk client policy', () => {
       /api\.adminCreatePerson\(\{[\s\S]*personDraft\(adding\)[\s\S]*setSecretFlow\(\{[\s\S]*step: 'revealed'/,
     );
     expect(adminSource).toContain("step: 'revealed'");
-    expect(adminSource).toContain("Once this panel closes, The Burrow cannot show it again.");
+    expect(adminSource).toContain("Once this panel closes, {houseWords().house.name} cannot show it again.");
   });
 
   test('guest types, mutations, Home tolerance, and the admin render gate are wired', () => {

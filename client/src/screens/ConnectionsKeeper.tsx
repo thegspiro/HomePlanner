@@ -16,6 +16,7 @@ import {
   api, isRefusal, type AdminConnection, type AdminConnectionId, type AdminConnections, type AdminImmichSetup, type AdminImmichTest,
 } from '../api.ts';
 import { kept } from '../kept.ts';
+import { words as houseWords } from '../words.ts';
 import './connections-keeper.css';
 
 /** The Keeper's Desk tabs a card can switch to in place. */
@@ -34,8 +35,8 @@ const ICON: Record<AdminConnectionId, ReactNode> = {
   tasks: <><path d="M19 3l-7 9" /><path d="M12 12c-3 0-6 2-7 8 4 0 8-1 10-4z" /></>,
 };
 
-const DEMO = 'Running on built-in demo data, so nothing is lost. To connect, set the variables below in the server\u2019s .env and restart The Burrow.';
-const OFF = 'Not set up. Set the variables below in the server\u2019s .env and restart The Burrow.';
+const demoLine = () => `Running on built-in demo data, so nothing is lost. To connect, set the variables below in the server\u2019s .env and restart ${houseWords().house.name}.`;
+const offLine = () => `Not set up. Set the variables below in the server\u2019s .env and restart ${houseWords().house.name}.`;
 
 const COPY: Record<AdminConnectionId, { name: string; powers: string; links: CardLink[]; how: Partial<Record<AdminConnection['state'], string>> }> = {
   calendar: {
@@ -47,19 +48,19 @@ const COPY: Record<AdminConnectionId, { name: string; powers: string; links: Car
       { label: 'Setup guide', href: `${GUIDE}CALENDAR-SETUP.md` },
     ],
     how: {
-      demo: `${DEMO} The setup guide walks through Google Cloud step by step.`,
+      get demo() { return `${demoLine()} The setup guide walks through Google Cloud step by step.`; },
       off: 'Not connected to Google. The calendar still keeps its own events. The setup guide walks through connecting it.',
       problem: 'Open the Calendar desk to see each feed and reconnect the one that stopped.',
     },
   },
   immich: {
     name: 'Immich photos',
-    powers: 'Pensieve, The Daily Burrow, face rings',
+    get powers() { return `Pensieve, ${houseWords().dailyTitle}, face rings`; },
     links: [{ label: 'Faces', href: '/wall-settings/faces' }, { label: 'Setup guide', href: `${GUIDE}DEPLOY.md` }],
     how: {
-      demo: DEMO,
-      off: OFF,
-      problem: 'Check the address and the API key in the server\u2019s .env (a new read-only key is made in Immich under Account Settings, API Keys), then restart The Burrow.',
+      get demo() { return demoLine(); },
+      get off() { return offLine(); },
+      get problem() { return `Check the address and the API key in the server\u2019s .env (a new read-only key is made in Immich under Account Settings, API Keys), then restart ${houseWords().house.name}.`; },
     },
   },
   'home-assistant': {
@@ -67,8 +68,8 @@ const COPY: Record<AdminConnectionId, { name: string; powers: string; links: Car
     powers: 'The Map, lights, weather, zone mode',
     links: [{ label: 'Map devices', href: '/admin#map', area: 'map', main: true }, { label: 'Setup guide', href: `${GUIDE}DEPLOY.md` }],
     how: {
-      demo: DEMO,
-      off: OFF,
+      get demo() { return demoLine(); },
+      get off() { return offLine(); },
       problem: 'Check that Home Assistant is running and that the long-lived token in BURROW_HASS_TOKEN still exists in your Home Assistant profile.',
     },
   },
@@ -77,8 +78,8 @@ const COPY: Record<AdminConnectionId, { name: string; powers: string; links: Car
     powers: 'Music, speakers, household favourites',
     links: [{ label: 'Music speakers', href: '/admin#music', area: 'music' }, { label: 'Setup guide', href: `${GUIDE}DEPLOY.md` }],
     how: {
-      demo: `${DEMO} Speaker control also needs Home Assistant.`,
-      off: `${OFF} Speaker control also needs Home Assistant.`,
+      get demo() { return `${demoLine()} Speaker control also needs Home Assistant.`; },
+      get off() { return `${offLine()} Speaker control also needs Home Assistant.`; },
       problem: 'Music plays through Home Assistant. Once Home Assistant answers again, music comes back by itself.',
     },
   },

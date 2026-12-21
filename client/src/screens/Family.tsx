@@ -13,6 +13,7 @@ import {
 } from '../api.ts';
 import { kept } from '../kept.ts';
 import { Masthead } from '../ui.tsx';
+import { words as houseWords } from '../words.ts';
 import { owlCornerCopy } from './Owlery.tsx';
 
 const ORDINAL = ['the first', 'the second', 'the third', 'the fourth', 'the fifth', 'the littlest'];
@@ -59,7 +60,7 @@ export function prayersToday(week: PrayerWeek | null, personId: string): number 
 }
 
 export function familyLine(person: FamilyPerson, people: readonly FamilyPerson[]): string {
-  if (person.role === 'admin') return 'keeper of the burrow';
+  if (person.role === 'admin') return `keeper of ${houseWords().house.mid.toLowerCase()}`;
   const rank = people.filter((candidate) => candidate.role === 'member').indexOf(person);
   return ORDINAL[rank] ?? 'one of the kids';
 }

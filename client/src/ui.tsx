@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { words as houseWords } from './words.ts';
 
 /** The four printed corner ornaments. Chrome only — never on a work surface. */
 export function Corners() {
@@ -20,13 +21,12 @@ export function Corners() {
 }
 
 export function Masthead({ title, sub, small }: { title?: ReactNode; sub?: string; small?: boolean }) {
+  const w = houseWords();
   return (
     <div className="masthead">
       <p className="wordmark" style={small ? { fontSize: 15 } : undefined}>
         {title ?? (
-          <>
-            The <span className="drop">Burrow</span>
-          </>
+          w.house.article ? <>{w.house.article} <span className="drop">{w.house.bare}</span></> : <span className="drop">{w.house.name}</span>
         )}
       </p>
       {sub ? <p className="subline">{sub}</p> : null}

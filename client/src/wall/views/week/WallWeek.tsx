@@ -47,6 +47,7 @@ import {
 } from './week.ts';
 import { useWeekState, weekStore } from './state.ts';
 import './wall-week.css';
+import { words as houseWords } from '../../../words.ts';
 
 export const READY: boolean = true;
 
@@ -461,7 +462,7 @@ export function WallWeek({ panel, now, visible }: WallWeekProps) {
           <div>
             <h2>{model.cover.title}</h2>
             <p>{model.cover.since ? <>The wall last read it at <b>{model.cover.since}</b> and keeps trying. </> : null}<b>{model.cover.body.split('. ')[0]}.</b>{model.cover.body.includes('. ') ? ` ${model.cover.body.split('. ').slice(1).join('. ')}` : ''}</p>
-            {(weather?.forecast?.length || dinner?.length) ? <div className="wall-week-still">Dinner and the weather are the Burrow&rsquo;s own, so they still show above.</div> : null}
+            {(weather?.forecast?.length || dinner?.length) ? <div className="wall-week-still">Dinner and the weather are {houseWords().house.mid}&rsquo;s own, so they still show above.</div> : null}
           </div>
         </div>
       ) : null}

@@ -33,6 +33,7 @@ import { MODULES } from './modules/index.ts';
 import { dayKey } from './modules/scriptorium/day.ts';
 import { effort } from './modules/scriptorium/stats.ts';
 import { houseSettings, houseSettingsPatch, setHouseSettings } from './house-settings.ts';
+import { houseWords } from './lib/house-words.ts';
 import { DEFAULT_PRINT_TIME, DEFAULT_SECTIONS, enqueue, pendingJobs, printPeople, printPerson, printPersonPatch, setPrintPerson } from './printer/store.ts';
 import { dailySheet, gatherSheet } from './printer/sheet.ts';
 import { receiptText } from './printer/receipt.ts';
@@ -265,7 +266,7 @@ function entityWords(target: string | null): string {
   return `${name || 'house'} ${kind === 'light' ? 'light' : 'device'}`;
 }
 
-function auditWords(action: string, target: string | null): string {
+function auditWords(action: string, target: string | null, houseName: string): string {
   if (action === 'map.toggle') return `toggled the ${entityWords(target)}`;
   if (action === 'map.media') return `used the ${entityWords(target)}`;
   if (action === 'session.login') return 'signed in';
@@ -274,7 +275,7 @@ function auditWords(action: string, target: string | null): string {
   if (action.startsWith('owlery.')) return 'tended The Owlery';
   if (action.startsWith('ai.') || action.includes('illuminator')) return 'made an illustration';
   if (action.startsWith('admin.')) return "changed something at the Keeper's Desk";
-  return 'changed something in The Burrow';
+  return `changed something in ${houseName}`;
 }
 
 /** A merged feed with no raw audit metadata. */
@@ -290,6 +291,7 @@ export function activityLog(
   }
 
   const items: ActivityLogItem[] = [];
+  const houseName = houseWords(db).house.name;
   const reviews = db
     // guests: Keeper-only route: administrative records and identity management
     .query<
@@ -361,7 +363,7 @@ export function activityLog(
         name: row.name,
         glyph: row.glyph,
         feature: row.action.startsWith('map.') ? 'map' as const : 'other' as const,
-        what: auditWords(row.action, row.target),
+        what: auditWords(row.action, row.target, houseName),
       })),
   );
 
@@ -444,10 +446,11 @@ function filteredAudit(db: DB, url: URL): AuditRow[] {
     .all(...params);
 }
 
-function scopeOptions() {
+function scopeOptions(db: DB) {
+  const houseName = houseWords(db).house.name;
   const labels = new Map<string, string>([
-    ['core:read', 'The Burrow (core) — read'],
-    ['core:write', 'The Burrow (core) — write'],
+    ['core:read', `${houseName} (core) — read`],
+    ['core:write', `${houseName} (core) — write`],
   ]);
   for (const module of MODULES) {
     labels.set(`${module.id}:read`, `${module.title} — read`);
@@ -597,7 +600,7 @@ export async function handleAdmin(
     const sent = await body<unknown>();
     if (!plainObject(sent) || !exactKeys(sent, ['name', 'url', 'key'])) throw badRequest('send name, url and key');
     if (!secretsReady()) throw badRequest(SECRET_KEY_NEEDED);
-    if (!immichSetup(db).canAdd) throw badRequest(`The Burrow reads up to ${MAX_SERVERS} Immich servers.`);
+    if (!immichSetup(db).canAdd) throw badRequest(`${houseWords(db).house.name} reads up to ${MAX_SERVERS} Immich servers.`);
     const id = await addServer(db, { name: sent.name as string, url: sent.url as string, key: sent.key as string }, user.id);
     const added = serverRows(db).find((r) => r.id === id)!;
     audit(db, actor, 'pensieve.server.add', id, { id, name: added.name, host: hostOf(added.url) });
@@ -830,10 +833,10 @@ export async function handleAdmin(
 
       const currentTarget = personOrThrow(db, impersonateRoute.userId!);
       if (currentTarget.role === 'admin') {
-        throw forbidden('you can only see the Burrow as a member or a guest');
+        throw forbidden(`you can only see ${houseWords(db).house.mid} as a member or a guest`);
       }
       if (currentTarget.disabled_at) {
-        throw badRequest('that person cannot use the Burrow right now');
+        throw badRequest(`that person cannot use ${houseWords(db).house.mid} right now`);
       }
 
       const changed = db
@@ -898,7 +901,7 @@ export async function handleAdmin(
   }
 
   if (sub === '/scopes' && req.method === 'GET') {
-    return scopeOptions();
+    return scopeOptions(db);
   }
 
   throw notFound('no such admin route');
