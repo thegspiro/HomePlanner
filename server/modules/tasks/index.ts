@@ -22,6 +22,7 @@ import { koinBoardOf, koinStory } from './koin-wall.ts';
 import { askForItem, parentAsks, wallShop } from './koin-shop.ts';
 import { earnsKoin } from './koin-pay.ts';
 import { inNets } from '../../lib/nets.ts';
+import { kidsOff, takesPart } from '../../lib/kids.ts';
 import { saveZoneSettings, startZoneClock, zoneAfterMark, zoneBriefly, zoneCaller, zoneControl, zoneGirlOpen, zoneNow, zoneSettings, zoneUnlock, zoneView, type ZoneAction, type ZoneCaller, type ZoneControlResponse, type ZoneGirlOpen } from './zone.ts';
 const ZONE_ACTIONS: readonly ZoneAction[] = ['start', 'stop', 'restart', 'extend'];
 
@@ -65,8 +66,8 @@ function shopCount(db: DB, user: string): { shop_can_get?: number } {
 function todayPayload(db: DB, user: string, at = Date.now()) { const day = dayOf(at); return { day, current_part: currentPart(at), user_id: user, read_aloud: readAloud(db, user), items: listFor(db, user, day, at) }; }
 function keeperPayload(ctx: Ctx) {
   const keeper = parent(ctx);
-  // A household with no children (every person an admin) opens the Keeper's own list, not a child's that isn't there.
-  const people = namePeople(ctx.db, family(ctx.db), keeper), user = person(ctx.db, ctx.url.searchParams.get('user') || people.find(p => p.role === 'member')?.id || keeper);
+  // A household with no children (every person an admin, or the kids switch off) opens the Keeper's own list, not a child's.
+  const people = namePeople(ctx.db, family(ctx.db), keeper), user = person(ctx.db, ctx.url.searchParams.get('user') || (kidsOff(ctx.db) ? null : people.find(p => p.role === 'member')?.id) || keeper);
   const today = todayKey();
   return { people: people.map(({ id, name, glyph }) => ({ id, name, glyph })), user_id: user, today: todayPayload(ctx.db, user), week: Array.from({ length: 7 }, (_, i) => { const day = shiftDay(today, i); return { day, items: listFor(ctx.db, user, day) }; }), tasks: tasksIn(ctx.db).map(publicTask), read_aloud: readAloud(ctx.db, user), pin_set: !!ctx.db.query('SELECT 1 FROM tasks_pins WHERE user_id=?').get(user) };
 }
@@ -77,9 +78,10 @@ function familyPayload(ctx: Ctx) {
     id, name, glyph, role, items: listFor(ctx.db, id, day, at),
   }));
   // Children always have a card; a grown-up only when something is on their list today. A household with no
-  // children lists every grown-up, so there is always a name to tap (and, behind it, "Add a task").
+  // children lists every grown-up, so there is always a name to tap (and, behind it, "Add a task"). With the
+  // kids switch off everyone has a card, in family order.
   const noChildren = !all.some(p => p.role === 'member');
-  const listed = [...all.filter(p => p.role === 'member'), ...all.filter(p => p.role !== 'member' && (noChildren || p.items.length > 0))];
+  const listed = kidsOff(ctx.db) ? all : [...all.filter(p => p.role === 'member'), ...all.filter(p => p.role !== 'member' && (noChildren || p.items.length > 0))];
   return { day, current_part: currentPart(at), lists: listed.map(({ id, name, glyph, items }) => {
     type Item = typeof items[number];
     const isZone = (item: Item) => / zone$/i.test(item.name);
@@ -339,7 +341,7 @@ const routes: BurrowModule['routes'] = [
     } },
 ];
 // Each list carries her Burrow Koin for the home board (koin-wall.ts): her balance and her newest row only when it is an earn.
-function board(db: DB, at = Date.now()) { const day = dayOf(at); return { day, current_part: currentPart(at), lists: namePeople(db, family(db), null).filter(p => p.role === 'member').map(({ id, name, glyph }) => ({ id, name, glyph, items: listFor(db, id, day, at, true), koin: koinBoardOf(db, id) })) }; }
+function board(db: DB, at = Date.now()) { const day = dayOf(at), onBoard = takesPart(db); return { day, current_part: currentPart(at), lists: namePeople(db, family(db), null).filter(onBoard).map(({ id, name, glyph }) => ({ id, name, glyph, items: listFor(db, id, day, at, true), koin: koinBoardOf(db, id) })) }; }
 async function panelApi(ctx: PanelApiCtx): Promise<Response | null> {
   if (ctx.method === 'GET' && ctx.subPath === '/today')
     return json(board(ctx.db));
