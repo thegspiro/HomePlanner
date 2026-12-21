@@ -8,6 +8,7 @@ import './map-batch.css';
 import './owlery-canvas.css';
 import './family-shell.css';
 import './burrow-dropdown.css';
+import './shire.css';
 import { words as houseWords } from './words.ts';
 
 // The theme is the server's: `index.html` arrives with the house season stamped

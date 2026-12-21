@@ -1,0 +1,96 @@
+/* THE SHIRE: the Middle-earth look's ornament and lettering.
+   Every rule is behind [data-theme^="shire-"], so no other theme can pick one
+   up. It paints hills, flowers and round doors and changes the heading face; it
+   moves no card and no touch target. Colours and artwork are --shire-* tokens
+   in design/tokens.css, one set for each season. */
+
+/* Served by the house itself: the app has to work with the internet unplugged. */
+@font-face {
+  font-family: Fondamento;
+  src: url('/shire/fondamento.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* ---------------- phone and desk ---------------- */
+
+/* The hills across the top of the page, and the Party Tree standing on them at
+   the right. On a phone it stands small and far off, under the greeting's line,
+   because the greeting and the page titles take the width. */
+:root[data-theme^="shire-"] .weave {
+  background-image: var(--shire-art-tree), var(--shire-art-top);
+  background-repeat: no-repeat;
+  background-position: right 4px top 94px, 58.3% 0;
+  background-size: 71px 52px, max(1920px, 100%) 190px;
+}
+
+@media (min-width: 1100px) {
+  :root[data-theme^="shire-"] .weave {
+    background-image: var(--shire-art-tree), var(--shire-art-top), var(--shire-art-foot);
+    background-position: right 60px top 20px, 19% 0, 19% 100%;
+    background-size: 180px 132px, max(1920px, 100%) 190px, max(1920px, 100%) auto;
+  }
+}
+
+/* A dark edge under the words that lie on the picture, so they read wherever a
+   long name, title or date reaches the tree. */
+:root[data-theme^="shire-"] :is(.home-hello, .home-date, .masthead :is(h1, .wordmark, .subline), .wall-date, .wall-wx) {
+  text-shadow: 0 0 2px var(--bg-2), 0 0 3px var(--bg-2), 0 0 6px var(--bg-2), 0 0 10px var(--bg-2);
+}
+
+:root[data-theme^="shire-"] :is(.home-hello, .home-wordmark, .wordmark, .zm-title, .home-next-title, .page-title, .masthead h1) {
+  font-family: var(--shire-font);
+}
+
+/* ---------------- the kitchen wall ---------------- */
+
+:root[data-theme^="shire-"] .app.panel.wall {
+  background-image: var(--shire-art-view);
+  background-repeat: no-repeat;
+  background-position: 0 0;
+  background-size: 1920px 1080px;
+}
+:root[data-theme^="shire-"] .app.panel.wall[data-wall-view="home"] { background-image: var(--shire-art-wall); }
+
+/* The vines on the cards' corners. No z-index: they paint over the board's own
+   cards and under everything the stage lays over it (Pat, the timers, a photo). */
+:root[data-theme^="shire-"] .wall-home::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: var(--shire-art-vines);
+  background-size: 1920px 1080px;
+}
+
+:root[data-theme^="shire-"] .wall :is(.wall-word, .wall-label, .wall-door-words b, .wall-pat-door-words b, .wall-ts-button > b, .wall-note-slip-label, .wall-view-name h1) {
+  font-family: var(--shire-font);
+}
+:root[data-theme^="shire-"] .wall :is(.wall-word small, .wall-label em) { font-family: var(--wall-serif); }
+
+/* The width the name takes in the everyday look, so the header's row keeps its room. */
+:root[data-theme^="shire-"] .wall .wall-word { width: 481px; font-size: 56px; line-height: .95; letter-spacing: .16em; }
+:root[data-theme^="shire-"] .wall .wall-label { font-size: 26px; line-height: 26px; letter-spacing: .16em; }
+:root[data-theme^="shire-"] .wall .wall-view-name h1 { letter-spacing: .1em; }
+
+:root[data-theme^="shire-"] .wall .wall-card { border-radius: 20px; }
+:root[data-theme^="shire-"] .wall .wall-card::before { border-radius: 12px; }
+:root[data-theme^="shire-"] .wall .wall-photo { border-radius: 8px; }
+
+/* The dock's doors, each with a round door for its picture. */
+:root[data-theme^="shire-"] .wall :is(.wall-door, .wall-pat-button) { border-radius: 26px; }
+:root[data-theme^="shire-"] .wall .wall-door {
+  background-image: linear-gradient(180deg, var(--shire-door-1), var(--shire-door-2) 60%, var(--shire-door-3));
+}
+:root[data-theme^="shire-"] .wall .wall-door svg {
+  border-radius: 50%;
+  stroke: var(--shire-knob);
+  background-color: var(--shire-disc);
+  box-shadow: 0 0 0 11px var(--shire-disc), 0 0 0 14px var(--shire-ring-1), 0 0 0 20px var(--shire-ring-2), 0 0 0 22px var(--shire-ring-3);
+}
+:root[data-theme^="shire-"] .wall .wall-door[data-wall-door="day"] { --shire-disc: var(--shire-disc-day); }
+:root[data-theme^="shire-"] .wall .wall-door[data-wall-door="family"] { --shire-disc: var(--shire-disc-family); }
+:root[data-theme^="shire-"] .wall .wall-door[data-wall-door="house"] { --shire-disc: var(--shire-disc-house); }
+:root[data-theme^="shire-"] .wall .wall-door-words { padding-left: 8px; }
+:root[data-theme^="shire-"] .wall :is(.wall-door-words b, .wall-pat-door-words b) { font-size: 40px; line-height: 41px; letter-spacing: .04em; }

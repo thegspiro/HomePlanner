@@ -1937,7 +1937,7 @@ export function AgentTokenBindingDisplay({ token }: { token: AgentToken }) {
 /** House-wide settings (core migration 013): the site-wide theme. */
 const THEME_CHOICES: { id: HouseSettings['theme']; label: string }[] = [
   { id: 'wizarding', label: 'Wizarding (the original)' },
-  { id: 'middle-earth', label: 'Middle-earth' },
+  { id: 'middle-earth', label: 'Middle-earth (the Shire, changing with the seasons)' },
 ];
 
 function HouseArea() {
@@ -1974,8 +1974,8 @@ function HouseArea() {
     <section>
       <h2>House · theme</h2>
       <p>
-        The theme sets the house&apos;s default name, front page title and coin name. Names you set in
-        the household roster stay as they are.
+        The theme sets the look of every screen, and the house&apos;s default name, front page title and
+        coin name. Names you set in the household roster stay as they are. The kitchen wall follows within a minute.
       </p>
       {notice ? <p role="status">{notice}</p> : null}
       {house ? (

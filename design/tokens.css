@@ -652,6 +652,488 @@
   --xmas-keyline:     rgba(246,201,90,.9);
 }
 
+/* ================================================================
+   THE SHIRE: the Middle-earth look (shared/christmas.ts dressSeason).
+   Six blocks, one for each season the house day can name, worn when the
+   house theme is Middle-earth. Each carries BASE's tokens and the --shire-*
+   ones; client/src/shire.css is the only file that reads --shire-*.
+   ================================================================ */
+
+/* ---------------- THE SHIRE · Spring: blossom on fresh green, plum buttons ---------------- */
+:root[data-theme="shire-spring"] {
+  /* ground */
+  --bg: #2b5236;
+  --bg-2: #1f3f29;
+
+  /* card surfaces */
+  --surface: #fbf3dc;
+  --surface-2: #f2e6c4;
+  --surface-3: #e5d5a8;
+
+  /* rules and keylines */
+  --line: #dcb24a;
+  --line-soft: #d8c48c;
+
+  /* ink ON A CARD */
+  --ink: #2b2115;
+  --ink-2: #5d4b30;
+  --ink-3: #7d6a48;
+
+  /* ink ON THE GROUND */
+  --on-bg: #fdf6e0;
+  --on-bg-2: #efe2b8;
+  --on-bg-3: #cbc08a;
+  --on-accent: #ffd873;
+  --on-ok: #c4ebae;
+
+  /* accents */
+  --accent: #8f2f58;
+  --accent-ink: #87294f;
+  --accent-2: #2b6330;
+  --gold: #b98a24;
+  --gold-ink: #6d4c10;
+  --disabled-bg: #e5d5a8;
+  --disabled-ink: #5d4b30;
+  --disabled-line: #6d4c10;
+
+  /* The Calendar: family from --accent-2 / --on-ok, work from --accent-ink / --on-accent. */
+  --cal-family: #2b6330;
+  --cal-work: #87294f;
+  --cal-today: #87294f;
+  --on-cal-family: #c4ebae;
+  --on-cal-work: #ffd873;
+  --on-cal-today: #ffd873;
+
+  /* light and shade */
+  --glow: rgba(217,169,58,.22);
+  --glow-2: rgba(47,107,52,.18);
+  --backdrop: rgba(43,82,54,.8);
+  --shadow: 5px 5px 0 rgba(14,28,18,.45);
+  --shadow-sm: 2px 2px 0 rgba(14,28,18,.45);
+
+  /* the house map */
+  --candle: #f6c84f;
+  --candle-halo: rgba(246,200,79,.28);
+  --wash: rgba(246,200,79,.16);
+  --parch-stain: rgba(125,106,72,.08);
+
+  /* the wall's foil and Pat's door */
+  --wall-foil: #fff6c8;
+  --pat-door-1: #8f4a6a;
+  --pat-door-2: #5e2c45;
+  --pat-door-line: #ffd873;
+  --pat-wash: rgba(246,200,79,.25);
+
+  /* the Shire's own */
+  --shire-door-1: #3b6536;
+  --shire-door-2: #2f5632;
+  --shire-door-3: #254729;
+  --shire-art-wall: url('/shire/wall-spring.svg');
+  --shire-art-vines: url('/shire/vines-spring.svg');
+  --shire-art-view: url('/shire/view-spring.svg');
+  --shire-art-top: url('/shire/top-spring.svg');
+  --shire-art-tree: url('/shire/tree-spring.svg');
+  --shire-art-foot: url('/shire/foot-spring.svg');
+}
+
+/* ---------------- THE SHIRE · Summer: the Party Tree over green hills, round green doors ---------------- */
+:root[data-theme="shire-summer"] {
+  /* ground */
+  --bg: #24452c;
+  --bg-2: #1a3421;
+
+  /* card surfaces */
+  --surface: #fbf3dc;
+  --surface-2: #f2e6c4;
+  --surface-3: #e5d5a8;
+
+  /* rules and keylines */
+  --line: #d9a93a;
+  --line-soft: #d8c48c;
+
+  /* ink ON A CARD */
+  --ink: #2b2115;
+  --ink-2: #5d4b30;
+  --ink-3: #7d6a48;
+
+  /* ink ON THE GROUND */
+  --on-bg: #fdf6e0;
+  --on-bg-2: #e9d9a6;
+  --on-bg-3: #c3b880;
+  --on-accent: #f6c84f;
+  --on-ok: #b5df9c;
+
+  /* accents */
+  --accent: #2f6b34;
+  --accent-ink: #28592c;
+  --accent-2: #8a3f1d;
+  --gold: #b98a24;
+  --gold-ink: #6d4c10;
+  --disabled-bg: #e5d5a8;
+  --disabled-ink: #5d4b30;
+  --disabled-line: #6d4c10;
+
+  /* The Calendar: family from --accent-2 / --on-ok, work from --accent-ink / --on-accent. */
+  --cal-family: #28592c;
+  --cal-work: #8a3f1d;
+  --cal-today: #8a3f1d;
+  --on-cal-family: #b5df9c;
+  --on-cal-work: #f6c84f;
+  --on-cal-today: #f6c84f;
+
+  /* light and shade */
+  --glow: rgba(217,169,58,.22);
+  --glow-2: rgba(47,107,52,.18);
+  --backdrop: rgba(36,69,44,.8);
+  --shadow: 5px 5px 0 rgba(14,28,18,.45);
+  --shadow-sm: 2px 2px 0 rgba(14,28,18,.45);
+
+  /* the house map */
+  --candle: #f6c84f;
+  --candle-halo: rgba(246,200,79,.28);
+  --wash: rgba(246,200,79,.16);
+  --parch-stain: rgba(125,106,72,.08);
+
+  /* the wall's foil and Pat's door */
+  --wall-foil: #fff0b4;
+  --pat-door-1: #7a3d1b;
+  --pat-door-2: #532610;
+  --pat-door-line: #f6c84f;
+  --pat-wash: rgba(246,200,79,.25);
+
+  /* the Shire's own */
+  --shire-door-1: #386430;
+  --shire-door-2: #274b29;
+  --shire-door-3: #1d3a22;
+  --shire-art-wall: url('/shire/wall-summer.svg');
+  --shire-art-vines: url('/shire/vines-summer.svg');
+  --shire-art-view: url('/shire/view-summer.svg');
+  --shire-art-top: url('/shire/top-summer.svg');
+  --shire-art-tree: url('/shire/tree-summer.svg');
+  --shire-art-foot: url('/shire/foot-summer.svg');
+}
+
+/* ---------------- THE SHIRE · Fall: harvest brown, turned leaves and pumpkins ---------------- */
+:root[data-theme="shire-fall"] {
+  /* ground */
+  --bg: #452b14;
+  --bg-2: #33200e;
+
+  /* card surfaces */
+  --surface: #fbf3dc;
+  --surface-2: #f2e6c4;
+  --surface-3: #e5d5a8;
+
+  /* rules and keylines */
+  --line: #d99433;
+  --line-soft: #d8c48c;
+
+  /* ink ON A CARD */
+  --ink: #2b2115;
+  --ink-2: #5d4b30;
+  --ink-3: #7d6a48;
+
+  /* ink ON THE GROUND */
+  --on-bg: #fdf6e0;
+  --on-bg-2: #efd3a0;
+  --on-bg-3: #c3b880;
+  --on-accent: #ffc260;
+  --on-ok: #d2dc94;
+
+  /* accents */
+  --accent: #9a3f12;
+  --accent-ink: #8c380f;
+  --accent-2: #4d5a1f;
+  --gold: #b98a24;
+  --gold-ink: #6d4c10;
+  --disabled-bg: #e5d5a8;
+  --disabled-ink: #5d4b30;
+  --disabled-line: #6d4c10;
+
+  /* The Calendar: family from --accent-2 / --on-ok, work from --accent-ink / --on-accent. */
+  --cal-family: #4d5a1f;
+  --cal-work: #8c380f;
+  --cal-today: #8c380f;
+  --on-cal-family: #d2dc94;
+  --on-cal-work: #ffc260;
+  --on-cal-today: #ffc260;
+
+  /* light and shade */
+  --glow: rgba(217,169,58,.22);
+  --glow-2: rgba(47,107,52,.18);
+  --backdrop: rgba(69,43,20,.8);
+  --shadow: 5px 5px 0 rgba(14,28,18,.45);
+  --shadow-sm: 2px 2px 0 rgba(14,28,18,.45);
+
+  /* the house map */
+  --candle: #f6c84f;
+  --candle-halo: rgba(246,200,79,.28);
+  --wash: rgba(246,200,79,.16);
+  --parch-stain: rgba(125,106,72,.08);
+
+  /* the wall's foil and Pat's door */
+  --wall-foil: #ffe9b0;
+  --pat-door-1: #6d5a1e;
+  --pat-door-2: #463a12;
+  --pat-door-line: #ffc260;
+  --pat-wash: rgba(246,200,79,.25);
+
+  /* the Shire's own */
+  --shire-door-1: #7a4a20;
+  --shire-door-2: #573415;
+  --shire-door-3: #3d240f;
+  --shire-art-wall: url('/shire/wall-fall.svg');
+  --shire-art-vines: url('/shire/vines-fall.svg');
+  --shire-art-view: url('/shire/view-fall.svg');
+  --shire-art-top: url('/shire/top-fall.svg');
+  --shire-art-tree: url('/shire/tree-fall.svg');
+  --shire-art-foot: url('/shire/foot-fall.svg');
+}
+
+/* ---------------- THE SHIRE · Winter: blue dusk and snow on the hills ---------------- */
+:root[data-theme="shire-winter"] {
+  /* ground */
+  --bg: #26405a;
+  --bg-2: #1b3046;
+
+  /* card surfaces */
+  --surface: #f8f6ef;
+  --surface-2: #e9eaea;
+  --surface-3: #d3dade;
+
+  /* rules and keylines */
+  --line: #c9d6e2;
+  --line-soft: #b9c6d0;
+
+  /* ink ON A CARD */
+  --ink: #2b2115;
+  --ink-2: #5d4b30;
+  --ink-3: #7d6a48;
+
+  /* ink ON THE GROUND */
+  --on-bg: #fbfcfd;
+  --on-bg-2: #d6e2ec;
+  --on-bg-3: #c3b880;
+  --on-accent: #ffd98a;
+  --on-ok: #b5e4d0;
+
+  /* accents */
+  --accent: #2a5f86;
+  --accent-ink: #24557a;
+  --accent-2: #2f6650;
+  --gold: #b98a24;
+  --gold-ink: #6d4c10;
+  --disabled-bg: #e5d5a8;
+  --disabled-ink: #5d4b30;
+  --disabled-line: #6d4c10;
+
+  /* The Calendar: family from --accent-2 / --on-ok, work from --accent-ink / --on-accent. */
+  --cal-family: #2f6650;
+  --cal-work: #24557a;
+  --cal-today: #24557a;
+  --on-cal-family: #b5e4d0;
+  --on-cal-work: #ffd98a;
+  --on-cal-today: #ffd98a;
+
+  /* light and shade */
+  --glow: rgba(217,169,58,.22);
+  --glow-2: rgba(47,107,52,.18);
+  --backdrop: rgba(38,64,90,.8);
+  --shadow: 5px 5px 0 rgba(14,28,18,.45);
+  --shadow-sm: 2px 2px 0 rgba(14,28,18,.45);
+
+  /* the house map */
+  --candle: #f6c84f;
+  --candle-halo: rgba(246,200,79,.28);
+  --wash: rgba(246,200,79,.16);
+  --parch-stain: rgba(125,106,72,.08);
+
+  /* the wall's foil and Pat's door */
+  --wall-foil: #ffffff;
+  --pat-door-1: #7a2c2a;
+  --pat-door-2: #4f1b1c;
+  --pat-door-line: #ffd98a;
+  --pat-wash: rgba(246,200,79,.25);
+
+  /* the Shire's own */
+  --shire-door-1: #3a5a78;
+  --shire-door-2: #2a4560;
+  --shire-door-3: #1e344a;
+  --shire-art-wall: url('/shire/wall-winter.svg');
+  --shire-art-vines: url('/shire/vines-winter.svg');
+  --shire-art-view: url('/shire/view-winter.svg');
+  --shire-art-top: url('/shire/top-winter.svg');
+  --shire-art-tree: url('/shire/tree-winter.svg');
+  --shire-art-foot: url('/shire/foot-winter.svg');
+}
+
+/* ---------------- THE SHIRE · Halloween: violet night, a big moon and lit pumpkins ---------------- */
+:root[data-theme="shire-halloween"] {
+  /* ground */
+  --bg: #291833;
+  --bg-2: #1d1026;
+
+  /* card surfaces */
+  --surface: #fbf3dc;
+  --surface-2: #f2e6c4;
+  --surface-3: #e5d5a8;
+
+  /* rules and keylines */
+  --line: #e08a2c;
+  --line-soft: #d8c48c;
+
+  /* ink ON A CARD */
+  --ink: #2b2115;
+  --ink-2: #5d4b30;
+  --ink-3: #7d6a48;
+
+  /* ink ON THE GROUND */
+  --on-bg: #fdf6e0;
+  --on-bg-2: #ecc894;
+  --on-bg-3: #c3b880;
+  --on-accent: #ffad4a;
+  --on-ok: #bfe09c;
+
+  /* accents */
+  --accent: #a8420f;
+  --accent-ink: #93390c;
+  --accent-2: #5a3470;
+  --gold: #b98a24;
+  --gold-ink: #6d4c10;
+  --disabled-bg: #e5d5a8;
+  --disabled-ink: #5d4b30;
+  --disabled-line: #6d4c10;
+
+  /* The Calendar: family from --accent-2 / --on-ok, work from --accent-ink / --on-accent. */
+  --cal-family: #5a3470;
+  --cal-work: #93390c;
+  --cal-today: #93390c;
+  --on-cal-family: #bfe09c;
+  --on-cal-work: #ffad4a;
+  --on-cal-today: #ffad4a;
+
+  /* light and shade */
+  --glow: rgba(217,169,58,.22);
+  --glow-2: rgba(47,107,52,.18);
+  --backdrop: rgba(41,24,51,.8);
+  --shadow: 5px 5px 0 rgba(14,28,18,.45);
+  --shadow-sm: 2px 2px 0 rgba(14,28,18,.45);
+
+  /* the house map */
+  --candle: #f6c84f;
+  --candle-halo: rgba(246,200,79,.28);
+  --wash: rgba(246,200,79,.16);
+  --parch-stain: rgba(125,106,72,.08);
+
+  /* the wall's foil and Pat's door */
+  --wall-foil: #ffe0a0;
+  --pat-door-1: #8a380b;
+  --pat-door-2: #5a2407;
+  --pat-door-line: #ffad4a;
+  --pat-wash: rgba(246,200,79,.25);
+
+  /* the Shire's own */
+  --shire-door-1: #4c2f5c;
+  --shire-door-2: #372145;
+  --shire-door-3: #26162f;
+  --shire-art-wall: url('/shire/wall-halloween.svg');
+  --shire-art-vines: url('/shire/vines-halloween.svg');
+  --shire-art-view: url('/shire/view-halloween.svg');
+  --shire-art-top: url('/shire/top-halloween.svg');
+  --shire-art-tree: url('/shire/tree-halloween.svg');
+  --shire-art-foot: url('/shire/foot-halloween.svg');
+}
+
+/* ---------------- THE SHIRE · Christmas: pine and snow, the tree lit on the hill ---------------- */
+:root[data-theme="shire-christmas"] {
+  /* ground */
+  --bg: #1a3a2c;
+  --bg-2: #122a1f;
+
+  /* card surfaces */
+  --surface: #fbf3dc;
+  --surface-2: #f2e6c4;
+  --surface-3: #e5d5a8;
+
+  /* rules and keylines */
+  --line: #e2ba4e;
+  --line-soft: #d8c48c;
+
+  /* ink ON A CARD */
+  --ink: #2b2115;
+  --ink-2: #5d4b30;
+  --ink-3: #7d6a48;
+
+  /* ink ON THE GROUND */
+  --on-bg: #fdf6e0;
+  --on-bg-2: #efe0b8;
+  --on-bg-3: #c3b880;
+  --on-accent: #ffd26a;
+  --on-ok: #b8e6bc;
+
+  /* accents */
+  --accent: #ad2426;
+  --accent-ink: #9c2022;
+  --accent-2: #245c42;
+  --gold: #b98a24;
+  --gold-ink: #6d4c10;
+  --disabled-bg: #e5d5a8;
+  --disabled-ink: #5d4b30;
+  --disabled-line: #6d4c10;
+
+  /* The Calendar: family from --accent-2 / --on-ok, work from --accent-ink / --on-accent. */
+  --cal-family: #245c42;
+  --cal-work: #9c2022;
+  --cal-today: #9c2022;
+  --on-cal-family: #b8e6bc;
+  --on-cal-work: #ffd26a;
+  --on-cal-today: #ffd26a;
+
+  /* light and shade */
+  --glow: rgba(217,169,58,.22);
+  --glow-2: rgba(47,107,52,.18);
+  --backdrop: rgba(26,58,44,.8);
+  --shadow: 5px 5px 0 rgba(14,28,18,.45);
+  --shadow-sm: 2px 2px 0 rgba(14,28,18,.45);
+
+  /* the house map */
+  --candle: #f6c84f;
+  --candle-halo: rgba(246,200,79,.28);
+  --wash: rgba(246,200,79,.16);
+  --parch-stain: rgba(125,106,72,.08);
+
+  /* the wall's foil and Pat's door */
+  --wall-foil: #fff3c4;
+  --pat-door-1: #9a2224;
+  --pat-door-2: #641315;
+  --pat-door-line: #ffd26a;
+  --pat-wash: rgba(246,200,79,.25);
+
+  /* the Shire's own */
+  --shire-door-1: #285a42;
+  --shire-door-2: #1c4331;
+  --shire-door-3: #133024;
+  --shire-art-wall: url('/shire/wall-christmas.svg');
+  --shire-art-vines: url('/shire/vines-christmas.svg');
+  --shire-art-view: url('/shire/view-christmas.svg');
+  --shire-art-top: url('/shire/top-christmas.svg');
+  --shire-art-tree: url('/shire/tree-christmas.svg');
+  --shire-art-foot: url('/shire/foot-christmas.svg');
+}
+
+/* The Shire's round doors and note paper: the same in all six seasons. */
+:root[data-theme^="shire-"] {
+  --shire-font: Fondamento, var(--display);
+  --shire-knob: #fff6da;
+  --shire-disc: #2f7a3a;
+  --shire-disc-day: #1f6a72;
+  --shire-disc-family: #a3341f;
+  --shire-disc-house: #2f7a3a;
+  --shire-ring-1: #f0c24b;
+  --shire-ring-2: #6b4526;
+  --shire-ring-3: #3a2413;
+}
+
 /* ============================================================
    CONTRACT FOR PHASE 1
 

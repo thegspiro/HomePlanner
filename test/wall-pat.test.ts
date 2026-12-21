@@ -1521,13 +1521,21 @@ describe('review read 2: once the feed has ended a turn, nothing in its closing 
 });
 
 describe('review read 2, disproved: her answer is fitted in the face it is drawn in, because the wall loads no font', () => {
-  test('fonts: no stylesheet, page or script of the client declares or adds a web font, so every face the wall draws in is installed and there from the first layout', () => {
+  test('fonts: the one web font is the Shire headings\' (shire.css), and it never reaches her answer, so every face her answer draws in is installed and there from the first layout', () => {
     const client = sourcesUnder('client/src');
     expect(client.length).toBeGreaterThan(100);
     for (const { path, text } of client) {
-      expect(text, path).not.toContain('@font-face');
+      if (!path.endsWith('client/src/shire.css')) expect(text, path).not.toContain('@font-face');
       expect(text, path).not.toContain('new FontFace');
     }
+    // The Shire's headings are fixed words. The rules that wear its face name none of Pat's layer, only the name on
+    // her door, and the stacks her answer inherits are not redefined.
+    const shire = source('client/src/shire.css').replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(shire.match(/@font-face/g)).toHaveLength(1);
+    const wearing = [...shire.matchAll(/([^{}]+)\{[^{}]*var\(--shire-font\)[^{}]*\}/g)].map((m) => m[1]!);
+    expect(wearing).toHaveLength(2);
+    expect(wearing.join(' ').match(/\.wall-pat[\w-]*/g)).toEqual(['.wall-pat-door-words']);
+    expect(shire).not.toMatch(/--(?:wall-serif|display|body)\s*:/);
     expect(source('client/index.html')).not.toContain('@font-face');
     expect(source('design/tokens.css')).not.toContain('@font-face');
     expect(source('design/tokens.css')).toContain("--wall-serif: 'Iowan Old Style', P052, 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;");

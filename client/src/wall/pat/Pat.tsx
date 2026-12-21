@@ -297,8 +297,9 @@ function useAnswerFit(text: string): PatAnswerFit & { answerRef: ElRef; measureR
     });
     measure.textContent = '';
     setFit({ ...next, source: text });
-    // No face arrives later to make this fit stale: the wall loads no web font, and every face it draws in is
-    // installed and there from the first layout (test/wall-pat.test.ts, "the wall loads no font").
+    // No face arrives later to make this fit stale: the wall's one web font is the Shire headings' (shire.css) and never
+    // reaches her answer; every face that does is installed and there from the first layout (test/wall-pat.test.ts, "the
+    // wall loads no font").
   }, [text, measure, answer]);
 
   const shown = fit.source === text ? fit : { size: PAT_ANSWER_SIZES[0], text };
