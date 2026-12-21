@@ -222,14 +222,42 @@ export async function addServer(db: DB, input: { name: string; url: string; key:
   return id;
 }
 
-/** Renames a page server or changes its address. The `.env` server is changed in `.env`. */
-export function editServer(db: DB, id: string, input: { name?: string; url?: string }, setBy: string): void {
+/** The message for an address moved to a new origin without its key. */
+export const NEW_ORIGIN_NEEDS_KEY = 'Enter the key again to use a new address.';
+
+/**
+ * A rename or new address, checked: a page server only, a known row, a valid name and address. A sealed key is
+ * never carried to a new origin (scheme, host and port): moving there needs the key entered again, or one PATCH to
+ * a host the caller controls would hand the stored key over at the next probe or sync.
+ */
+function editPlan(db: DB, id: string, input: { name?: unknown; url?: unknown }, withKey: boolean): { name: string; url: string } {
   if (id === PRIMARY_SERVER) throw badRequest('this server is set in .env');
   const r = row(db, id);
   if (!r) throw notFound('no such server');
   const name = input.name === undefined ? r.name : cleanName(input.name);
   const url = input.url === undefined ? r.url : cleanUrl(input.url);
+  if (!withKey && new URL(url).origin !== new URL(r.url).origin) throw badRequest(NEW_ORIGIN_NEEDS_KEY);
+  return { name, url };
+}
+
+/** Renames a page server or changes its address at the same origin. The `.env` server is changed in `.env`. */
+export function editServer(db: DB, id: string, input: { name?: string; url?: string }, setBy: string): void {
+  const { name, url } = editPlan(db, id, input, false);
   db.query('UPDATE pensieve_servers SET name = ?, url = ?, set_by = ?, set_at = ? WHERE id = ?').run(name, url, setBy, new Date().toISOString(), id);
+  changed(db);
+}
+
+/**
+ * Renames a page server and/or moves it, with a new key, as one change: everything is checked before anything is
+ * written, the new key is sealed first and the row changed after, so the old key is never stored beside the new
+ * address. The listeners (the sync) hear of it once, when both are in.
+ */
+export async function editServerWithKey(db: DB, id: string, input: { name?: string; url?: string; key: string }, setBy: string): Promise<void> {
+  const { name, url } = editPlan(db, id, input, true);
+  const key = cleanKey(input.key);
+  const at = new Date().toISOString();
+  await sealSecret(db, secretId(id), SECRET_KIND, key, setBy, at);
+  db.query('UPDATE pensieve_servers SET name = ?, url = ?, set_by = ?, set_at = ? WHERE id = ?').run(name, url, setBy, at, id);
   changed(db);
 }
 

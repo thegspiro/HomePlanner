@@ -24,7 +24,7 @@ import {
   immichConfig, ImmichError, listAlbums, listPeople, listTags, serverVersion, timelineBuckets, type ImmichConfig,
 } from './modules/pensieve/immich.ts';
 import {
-  cleanKey, cleanUrl, immichServers, MAX_SERVERS, PRIMARY_SERVER, serverById, serverParam, serverRows, type ImmichServer,
+  cleanKey, cleanUrl, immichServers, MAX_SERVERS, PRIMARY_SERVER, registeredIds, serverById, serverParam, serverRows, type ImmichServer,
 } from './modules/pensieve/servers.ts';
 import { badRequest, notFound } from './lib/http.ts';
 import { serverPeopleErrors, serverSyncState } from './modules/pensieve/sync.ts';
@@ -55,6 +55,8 @@ export type Connection = {
     id: string; name: string; source: 'env' | 'page'; problem: 'unreadable' | 'no_key' | null;
     /** The `.env` server only: the names that set it, where it is renamed or removed (the client names no Immich setting itself). */
     settings?: string[];
+    /** On a problem card: Immich is not answering, refused the key, or something else is wrong. */
+    trouble?: 'offline' | 'refused' | 'other';
   };
 };
 /** Whether a parent can add an Immich server here, and why not. */
@@ -171,9 +173,18 @@ function calendar(db: DB, at: Date): Connection {
 }
 
 /** What each server last answered, by server id and the address it was asked at. */
-const immichAnswers = new Map<string, { at: number; base: string; problem: string | null }>();
+type Trouble = 'offline' | 'refused' | 'other';
+type Answer = { problem: string; trouble: Trouble } | null;
+const immichAnswers = new Map<string, { at: number; base: string; answer: Answer }>();
 /** Forget the last Immich answers (tests). */
 export function resetConnectionsCache(): void { immichAnswers.clear(); }
+/** Forget what one server last answered: its key, address or name changed, or it is gone, so the next read asks again. */
+export function forgetImmichAnswer(id: string): void { immichAnswers.delete(id); }
+
+function troubleOf(error: unknown): Trouble {
+  const status = error instanceof ImmichError ? error.status : null;
+  return status === null ? 'offline' : status === 401 || status === 403 ? 'refused' : 'other';
+}
 
 /** An Immich failure in the house's words. Never the key: an ImmichError names a status and a path only. */
 function immichProblem(error: unknown, envNamed: boolean): string {
@@ -184,17 +195,17 @@ function immichProblem(error: unknown, envNamed: boolean): string {
     : `Immich answered ${status}.`;
 }
 
-async function probe(deps: ConnectionDeps, server: ImmichServer, at: Date, fresh: boolean): Promise<string | null> {
+async function probe(deps: ConnectionDeps, server: ImmichServer, at: Date, fresh: boolean): Promise<Answer> {
   const last = immichAnswers.get(server.id);
-  if (!fresh && last && last.base === server.base && at.getTime() - last.at < IMMICH_PROBE_TTL_MS) return last.problem;
-  let problem: string | null = null;
+  if (!fresh && last && last.base === server.base && at.getTime() - last.at < IMMICH_PROBE_TTL_MS) return last.answer;
+  let answer: Answer = null;
   try {
     await deps.probeImmich(server);
   } catch (error) {
-    problem = immichProblem(error, server.source === 'env');
+    answer = { problem: immichProblem(error, server.source === 'env'), trouble: troubleOf(error) };
   }
-  immichAnswers.set(server.id, { at: at.getTime(), base: server.base, problem });
-  return problem;
+  immichAnswers.set(server.id, { at: at.getTime(), base: server.base, answer });
+  return answer;
 }
 
 const UNREADABLE = 'Key can\'t be read, enter it again.';
@@ -237,11 +248,13 @@ async function immichCards(db: DB, deps: ConnectionDeps, at: Date, fresh: boolea
     const syncError = state?.error ?? peopleErrors.get(server.id) ?? null;
     const envVars = server.source === 'env' ? names : [];
     if (answered) {
-      const words = answered.startsWith('Immich could not be reached') && state?.asOf
-        ? `Immich isn't answering. Showing the last photos it sent, from ${ago(state.asOf, at)}.` : answered;
-      return card('immich', 'problem', { address, facts, problem: words, vars: envVars, server: identity });
+      const words = answered.trouble === 'offline' && state?.asOf
+        ? `Immich isn't answering. Showing the last photos it sent, from ${ago(state.asOf, at)}.` : answered.problem;
+      return card('immich', 'problem', { address, facts, problem: words, vars: envVars, server: { ...identity, trouble: answered.trouble } });
     }
-    if (syncError) return card('immich', 'problem', { address, facts, problem: `The last sync did not finish: ${syncError}`, vars: envVars, server: identity });
+    if (syncError) {
+      return card('immich', 'problem', { address, facts, problem: `The last sync did not finish: ${syncError}`, vars: envVars, server: { ...identity, trouble: 'other' } });
+    }
     return card('immich', 'live', { address, facts, server: identity });
   };
   const env = byId.get(PRIMARY_SERVER);
@@ -289,11 +302,14 @@ export async function testImmich(db: DB, input: { url: unknown; key?: unknown; s
     if (!id) throw badRequest('enter the Immich API key');
     const stored = id === PRIMARY_SERVER ? (process.env.BURROW_IMMICH_URL ?? '').trim() : serverRows(db).find((r) => r.id === id)?.url;
     if (!stored || (id === PRIMARY_SERVER && !immichConfig())) throw notFound('no such server');
-    if (new URL(url).hostname !== new URL(stored).hostname) throw badRequest('Enter the key again to test a new address.');
+    // Scheme, host and port: a stored key is not sent to another host, nor to its own host over plain http.
+    if (new URL(url).origin !== new URL(stored).origin) throw badRequest('Enter the key again to test a new address.');
     const server = await serverById(db, id);
     if (!server) {
       const row = serverRows(db).find((r) => r.id === id);
-      return { ok: false, problem: row?.problem === 'no_key' ? NO_KEY : row?.problem === 'unreadable' || !row ? UNREADABLE : PAST_CAP };
+      // Inside the cap with no key problem on its row is a key that will not open (a damaged ciphertext).
+      const problem = row?.problem === 'no_key' ? NO_KEY : !row || row.problem === 'unreadable' || registeredIds(db).includes(id) ? UNREADABLE : PAST_CAP;
+      return { ok: false, problem };
     }
     key = server.key;
   }

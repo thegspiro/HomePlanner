@@ -82,6 +82,8 @@ export type AdminImmichServer = {
   id: string; name: string; source: 'env' | 'page'; problem: 'unreadable' | 'no_key' | null;
   /** The `.env` server only: the names that set it. */
   settings?: string[];
+  /** On a problem card: not answering, the key refused, or something else. */
+  trouble?: 'offline' | 'refused' | 'other';
 };
 /** Whether a parent can add an Immich server: BURROW_SECRET_KEY valid (and set at all), and room under `max`. */
 export type AdminImmichSetup = { secretsReady: boolean; secretKeySet: boolean; canAdd: boolean; max: number };
@@ -4081,7 +4083,8 @@ export const api = {
     call<AdminImmichTest>('/api/admin/connections/immich/test', { method: 'POST', body: JSON.stringify(input) }),
   adminImmichAdd: (input: { name: string; url: string; key: string }) =>
     call<{ id: string }>('/api/admin/connections/immich', { method: 'POST', body: JSON.stringify(input) }),
-  adminImmichEdit: (id: string, patch: { name?: string; url?: string }) =>
+  /** A new address at another origin needs `key` in the same change. */
+  adminImmichEdit: (id: string, patch: { name?: string; url?: string; key?: string }) =>
     call<{ ok: true }>(`/api/admin/connections/immich/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(patch) }),
   adminImmichKey: (id: string, key: string) =>
     call<{ ok: true }>(`/api/admin/connections/immich/${encodeURIComponent(id)}/key`, { method: 'PUT', body: JSON.stringify({ key }) }),

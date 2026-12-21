@@ -156,9 +156,19 @@ describe('Immich servers (mockup frames A to F)', () => {
   });
 
   test('a server not answering: Offline, with Test, Edit and Remove', () => {
-    const c = page({ state: 'problem', problem: 'Immich isn\'t answering. Showing the last photos it sent, from 3 h ago.' });
+    const c = page({ state: 'problem', problem: 'Immich isn\'t answering. Showing the last photos it sent, from 3 h ago.', server: { id: 's2', name: 'Downstairs', source: 'page', problem: null, trouble: 'offline' } });
     expect(html(props({ connection: c, onServer: () => {} }))).toContain('>Offline<');
     expect(buttons(ConnectionCardView(props({ connection: c, onServer: () => {} }))).map(words)).toEqual(['Test', 'Edit', 'Remove']);
+  });
+
+  test('a refused key: Needs a key, with Enter the key again; any other problem keeps the Problem pill and its words', () => {
+    const refused = page({ state: 'problem', problem: 'Immich answered 401: the API key was refused.', server: { id: 's2', name: 'Downstairs', source: 'page', problem: null, trouble: 'refused' } });
+    expect(html(props({ connection: refused, onServer: () => {} }))).toContain('>Needs a key<');
+    expect(buttons(ConnectionCardView(props({ connection: refused, onServer: () => {} }))).map(words)).toEqual(['Enter the key again', 'Edit', 'Remove']);
+    const other = page({ state: 'problem', problem: 'Immich answered 500.', server: { id: 's2', name: 'Downstairs', source: 'page', problem: null, trouble: 'other' } });
+    const out = html(props({ connection: other, onServer: () => {} }));
+    expect(out).toContain('>Problem<');
+    expect(out).toContain('Immich answered 500.');
   });
 
   const form = (over: Partial<ImmichFormViewProps> = {}): ImmichFormViewProps => ({
@@ -194,7 +204,8 @@ describe('Immich servers (mockup frames A to F)', () => {
     const out = renderToStaticMarkup(createElement(RemoveConfirmView, { name: 'Downstairs', busy: false, onRemove: () => {}, onKeep: () => {} }));
     expect(out).toContain('role="alertdialog"');
     expect(out).toContain('<b>Remove Downstairs?</b>');
-    expect(out).toContain('Its face links and wall picks are deleted. The photos in Immich itself are not touched.');
+    expect(out).toContain('Its photos leave the house&#x27;s screens. Its face links and wall picks are deleted. The photos in Immich itself are not touched.');
+    expect(out).not.toContain('next sync');
     expect(out).toContain('>Remove Downstairs<');
     expect(out).toContain('>Keep it<');
     expect(formHtml(form({ editing: { id: 's2', name: 'Downstairs' }, confirming: true }))).toContain('Remove Downstairs?');

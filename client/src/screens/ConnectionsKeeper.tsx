@@ -107,8 +107,9 @@ const PILL: Record<AdminConnection['state'], string> = {
   live: 'Live', demo: 'Demo', off: 'Not set up', problem: 'Problem', waiting: 'Slip waiting', house: 'In the app',
 };
 function pillWords(connection: AdminConnection): string {
-  if (connection.server?.problem) return 'Needs a key';
-  if (connection.server && connection.state === 'problem') return 'Offline';
+  const server = connection.server;
+  if (server?.problem || server?.trouble === 'refused') return 'Needs a key';
+  if (server?.trouble === 'offline') return 'Offline';
   return connection.id === 'printer' && connection.state === 'live' ? 'Printing' : PILL[connection.state];
 }
 
@@ -137,7 +138,7 @@ export function RemoveConfirmView({ name, busy, onRemove, onKeep }: { name: stri
     <div className="cn-confirm" role="alertdialog" aria-label={`Remove ${name}?`}>
       <span>
         <b>Remove {name}?</b><br />
-        Its photos leave the house&apos;s screens at the next sync. Its face links and wall picks are deleted. The photos in Immich itself are not touched.
+        Its photos leave the house&apos;s screens. Its face links and wall picks are deleted. The photos in Immich itself are not touched.
       </span>
       <div className="cn-actions">
         <button className="btn btn-danger" type="button" disabled={busy} onClick={() => onRemove()}>Remove {name}</button>
@@ -260,6 +261,8 @@ function serverButtons(connection: AdminConnection, onServer: (action: ServerAct
   );
   const remove = button('remove', 'Remove', 'btn btn-quiet btn-danger');
   if (connection.server?.problem) return [button('key', 'Enter the key again', 'btn'), remove];
+  // A refused key is fixed with a new one; anything else wrong can be tested again or edited.
+  if (connection.server?.trouble === 'refused') return [button('key', 'Enter the key again', 'btn'), button('edit', 'Edit', 'btn btn-quiet'), remove];
   if (connection.state === 'problem') return [button('test', 'Test', 'btn btn-secondary'), button('edit', 'Edit', 'btn btn-quiet'), remove];
   return [button('edit', 'Edit', 'btn btn-quiet'), remove];
 }
@@ -422,11 +425,16 @@ function ImmichEditor({ connection, open, onDone, onCancel }: {
         if (!server) {
           await api.adminImmichAdd({ name: name.trim(), url: url.trim(), key: key.trim() });
         } else {
-          const patch: { name?: string; url?: string } = {};
+          // One change: a new name, address and key go together, so a new address never keeps the old key.
+          const patch: { name?: string; url?: string; key?: string } = {};
           if (name.trim() !== server.name) patch.name = name.trim();
           if (url.trim() !== (connection?.address ?? '')) patch.url = url.trim();
-          if (patch.name !== undefined || patch.url !== undefined) await api.adminImmichEdit(server.id, patch);
-          if (keyEntered) await api.adminImmichKey(server.id, key.trim());
+          if (patch.name !== undefined || patch.url !== undefined) {
+            if (keyEntered) patch.key = key.trim();
+            await api.adminImmichEdit(server.id, patch);
+          } else if (keyEntered) {
+            await api.adminImmichKey(server.id, key.trim());
+          }
         }
         onDone();
       })}

@@ -513,8 +513,23 @@ describe('Immich servers on the Connections tab', () => {
       expect(renamed.status).toBe(200);
       const keyed = await send('PUT', `/connections/immich/${id}/key`, { key: NEW_KEY });
       expect(keyed.status).toBe(200);
-      const moved = await send('PATCH', `/connections/immich/${id}`, { url: next.url });
+      // A new origin without the key is refused: nothing saved, nothing audited, nothing sent to the new host.
+      const unkeyed = await send('PATCH', `/connections/immich/${id}`, { url: next.url });
+      expect(unkeyed.status).toBe(400);
+      expect(unkeyed.json.message).toBe('Enter the key again to use a new address.');
+      expect(serverRows(app.db)[0]!.url).toBe(immich.url);
+      await send('GET', '/connections');
+      expect(next.seen).toEqual([]);
+      const moved = await send('PATCH', `/connections/immich/${id}`, { url: next.url, key: NEW_KEY });
       expect(moved.status).toBe(200);
+      await send('GET', '/connections');
+      expect(next.seen.length).toBeGreaterThan(0);
+      expect(next.seen.every((r) => r.key === NEW_KEY)).toBe(true);
+      // The same origin with a new path keeps its key.
+      const pathed = await send('PATCH', `/connections/immich/${id}`, { url: `${next.url}/immich` });
+      expect(pathed.status).toBe(200);
+      expect(serverRows(app.db)[0]).toMatchObject({ url: `${next.url}/immich`, problem: null });
+      expect((await send('PATCH', `/connections/immich/${id}`, { url: next.url })).status).toBe(200);
       expect(serverRows(app.db)).toEqual([{ id, name: 'Den', url: next.url, position: 1, problem: null }]);
 
       const removed = await send('DELETE', `/connections/immich/${id}`);
@@ -524,6 +539,8 @@ describe('Immich servers on the Connections tab', () => {
         ['pensieve.server.add', { id, name: 'Downstairs', host }],
         ['pensieve.server.edit', { id, name: 'Den', host }],
         ['pensieve.server.key', { id }],
+        ['pensieve.server.edit', { id, name: 'Den', host: new URL(next.url).host, key: 'replaced' }],
+        ['pensieve.server.edit', { id, name: 'Den', host: new URL(next.url).host }],
         ['pensieve.server.edit', { id, name: 'Den', host: new URL(next.url).host }],
         ['pensieve.server.remove', { id, name: 'Den', host: new URL(next.url).host }],
       ]);
@@ -684,10 +701,42 @@ describe('Immich servers on the Connections tab', () => {
     const d = deps({ probeImmich: async (cfg) => { if (cfg.base.includes('attic')) throw new ImmichError(null, 'x'); } });
     const cards = immichCards(await connectionsOverview(db, userActor(db, ALEX), d, { at: AT }));
     expect(cards[0]!.state).toBe('problem');
+    expect(cards[0]!.server?.trouble).toBe('offline');
     expect(cards[0]!.problem).toBe('Immich isn\'t answering. Showing the last photos it sent, from 3 h ago.');
     expect(cards[0]!.facts).toContainEqual({ label: 'Last sync', value: '3 h ago' });
     expect(cards[1]!.state).toBe('problem');
     expect(cards[1]!.problem).toContain('Immich answered 500 for /people');
     expect(JSON.stringify(cards)).not.toContain(KEY);
+  });
+  test('a refused key shows as refused, and a new key reads live at once, not after the minute', async () => {
+    setEnv({ BURROW_DEMO_MODE: 'off', BURROW_SECRET_KEY: MASTER });
+    const immich = fakeImmich({ key: KEY, assets: [] });
+    try {
+      const app = freshApp();
+      const alex = cookieFor(app, ALEX);
+      const id = await addServer(app.db, { name: 'Den', url: immich.url, key: 'an-old-key-0000' }, ALEX);
+      let card = immichCards((await call(app, alex, 'GET', '/connections')).json)[0]!;
+      expect(card.state).toBe('problem');
+      expect(card.server?.trouble).toBe('refused');
+      expect((await call(app, alex, 'PUT', `/connections/immich/${id}/key`, { key: KEY })).status).toBe(200);
+      card = immichCards((await call(app, alex, 'GET', '/connections')).json)[0]!;
+      expect(card.state).toBe('live');
+    } finally {
+      immich.stop();
+    }
+  });
+
+  test('a stored key is tested only at its own scheme, host and port; a damaged key inside the cap is unreadable', async () => {
+    setEnv({ BURROW_DEMO_MODE: 'off', BURROW_SECRET_KEY: MASTER });
+    const app = freshApp();
+    const alex = cookieFor(app, ALEX);
+    const id = await addServer(app.db, { name: 'Den', url: 'https://immich.lan', key: KEY }, ALEX);
+    for (const url of ['http://immich.lan', 'https://immich.lan:8443']) {
+      const r = await call(app, alex, 'POST', '/connections/immich/test', { url, server: id });
+      expect(r.status).toBe(400);
+    }
+    app.db.query("UPDATE connection_secrets SET ciphertext = X'00' WHERE id = ?").run(`immich:${id}`);
+    const r = await call(app, alex, 'POST', '/connections/immich/test', { url: 'https://immich.lan', server: id });
+    expect(r.json).toEqual({ ok: false, problem: 'Key can\'t be read, enter it again.' });
   });
 });

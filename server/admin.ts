@@ -38,11 +38,11 @@ import { dailySheet, gatherSheet } from './printer/sheet.ts';
 import { receiptText } from './printer/receipt.ts';
 import { dayOf, tz } from './modules/calendar/time.ts';
 import { homeAssistantHelper, printTimes, type HelperReader } from './printer/schedule.ts';
-import { connectionsOverview, immichSetup, testImmich } from './connections.ts';
+import { connectionsOverview, forgetImmichAnswer, immichSetup, testImmich } from './connections.ts';
 import { exactKeys } from './lib/restore.ts';
 import { secretsReady } from './secrets.ts';
 import {
-  addServer, editServer, MAX_SERVERS, PRIMARY_SERVER, removeServer, replaceKey, serverParam, serverRows,
+  addServer, editServer, editServerWithKey, MAX_SERVERS, PRIMARY_SERVER, removeServer, replaceKey, serverParam, serverRows,
 } from './modules/pensieve/servers.ts';
 
 type BodyReader = <T>() => Promise<T>;
@@ -611,6 +611,7 @@ export async function handleAdmin(
     if (!plainObject(sent) || !exactKeys(sent, ['key'])) throw badRequest('send key');
     if (!secretsReady()) throw badRequest(SECRET_KEY_NEEDED);
     await replaceKey(db, id, sent.key as string, user.id);
+    forgetImmichAnswer(id);
     audit(db, actor, 'pensieve.server.key', id, { id });
     return { ok: true };
   }
@@ -621,10 +622,20 @@ export async function handleAdmin(
     const id = pageServerId(immichServerRoute.id);
     const sent = await body<unknown>();
     const keys = plainObject(sent) ? Object.keys(sent) : [];
-    if (!plainObject(sent) || keys.length === 0 || !keys.every((k) => k === 'name' || k === 'url')) throw badRequest('send a name or a url');
-    editServer(db, id, { name: sent.name as string | undefined, url: sent.url as string | undefined }, user.id);
+    if (!plainObject(sent) || !keys.some((k) => k === 'name' || k === 'url') || !keys.every((k) => k === 'name' || k === 'url' || k === 'key')) {
+      throw badRequest('send a name or a url, and a key with a new address');
+    }
+    const change = { name: sent.name as string | undefined, url: sent.url as string | undefined };
+    // A new origin needs the key in the same change (the registry refuses one without): the stored key never follows.
+    if ('key' in sent) {
+      if (!secretsReady()) throw badRequest(SECRET_KEY_NEEDED);
+      await editServerWithKey(db, id, { ...change, key: sent.key as string }, user.id);
+    } else {
+      editServer(db, id, change, user.id);
+    }
+    forgetImmichAnswer(id);
     const edited = serverRows(db).find((r) => r.id === id)!;
-    audit(db, actor, 'pensieve.server.edit', id, { id, name: edited.name, host: hostOf(edited.url) });
+    audit(db, actor, 'pensieve.server.edit', id, { id, name: edited.name, host: hostOf(edited.url), ...('key' in sent ? { key: 'replaced' } : {}) });
     return { ok: true };
   }
   if (immichServerRoute && req.method === 'DELETE') {
@@ -633,6 +644,7 @@ export async function handleAdmin(
     const gone = serverRows(db).find((r) => r.id === id);
     if (!gone) throw notFound('no such server');
     removeServer(db, id);
+    forgetImmichAnswer(id);
     audit(db, actor, 'pensieve.server.remove', id, { id, name: gone.name, host: hostOf(gone.url) });
     return { ok: true };
   }
