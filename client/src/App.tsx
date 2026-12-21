@@ -52,18 +52,12 @@ import { Pensieve, PensieveMember } from './screens/Pensieve.tsx';
 import './grocery.css';
 import './calendar.css';
 import { BASE_SEASON, seasonFromTheme, type SeasonPayload } from '../../shared/christmas.ts';
+import { usePaintedSeason } from './painted-season.ts';
 import { words as houseWords } from './words.ts';
 
 export function seasonFromDocument(): SeasonPayload {
   if (typeof document === 'undefined') return BASE_SEASON;
   return seasonFromTheme(document.documentElement.dataset.theme);
-}
-
-export function usePaintedSeason(season: SeasonPayload | null): void {
-  useEffect(() => {
-    if (!season || typeof document === 'undefined') return;
-    document.documentElement.dataset.theme = season.theme;
-  }, [season?.theme]);
 }
 
 type LegacyLocation = Pick<Location, 'pathname' | 'search' | 'hash'>;

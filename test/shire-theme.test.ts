@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { paintSeason } from '../client/src/painted-season.ts';
 import { houseSeason, staticFile } from '../server/app.ts';
 import { openDb } from '../server/db.ts';
 import { setHouseSettings } from '../server/house-settings.ts';
@@ -137,5 +138,22 @@ describe('client/src/shire.css', () => {
     expect(url).toBe('/shire/fondamento.woff2');
     expect(existsSync(join(ROOT, 'client', 'public', url!))).toBe(true);
     expect(tokensCss()).not.toMatch(/url\('https?:/);
+  });
+});
+
+describe('an open screen follows the house', () => {
+  test('a new season repaints the document, and the same one leaves it alone', () => {
+    let writes = 0;
+    const dataset = new Proxy({ theme: 'christmas' } as DOMStringMap, { set(on, key, value) { writes += 1; on[String(key)] = value; return true; } });
+    paintSeason({ name: 'christmas', theme: 'christmas' }, { dataset });
+    expect(writes).toBe(0);
+    paintSeason({ name: 'christmas', theme: 'shire-christmas' }, { dataset });
+    expect(dataset.theme).toBe('shire-christmas');
+  });
+
+  test('the wall paints the season each read of the panel brings', () => {
+    const wall = readFileSync(join(ROOT, 'client', 'src', 'wall', 'WallPage.tsx'), 'utf8');
+    expect(wall).toContain('setSeason(next.season ?? BASE_SEASON);');
+    expect(wall).toContain('  usePaintedSeason(season);');
   });
 });
