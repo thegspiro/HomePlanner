@@ -113,7 +113,7 @@ export type AdminCalendarChoices = {
   /** What is chosen now, the house calendar first. */
   chosen: AdminCalendarPick[];
   house: string | null;
-  people: { id: string; name: string }[];
+  people: { id: string; name: string; only?: string[] }[];
   max: number;
 };
 export type AdminImmichServer = {

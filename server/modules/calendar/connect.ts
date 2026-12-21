@@ -275,7 +275,8 @@ export type CalendarChoices = {
   chosen: CalendarPick[];
   /** Google id of the house calendar, or null before the first save. */
   house: string | null;
-  people: { id: string; name: string }[];
+  /** `only`: the calendars, by Google id, a person since turned off can stay on. */
+  people: { id: string; name: string; only?: string[] }[];
   max: number;
 };
 
@@ -297,11 +298,19 @@ async function offers(db: DB): Promise<CalendarOffer[]> {
   }
 }
 
-/** Who a calendar can be for: the household, and anyone it is already for, so a person since turned off is shown and can be removed. */
-function choosable(db: DB): { id: string; name: string }[] {
-  const people = new Map(family(db).map(({ id, name }) => [id, name]));
-  for (const source of calendarSources(db)) for (const { id, name } of sourcePeople(db, source.id)) if (!people.has(id)) people.set(id, name);
-  return [...people].map(([id, name]) => ({ id, name }));
+/** Who a calendar can be for: the household, and anyone since turned off, only on the calendars already theirs, so they are shown and can be removed. */
+function choosable(db: DB): CalendarChoices['people'] {
+  const people: CalendarChoices['people'] = family(db).map(({ id, name }) => ({ id, name }));
+  const household = new Set(people.map(({ id }) => id));
+  for (const source of calendarSources(db)) {
+    for (const { id, name } of sourcePeople(db, source.id)) {
+      if (household.has(id)) continue;
+      const known = people.find((person) => person.id === id);
+      if (known) known.only!.push(source.google_id);
+      else people.push({ id, name, only: [source.google_id] });
+    }
+  }
+  return people;
 }
 
 export async function calendarChoices(db: DB): Promise<CalendarChoices> {
@@ -330,7 +339,9 @@ function readPicks(db: DB, raw: unknown): { house: string; picks: CalendarPick[]
   }
   if (raw.calendars.length < 1) throw badRequest('Tick at least one calendar.');
   if (raw.calendars.length > MAX_CALENDARS) throw badRequest(`The Burrow shows up to ${MAX_CALENDARS} calendars.`);
-  const known = new Set(choosable(db).map(({ id }) => id));
+  const known = new Map(choosable(db).map(({ id, only }) => [id, only]));
+  const canHave = (id: unknown, googleId: string): id is string =>
+    typeof id === 'string' && known.has(id) && (known.get(id)?.includes(googleId) ?? true);
   const picks = raw.calendars.map((item): CalendarPick => {
     if (!hasExactly(item, ['google_id', 'name', 'color', 'people']) || typeof item.google_id !== 'string' || !Array.isArray(item.people)) {
       throw badRequest('a calendar has google_id, name, color and people');
@@ -340,8 +351,9 @@ function readPicks(db: DB, raw: unknown): { house: string; picks: CalendarPick[]
     const color = COLORS.find((one) => one === item.color);
     if (!color) throw badRequest(`a color is ${COLORS.join(', ')}`);
     const people = [...new Set(item.people as unknown[])];
-    if (!people.every((id): id is string => typeof id === 'string' && known.has(id))) throw badRequest('no such person in the house');
-    return { google_id: item.google_id, name, color, people };
+    const googleId = item.google_id;
+    if (!people.every((id): id is string => canHave(id, googleId))) throw badRequest('no such person in the house');
+    return { google_id: googleId, name, color, people };
   });
   if (new Set(picks.map(({ google_id }) => google_id)).size !== picks.length) throw badRequest('a calendar is chosen once');
   if (!picks.some(({ google_id }) => google_id === raw.house)) throw badRequest('Say which of the ticked calendars is the house calendar.');
@@ -371,8 +383,9 @@ export async function saveChoices(db: DB, actor: Actor, user: User, raw: unknown
     if (was !== null && was !== house) {
       forgetHouseCopies(db);
       moveCountdowns(db, 'family', idOf(was));
-      moveCountdowns(db, idOf(house), 'family');
     }
+    // Also with no house calendar before: this one may have been another calendar until a disconnect.
+    if (was !== house) moveCountdowns(db, idOf(house), 'family');
     db.query('DELETE FROM calendar_sources').run();
     const ordered = [...picks].sort((a, b) => Number(b.google_id === house) - Number(a.google_id === house));
     for (const [position, pick] of ordered.entries()) {

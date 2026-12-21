@@ -124,6 +124,11 @@ describe('choosing calendars', () => {
     }
     expect(refreshed(draft, choices())).toEqual(draft);
   });
+  test('a person since turned off is offered only on a calendar already theirs', () => {
+    const now = choices({ people: [{ id: 'u1', name: 'Alex' }, { id: 'u2', name: 'Sam', only: ['house'] }] });
+    expect(choosing({ choices: now, draft: toggled(empty, offer('house')) })).toContain('>Sam</button>');
+    expect(choosing({ choices: now, draft: toggled(empty, offer('joint')) })).not.toContain('>Sam</button>');
+  });
   test('free/busy calendars cannot be ticked, nor a fifth one', () => {
     expect(choosing()).toMatch(/<input type="checkbox" disabled=""\/><span><b>Work/);
     const full = choices({ max: 1 });

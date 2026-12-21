@@ -382,6 +382,23 @@ describe('choosing calendars', () => {
     expect(events(a)).toContain(counted(a)[0]!);
   });
 
+  test('a countdown comes back when its calendar is the house one again after a disconnect, and is never replaced by a copy', async () => {
+    const { a } = await signedIn();
+    await ok(choose(a, HOUSE, pick(HOUSE, 'House')));
+    countTo(a, 'a', 'family:on-house');
+    await ok(choose(a, JOINT, pick(JOINT, 'Ours')));
+    const away = counted(a)[0]!;
+    await ok(ask(a, 'DELETE', '/calendar'));
+    await signIn(a);
+    await ok(choose(a, HOUSE, pick(HOUSE, 'House')));
+    expect(counted(a)).toEqual(['family:on-house']);
+    // Two for one event: the one already at the new id stays.
+    a.db.query('UPDATE calendar_countdowns SET event_id = ?').run(away);
+    countTo(a, 'b', 'family:on-house');
+    await ok(choose(a, JOINT, pick(JOINT, 'Ours')));
+    expect(a.db.query('SELECT id, event_id FROM calendar_countdowns').all()).toEqual([{ id: cdId('a'), event_id: away }]);
+  });
+
   test('a calendar chosen again in a restored house has the id its countdowns were saved with', async () => {
     const one = await signedIn();
     await ok(choose(one.a, HOUSE, pick(HOUSE, 'House'), pick(JOINT, 'Ours')));
@@ -415,7 +432,10 @@ describe('choosing calendars', () => {
     await ok(choose(a, HOUSE, pick(HOUSE, 'House', { people: both })));
     a.db.query('UPDATE users SET disabled_at = ? WHERE id = ?').run(new Date().toISOString(), userId('Sam'));
     const list = await ok<AdminCalendarChoices>(ask(a, 'GET', '/calendar/calendars'));
-    expect(list.people.map(({ id }) => id)).toContain(userId('Sam'));
+    expect(list.people.find(({ id }) => id === userId('Sam'))).toMatchObject({ only: [HOUSE] });
+    expect(list.people.find(({ id }) => id === userId('Alex'))).not.toHaveProperty('only');
+    // Only where they already are: no other calendar can become theirs.
+    expect((await choose(a, HOUSE, pick(HOUSE, 'House', { people: both }), pick(CLUB, 'Club', { people: [userId('Sam')] }))).status).toBe(400);
     await ok(choose(a, HOUSE, pick(HOUSE, 'Renamed', { people: list.chosen[0]!.people })));
     await ok(choose(a, HOUSE, pick(HOUSE, 'Renamed', { people: [userId('Alex')] })));
     expect((await ok<AdminCalendarChoices>(ask(a, 'GET', '/calendar/calendars'))).people.map(({ id }) => id)).not.toContain(userId('Sam'));

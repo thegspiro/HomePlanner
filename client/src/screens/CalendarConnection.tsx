@@ -298,7 +298,7 @@ export function ChoosingView({ choices, draft, busy, trouble, onDraft, onSave, o
                     <span className="cn-label" id={`cn-cal-whose-${i}`}>Whose is it?</span>
                     <div className="cn-swatches">
                       <button className="cn-chip" type="button" aria-pressed={pick.people.length === 0} onClick={() => edit(id, { people: [] })}>Whole house</button>
-                      {choices.people.map((person) => {
+                      {choices.people.filter(({ only }) => !only || only.includes(id)).map((person) => {
                         const theirs = pick.people.includes(person.id);
                         return (
                           <button key={person.id} className="cn-chip" type="button" aria-pressed={theirs}
