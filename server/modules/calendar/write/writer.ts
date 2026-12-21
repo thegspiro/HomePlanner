@@ -27,6 +27,7 @@ import type { DB } from '../../../db.ts';
 import { sha256 } from '../../../lib/ids.ts';
 import { resolvedWorkId, wallConfig } from '../feeds.ts';
 import { CALENDAR_API, TOKEN_URL, WRITE_SCOPES, googleFetch } from '../google.ts';
+import { settingName, sharedClientNames } from '../settings.ts';
 import { isWallId, wallSourceUrl } from './ids.ts';
 
 /** The one permission the wall's key may hold: "View and edit events on all your calendars". */
@@ -83,10 +84,10 @@ export function wallDestination(db: DB): Destination {
   const config = wallConfig();
   if (!config.refreshToken) throw new WallRefusal('not_set_up', "the wall's Google account is not set up", true);
   if (!config.client) {
-    throw new WallRefusal('refused', 'the wall has no OAuth client: set BURROW_CAL_WALL_CLIENT_ID and BURROW_CAL_WALL_CLIENT_SECRET, or the family or shared pair', true);
+    throw new WallRefusal('refused', `the wall has no OAuth client: set ${sharedClientNames().join(' and ')}, or the wall's own BURROW_CAL_WALL_CLIENT_ID and BURROW_CAL_WALL_CLIENT_SECRET`, true);
   }
   const family = config.familyCalendarId;
-  if (!family) throw new WallRefusal('refused', 'BURROW_CAL_FAMILY_CALENDAR_ID is not set', true);
+  if (!family) throw new WallRefusal('refused', `${settingName('HOUSE_CALENDAR_ID')} is not set`, true);
   if (same(family, 'primary')) throw new WallRefusal('refused', 'the family calendar must be named by its id, never "primary"', true);
   if (config.account && same(family, config.account)) {
     throw new WallRefusal('refused', "the family calendar id names the wall account's own calendar", true);
@@ -286,7 +287,7 @@ export function getWallEvent(db: DB, token: string, id: string): Promise<Reply> 
  * True only when an event the WALL'S key read back carries the wall's own
  * mark: the same id and the `source` only its creator can see. That mark
  * proves this key made the event, whoever the account is (review finding 2);
- * `wrongAccount` says when the creator is not `BURROW_CAL_WALL_ACCOUNT`.
+ * `wrongAccount` says when the creator is not `HOUSE_CALENDAR_WRITE_ACCOUNT`.
  */
 export function ownedByWall(body: Record<string, unknown>, id: string): boolean {
   if (body.id !== id) return false;
@@ -301,7 +302,7 @@ export function wrongAccount(body: Record<string, unknown>): boolean {
   return !!account && typeof creator === 'string' && !same(creator, account);
 }
 
-export const WRONG_ACCOUNT_REASON = "the wall's key belongs to a different account than BURROW_CAL_WALL_ACCOUNT; run wall-key.sh again with the right address, or mint the key signed in as the wall account";
+export const wrongAccountReason = () => `the wall's key belongs to a different account than ${settingName('HOUSE_CALENDAR_WRITE_ACCOUNT')}; run wall-key.sh again with the right address, or mint the key signed in as the wall account`;
 
 /** Forget the cached access token, so the next request runs the grant check and the access proof again. */
 export function dropToken(): void {

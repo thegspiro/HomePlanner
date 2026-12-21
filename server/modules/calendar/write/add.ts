@@ -27,21 +27,13 @@ import {
   ADDS_PER_HOUR, addsAllowed, answerAdd, capUse, familyState, newestWrite, pruneWrites,
   setWallState, wallRow, writeMirrorRow, type Via,
 } from './store.ts';
+import { anyCalendarSetting } from '../settings.ts';
 import {
   LostAnswer, WallRefusal, dropToken, getWallEvent, insertWallEvent, markRefused, wallToken, writerStatus, type Reply,
 } from './writer.ts';
 
-const GOOGLE_CAL_ENV = [
-  'BURROW_CAL_CLIENT_ID',
-  'BURROW_CAL_CLIENT_SECRET',
-  'BURROW_CAL_FAMILY_REFRESH_TOKEN',
-  'BURROW_CAL_FAMILY_CALENDAR_ID',
-  'BURROW_CAL_WORK_REFRESH_TOKEN',
-  'BURROW_CAL_WALL_REFRESH_TOKEN',
-] as const;
-
 export function hasGoogleCalendarCredentials(db?: DB): boolean {
-  if (GOOGLE_CAL_ENV.some((name) => Boolean(process.env[name]?.trim()))) return true;
+  if (anyCalendarSetting()) return true;
   if (db) {
     try {
       const connected = db

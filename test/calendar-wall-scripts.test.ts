@@ -44,7 +44,7 @@ test('going back to read-only removes only the wall\'s drop-in and key, then res
   expect(off).toContain('calendar-wall.env) ;;');
   expect(off).toContain('-p DropInPaths -p EnvironmentFiles');
   expect(off).not.toMatch(/\|\s*grep\s+-q\b/);
-  expect(off).toContain("grep '^BURROW_CAL_WALL_REFRESH_TOKEN=' >/dev/null");
+  expect(off).toContain("grep -e '^HOUSE_CALENDAR_WRITE_TOKEN=' -e '^BURROW_CAL_WALL_REFRESH_TOKEN=' >/dev/null");
   expect(off.indexOf('systemctl restart burrow')).toBeLessThan(off.indexOf('/proc/$PID/environ'));
   expect(off).toMatch(/^systemctl restart burrow$/m);
   expect(off).not.toMatch(/rm .*calendar\.conf/);

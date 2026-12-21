@@ -470,8 +470,8 @@ describe('a feed is configured only when BOTH halves are present', () => {
     expect(missingClientMessage('work')).toContain('BURROW_CAL_WORK_CLIENT_ID');
     expect(missingClientMessage('work')).toContain('BURROW_CAL_WORK_CLIENT_SECRET');
     for (const id of ['family', 'work'] as const) {
-      expect(missingClientMessage(id)).toContain('BURROW_CAL_CLIENT_ID');
-      expect(missingClientMessage(id)).toContain('BURROW_CAL_CLIENT_SECRET');
+      expect(missingClientMessage(id)).toContain('HOUSE_CALENDAR_CLIENT_ID');
+      expect(missingClientMessage(id)).toContain('HOUSE_CALENDAR_CLIENT_SECRET');
     }
     // The other feed's settings are not in this feed's message.
     expect(missingClientMessage('family')).not.toContain('BURROW_CAL_WORK_CLIENT');

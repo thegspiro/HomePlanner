@@ -1052,7 +1052,7 @@ describe('each feed refreshes with its own OAuth client', () => {
     expect(family.state).toBe('disconnected');
     expect(family.last_error).toContain('BURROW_CAL_FAMILY_CLIENT_ID');
     expect(family.last_error).toContain('BURROW_CAL_FAMILY_CLIENT_SECRET');
-    expect(family.last_error).toContain('BURROW_CAL_CLIENT_ID');
+    expect(family.last_error).toContain('HOUSE_CALENDAR_CLIENT_ID');
     // A message is not a place to print a secret.
     expect(family.last_error).not.toContain('work-client-secret');
     expect(family.last_error).not.toContain('family-refresh');
@@ -1101,7 +1101,7 @@ describe('each feed refreshes with its own OAuth client', () => {
 
     const row = feedRow(db, 'family')!;
     expect(row.state).toBe('disconnected');
-    expect(row.last_error).toContain('BURROW_CAL_CLIENT_ID');
+    expect(row.last_error).toContain('HOUSE_CALENDAR_CLIENT_ID');
     expect(reached).toBe(0);
     db.close();
   });
@@ -1148,7 +1148,7 @@ describe('the dormant line names what is missing', () => {
     const lines = linesFrom(() => startCalendar(db));
     const text = lines.join('\n');
     expect(text).toContain('The Calendar is dormant');
-    expect(text).toContain('BURROW_CAL_CLIENT_ID');
+    expect(text).toContain('HOUSE_CALENDAR_CLIENT_ID');
     expect(text).not.toContain('mirroring');
     db.close();
   });
@@ -1189,7 +1189,7 @@ describe('the dormant line names what is missing', () => {
     process.env.BURROW_CAL_FAMILY_REFRESH_TOKEN = 'family-refresh';
     process.env.BURROW_CAL_FAMILY_CALENDAR_ID = 'family@group.calendar.google.com';
     const noClient = dormantReason();
-    expect(noClient).toContain('BURROW_CAL_CLIENT_ID');
+    expect(noClient).toContain('HOUSE_CALENDAR_CLIENT_ID');
     expect(noClient).not.toBe(nothing);
   });
 });

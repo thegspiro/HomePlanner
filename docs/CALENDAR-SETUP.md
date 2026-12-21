@@ -6,12 +6,15 @@ as a feed below is set, that feed shows your real events.
 
 | Feed | What it shows | Settings prefix |
 |---|---|---|
-| **Family** | The calendar you both share | `BURROW_CAL_FAMILY_*` |
-| **Work** | One person's work calendar, labeled with their name | `BURROW_CAL_WORK_*` |
-| **Wall** (optional) | Lets the kitchen wall *add* events to the family calendar | `BURROW_CAL_WALL_*` |
+| **Family** | The calendar you both share | `HOUSE_CALENDAR_*` |
+| **Work** | One person's work calendar, labeled with their name | `WORK_CALENDAR_*` |
+| **Wall** (optional) | Lets the kitchen wall *add* events to the family calendar | `HOUSE_CALENDAR_WRITE_*` |
 
 The server only **reads** the family and work calendars. Only the wall feed can
 write, and only to the family calendar.
+
+Settings with the older `BURROW_CAL_` names still work; you don't need to rename
+them. If both are set, the new name wins.
 
 Every value goes in **`.env`** on the server (`/mnt/user/appdata/homeplanner/.env`
 on Unraid). Git ignores that file, so nothing in it reaches GitHub. Never paste a
@@ -65,8 +68,8 @@ nano .env
 ```
 
 ```sh
-BURROW_CAL_CLIENT_ID=<client id>
-BURROW_CAL_CLIENT_SECRET=<client secret>
+HOUSE_CALENDAR_CLIENT_ID=<client id>
+HOUSE_CALENDAR_CLIENT_SECRET=<client secret>
 ```
 
 Then make `.env` readable by its owner only: `chmod 600 .env`.
@@ -79,7 +82,7 @@ In Google Calendar on the web: under **My calendars**, hover the shared calendar
 `…@group.calendar.google.com`. Add it to `.env`:
 
 ```sh
-BURROW_CAL_FAMILY_CALENDAR_ID=<calendar id>
+HOUSE_CALENDAR_ID=<calendar id>
 ```
 
 ## 3. Mint the refresh tokens (on your own computer)
@@ -94,14 +97,14 @@ powershell -c "irm bun.sh/install.ps1 | iex"     # installs Bun; then open a NEW
 git clone https://github.com/thegspiro/HomePlanner.git
 cd HomePlanner
 bun install
-$env:BURROW_CAL_CLIENT_ID = "<client id>"
-$env:BURROW_CAL_CLIENT_SECRET = "<client secret>"
+$env:HOUSE_CALENDAR_CLIENT_ID = "<client id>"
+$env:HOUSE_CALENDAR_CLIENT_SECRET = "<client secret>"
 bun tools/calendar-auth.ts
 ```
 
 **Mac or Linux:** install Bun with `curl -fsSL https://bun.sh/install | bash`,
 then run the same `git clone`, `cd`, `bun install` and set the variables with
-`export BURROW_CAL_CLIENT_ID=…`.
+`export HOUSE_CALENDAR_CLIENT_ID=…`.
 
 The tool prints a link. Open it in a browser signed into the account you want to
 read, and approve. The terminal then shows:
@@ -120,7 +123,7 @@ Run the tool once, signed into an account that can see the shared calendar
 (yours is fine). In `.env`:
 
 ```sh
-BURROW_CAL_FAMILY_REFRESH_TOKEN=<refresh token>
+HOUSE_CALENDAR_READ_TOKEN=<refresh token>
 ```
 
 ### A work feed
@@ -128,13 +131,13 @@ BURROW_CAL_FAMILY_REFRESH_TOKEN=<refresh token>
 Run the tool again, signed into the **work** account. In `.env`:
 
 ```sh
-BURROW_CAL_WORK_REFRESH_TOKEN=<refresh token>
-BURROW_CAL_WORK_PERSON=<username from family.local.json>   # whose work calendar it is
-BURROW_CAL_WORK_LABEL=<optional label, e.g. a first name>
-# BURROW_CAL_WORK_CALENDAR_ID=primary                      # the default: that account's main calendar
+WORK_CALENDAR_READ_TOKEN=<refresh token>
+WORK_CALENDAR_PERSON=<username from family.local.json>   # whose work calendar it is
+WORK_CALENDAR_LABEL=<optional label, e.g. a first name>
+# WORK_CALENDAR_ID=primary                      # the default: that account's main calendar
 ```
 
-**Set `BURROW_CAL_WORK_PERSON`.** It defaults to the demo family's `alex`. Leave
+**Set `WORK_CALENDAR_PERSON`.** It defaults to the demo family's `alex`. Leave
 it out and the work feed belongs to nobody in your house.
 
 **Work accounts on Google Workspace** (a school or company domain): the domain's
@@ -148,8 +151,8 @@ is blocked"*. You have two ways round it:
    the work feed at your *personal* sign-in:
 
    ```sh
-   BURROW_CAL_WORK_REFRESH_TOKEN=<the same token as your personal/family sign-in>
-   BURROW_CAL_WORK_CALENDAR_ID=<your work email address>
+   WORK_CALENDAR_READ_TOKEN=<the same token as your personal/family sign-in>
+   WORK_CALENDAR_ID=<your work email address>
    ```
 
    This only works if your workplace allows sharing calendars outside the
@@ -180,8 +183,8 @@ change events but can't manage the calendar's sharing.
    last line about `wall-key.sh`; with Docker, use `.env`:
 
    ```sh
-   BURROW_CAL_WALL_REFRESH_TOKEN=<refresh token>
-   BURROW_CAL_WALL_ACCOUNT=<the wall account's email address>
+   HOUSE_CALENDAR_WRITE_TOKEN=<refresh token>
+   HOUSE_CALENDAR_WRITE_ACCOUNT=<the wall account's email address>
    ```
 
 ## 4. Restart and check
@@ -232,8 +235,8 @@ accounts) and the Christmas palette.
 | Worked for a week, then stopped | The consent screen is still in *Testing*. Set it to *In production* (step 1.3) and mint new tokens. |
 | `invalid_grant` in the Keeper | The token was revoked or expired. Mint a new one with `calendar-auth.ts`. |
 | "This app is blocked" | A Workspace domain. See *Work accounts on Google Workspace* above. |
-| Work events under the wrong person | `BURROW_CAL_WORK_PERSON` must be that person's `username`. |
-| Wall can't add events | The wall account's share must be **Make changes (see private events as free/busy)** or **Make changes and see event details**, never "manage sharing". `BURROW_CAL_WALL_ACCOUNT` must be set. |
+| Work events under the wrong person | `WORK_CALENDAR_PERSON` must be that person's `username`. |
+| Wall can't add events | The wall account's share must be **Make changes (see private events as free/busy)** or **Make changes and see event details**, never "manage sharing". `HOUSE_CALENDAR_WRITE_ACCOUNT` must be set. |
 
 To disconnect a feed, delete its lines from `.env` and run `docker compose up -d`.
 To revoke Google's side as well, go to <https://myaccount.google.com/connections>

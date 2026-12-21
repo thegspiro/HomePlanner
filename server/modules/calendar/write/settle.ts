@@ -19,7 +19,7 @@ import { toRow, type EventRow } from '../sync.ts';
 import { IN_FLIGHT_EXPIRE_MS } from './keep.ts';
 import { answerAdd, deleteMirrorRow, pruneWrites, setWallState, wallRow, writeMirrorRow, type WallState, type WriteRow } from './store.ts';
 import {
-  LostAnswer, WRONG_ACCOUNT_REASON, WallRefusal, getWallEvent, markRefused, ownedByWall, wallToken, writerStatus, wrongAccount, type Reply,
+  LostAnswer, WallRefusal, getWallEvent, markRefused, ownedByWall, wallToken, writerStatus, wrongAccount, wrongAccountReason, type Reply,
 } from './writer.ts';
 
 const CLOCK: Actor = { kind: 'anon', scopes: [] };
@@ -34,7 +34,7 @@ const PER_TICK = 10;
 export function ownedRow(reply: Reply, id: string): EventRow | null {
   if (reply.status !== 200 || !ownedByWall(reply.body, id) || reply.body.status === 'cancelled') return null;
   // The key made it, so it is the wall's; but the key is another account's, so adding stops and says why.
-  if (wrongAccount(reply.body)) markRefused(WRONG_ACCOUNT_REASON);
+  if (wrongAccount(reply.body)) markRefused(wrongAccountReason());
   return toRow('family', reply.body as GoogleEvent);
 }
 

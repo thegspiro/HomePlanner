@@ -2,7 +2,7 @@
  * Mint a read-only Google Calendar refresh token, on a Mac, by hand.
  *
  *   bun tools/calendar-auth.ts --client-id … --client-secret …
- *   BURROW_CAL_CLIENT_ID=… BURROW_CAL_CLIENT_SECRET=… bun tools/calendar-auth.ts
+ *   HOUSE_CALENDAR_CLIENT_ID=… HOUSE_CALENDAR_CLIENT_SECRET=… bun tools/calendar-auth.ts
  *
  * Run it TWICE — once signed into the family Google account, once into Alex's
  * business account — and paste the two refresh tokens into the server's
@@ -34,7 +34,7 @@
  */
 
 import { createHash, randomBytes } from 'node:crypto';
-import { wallClientFrom } from '../server/modules/calendar/feeds.ts';
+import { sharedClientFrom, wallClientFrom } from '../server/modules/calendar/feeds.ts';
 import {
   CALENDAR_API,
   EVENTS_URL,
@@ -193,8 +193,9 @@ export function parseArgs(argv: string[], env: Record<string, string | undefined
   const wall = argv.includes('--wall');
   // The wall's client is resolved in the server's own order (`wallClientFrom`), after the flags.
   const fromEnv = wall ? wallClientFrom(env) : null;
-  const clientId = flag('client-id') ?? (wall ? fromEnv?.client.clientId : env.BURROW_CAL_CLIENT_ID) ?? '';
-  const clientSecret = flag('client-secret') ?? (wall ? fromEnv?.client.clientSecret : env.BURROW_CAL_CLIENT_SECRET) ?? '';
+  const shared = wall ? null : sharedClientFrom(env);
+  const clientId = flag('client-id') ?? (wall ? fromEnv?.client.clientId : shared?.clientId) ?? '';
+  const clientSecret = flag('client-secret') ?? (wall ? fromEnv?.client.clientSecret : shared?.clientSecret) ?? '';
   const port = Number(flag('port') ?? env.BURROW_CAL_AUTH_PORT ?? DEFAULT_PORT);
   const allowPipe = argv.includes('--allow-pipe');
 
@@ -203,7 +204,7 @@ export function parseArgs(argv: string[], env: Record<string, string | undefined
     if (!calendar) throw new Error('--wall needs --calendar <the family calendar id>');
     if (calendar.trim().toLowerCase() === 'primary') throw new Error('--calendar must be the family calendar id, never "primary"');
     if (!clientId || !clientSecret) {
-      throw new Error('need a Google OAuth (Desktop) client: --client-id … --client-secret …, or one of the pairs BURROW_CAL_WALL_CLIENT_ID, BURROW_CAL_FAMILY_CLIENT_ID, BURROW_CAL_CLIENT_ID with their _SECRET');
+      throw new Error('need a Google OAuth (Desktop) client: --client-id … --client-secret …, or one of the pairs HOUSE_CALENDAR_CLIENT_ID, BURROW_CAL_WALL_CLIENT_ID, BURROW_CAL_FAMILY_CLIENT_ID with their _SECRET');
     }
     if (!Number.isInteger(port) || port < 1024 || port > 65_535) {
       throw new Error(`--port must be a number between 1024 and 65535, not ${port}`);
@@ -216,7 +217,7 @@ export function parseArgs(argv: string[], env: Record<string, string | undefined
   }
   if (!clientId || !clientSecret) {
     throw new Error(
-      'need a Google OAuth (Desktop) client: --client-id … --client-secret …, or BURROW_CAL_CLIENT_ID / BURROW_CAL_CLIENT_SECRET',
+      'need a Google OAuth (Desktop) client: --client-id … --client-secret …, or HOUSE_CALENDAR_CLIENT_ID / HOUSE_CALENDAR_CLIENT_SECRET',
     );
   }
   if (!Number.isInteger(port) || port < 1024 || port > 65_535) {

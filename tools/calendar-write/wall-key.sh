@@ -54,8 +54,8 @@ mkdir -p "$(dirname "$ENV_FILE")" "$(dirname "$DROPIN")"
 TMP_ENV="$(mktemp "$(dirname "$ENV_FILE")/.calendar-wall.env.XXXXXX")"
 trap 'rm -f "$TMP_ENV"' EXIT
 {
-  printf 'BURROW_CAL_WALL_REFRESH_TOKEN=%s\n' "$TOKEN"
-  printf 'BURROW_CAL_WALL_ACCOUNT=%s\n' "$ACCOUNT"
+  printf 'HOUSE_CALENDAR_WRITE_TOKEN=%s\n' "$TOKEN"
+  printf 'HOUSE_CALENDAR_WRITE_ACCOUNT=%s\n' "$ACCOUNT"
 } > "$TMP_ENV"
 chmod 0600 "$TMP_ENV"
 chown root:root "$TMP_ENV"

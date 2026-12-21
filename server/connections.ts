@@ -17,6 +17,7 @@ import { sharedHomeAssistant, type HASync } from './ha.ts';
 import { feedConfig, viewFeeds, wallConfig } from './modules/calendar/feeds.ts';
 import { addsAllowed } from './modules/calendar/write/store.ts';
 import { isStandaloneCalendar } from './modules/calendar/write/add.ts';
+import { CONNECTING_SETTINGS, settingName } from './modules/calendar/settings.ts';
 import { clockLabel, dayOf } from './modules/calendar/time.ts';
 import { musicSetupMessage } from './modules/map/music.ts';
 import { musicLibraryAnswers } from './modules/music/catalogue.ts';
@@ -144,18 +145,18 @@ const addressFact = (address: string | null): ConnectionFact => ({ label: 'Addre
 const card = (id: ConnectionId, state: ConnectionState, rest: Partial<Omit<Connection, 'id' | 'state'>> = {}): Connection =>
   ({ id, state, address: null, facts: [], problem: null, vars: [], ...rest });
 
-const CALENDAR_VARS = ['BURROW_CAL_CLIENT_ID', 'BURROW_CAL_CLIENT_SECRET', 'BURROW_CAL_FAMILY_REFRESH_TOKEN',
-  'BURROW_CAL_FAMILY_CALENDAR_ID', 'BURROW_CAL_WORK_REFRESH_TOKEN', 'BURROW_CAL_WALL_REFRESH_TOKEN'];
+/** The calendar's settings, each under the name this house uses. */
+const calendarVars = () => vars(...CONNECTING_SETTINGS.map((name) => settingName(name)));
 
 function calendar(db: DB, at: Date): Connection {
-  if (isCalendarDemo(db)) return card('calendar', 'demo', { vars: vars(...CALENDAR_VARS) });
+  if (isCalendarDemo(db)) return card('calendar', 'demo', { vars: calendarVars() });
   // Only feeds set in .env: a row left behind after its settings were removed is not a connection any more.
   const shown = viewFeeds(db, at.getTime()).filter((feed) => feedConfig(feed.id).configured);
   const wall = wallConfig();
   // With no Google account the wall saves new events in The Burrow itself, and needs no wall token.
   const wallFact = { label: 'Wall adds', value: isStandaloneCalendar(db) ? 'Saved in The Burrow'
     : !wall.refreshToken ? 'Not set up' : addsAllowed(db) ? `On · ${wall.account ?? 'no account named'}` : 'Off' };
-  if (shown.length === 0) return card('calendar', 'off', { facts: [wallFact], vars: vars(...CALENDAR_VARS) });
+  if (shown.length === 0) return card('calendar', 'off', { facts: [wallFact], vars: calendarVars() });
   const facts = shown.map((feed) => {
     const account = feed.account_email ?? 'no account yet';
     const state = feed.state === 'connected' ? `synced ${ago(feed.last_synced_at, at)}`
@@ -164,12 +165,12 @@ function calendar(db: DB, at: Date): Connection {
   });
   const broken = shown.find((feed) => feed.state === 'disconnected' || (feed.state === 'connected' && feed.stale) || feed.state === 'not_connected');
   if (!broken && shown.every((feed) => feed.state === 'paused')) {
-    return card('calendar', 'problem', { facts: [...facts, wallFact], problem: 'Every feed is paused, so nothing new comes in. Resume it on the Calendar desk.', vars: vars(...CALENDAR_VARS) });
+    return card('calendar', 'problem', { facts: [...facts, wallFact], problem: 'Every feed is paused, so nothing new comes in. Resume it on the Calendar desk.', vars: calendarVars() });
   }
   if (!broken) return card('calendar', 'live', { facts: [...facts, wallFact] });
   const problem = broken.last_error
     ?? (broken.state === 'not_connected' ? `The ${broken.label} feed is set in .env but has not connected yet.` : `The ${broken.label} feed has not synced in over 2 hours.`);
-  return card('calendar', 'problem', { facts: [...facts, wallFact], problem, vars: vars(...CALENDAR_VARS) });
+  return card('calendar', 'problem', { facts: [...facts, wallFact], problem, vars: calendarVars() });
 }
 
 /** What each server last answered, by server id and the address it was asked at. */
