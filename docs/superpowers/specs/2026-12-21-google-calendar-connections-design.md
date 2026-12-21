@@ -79,12 +79,41 @@ callback would be smoother but needs a public domain, which most homes lack.
 
 ### 1. What stays in `.env`
 
-`BURROW_CAL_CLIENT_ID`, `BURROW_CAL_CLIENT_SECRET` (the "Desktop app" client from
-the setup guide) and `BURROW_SECRET_KEY`. Without all three the card says which
-is missing and offers no sign-in.
+`HOUSE_CALENDAR_CLIENT_ID`, `HOUSE_CALENDAR_CLIENT_SECRET` (the "Desktop app"
+client from the setup guide) and `BURROW_SECRET_KEY`, which keeps its name because
+it also protects the Immich keys. Without all three the card says which is
+missing and offers no sign-in.
+
+The people's own calendars need no `.env` lines. They are shared with the house
+account and named on the page.
+
+**Clearer names.** (Asked for.) The settings are named for the calendar they
+belong to. Each old name keeps working, so no house has to edit anything:
+
+| New name | Old name, still read |
+|---|---|
+| `HOUSE_CALENDAR_CLIENT_ID` | `BURROW_CAL_CLIENT_ID` |
+| `HOUSE_CALENDAR_CLIENT_SECRET` | `BURROW_CAL_CLIENT_SECRET` |
+| `HOUSE_CALENDAR_ID` | `BURROW_CAL_FAMILY_CALENDAR_ID` |
+| `HOUSE_CALENDAR_READ_TOKEN` | `BURROW_CAL_FAMILY_REFRESH_TOKEN` |
+| `HOUSE_CALENDAR_WRITE_TOKEN` | `BURROW_CAL_WALL_REFRESH_TOKEN` |
+| `HOUSE_CALENDAR_WRITE_ACCOUNT` | `BURROW_CAL_WALL_ACCOUNT` |
+| `WORK_CALENDAR_ID` | `BURROW_CAL_WORK_CALENDAR_ID` |
+| `WORK_CALENDAR_READ_TOKEN` | `BURROW_CAL_WORK_REFRESH_TOKEN` |
+| `WORK_CALENDAR_PERSON` | `BURROW_CAL_WORK_PERSON` |
+| `WORK_CALENDAR_LABEL` | `BURROW_CAL_WORK_LABEL` |
+
+- Only the first two are needed with the page. The rest are for the `.env`-only
+  route.
+- One function reads both names. A non-empty new name wins. The client ID and
+  secret are taken as a pair from one naming, never one half from each.
+- Messages and the card show the new name, or the old one when that is what the
+  house has set.
+- The rarely used per-feed client pairs and `BURROW_CAL_POLL_MS` keep their
+  names.
 
 Setting only the client pair must not switch off the demo calendar or the
-calendar The Burrow keeps itself. Today it does, because any `BURROW_CAL_*`
+calendar The Burrow keeps itself. Today it does, because any calendar
 value counts as "connected to Google". That test becomes "a feed is set up".
 
 ### 2. Signing in
@@ -177,8 +206,9 @@ never hold a token, a code, an address or a calendar's Google id.
 
 ### 10. Documentation
 
-`.env.example` puts the three settings above first and moves the per-feed ones
-under "Advanced: without the page". `docs/CALENDAR-SETUP.md` leads with the
+`.env.example` puts the three settings above first, under their new names, and
+moves the rest under "Advanced: without the page". The README, agent guide and
+the sign-in and wall-key tools use the new names and accept the old ones. `docs/CALENDAR-SETUP.md` leads with the
 house account: make it, share calendars with it as "See event details", accept
 the share from its email, create the Google client, connect on the page.
 
@@ -195,7 +225,7 @@ Neither can be tested without a Google account, so this needs a parent's help.
 
 ## Order of work
 
-1. Feeds as a list, with no visible change.
+1. The clearer setting names, then feeds as a list, with no other visible change.
 2. Sign-in, choices and the Connections card.
 3. Names, colors and faces across the calendar and wall.
 4. The wall's write key and the owner rule.
@@ -209,6 +239,8 @@ Each is its own pull request with its own rollback notes.
   different account; sweep every answer, audit row and log for the token and code.
 - Migration from a house with both `.env` feeds, wall events and countdowns, and
   from one whose calendar is kept only in The Burrow.
+- Setting names: old only, new only, both set, a client pair split across the two,
+  and a blank new name beside a filled old one.
 - Several calendars: one failing leaves the rest; unticking removes only its own.
 - Writer: owner accepted for a page sign-in, refused for `.env`; no other
   calendar reachable.
