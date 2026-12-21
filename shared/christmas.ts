@@ -5,6 +5,8 @@
  * works without the seasonal Christmas module.
  */
 
+import type { ThemeId } from './lexicon.ts';
+
 export const SEASON_NAMES = ['base', 'halloween', 'christmas'] as const;
 export type SeasonName = (typeof SEASON_NAMES)[number];
 export const SEASON_THEMES = SEASON_NAMES;
@@ -14,7 +16,11 @@ export type SeasonTheme = SeasonName;
 export const EVERYDAY_THEMES = ['winter', 'spring', 'summer', 'fall'] as const;
 export type EverydayTheme = (typeof EVERYDAY_THEMES)[number];
 
-export const THEME_NAMES = ['base', 'halloween', 'christmas', 'christmas-evergreen', 'christmas-gingerbread', ...EVERYDAY_THEMES] as const;
+/** The Shire: the Middle-earth look, one theme word for each season a house day can name (design/tokens.css, client/src/shire.css). */
+export const SHIRE_THEMES = ['shire-winter', 'shire-spring', 'shire-summer', 'shire-fall', 'shire-halloween', 'shire-christmas'] as const;
+export type ShireTheme = (typeof SHIRE_THEMES)[number];
+
+export const THEME_NAMES = ['base', 'halloween', 'christmas', 'christmas-evergreen', 'christmas-gingerbread', ...EVERYDAY_THEMES, ...SHIRE_THEMES] as const;
 export type ThemeName = (typeof THEME_NAMES)[number];
 
 export const SEASON_CHOICES = ['auto', 'off', 'christmas', 'halloween'] as const;
@@ -59,11 +65,21 @@ export function seasonForDay(day: string): SeasonPayload {
   return { name: 'base', theme };
 }
 
+/**
+ * The house day's season in the house theme's own look. Middle-earth wears the
+ * Shire in every season `seasonForDay` names; any other theme, and a season the
+ * Shire has no drawing for, keeps the look it came with.
+ */
+export function dressSeason(season: SeasonPayload, theme: ThemeId): SeasonPayload {
+  const shire = `shire-${season.theme}`;
+  return theme === 'middle-earth' && isThemeName(shire) ? { name: season.name, theme: shire } : season;
+}
+
 /** The season a stamped `data-theme` word paints, for a first paint before any payload: unknown words are Everyday. */
 export function seasonFromTheme(raw: string | undefined | null): SeasonPayload {
   if (!isThemeName(raw)) return BASE_SEASON;
-  if (raw === 'halloween') return { name: 'halloween', theme: raw };
-  if (raw.startsWith('christmas')) return { name: 'christmas', theme: raw };
+  if (raw === 'halloween' || raw === 'shire-halloween') return { name: 'halloween', theme: raw };
+  if (raw.startsWith('christmas') || raw === 'shire-christmas') return { name: 'christmas', theme: raw };
   return { name: 'base', theme: raw };
 }
 

@@ -62,7 +62,7 @@ export const MEDIA_GATES: {
 import { namePeople } from './lib/guests.ts';
 import { encodeStatic } from './lib/static-encoding.ts';
 import type { BurrowModule, Ctx, SeasonCtx } from './module.ts';
-import { seasonForDay } from '../shared/christmas.ts';
+import { dressSeason, seasonForDay } from '../shared/christmas.ts';
 import { houseSettings } from './house-settings.ts';
 import { claimNext, DEFAULT_SECTIONS, enqueue, markPrinted, pendingJobs, printPerson } from './printer/store.ts';
 import { dailySheet, gatherSheet } from './printer/sheet.ts';
@@ -81,7 +81,8 @@ const THEME_WORD = /^[a-z][a-z0-9-]{0,39}$/;
  * The house season for one viewer, asked of the registered modules in order
  * (the contract's `season` hook); the first answer wins. With no answer the
  * house day decides (shared/christmas.ts seasonForDay: Halloween, Christmas,
- * or the everyday look of the season). A malformed answer is a module bug: it is logged with the module's
+ * or the everyday look of the season), in the house theme's own look
+ * (dressSeason: Middle-earth wears the Shire). A malformed answer is a module bug: it is logged with the module's
  * name and the house falls back to Everyday rather than serve a broken page.
  */
 export function houseSeason(
@@ -99,7 +100,7 @@ export function houseSeason(
     }
     return { name: answer.name, theme };
   }
-  return seasonForDay(dayOf(viewer.today.getTime()));
+  return dressSeason(seasonForDay(dayOf(viewer.today.getTime())), houseSettings(db).theme);
 }
 
 /**

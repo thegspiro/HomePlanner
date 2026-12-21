@@ -5,6 +5,7 @@ import { wallSlides } from '../screens/PensieveWall.tsx';
 import { WallMemories } from './memories/Memories.tsx';
 import { BASE_SEASON, seasonFromTheme, type SeasonPayload } from '../../../shared/christmas.ts';
 import { createAnswerOrder } from '../answer-order.ts';
+import { usePaintedSeason } from '../painted-season.ts';
 
 function seasonFromDocument(): SeasonPayload {
   if (typeof document === 'undefined') return BASE_SEASON;
@@ -158,6 +159,7 @@ function WallStage() {
   // document and is read again with every wall refresh, so an open wall
   // follows a parent's switch on its next read.
   const [season, setSeason] = useState<SeasonPayload>(() => seasonFromDocument());
+  usePaintedSeason(season);
   // The view under everything: the home board or a door. The memories viewer is
   // a layer over it, held apart, so closing the viewer shows this view as it was.
   const [view, setViewState] = useState<WallBaseView>('home');
