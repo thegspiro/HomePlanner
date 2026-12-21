@@ -31,7 +31,7 @@
 }
 .pr-row:last-child { border-bottom: 0; }
 .pr-row > .pr-more { width: 100%; }
-.pr-row .ad-person-copy small.pr-warn { color: var(--gold-ink); }
+.pr-row .kd-person-copy small.pr-warn { color: var(--gold-ink); }
 
 .pr-sr {
   position: absolute; width: 1px; height: 1px; overflow: hidden;

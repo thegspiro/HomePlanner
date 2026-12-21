@@ -418,9 +418,9 @@ function MapDeviceActions({
   onSendToDrawer,
 }: MapDeviceActionsProps) {
   return (
-    <div className="ad-map-row-actions">
+    <div className="kd-map-row-actions">
       <button
-        className="ad-button btn btn-quiet"
+        className="kd-button btn btn-quiet"
         type="button"
         disabled={busyEntity !== null}
         onClick={() => onToggleHidden(device)}
@@ -429,7 +429,7 @@ function MapDeviceActions({
       </button>
       {!renaming ? (
         <button
-          className="ad-button btn btn-quiet"
+          className="kd-button btn btn-quiet"
           type="button"
           disabled={busyEntity !== null}
           onClick={() => onBeginRename(device)}
@@ -439,7 +439,7 @@ function MapDeviceActions({
       ) : null}
       {device.room !== null && onToggleHero ? (
         <button
-          className="ad-button btn btn-quiet"
+          className="kd-button btn btn-quiet"
           type="button"
           aria-pressed={device.hero === 1}
           disabled={busyEntity !== null}
@@ -450,7 +450,7 @@ function MapDeviceActions({
       ) : null}
       {device.room !== null && onOpenFineTune ? (
         <button
-          className="ad-button btn btn-quiet"
+          className="kd-button btn btn-quiet"
           type="button"
           aria-label={`Fine-tune ${device.display_name} in its room`}
           disabled={busyEntity !== null}
@@ -461,7 +461,7 @@ function MapDeviceActions({
       ) : null}
       {device.room !== null && onSendToDrawer ? (
         <button
-          className="ad-button btn btn-quiet"
+          className="kd-button btn btn-quiet"
           type="button"
           aria-label={`Send ${device.display_name} back to the unsorted drawer`}
           disabled={busyEntity !== null}
@@ -490,8 +490,8 @@ function MapRename({
   onCancelRename,
 }: MapRenameProps) {
   return (
-    <div className="ad-map-rename">
-      <label className="ad-field">
+    <div className="kd-map-rename">
+      <label className="kd-field">
         <span>Map name</span>
         <input
           value={rename.value}
@@ -502,9 +502,9 @@ function MapRename({
           }}
         />
       </label>
-      <div className="ad-actions">
+      <div className="kd-actions">
         <button
-          className="ad-button ad-button-primary btn"
+          className="kd-button kd-button-primary btn"
           type="button"
           disabled={!rename.value.trim() || busyEntity !== null}
           onClick={onSaveRename}
@@ -512,7 +512,7 @@ function MapRename({
           Save name
         </button>
         <button
-          className="ad-button btn btn-quiet"
+          className="kd-button btn btn-quiet"
           type="button"
           disabled={busyEntity !== null}
           onClick={onCancelRename}
@@ -537,7 +537,7 @@ function MapDriveByField({
 }) {
   if (device.kind !== 'media' || !remoteCapable) return null;
   return (
-    <label className="ad-field ad-map-drive">
+    <label className="kd-field kd-map-drive">
       <span>Who may drive</span>
       <select
         value={device.drive_by ?? 'adults'}
@@ -604,17 +604,17 @@ function KeeperRoomFineTune({
     <MapRoomFlapShell
       roomLabel={`Fine-tune ${device.display_name}`}
       art={roomArt.art}
-      planClassName="ad-map-room-plan"
+      planClassName="kd-map-room-plan"
       planFineTuneId={device.entity_id}
       closeLabel="Close room view"
       onClose={onClose}
       planChildren={inventory.map(({ candidate, coordinates }) => {
         const className = [
-          'ad-map-room-marker',
-          `ad-map-room-marker-${candidate.kind}`,
-          candidate.hero === 1 ? 'ad-map-room-marker-hero' : '',
+          'kd-map-room-marker',
+          `kd-map-room-marker-${candidate.kind}`,
+          candidate.hero === 1 ? 'kd-map-room-marker-hero' : '',
           candidate.entity_id === device.entity_id
-            ? 'ad-map-room-marker-selected'
+            ? 'kd-map-room-marker-selected'
             : '',
         ].filter(Boolean).join(' ');
         if (candidate.entity_id !== device.entity_id) {
@@ -652,15 +652,15 @@ function KeeperRoomFineTune({
         );
       })}
     >
-      <div className="ad-map-room-controls">
+      <div className="kd-map-room-controls">
         <p>
           {selectedCoordinates
             ? `${device.display_name} · ${selectedCoordinates.x}, ${selectedCoordinates.y}`
             : device.display_name}
         </p>
-        <div className="ad-actions">
+        <div className="kd-actions">
           <button
-            className="ad-button btn btn-quiet"
+            className="kd-button btn btn-quiet"
             type="button"
             aria-pressed={device.hero === 1}
             disabled={busyEntity !== null}
@@ -669,7 +669,7 @@ function KeeperRoomFineTune({
             {device.hero === 1 ? 'Remove hero' : 'Make hero'}
           </button>
           <button
-            className="ad-button btn btn-quiet"
+            className="kd-button btn btn-quiet"
             type="button"
             disabled={busyEntity !== null || (device.room_x === null && device.room_y === null)}
             onClick={() => onReset(device)}
@@ -855,15 +855,15 @@ export function KeeperMapEditor({
     : undefined;
 
   return (
-    <section className="ad-section ad-map" aria-labelledby="ad-map-heading">
-      <div className="ad-section-head">
+    <section className="kd-section kd-map" aria-labelledby="kd-map-heading">
+      <div className="kd-section-head">
         <div>
           <p className="label">The Marauder&apos;s Map</p>
-          <h1 id="ad-map-heading">Put every mark in its proper place</h1>
+          <h1 id="kd-map-heading">Put every mark in its proper place</h1>
         </div>
         {onRefresh ? (
           <button
-            className="ad-button btn btn-quiet"
+            className="kd-button btn btn-quiet"
             type="button"
             disabled={refreshing || busyEntity !== null}
             onClick={onRefresh}
@@ -873,11 +873,11 @@ export function KeeperMapEditor({
         ) : null}
       </div>
 
-      <p className="ad-notice" role="status" aria-live="polite" aria-atomic="true">
+      <p className="kd-notice" role="status" aria-live="polite" aria-atomic="true">
         {notice}
       </p>
 
-      <div className="ad-map-floor-picker" role="group" aria-label="Map floor">
+      <div className="kd-map-floor-picker" role="group" aria-label="Map floor">
         {([1, 2] as const).map((floor) => (
           <button
             key={floor}
@@ -890,8 +890,8 @@ export function KeeperMapEditor({
         ))}
       </div>
 
-      <div className="card ad-card ad-map-filter">
-        <label className="ad-field ad-map-filter-search">
+      <div className="card kd-card kd-map-filter">
+        <label className="kd-field kd-map-filter-search">
           <span>Find a mark</span>
           <input
             type="search"
@@ -901,7 +901,7 @@ export function KeeperMapEditor({
           />
         </label>
         <div
-          className="ad-map-filter-kinds"
+          className="kd-map-filter-kinds"
           role="group"
           aria-label="Filter marks by kind"
         >
@@ -918,33 +918,33 @@ export function KeeperMapEditor({
         </div>
       </div>
 
-      <div className="card ad-card ad-map-board">
-        <div className="ad-map-board-head">
+      <div className="card kd-card kd-map-board">
+        <div className="kd-map-board-head">
           <div>
             <p className="label">{floorName(selectedFloor)} floor</p>
             <h2>Drag a mark to move it</h2>
           </div>
-          <div className="ad-map-board-note">
-            <p id="ad-map-placement-help">
+          <div className="kd-map-board-note">
+            <p id="kd-map-placement-help">
             {placing
               ? `Choose a point for ${placingDevice?.display_name ?? 'this mark'}.`
               : `${placed.length} placed on this floor`}
             </p>
             <button
-              className="ad-map-names-switch"
+              className="kd-map-names-switch"
               type="button"
               role="switch"
               aria-checked={showNames}
               onClick={() => onShowNamesChange(!showNames)}
             >
               <span>Names</span>
-              <span className="ad-map-names-track" aria-hidden="true">
-                <span className="ad-map-names-knob" />
+              <span className="kd-map-names-track" aria-hidden="true">
+                <span className="kd-map-names-knob" />
               </span>
             </button>
             {placing ? (
               <button
-                className="ad-button btn btn-quiet"
+                className="kd-button btn btn-quiet"
                 type="button"
                 disabled={busyEntity !== null}
                 onClick={onCancelPlace}
@@ -955,12 +955,12 @@ export function KeeperMapEditor({
           </div>
         </div>
         <div
-          className="ad-map-plan"
+          className="kd-map-plan"
           style={{ aspectRatio: `${MAP_HOUSE_BOX.w} / ${MAP_HOUSE_BOX.h}` }}
           data-map-floor={selectedFloor}
           data-placing={placing ? 'true' : 'false'}
         >
-          <div className="ad-map-plan-canvas" style={houseCanvasStyle(MAP_PLAN.canvas)}>
+          <div className="kd-map-plan-canvas" style={houseCanvasStyle(MAP_PLAN.canvas)}>
           <img
             src={assetSources?.[selectedFloor] ?? MAP_PLAN.floors[selectedFloor].image}
             alt={`Illustrated ${floorName(selectedFloor)} floor map. Rooms: ${
@@ -980,10 +980,10 @@ export function KeeperMapEditor({
               <Fragment key={device.entity_id}>
                 <button
                   className={[
-                    'ad-map-marker',
-                    `ad-map-marker-${device.kind}`,
-                    device.hidden ? 'ad-map-marker-ghost' : '',
-                    dimmed ? 'ad-map-marker-dim' : '',
+                    'kd-map-marker',
+                    `kd-map-marker-${device.kind}`,
+                    device.hidden ? 'kd-map-marker-ghost' : '',
+                    dimmed ? 'kd-map-marker-dim' : '',
                   ].filter(Boolean).join(' ')}
                   type="button"
                   style={keeperMarkerStyle(point)}
@@ -1006,10 +1006,10 @@ export function KeeperMapEditor({
                 {showNames ? (
                   <span
                     className={[
-                      'ad-map-marker-name',
-                      `ad-map-marker-name-${point.x >= 50 ? 'left' : 'right'}`,
-                      !device.hidden ? 'ad-map-marker-name-with-hero' : '',
-                      dimmed ? 'ad-map-marker-name-dim' : '',
+                      'kd-map-marker-name',
+                      `kd-map-marker-name-${point.x >= 50 ? 'left' : 'right'}`,
+                      !device.hidden ? 'kd-map-marker-name-with-hero' : '',
+                      dimmed ? 'kd-map-marker-name-dim' : '',
                     ].filter(Boolean).join(' ')}
                     style={keeperMarkerStyle(point)}
                     data-map-name-for={device.entity_id}
@@ -1020,7 +1020,7 @@ export function KeeperMapEditor({
                 ) : null}
                 {!device.hidden ? (
                   <button
-                    className={`ad-map-marker-hero-toggle ad-map-marker-hero-${point.x > 70 ? 'left' : 'right'}`}
+                    className={`kd-map-marker-hero-toggle kd-map-marker-hero-${point.x > 70 ? 'left' : 'right'}`}
                     type="button"
                     style={keeperMarkerStyle(point)}
                     aria-label={`${device.hero === 1 ? 'Demote' : 'Promote'} ${device.display_name} ${device.hero === 1 ? 'from' : 'to'} hero`}
@@ -1038,9 +1038,9 @@ export function KeeperMapEditor({
           {placing && placementPoint && placingDevice ? (
             <button
               type="button"
-              className="ad-map-place-target"
+              className="kd-map-place-target"
               aria-label={`Choose where to place ${placingDevice.display_name}`}
-              aria-describedby="ad-map-placement-help"
+              aria-describedby="kd-map-placement-help"
               aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight Enter Space Escape"
               autoFocus
               disabled={busyEntity !== null}
@@ -1049,9 +1049,9 @@ export function KeeperMapEditor({
             >
               <span
                 className={[
-                  'ad-map-marker',
-                  `ad-map-marker-${placingDevice.kind}`,
-                  'ad-map-placement-cursor',
+                  'kd-map-marker',
+                  `kd-map-marker-${placingDevice.kind}`,
+                  'kd-map-placement-cursor',
                 ].join(' ')}
                 style={keeperMarkerStyle(placementPoint)}
                 aria-hidden="true"
@@ -1064,32 +1064,32 @@ export function KeeperMapEditor({
         </div>
       </div>
 
-      <div className="card ad-card ad-map-placed">
-        <div className="ad-card-title">
+      <div className="card kd-card kd-map-placed">
+        <div className="kd-card-title">
           <div>
             <p className="label">Placed marks</p>
             <h2>Marks on the {floorName(selectedFloor)} floor</h2>
           </div>
-          <span className="ad-state">
+          <span className="kd-state">
             {filterActive
               ? `${mappedOnFloor.length} of ${mappedOnFloorAll.length} mapped`
               : `${mappedOnFloorAll.length} mapped`}
           </span>
         </div>
-        <p className="ad-map-drawer-help">
+        <p className="kd-map-drawer-help">
           Hidden marks stay here so a Keeper can show or rename them again.
           Pick a different room and choose move to re-home a mark, or send it
           back to the drawer. Arrow keys move a focused mark one step; hold
           Shift for five.
         </p>
-        <div className="ad-map-placed-list">
+        <div className="kd-map-placed-list">
           {mappedOnFloor.map((device) => {
             const renaming = rename?.entityId === device.entity_id;
             const choice = roomChoices[device.entity_id] ?? device.room ?? '';
             return (
-              <article className="ad-map-placed-row" key={device.entity_id}>
-                <div className="ad-map-device-name">
-                  <span className={`ad-map-kind ad-map-kind-${device.kind}`} aria-hidden="true">
+              <article className="kd-map-placed-row" key={device.entity_id}>
+                <div className="kd-map-device-name">
+                  <span className={`kd-map-kind kd-map-kind-${device.kind}`} aria-hidden="true">
                     <MapDeviceGlyph kind={device.kind} />
                   </span>
                   <span>
@@ -1112,7 +1112,7 @@ export function KeeperMapEditor({
                   />
                 </div>
 
-                <label className="ad-field ad-map-room">
+                <label className="kd-field kd-map-room">
                   <span>Room</span>
                   <select
                     value={choice}
@@ -1132,9 +1132,9 @@ export function KeeperMapEditor({
                   </select>
                 </label>
 
-                <div className="ad-map-unsorted-actions">
+                <div className="kd-map-unsorted-actions">
                   <button
-                    className="ad-button btn btn-quiet"
+                    className="kd-button btn btn-quiet"
                     type="button"
                     disabled={!choice || busyEntity !== null}
                     onClick={() => onBeginPlace(device)}
@@ -1173,30 +1173,30 @@ export function KeeperMapEditor({
         </div>
       </div>
 
-      <div className="card ad-card ad-map-drawer">
-        <div className="ad-card-title">
+      <div className="card kd-card kd-map-drawer">
+        <div className="kd-card-title">
           <div>
             <p className="label">Unsorted drawer</p>
             <h2>Marks waiting for a room</h2>
           </div>
-          <span className="ad-state">
+          <span className="kd-state">
             {filterActive
               ? `${unsorted.length} of ${unsortedAll.length} waiting`
               : `${unsortedAll.length} waiting`}
           </span>
         </div>
-        <p className="ad-map-drawer-help">
+        <p className="kd-map-drawer-help">
           Pick a room, choose place, then tap the right spot on that floor.
           Hiding removes a mark from the family map without forgetting it.
         </p>
-        <div className="ad-map-drawer-list">
+        <div className="kd-map-drawer-list">
           {unsorted.map((device) => {
             const choice = roomChoices[device.entity_id] ?? '';
             const renaming = rename?.entityId === device.entity_id;
             return (
-              <article className="ad-map-drawer-row" key={device.entity_id}>
-                <div className="ad-map-device-name">
-                  <span className={`ad-map-kind ad-map-kind-${device.kind}`} aria-hidden="true">
+              <article className="kd-map-drawer-row" key={device.entity_id}>
+                <div className="kd-map-device-name">
+                  <span className={`kd-map-kind kd-map-kind-${device.kind}`} aria-hidden="true">
                     <MapDeviceGlyph kind={device.kind} />
                   </span>
                   <span>
@@ -1217,7 +1217,7 @@ export function KeeperMapEditor({
                   />
                 </div>
 
-                <label className="ad-field ad-map-room">
+                <label className="kd-field kd-map-room">
                   <span>Room</span>
                   <select
                     value={choice}
@@ -1238,9 +1238,9 @@ export function KeeperMapEditor({
                   </select>
                 </label>
 
-                <div className="ad-map-unsorted-actions">
+                <div className="kd-map-unsorted-actions">
                   <button
-                    className="ad-button ad-button-primary btn"
+                    className="kd-button kd-button-primary btn"
                     type="button"
                     disabled={!choice || busyEntity !== null}
                     onClick={() => onBeginPlace(device)}
@@ -1345,30 +1345,30 @@ export function KeeperSpellsManager({
   }
 
   return (
-    <section className="card ad-card ad-map-spells" aria-labelledby="ad-map-spells-heading">
-      <div className="ad-card-title">
+    <section className="card kd-card kd-map-spells" aria-labelledby="kd-map-spells-heading">
+      <div className="kd-card-title">
         <div>
           <p className="label">Spells</p>
-          <h2 id="ad-map-spells-heading">Curate the house spells</h2>
+          <h2 id="kd-map-spells-heading">Curate the house spells</h2>
         </div>
-        <span className="ad-state">{spells.length} in the book</span>
+        <span className="kd-state">{spells.length} in the book</span>
       </div>
-      <p className="ad-map-spells-help">
+      <p className="kd-map-spells-help">
         Choose from the house&apos;s scenes, scripts, and automations. The family
         will only see the spells kept in this book.
       </p>
-      {notice ? <p className="ad-notice" role="status">{notice}</p> : null}
+      {notice ? <p className="kd-notice" role="status">{notice}</p> : null}
 
-      <div className="ad-map-spells-grid">
-        <div className="ad-map-spellbook" aria-label="Curated spells">
+      <div className="kd-map-spells-grid">
+        <div className="kd-map-spellbook" aria-label="Curated spells">
           <h3>In the spellbook</h3>
           {spells.map((spell, index) => (
             <form
-              className="ad-map-spell-row"
+              className="kd-map-spell-row"
               key={`${spell.id}:${spell.display_name}:${spell.glyph}:${spell.cast_by}:${spell.zone ?? ''}`}
               onSubmit={(event) => submitEdit(event, spell)}
             >
-              <label className="ad-field ad-map-spell-glyph">
+              <label className="kd-field kd-map-spell-glyph">
                 <span>Glyph</span>
                 <input
                   name="glyph"
@@ -1378,7 +1378,7 @@ export function KeeperSpellsManager({
                   disabled={busy}
                 />
               </label>
-              <label className="ad-field ad-map-spell-name">
+              <label className="kd-field kd-map-spell-name">
                 <span>Name</span>
                 <input
                   name="display_name"
@@ -1388,14 +1388,14 @@ export function KeeperSpellsManager({
                 />
                 <small>{spell.entity_id}</small>
               </label>
-              <label className="ad-field ad-map-spell-audience">
+              <label className="kd-field kd-map-spell-audience">
                 <span>Who may cast</span>
                 <select name="cast_by" defaultValue={spell.cast_by} disabled={busy}>
                   <option value="adults">Adults only</option>
                   <option value="all">Everyone</option>
                 </select>
               </label>
-              <label className="ad-field ad-map-spell-zone">
+              <label className="kd-field kd-map-spell-zone">
                 <span>Where it applies</span>
                 <select name="zone" defaultValue={spell.zone ?? ''} disabled={busy}>
                   <option value="">The whole house</option>
@@ -1411,9 +1411,9 @@ export function KeeperSpellsManager({
                   </optgroup>
                 </select>
               </label>
-              <div className="ad-map-spell-actions">
+              <div className="kd-map-spell-actions">
                 <button
-                  className="ad-button btn btn-quiet"
+                  className="kd-button btn btn-quiet"
                   type="button"
                   aria-label={`Move ${spell.display_name} up`}
                   disabled={busy || index === 0}
@@ -1422,7 +1422,7 @@ export function KeeperSpellsManager({
                   ↑
                 </button>
                 <button
-                  className="ad-button btn btn-quiet"
+                  className="kd-button btn btn-quiet"
                   type="button"
                   aria-label={`Move ${spell.display_name} down`}
                   disabled={busy || index === spells.length - 1}
@@ -1430,11 +1430,11 @@ export function KeeperSpellsManager({
                 >
                   ↓
                 </button>
-                <button className="ad-button ad-button-primary btn" type="submit" disabled={busy}>
+                <button className="kd-button kd-button-primary btn" type="submit" disabled={busy}>
                   Save
                 </button>
                 <button
-                  className="ad-button btn btn-quiet btn-danger"
+                  className="kd-button btn btn-quiet btn-danger"
                   type="button"
                   aria-label={`Remove ${spell.display_name}`}
                   disabled={busy}
@@ -1450,9 +1450,9 @@ export function KeeperSpellsManager({
           ) : null}
         </div>
 
-        <div className="ad-map-spell-browser">
+        <div className="kd-map-spell-browser">
           <h3>Browse the house</h3>
-          <label className="ad-field">
+          <label className="kd-field">
             <span>Find a scene, script, or automation</span>
             <input
               type="search"
@@ -1461,15 +1461,15 @@ export function KeeperSpellsManager({
               onChange={(event) => onQueryChange(event.currentTarget.value)}
             />
           </label>
-          <div className="ad-map-spell-candidates">
+          <div className="kd-map-spell-candidates">
             {available.map((candidate) => (
-              <article className="ad-map-spell-candidate" key={candidate.entity_id}>
+              <article className="kd-map-spell-candidate" key={candidate.entity_id}>
                 <span>
                   <strong>{candidate.display_name}</strong>
                   <small>{candidate.domain} · {candidate.entity_id}</small>
                 </span>
                 <button
-                  className="ad-button ad-button-primary btn"
+                  className="kd-button kd-button-primary btn"
                   type="button"
                   aria-label={`Add ${candidate.display_name}`}
                   disabled={busy}
@@ -1625,7 +1625,7 @@ export function KeeperMapArea({
       event.stopPropagation();
       return;
     }
-    const plan = event.currentTarget.closest<HTMLElement>('.ad-map-plan');
+    const plan = event.currentTarget.closest<HTMLElement>('.kd-map-plan');
     if (!plan) return;
     const bounds = plan.getBoundingClientRect();
     const pointerId = event.pointerId;
@@ -1757,7 +1757,7 @@ export function KeeperMapArea({
     device: MapMappingDevice,
   ) {
     if (busyRef.current) return;
-    const plan = event.currentTarget.closest<HTMLElement>('.ad-map-room-plan');
+    const plan = event.currentTarget.closest<HTMLElement>('.kd-map-room-plan');
     if (!plan) return;
     const pointerId = event.pointerId;
     event.preventDefault();
@@ -2048,7 +2048,7 @@ export function KeeperMapArea({
       return;
     }
     const plan = typeof event.currentTarget.closest === 'function'
-      ? event.currentTarget.closest<HTMLElement>('.ad-map-plan')
+      ? event.currentTarget.closest<HTMLElement>('.kd-map-plan')
       : null;
     const bounds = (plan ?? event.currentTarget).getBoundingClientRect();
     commitPlacement(composeFloorPlacementPoint(bounds, event.clientX, event.clientY));
@@ -2077,15 +2077,15 @@ export function KeeperMapArea({
 
   if (!mapping) {
     return (
-      <section className="ad-section ad-map" aria-labelledby="ad-map-heading">
-        <div className="ad-section-head">
+      <section className="kd-section kd-map" aria-labelledby="kd-map-heading">
+        <div className="kd-section-head">
           <div>
             <p className="label">The Marauder&apos;s Map</p>
-            <h1 id="ad-map-heading">Put every mark in its proper place</h1>
+            <h1 id="kd-map-heading">Put every mark in its proper place</h1>
           </div>
         </div>
         {notice ? (
-          <p className="ad-notice" role="alert">{notice}</p>
+          <p className="kd-notice" role="alert">{notice}</p>
         ) : (
           <p className="meta">Opening the map drawer…</p>
         )}

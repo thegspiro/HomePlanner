@@ -55,7 +55,7 @@ approved again with two colour corrections, now part of this design:
 
 - The section head's status pill sits on the ground, so it takes the ground
   inks (`--on-bg-2`, and `--on-accent` while slips are waiting), never the
-  card inks `.ad-state` uses inside a card.
+  card inks `.kd-state` uses inside a card.
 - The "Home Assistant didn't answer" line is `--gold-ink`, the desk's notice
   ink, not the action colour (which some looks paint green).
 

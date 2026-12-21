@@ -1141,7 +1141,7 @@ describe("The Illuminator on the Keeper's Desk", () => {
       'utf8',
     );
     expect(css).toMatch(
-      /\.ad-card \.ad-notice\s*\{[^}]*color:\s*var\(--gold-ink\)/,
+      /\.kd-card \.kd-notice\s*\{[^}]*color:\s*var\(--gold-ink\)/,
     );
   });
 
