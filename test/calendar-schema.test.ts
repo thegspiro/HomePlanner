@@ -104,7 +104,7 @@ function actor(scopes: string[]): Actor {
 }
 
 describe('The Calendar registers, and unregisters, cleanly', () => {
-  test('brings exactly its nine tables, four migrations (the wall events\' and the countdowns lane\'s among them), and its whole surface', () => {
+  test('brings exactly its nine tables, five migrations (the wall events\' and the countdowns lane\'s among them), and its whole surface', () => {
     const db = openDb(':memory:', allMigrations());
     const tables = db
       .query<{ name: string }, []>(
@@ -125,7 +125,7 @@ describe('The Calendar registers, and unregisters, cleanly', () => {
       order: 18,
     });
     expect(navigation().find(({ href }) => href === '/calendar')).toEqual(calendar.nav);
-    expect(calendar.migrations.map(({ name }) => name)).toEqual(['calendar/001_schema.sql', 'calendar/002_wall_events.sql', 'calendar/003_countdowns.sql', 'calendar/004_sources.sql']);
+    expect(calendar.migrations.map(({ name }) => name)).toEqual(['calendar/001_schema.sql', 'calendar/002_wall_events.sql', 'calendar/003_countdowns.sql', 'calendar/004_sources.sql', 'calendar/005_countdown_events.sql']);
     expect(
       calendar.routes.map(({ method, path, scope, admin }) => ({ method, path, scope, admin })),
     ).toEqual([

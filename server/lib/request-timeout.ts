@@ -38,6 +38,9 @@ export function requestTimeoutSeconds(method: string, pathname: string, listener
   // The Keeper's Connections read: Home Assistant's start (5 s) and then Music Assistant's library read (5 s), beside
   // Immich's probe (5 s), with room to send the answer (server/connections.ts).
   if (method === 'GET' && pathname === '/api/admin/connections') return 25;
+  // Google on the Connections page (calendar/connect.ts): up to two bounded calls of 20 s (a token, then who signed in
+  // or the calendar list) and the first sync's bounded wait of 8 s, with room to send the answer.
+  if (['/api/admin/connections/calendar/sign-in', '/api/admin/connections/calendar/sign-in/replace', '/api/admin/connections/calendar/calendars'].includes(pathname)) return 60;
   if (method === 'POST' && pathname === '/api/m/devotions/narration/today') {
     return Math.ceil(TTS_PROVIDER_TIMEOUT_MS / 1000) + 15;
   }

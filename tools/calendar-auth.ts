@@ -33,7 +33,7 @@
  * server's own order (`wallClientFrom`), and only the setting names are shown.
  */
 
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { sharedClientFrom, wallClientFrom } from '../server/modules/calendar/feeds.ts';
 import {
   CALENDAR_API,
@@ -43,11 +43,13 @@ import {
   TOKEN_URL,
   assertReadOnlyScope,
 } from '../server/modules/calendar/google.ts';
+import { DEFAULT_PORT, LOOPBACK_HOST, base64url, consentUrl, pkcePair, redirectOutcome, redirectUri } from '../server/modules/calendar/oauth.ts';
 import { WALL_ROLES, WALL_SCOPE, assertWallScope } from '../server/modules/calendar/write/writer.ts';
 
-export const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 export const CALENDAR_LIST_URL = `${CALENDAR_API}/users/me/calendarList?maxResults=250&minAccessRole=reader`;
-export const DEFAULT_PORT = 8788;
+
+export { AUTH_URL, DEFAULT_PORT, LOOPBACK_HOST, base64url, pkcePair, redirectOutcome, redirectUri } from '../server/modules/calendar/oauth.ts';
+export type { Pkce, RedirectOutcome } from '../server/modules/calendar/oauth.ts';
 
 export type Mode = 'read' | 'wall';
 
@@ -74,44 +76,7 @@ export function scopeFor(mode: Mode): string {
   throw new Error(`no such mode: ${String(mode)}`);
 }
 
-export function base64url(bytes: Uint8Array): string {
-  return Buffer.from(bytes).toString('base64url');
-}
-
-export type Pkce = { verifier: string; challenge: string };
-
-/** RFC 7636 S256. The verifier never leaves this process except in the exchange. */
-export function pkcePair(random: (n: number) => Uint8Array = randomBytes): Pkce {
-  const verifier = base64url(random(32));
-  const challenge = base64url(createHash('sha256').update(verifier).digest());
-  return { verifier, challenge };
-}
-
-/**
- * The loopback redirect — the SAME literal `waitForCode` binds.
- *
- * `localhost` is whatever the resolver says it is, and on a dual-stack Mac that
- * is commonly `::1` first; `Bun.serve` binds `127.0.0.1`, so Google's redirect
- * would land on an address nothing is listening on and the flow would hang on
- * a browser error with nothing in the terminal to explain it. Google's loopback
- * rules accept both spellings for a Desktop client; only one of them is the
- * socket that is actually open.
- */
-export const LOOPBACK_HOST = '127.0.0.1';
-
-export function redirectUri(port: number): string {
-  return `http://${LOOPBACK_HOST}:${port}`;
-}
-
-/**
- * The consent URL.
- *
- * `access_type=offline` is what makes Google issue a refresh token at all, and
- * `prompt=consent` is what makes it issue a NEW one even when this account has
- * consented before — without it a second run returns an access token and no
- * refresh token, which is the single most common way this flow "works" and
- * produces nothing usable.
- */
+/** The consent URL for one mode, asking for that mode's one scope. */
 export function buildAuthUrl(opts: {
   clientId: string;
   port: number;
@@ -119,17 +84,7 @@ export function buildAuthUrl(opts: {
   state: string;
   mode?: Mode;
 }): string {
-  const url = new URL(AUTH_URL);
-  url.searchParams.set('client_id', opts.clientId);
-  url.searchParams.set('redirect_uri', redirectUri(opts.port));
-  url.searchParams.set('response_type', 'code');
-  url.searchParams.set('scope', scopeFor(opts.mode ?? 'read'));
-  url.searchParams.set('code_challenge', opts.challenge);
-  url.searchParams.set('code_challenge_method', 'S256');
-  url.searchParams.set('access_type', 'offline');
-  url.searchParams.set('prompt', 'consent');
-  url.searchParams.set('state', opts.state);
-  return url.toString();
+  return consentUrl({ ...opts, scope: scopeFor(opts.mode ?? 'read') });
 }
 
 export function tokenExchangeBody(opts: {
@@ -243,32 +198,6 @@ export function assertInteractive(opts: { isTty: boolean; allowPipe: boolean }):
       'credential, and it must not land in a log, a transcript or an agent tool call. Run it by ' +
       'hand in a terminal — or pass --allow-pipe if you truly mean to capture the output.',
   );
-}
-
-/** What a request to the loopback listener turns out to be. */
-export type RedirectOutcome =
-  | { kind: 'waiting' }
-  | { kind: 'mismatch' }
-  | { kind: 'error'; error: string }
-  | { kind: 'code'; code: string };
-
-/**
- * Read one loopback request — STATE FIRST.
- *
- * `?error=` used to be honoured before the state was looked at, so anything
- * that could reach the listener could abort a mint in progress just by asking
- * for `/?error=whatever`. The state check is the whole point of the parameter,
- * so it goes first; and only a request that actually carries a `code` or an
- * `error` is treated as the redirect at all, because a browser will happily ask
- * this server for a favicon and that must not kill the flow.
- */
-export function redirectOutcome(url: URL, state: string): RedirectOutcome {
-  const error = url.searchParams.get('error');
-  const code = url.searchParams.get('code');
-  if (!error && !code) return { kind: 'waiting' };
-  if (url.searchParams.get('state') !== state) return { kind: 'mismatch' };
-  if (error) return { kind: 'error', error };
-  return { kind: 'code', code: code! };
 }
 
 export type CalendarChoice = { id: string; summary: string; primary: boolean };

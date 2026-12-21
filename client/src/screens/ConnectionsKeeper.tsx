@@ -16,6 +16,7 @@ import {
   api, isRefusal, type AdminConnection, type AdminConnectionId, type AdminConnections, type AdminImmichSetup, type AdminImmichTest,
 } from '../api.ts';
 import { kept } from '../kept.ts';
+import { CalendarConnection } from './CalendarConnection.tsx';
 import './connections-keeper.css';
 
 /** The Keeper's Desk tabs a card can switch to in place. */
@@ -253,6 +254,8 @@ export type ConnectionCardViewProps = {
   aside?: ReactNode;
   /** The pill's words, for a card that is not saved yet. */
   pill?: string;
+  /** The Google Calendar card's own steps, in place of everything under the facts (CalendarConnection.tsx). */
+  body?: ReactNode;
 };
 
 function serverButtons(connection: AdminConnection, onServer: (action: ServerAction) => void): ReactNode[] {
@@ -267,7 +270,7 @@ function serverButtons(connection: AdminConnection, onServer: (action: ServerAct
   return [button('edit', 'Edit', 'btn btn-quiet'), remove];
 }
 
-export function ConnectionCardView({ connection, me, busy, note, onOpenArea, onPrintMine, onServer, form, aside, pill }: ConnectionCardViewProps) {
+export function ConnectionCardView({ connection, me, busy, note, onOpenArea, onPrintMine, onServer, form, aside, pill, body }: ConnectionCardViewProps) {
   const copy = COPY[connection.id];
   const server = connection.server;
   const page = server?.source === 'page';
@@ -326,6 +329,7 @@ export function ConnectionCardView({ connection, me, busy, note, onOpenArea, onP
           ) : null}
         </dl>
       ) : null}
+      {body ?? <>
       {connection.problem ? <p className="cn-problem"><b>What&apos;s wrong</b><br />{connection.problem}</p> : null}
       {printer && note ? <p className="cn-sent" role="status">{note}</p> : null}
       {how ? <p className="cn-how">{how}</p> : null}
@@ -342,6 +346,12 @@ export function ConnectionCardView({ connection, me, busy, note, onOpenArea, onP
       {printer && connection.state === 'waiting' ? (
         <p className="cn-aside">The server can&apos;t see the printer itself. Check again only re-reads the queue.</p>
       ) : null}
+      {connection.page?.env.length ? (
+        <p className="cn-aside">
+          The house calendar is set in .env ({connection.page.env.map((name, i) => <Fragment key={name}>{i ? ', ' : ''}<code>{name}</code></Fragment>)}).
+          To sign in and choose calendars here instead, remove those lines and restart The Burrow.
+        </p>
+      ) : null}
       {server?.settings?.length ? (
         <p className="cn-aside">
           Set in .env. Rename or remove it there ({server.settings.map((name, i) => <Fragment key={name}>{i ? ', ' : ''}<code>{name}</code></Fragment>)}).
@@ -349,6 +359,7 @@ export function ConnectionCardView({ connection, me, busy, note, onOpenArea, onP
       ) : null}
       {aside}
       {form ?? (page && onServer ? <div className="cn-links">{serverButtons(connection, onServer)}</div> : links.length ? <div className="cn-links">{links}</div> : null)}
+      </>}
     </section>
   );
 }
@@ -567,6 +578,17 @@ export function ConnectionsKeeperArea({ active, onOpenArea }: { active: boolean;
           {read.connections.flatMap((connection, i) => {
             const server = connection.server;
             const id = server?.id;
+            const { page } = connection;
+            if (page && page.env.length === 0) {
+              return [(
+                <CalendarConnection key={connection.id} connection={{ ...connection, page }} onChanged={() => load(false)}>
+                  {(parts) => (
+                    <ConnectionCardView connection={parts.state ? { ...connection, state: parts.state } : connection} me={read.me} busy={false} note={null}
+                      onOpenArea={onOpenArea} onPrintMine={() => {}} pill={parts.pill} body={parts.body} />
+                  )}
+                </CalendarConnection>
+              )];
+            }
             const cards = [(
               <ConnectionCardView
                 key={id ? `immich-${id}` : connection.id}

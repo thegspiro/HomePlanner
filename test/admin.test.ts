@@ -970,6 +970,13 @@ describe("the Keeper's Desk — sessions, audit, and agent keys", () => {
       { method: 'PATCH', path: '/connections/immich/s2', body: { name: 'Den' } },
       { method: 'PUT', path: '/connections/immich/s2/key', body: { key: 'k' } },
       { method: 'DELETE', path: '/connections/immich/s2' },
+      { method: 'POST', path: '/connections/calendar/sign-in' },
+      { method: 'PUT', path: '/connections/calendar/sign-in', body: { address: 'x' } },
+      { method: 'DELETE', path: '/connections/calendar/sign-in' },
+      { method: 'POST', path: '/connections/calendar/sign-in/replace' },
+      { method: 'GET', path: '/connections/calendar/calendars' },
+      { method: 'PUT', path: '/connections/calendar/calendars', body: {} },
+      { method: 'DELETE', path: '/connections/calendar' },
     ];
     expect(routes.length).toBeGreaterThan(0);
     for (const cookie of [nora, nana]) {

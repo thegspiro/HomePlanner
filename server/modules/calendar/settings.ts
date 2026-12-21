@@ -53,8 +53,14 @@ export function settingName(name: CalendarSetting, env: Env = process.env): stri
   return !envValue(name, env) && envValue(old, env) ? old : name;
 }
 
+/**
+ * Whether `.env` sets up a calendar of its own. The client ID and secret do not
+ * count: they are what the Connections page signs in with, and a house that has
+ * only set those keeps its demo or its own calendar until a calendar is chosen.
+ */
 export function anyCalendarSetting(env: Env = process.env): boolean {
-  return CONNECTING_SETTINGS.some((name) => calendarSetting(name, env) !== null);
+  return CONNECTING_SETTINGS.some((name) => name !== 'HOUSE_CALENDAR_CLIENT_ID' && name !== 'HOUSE_CALENDAR_CLIENT_SECRET'
+    && calendarSetting(name, env) !== null);
 }
 
 /**

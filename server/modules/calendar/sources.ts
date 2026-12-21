@@ -12,6 +12,9 @@ import type { CalendarColor, CalendarFeedId } from './types.ts';
 /** The sealed row that holds the house account's read-only refresh token. */
 export const READ_KEY = 'calendar:read';
 
+/** The `.env` settings that speak for the house calendar. */
+export const HOUSE_SETTINGS = ['HOUSE_CALENDAR_ID', 'HOUSE_CALENDAR_READ_TOKEN', 'HOUSE_CALENDAR_WRITE_TOKEN'] as const;
+
 export type CalendarSource = {
   id: CalendarFeedId;
   google_id: string;
@@ -25,8 +28,7 @@ export type CalendarSource = {
  * over the `family` feed (section 6).
  */
 export function houseSetInEnv(): boolean {
-  return (['HOUSE_CALENDAR_ID', 'HOUSE_CALENDAR_READ_TOKEN', 'HOUSE_CALENDAR_WRITE_TOKEN'] as const)
-    .some((name) => calendarSetting(name) !== null);
+  return HOUSE_SETTINGS.some((name) => calendarSetting(name) !== null);
 }
 
 /** The page's calendars, the house one first; none while `.env` holds the house calendar. */
