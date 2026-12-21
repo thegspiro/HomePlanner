@@ -594,6 +594,52 @@ describe('ISC-113 and ISC-51: the motion read', () => {
   });
 });
 
+describe('a page server\'s motion read', () => {
+  test('a page server whose sync drops the clip while its photo is being checked serves nothing, though primary did not change', async () => {
+    const h = await house();
+    process.env.BURROW_SECRET_KEY = Buffer.alloc(32, 7).toString('base64');
+    const KEY2 = 'pensieve-SECOND-key-motion-4b1c';
+    const lib2 = library(localToday());
+    const half2: FakeAsset = { id: uid(), type: 'VIDEO', ...at(shiftDay(`2019${localToday().slice(4)}`, 40)), visibility: 'hidden', duration: '0:00:02.00000' };
+    const live2 = lib2.y24[1]!;
+    Object.assign(live2, { livePhotoVideoId: half2.id });
+    lib2.assets.push(half2);
+    let during: (() => void) | null = null;
+    const fake2 = fakeImmich({
+      key: KEY2,
+      assets: lib2.assets,
+      fail: (path) => {
+        if (path === `/api/assets/${live2.id}` && during) { const act = during; during = null; act(); }
+        return null;
+      },
+    });
+    cleanups.push(fake2.stop);
+    const { addServer } = await import('../server/modules/pensieve/servers.ts');
+    const { forgetVerdicts } = await import('../server/modules/pensieve/bytes.ts');
+    expect(await addServer(h.db, { name: 'Grandma', url: fake2.url, key: KEY2 }, (h.db.query<{ id: string }, []>('SELECT id FROM users LIMIT 1').get())!.id)).toBe('s2');
+    expect((await syncPensieve(h.db)).result).toBe('synced');
+    // primary holds the newest sync, so the merged as-of is primary's.
+    h.db.query("UPDATE pensieve_sync SET as_of = ? WHERE server = 's2' AND kind = 'today'").run(new Date(Date.now() - 60_000).toISOString());
+    motion.setMotionDepsForTests({ run: fakeFfmpeg().run });
+    await h.block();
+    await motion.drainMotionForTests(h.db);
+    const live = (await h.block()).front.live as { motion: string }[];
+    const path = `${WALL}/motion/s2/${live2.id}`;
+    expect(live.map((entry) => entry.motion)).toContain(path);
+    expect((await h.wall(path)).status).toBe(200);
+    // s2 syncs while its photo is asked about: its new set holds no years, so the clip has left the slides.
+    forgetVerdicts(h.db);
+    during = () => {
+      const row = h.db.query<{ payload: string }, []>("SELECT payload FROM pensieve_sync WHERE server = 's2' AND kind = 'today'").get()!;
+      const payload = JSON.parse(row.payload);
+      h.db.query("UPDATE pensieve_sync SET payload = ?, as_of = ? WHERE server = 's2' AND kind = 'today'")
+        .run(JSON.stringify({ ...payload, years: [] }), new Date(Date.now() - 30_000).toISOString());
+    };
+    expect((await h.wall(path)).status).toBe(404);
+    expect(during).toBeNull();
+  });
+});
+
 describe('Daily Burrow Live-Photo pool and pre-warm (ISC-1, ISC-2, ISC-3, ISC-4, ISC-8)', () => {
   async function customHouse(assets: FakeAsset[], opts: { autoSync?: boolean } = {}) {
     const fake = fakeImmich({ key: KEY, assets });

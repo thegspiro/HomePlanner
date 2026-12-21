@@ -56,6 +56,18 @@ export function forgetVerdicts(db: DB): void {
   verdicts.delete(db);
 }
 
+/**
+ * Forget every remembered answer for one server: after its key is replaced, its
+ * address or name edited, or it is removed, an answer the old key gave must not
+ * keep serving photos the new one may not see.
+ */
+export function forgetServerVerdicts(db: DB, server: string): void {
+  const map = verdicts.get(db);
+  if (!map) return;
+  const prefix = itemRef(server, '');
+  for (const ref of map.keys()) if (ref.startsWith(prefix)) map.delete(ref);
+}
+
 /** The registered server a URL names, or null: a malformed id is refused before the registry is read. */
 async function serverNamed(db: DB, raw: unknown): Promise<ImmichServer | null> {
   const id = serverParam(raw);

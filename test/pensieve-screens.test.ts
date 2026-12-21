@@ -404,6 +404,20 @@ describe('C32 the open photo', () => {
     expect(html).toMatch(/<button type="button" disabled="">.*Previous<\/button>/);
   });
 
+  test('a face chip shows the portrait from the photo\'s own server, when a name is on two servers', () => {
+    const grandmaNora: PensievePerson = { id: 'p9', server: 's2', serverName: 'Grandma', name: 'Nora', immichName: 'Nora R', userId: 'u-nora', face: '/api/m/pensieve/person/s2/p9/face' };
+    const onS2 = item('b2b2b2b2-0000-4000-8000-000000002019', 2019, { server: 's2', people: ['Nora'] });
+    const open = (items: PensieveItem[]) => renderToStaticMarkup(createElement(PensieveViewer, {
+      items, index: 0, label: '2019', people: [...FACES, grandmaNora], nowYear: 2026, onIndex: NOOP, onClose: NOOP,
+    }));
+    const primary = open([NORA]);
+    expect(primary).toContain('<img src="/api/m/pensieve/person/primary/p1/face" alt=""/>Nora');
+    expect(primary).not.toContain('/person/s2/');
+    const second = open([onS2]);
+    expect(second).toContain('<img src="/api/m/pensieve/person/s2/p9/face" alt=""/>Nora');
+    expect(second).not.toContain('/person/primary/');
+  });
+
   test('a video plays inline from its Burrow video route, with the preview as its poster', () => {
     const html = viewer(1);
     expect(html).toContain('<video src="/api/m/pensieve/asset/c0c0c0c0-0000-4000-8000-000000000012/video" poster="/api/m/pensieve/asset/c0c0c0c0-0000-4000-8000-000000000012/preview" controls="" playsInline="" preload="metadata">');

@@ -105,19 +105,37 @@ function serverStored(server: string, stored: { day: string; asOf: string; paylo
 }
 
 /**
- * Every merged server's stored set, in registry order: only servers whose key
- * works (`storedTodays` reads `registeredIds`), and only sets of the newest
- * day any of them holds, so a server whose sync has not yet turned the day
- * never puts yesterday's memories under today's date.
+ * Every merged server's last stored set, in registry order: only servers whose
+ * key works (`storedTodays` reads `registeredIds`), whatever day each holds.
+ * The library index reads these: a library's years do not turn with the day.
  */
-function serverSets(db: DB): ServerSet[] {
-  const sets = storedTodays(db);
-  const day = sets.reduce((newest, set) => (set.day > newest ? set.day : newest), '');
-  return sets.filter((set) => set.day === day).map((set) => serverStored(set.server, set));
+function everyServerSet(db: DB): ServerSet[] {
+  return storedTodays(db).map((set) => serverStored(set.server, set));
 }
 
-/** The servers' sets as one view, each server's years picked by `years`. `asOf` is the newest, so the status is the best of theirs. */
-function merged(sets: readonly ServerSet[], years: (set: ServerSet) => readonly ViewYear[]): StoredView | null {
+/** Only the sets of the newest day any of them holds. */
+function newestDay(sets: readonly ServerSet[]): ServerSet[] {
+  const day = sets.reduce((newest, set) => (set.view.day > newest ? set.view.day : newest), '');
+  return sets.filter((set) => set.view.day === day);
+}
+
+/**
+ * Every merged server's stored set of the newest day any of them holds, so a
+ * server whose sync has not yet turned the day never puts yesterday's
+ * memories under today's date.
+ */
+function serverSets(db: DB): ServerSet[] {
+  return newestDay(everyServerSet(db));
+}
+
+/**
+ * The servers' sets as one view: On This Day from the newest day's sets, each
+ * server's years picked by `years`; the library from every server's last set
+ * (`all`), so a server lagging a day keeps its years on the rail. `asOf` is
+ * the newest, so the status is the best of theirs.
+ */
+function merged(all: readonly ServerSet[], years: (set: ServerSet) => readonly ViewYear[]): StoredView | null {
+  const sets = newestDay(all);
   const first = sets[0];
   if (!first) return null;
   const thisYear = Number(first.view.day.slice(0, 4));
@@ -127,7 +145,7 @@ function merged(sets: readonly ServerSet[], years: (set: ServerSet) => readonly 
     total: sets.reduce((sum, set) => sum + set.view.total, 0),
     years: mergeYears(sets.map((set) => ({ server: set.server, years: years(set) })))
       .map((year) => ({ ...year, ago: agoWords(thisYear - year.year) })),
-    library: mergeLibrary(sets.map((set) => ({ server: set.server, library: set.view.library }))),
+    library: mergeLibrary(all.map((set) => ({ server: set.server, library: set.view.library }))),
   };
 }
 
@@ -137,7 +155,7 @@ const connected = (db: DB) => registeredIds(db).length > 0;
 /** What every family view reads: every server's set merged, demo when no server is set up, null when there is none. */
 function storedView(db: DB): StoredView | null {
   if (!connected(db)) return isPensieveDemo(db) ? demoPensieveStoredView() : null;
-  return merged(serverSets(db), (set) => set.view.years);
+  return merged(everyServerSet(db), (set) => set.view.years);
 }
 
 /**
@@ -170,7 +188,7 @@ function wallYears(db: DB, set: ServerSet): ViewYear[] {
  */
 function wallView(db: DB): StoredView | null {
   if (!connected(db)) return isPensieveDemo(db) ? demoPensieveStoredView() : null;
-  return merged(serverSets(db), (set) => wallYears(db, set));
+  return merged(everyServerSet(db), (set) => wallYears(db, set));
 }
 
 export function todayView(db: DB, at: number, viewerId: string | null): PensieveToday {

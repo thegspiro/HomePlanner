@@ -612,7 +612,8 @@ export async function motionPanelApi({ db, req, ip, method, subPath }: PanelApiC
   if (!existsSync(path)) return null;
   if (!(await wallShowsPhoto(db, server, id, req.signal))) return null;
   if (!existsSync(path)) return null;
-  const currentAsOf = db.query<{ as_of: string | null }, []>("SELECT as_of FROM pensieve_sync WHERE server = 'primary' AND kind = 'today'").get()?.as_of ?? null;
+  // The clip's own server's sync: a page server's set may change while its photo is checked, primary's not.
+  const currentAsOf = db.query<{ as_of: string | null }, [string]>("SELECT as_of FROM pensieve_sync WHERE server = ? AND kind = 'today'").get(server)?.as_of ?? null;
   if (currentAsOf !== before.asOf && !motionCandidates(db).ids.has(clip.ref)) return null;
   return clipResponse(path, req.headers.get('range'));
 }

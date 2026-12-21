@@ -39,6 +39,7 @@ import { receiptText } from './printer/receipt.ts';
 import { dayOf, tz } from './modules/calendar/time.ts';
 import { homeAssistantHelper, printTimes, type HelperReader } from './printer/schedule.ts';
 import { connectionsOverview, forgetImmichAnswer, immichSetup, testImmich } from './connections.ts';
+import { forgetServerVerdicts } from './modules/pensieve/bytes.ts';
 import { exactKeys } from './lib/restore.ts';
 import { secretsReady } from './secrets.ts';
 import {
@@ -612,6 +613,7 @@ export async function handleAdmin(
     if (!secretsReady()) throw badRequest(SECRET_KEY_NEEDED);
     await replaceKey(db, id, sent.key as string, user.id);
     forgetImmichAnswer(id);
+    forgetServerVerdicts(db, id);
     audit(db, actor, 'pensieve.server.key', id, { id });
     return { ok: true };
   }
@@ -634,6 +636,7 @@ export async function handleAdmin(
       editServer(db, id, change, user.id);
     }
     forgetImmichAnswer(id);
+    forgetServerVerdicts(db, id);
     const edited = serverRows(db).find((r) => r.id === id)!;
     audit(db, actor, 'pensieve.server.edit', id, { id, name: edited.name, host: hostOf(edited.url), ...('key' in sent ? { key: 'replaced' } : {}) });
     return { ok: true };
@@ -645,6 +648,7 @@ export async function handleAdmin(
     if (!gone) throw notFound('no such server');
     removeServer(db, id);
     forgetImmichAnswer(id);
+    forgetServerVerdicts(db, id);
     audit(db, actor, 'pensieve.server.remove', id, { id, name: gone.name, host: hostOf(gone.url) });
     return { ok: true };
   }

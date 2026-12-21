@@ -2166,6 +2166,45 @@ describe('Task 6 · views merge the servers', () => {
     h.db.query("UPDATE pensieve_sync SET as_of = ? WHERE server = 's2'").run(old);
     expect((await h.json(`${P}/today`)).body.status).toBe('stale');
   });
+
+  test('a key replaced or a server edited on the page forgets that server\'s remembered photo answers', async () => {
+    const h = await twoServers();
+    const s2Id = h.lib2.y24[0]!.id;
+    const p1Id = h.lib.y24[0]!.id;
+    const asked = (fake: typeof h.fake, id: string) => fake.seen.filter((s) => s.path === `/api/assets/${id}`).length;
+    expect((await h.call(`${P}/asset/s2/${s2Id}/thumb`)).status).toBe(200);
+    expect((await h.call(`${P}/asset/primary/${p1Id}/thumb`)).status).toBe(200);
+    const once = asked(h.fake2, s2Id);
+    const primaryOnce = asked(h.fake, p1Id);
+    expect(once).toBe(1);
+    // Remembered: the next read does not ask Immich again.
+    expect((await h.call(`${P}/asset/s2/${s2Id}/thumb`)).status).toBe(200);
+    expect(asked(h.fake2, s2Id)).toBe(once);
+    expect((await h.call('/api/admin/connections/immich/s2/key', 'Alex', { method: 'PUT', body: { key: KEY2 } })).status).toBe(200);
+    expect((await h.call(`${P}/asset/s2/${s2Id}/thumb`)).status).toBe(200);
+    expect(asked(h.fake2, s2Id)).toBe(once + 1);
+    // Another server's answers stand.
+    expect((await h.call(`${P}/asset/primary/${p1Id}/thumb`)).status).toBe(200);
+    expect(asked(h.fake, p1Id)).toBe(primaryOnce);
+    expect((await h.call('/api/admin/connections/immich/s2', 'Alex', { method: 'PATCH', body: { name: 'Grandma 2' } })).status).toBe(200);
+    expect((await h.call(`${P}/asset/s2/${s2Id}/thumb`)).status).toBe(200);
+    expect(asked(h.fake2, s2Id)).toBe(once + 2);
+  });
+
+  test('a server whose sync has not turned the day keeps its library years on the rail and its year pages', async () => {
+    const rest2 = libraryRest(localToday());
+    const h = await twoServers({ extra2: rest2.assets });
+    // s2's last stored set is yesterday's: its On This Day years stay out, its library does not.
+    expect(h.db.query("UPDATE pensieve_sync SET day = ? WHERE server = 's2' AND kind = 'today'").run(shiftDay(h.today, -1)).changes).toBe(1);
+    expect(servers((await h.json(`${P}/today`)).body.years.flatMap((y: { items: Item[] }) => y.items))).toEqual(['primary']);
+    const lib = (await h.json(`${P}/years`)).body;
+    expect(lib.years.map((y: { year: number }) => y.year)).toContain(2008);
+    expect(lib.first).toBe(1999);
+    const y08 = await h.json(`${P}/year/2008`);
+    expect(y08.status).toBe(200);
+    expect(y08.body.status).toBe('ok');
+    expect(y08.body.items.map((i: Item) => `${i.server}:${i.id}`).sort()).toEqual(rest2.y08.map((a) => `s2:${a.id}`).sort());
+  });
 });
 
 describe('Task 7 · people and faces per server', () => {

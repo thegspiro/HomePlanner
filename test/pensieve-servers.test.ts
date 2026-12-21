@@ -12,6 +12,7 @@ import {
   replaceKey, restoreServers, serverById, serverParam, serverRows,
 } from '../server/modules/pensieve/servers.ts';
 import { isServerId } from '../server/modules/pensieve/server-id.ts';
+import { testImmich } from '../server/connections.ts';
 import { statusOf } from '../server/modules/pensieve/sync.ts';
 import { restoreWall } from '../server/modules/pensieve/wall-sources.ts';
 import { saveWallSettings } from '../server/modules/pensieve/wall-sources.ts';
@@ -401,6 +402,30 @@ describe("a server's key and address always travel together", () => {
     expect(await serverById(db, id)).toEqual({ id, name: 'Mum 2', source: 'page', base: `${NEW}/api`, key: KEY });
     expect((await refusal(replaceKey(db, 's99', KEY, ALEX)))?.status).toBe(404);
     expect((await refusal(editServerWithKey(db, 's99', { key: KEY }, ALEX)))?.status).toBe(404);
+  });
+
+  test('Test with a stored key never sends a key to an address its server moved from while the key was opened', async () => {
+    const id = await add('Mum', OLD, KEY);
+    const sent: { url: string; key: string | null }[] = [];
+    const fetchSpy = spyOn(globalThis, 'fetch').mockImplementation((async (input: Request | string | URL, init?: RequestInit) => {
+      const req = new Request(input, init);
+      sent.push({ url: req.url, key: req.headers.get('x-api-key') });
+      return new Response('{}', { status: 401 });
+    }) as typeof fetch);
+    const hold = holdNextDecrypt();
+    try {
+      const testing = refusal(testImmich(db, { url: OLD, server: id }));
+      await hold.held; // the origin check has passed against the old address; the key is being opened
+      await editServerWithKey(db, id, { url: NEW, key: KEY2 }, ALEX);
+      hold.release();
+      const refused = await testing;
+      expect(sent.filter((r) => r.key === KEY2 && new URL(r.url).origin === new URL(OLD).origin)).toEqual([]);
+      expect(sent).toEqual([]);
+      expect(refused?.status).toBe(400);
+    } finally {
+      hold.restore();
+      fetchSpy.mockRestore();
+    }
   });
 });
 

@@ -311,6 +311,8 @@ export async function testImmich(db: DB, input: { url: unknown; key?: unknown; s
       const problem = row?.problem === 'no_key' ? NO_KEY : !row || row.problem === 'unreadable' || registeredIds(db).includes(id) ? UNREADABLE : PAST_CAP;
       return { ok: false, problem };
     }
+    // Again against the address read with the key: the server may have moved while its key was opened.
+    if (new URL(url).origin !== new URL(server.base).origin) throw badRequest('Enter the key again to test a new address.');
     key = server.key;
   }
   const cfg: ImmichConfig = { base: url.endsWith('/api') ? url : `${url}/api`, key };

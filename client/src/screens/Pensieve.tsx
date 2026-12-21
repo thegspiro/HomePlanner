@@ -1033,7 +1033,9 @@ export function PensieveViewer({
   const preview = pensieveSrc(item.preview);
   const video = item.kind === 'video' ? pensieveSrc(item.video) : null;
   const who = namesLine(item.people);
-  const faces = new Map(people.map((person) => [person.name, pensieveSrc(person.face)]));
+  // A name can be on two servers: the chip shows the portrait from this photo's own server (none says primary).
+  const server = item.server || 'primary';
+  const faces = new Map(people.filter((person) => (person.server || 'primary') === server).map((person) => [person.name, pensieveSrc(person.face)]));
   const place = item.place?.trim() ?? '';
   const date = takenDateLine(item.takenAt);
   return (
