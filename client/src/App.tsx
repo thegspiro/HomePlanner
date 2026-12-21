@@ -522,7 +522,7 @@ export function App() {
         }}
       />
       <EarlierCopyLine />
-      {signOutFailed ? <p className="signout-failed" role="alert">The Burrow couldn't sign you out. You're still signed in.</p> : null}
+      {signOutFailed ? <p className="signout-failed" role="alert">{houseWords().house.name} couldn't sign you out. You're still signed in.</p> : null}
     </div>
   );
 }
@@ -631,7 +631,7 @@ export function MobileNavigation({
 
   return (
     <>
-      <nav className="navbar family-mobile-nav touch-only" aria-label="The Burrow on this device">
+      <nav className="navbar family-mobile-nav touch-only" aria-label={`${houseWords().house.name} on this device`}>
         {model.pinned.map((item) => {
           const isActive = navHrefIsActive(item.href, path);
           return (

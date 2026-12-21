@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'rea
 import { type GuidedTask, type GuidedView } from '../api.ts';
 import { guidedCardsHref, guidedCommand, guidedFeedback, guidedInstruction, guidedTarget, saveGuided, type GuidedAction, type GuidedCommand } from '../guided-review.ts';
 import { ReviewMasthead } from './Review.tsx';
+import { words as houseWords } from '../words.ts';
 
 export function GuidedLoadError({ onLeave, onRetry }: { onLeave: () => void; onRetry: () => void }) {
   return <div className="app guided-review"><div className="inner guided-inner">
@@ -108,7 +109,7 @@ export function GuidedPractice({ view, allowance, opening = false, busy, error, 
         </article>
         <div className="guided-actions">
           {view.finished ? button('Resume', 'resume') : !view.stop ? button('Load current task', 'resume') : null}
-          <button className="guided-button guided-outline" type="button" onClick={onLeave}>Back to the Burrow</button>
+          <button className="guided-button guided-outline" type="button" onClick={onLeave}>Back to {houseWords().house.mid}</button>
         </div>
       </> : <>
         {task.kind === 'supported' ? <p className="guided-context">First letters are here to help.</p> : null}

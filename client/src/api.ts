@@ -2579,6 +2579,12 @@ function never<T>(): Promise<T> {
  * older than an answer already delivered for its address resolves with that newer answer (ruling v), and a refusal is
  * marked so a screen's catch can tell it from a failure (`isRefusal`, ruling iv).
  */
+/** Take the house's words from an answer that carries them, before any screen draws it. */
+export function withHouseWords<T extends { branding?: Partial<HouseBranding>; house?: HouseSettings }>(answer: T): T {
+  if (answer.branding || answer.house) setWords({ theme: answer.house?.theme, branding: answer.branding });
+  return answer;
+}
+
 export async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   const method = (init.method ?? 'GET').toUpperCase();
   if (capturing()) {                                     // 1. a seed: record the address, send nothing
@@ -3068,7 +3074,7 @@ export const api = {
   gcSync: () => gcCall<GCSyncResponse>('/sync', { method: 'POST' }),
   ankiPublication: () => call<{ pending: boolean; error: string | null }>('/api/m/scriptorium/anki/publication'),
   retryAnkiPublication: () => call<{ pending: boolean; error: string | null }>('/api/m/scriptorium/anki/publication/retry', { method: 'POST', body: '{}' }),
-  session: () => call<SessionPayload>('/api/session').then((s) => { if (s.branding || s.house) setWords({ theme: s.house?.theme, branding: s.branding }); return s; }),
+  session: () => call<SessionPayload>('/api/session').then(withHouseWords),
   signIn: (username: string, secret: string) =>
     call<Person>('/api/session', { method: 'POST', body: JSON.stringify({ username, secret }) }),
   signOut: () => call<{ ok: true }>('/api/session', { method: 'DELETE' }),
@@ -3859,7 +3865,7 @@ export const api = {
         typing?: TypingPanelBlock;
         pensieve?: PensievePanelBlock;
       };
-    }>('/api/panel').then((p) => { if (p.branding || p.house) setWords({ theme: p.house?.theme, branding: p.branding }); return p; }),
+    }>('/api/panel').then(withHouseWords),
   copyworkAssignments: (user?: string) =>
     call<{ assignments: CopyworkAssignment[] }>(
       `/api/m/copywork/assignments${user ? `?user=${encodeURIComponent(user)}` : ''}`,

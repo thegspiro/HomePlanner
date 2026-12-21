@@ -12,6 +12,7 @@ import {
   api, CALENDAR_COLORS, type AdminCalendarChoices, type AdminCalendarPage, type AdminCalendarPick, type AdminCalendarSignIn, type AdminConnection,
   type CalendarColor,
 } from '../api.ts';
+import { words as houseWords } from '../words.ts';
 
 const GUIDE = 'https://github.com/thegspiro/HomePlanner/blob/main/docs/CALENDAR-SETUP.md';
 const NAME_MAX = 40;
@@ -65,9 +66,9 @@ export function CalendarHomeView({ page, problem, busy, trouble, onConnect, onCh
                 <li key={v.name} data-set={v.set ? 'true' : 'false'}><code>{v.name}</code><span>{v.set ? '✓ set' : '— not set'}</span></li>
               ))}
             </ul>
-            <p className="cn-problem"><b>Still needed</b><br />{page.blocked} Restart The Burrow after you add it.</p>
+            <p className="cn-problem"><b>Still needed</b><br />{page.blocked} Restart {houseWords().house.name} after you add it.</p>
           </>
-        ) : <p className="cn-aside">The Burrow asks only to see calendars. It keeps its own events until you connect.</p>}
+        ) : <p className="cn-aside">{houseWords().house.name} asks only to see calendars. It keeps its own events until you connect.</p>}
         <div className="cn-links">
           <button className="btn" type="button" disabled={busy || page.blocked !== null} onClick={() => onConnect()}>Connect the house account</button>
           <Guide />
@@ -271,7 +272,7 @@ export function ChoosingView({ choices, draft, busy, trouble, onDraft, onSave, o
               {on ? (
                 <div className="cn-pick-body">
                   <div className="cn-field">
-                    <label htmlFor={`cn-cal-name-${i}`}>Name in The Burrow</label>
+                    <label htmlFor={`cn-cal-name-${i}`}>Name in {houseWords().house.name}</label>
                     <input id={`cn-cal-name-${i}`} className="cn-in" type="text" required maxLength={NAME_MAX} autoComplete="off" value={pick.name}
                       onChange={(event) => { const { value } = event.target; edit(id, { name: value }); }} />
                   </div>
