@@ -115,10 +115,12 @@ export function Chooser({ person, page, busy, problem, onPick, onBack }: {
   page: FacesPage;
   busy: boolean;
   problem: string | null;
-  onPick: (personId: string | null) => void;
+  /** A face on one server (the same Immich id on two servers is two faces), or null for the letter. */
+  onPick: (face: { server: string; personId: string } | null) => void;
   onBack: () => void;
 }) {
-  const chosen = page.library.find((face) => face.id === person.photo) ?? null;
+  const isChosen = (face: FacesPage['library'][number]) => face.id === person.photo && face.server === person.server;
+  const chosen = page.library.find(isChosen) ?? null;
   return (
     <section className="wsf" aria-label={`${person.name}'s face`}>
       <div className="wsf-bar">
@@ -139,9 +141,9 @@ export function Chooser({ person, page, busy, problem, onPick, onBack }: {
         ) : (
           <div className="wsf-library">
             {page.library.map((face) => {
-              const on = face.id === person.photo;
+              const on = isChosen(face);
               return (
-                <button key={face.id} type="button" aria-pressed={on} disabled={busy} data-face-choice={face.id} onClick={() => { if (!on) onPick(face.id); }}>
+                <button key={`${face.server}:${face.id}`} type="button" aria-pressed={on} disabled={busy} data-face-choice={face.id} onClick={() => { if (!on) onPick({ server: face.server, personId: face.id }); }}>
                   <Ring face={face.face} name={face.name} />
                   <b>{face.name}</b>
                   {on ? <span className="wsf-chosen">chosen</span> : null}
@@ -200,10 +202,10 @@ export function FacesSection({ go }: WallSettingsSectionProps) {
         busy={busy}
         problem={pickProblem}
         onBack={() => { setChoosing(null); setPickProblem(null); }}
-        onPick={(personId) => {
+        onPick={(face) => {
           const userId = person.id;
           setPickProblem(null);
-          void land(() => facesApi.choose(userId, personId)).then((problem) => { if (mounted.current) setPickProblem(problem); });
+          void land(() => facesApi.choose(userId, face)).then((problem) => { if (mounted.current) setPickProblem(problem); });
         }}
       />
     );

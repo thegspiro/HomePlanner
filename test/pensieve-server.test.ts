@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, spyOn, test } from 'bun:test';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createApp } from '../server/app.ts';
@@ -15,13 +15,17 @@ import { allMigrations, MODULES, navigation } from '../server/modules/index.ts';
 import { shiftDay, startOfDay } from '../server/modules/calendar/time.ts';
 import { forgetVerdicts, VERDICT_MS, WALL_VERDICT_GRACE_MS } from '../server/modules/pensieve/bytes.ts';
 import { wallFirstName } from '../server/modules/pensieve/view.ts';
-import { cacheDir } from '../server/modules/pensieve/cache.ts';
+import { cacheDir, cacheKey, sweepOrphans } from '../server/modules/pensieve/cache.ts';
+import { clipDir, drainMotionForTests, setMotionDepsForTests } from '../server/modules/pensieve/motion.ts';
 import { pensieve } from '../server/modules/pensieve/index.ts';
 import { forgetWallDays, WALL_DAY_MS, WALL_DAY_RETRY_MS, wallDayView } from '../server/modules/pensieve/view.ts';
 import { agoWords, rankYear, storedItem } from '../server/modules/pensieve/items.ts';
-import { pollMs, startPensieve, stopPensieve, syncPensieve, dayWindow, yearWindow } from '../server/modules/pensieve/sync.ts';
+import { pollMs, serverSyncState, startPensieve, stopPensieve, storedPeople, storedPeoples, storedToday, storedTodays, syncPensieve, dayWindow, yearWindow } from '../server/modules/pensieve/sync.ts';
+import { addServer, immichServers, PRIMARY_SERVER, registeredIds, removeServer, serverById } from '../server/modules/pensieve/servers.ts';
+import { saveWallSettings, wallFingerprint, wallSettings } from '../server/modules/pensieve/wall-sources.ts';
 import { MAX_SEARCH_PAGES, searchMetadataAll } from '../server/modules/pensieve/immich.ts';
 import { photosAndVideos, pensieveHomeRow } from '../client/src/pensieve.ts';
+import { allPhotos, daySet, slidesSet } from '../client/src/wall/memories/model.ts';
 import { countOf, NOT_IN_THE_EXPORT } from '../server/restore-drill.ts';
 import { seedUsers, userId } from '../server/seed.ts';
 import { crowdedDay, fakeImmich, JPEG, library, libraryRest, localToday, PEOPLE, uid, VIDEO, WEBP, YEARS, ZONE, at as atLocal, type FakeAsset } from './fixtures/pensieve-immich.ts';
@@ -134,7 +138,7 @@ describe('F0 · registry and family-only (C1, C2, C3)', () => {
     const full = openDb(':memory:', allMigrations());
     cleanups.push(() => full.close());
     seedUsers(full);
-    full.query('INSERT INTO pensieve_people VALUES (?,?,?)').run(uid(), userId('Nora'), 'Nora Reed');
+    full.query('INSERT INTO pensieve_people (person_id, user_id, immich_name) VALUES (?,?,?)').run(uid(), userId('Nora'), 'Nora Reed');
     expect(collectExport(full).some((f) => f.path.startsWith('pensieve/'))).toBe(true);
     expect(collectExport(full, without).some((f) => f.path.startsWith('pensieve/'))).toBe(false);
   });
@@ -152,9 +156,9 @@ describe('F0 · registry and family-only (C1, C2, C3)', () => {
     const home = await h.json('/api/home', 'guest');
     expect('pensieve' in home.body.widgets).toBe(false);
     const routes = pensieve.routes;
-    expect(routes.length).toBe(20); // Wall photo sources: GET and PUT /wall-sources; C42-C43: /years, /year/:year and /today/:year joined the ten; Phase 56 C1: GET /faces and its two PUTs; lane F: GET and PUT /front
+    expect(routes.length).toBe(27); // Wall photo sources: GET and PUT /wall-sources; C42-C43: /years, /year/:year and /today/:year joined the ten; Phase 56 C1: GET /faces and its two PUTs; lane F: GET and PUT /front; Task 5: /asset/:server/:id/thumb|preview|video, /person/:server/:id and its face; Task 7: /member/:userId and PUT /mapping/:server/:personId
     for (const route of routes) {
-      const path = P + route.path.replace(':id', h.lib.y24[0]!.id).replace(':personId', PEOPLE.nora.id);
+      const path = P + route.path.replace(':server', 'primary').replace(':id', h.lib.y24[0]!.id).replace(':personId', PEOPLE.nora.id);
       const r = await h.json(path, 'guest', route.method === 'GET' ? {} : { method: route.method, body: { userId: null } });
       expect(r.status, `${route.method} ${path}`).toBe(403);
     }
@@ -248,7 +252,7 @@ describe('F1 · the Immich door (C9, C10, C11)', () => {
       const today = await h.json(`${P}/today`);
       expect(today.body).toEqual({ status: 'not_connected', asOf: null, date: h.today, total: 0, years: [] });
       expect((await h.json(`${P}/search?q=crocodile`)).body).toEqual({ query: 'crocodile', status: 'not_connected', items: [] });
-      expect((await h.json(`${P}/people`)).body).toEqual({ status: 'not_connected', people: [] });
+      expect((await h.json(`${P}/people`)).body).toEqual({ status: 'not_connected', people: [], family: [], unlinked: [] });
       expect((await h.json('/api/home')).body.widgets.pensieve).toEqual({ status: 'not_connected', asOf: null, total: 0, dayYears: [], years: [] });
       expect((await h.json('/api/panel', null)).body.blocks.pensieve).toEqual({ status: 'not_connected', asOf: null, slides: [], people: expect.any(Array), front: { rest: { from: '21:00', to: '06:00' }, live: [] } });
       for (const path of [`/person/${PEOPLE.nora.id}`, `/person/${PEOPLE.nora.id}/face`, `/asset/${h.lib.y12.id}/thumb`, `/asset/${h.lib.y12.id}/preview`, `/asset/${h.lib.crocodile.id}/video`]) {
@@ -296,15 +300,15 @@ describe('F1 · on this day (C12, C13, C14, C15)', () => {
     const y24 = years[0]!.items;
     expect(y24.map((i) => i.id)).toEqual([lib.y24[1]!.id, lib.y24[2]!.id, lib.y24[0]!.id, lib.y24[3]!.id, lib.y24[4]!.id]);
     expect(y24[0]).toEqual({
-      id: lib.y24[1]!.id, kind: 'image', year: 2024, takenAt: lib.y24[1]!.localDateTime, people: ['Nora Reed'], place: 'Oak Valley',
+      id: lib.y24[1]!.id, server: 'primary', kind: 'image', year: 2024, takenAt: lib.y24[1]!.localDateTime, people: ['Nora Reed'], place: 'Oak Valley',
       durationSec: null, w: 4000, h: 3000,
-      thumb: `${P}/asset/${lib.y24[1]!.id}/thumb`, preview: `${P}/asset/${lib.y24[1]!.id}/preview`, video: null,
+      thumb: `${P}/asset/primary/${lib.y24[1]!.id}/thumb`, preview: `${P}/asset/primary/${lib.y24[1]!.id}/preview`, video: null,
     });
     expect(y24[1]!.people).toEqual(['Maya Reed']); // hidden and unnamed faces are omitted
     expect(y24[2]!.place).toBe('Pine Ridge'); // city only, never ", state"
     expect([y24[3]!.w, y24[3]!.h]).toEqual([3000, 4000]); // EXIF orientation 6 is a quarter turn
     expect([y24[4]!.w, y24[4]!.h]).toEqual([0, 0]);
-    expect(years[2]!.items).toEqual([expect.objectContaining({ id: lib.video16.id, kind: 'video', durationSec: 43, video: `${P}/asset/${lib.video16.id}/video` })]);
+    expect(years[2]!.items).toEqual([expect.objectContaining({ id: lib.video16.id, kind: 'video', durationSec: 43, video: `${P}/asset/primary/${lib.video16.id}/video` })]);
     expect(years[3]!.items.map((i) => [i.id, i.kind, i.durationSec, i.people, i.place])).toEqual([
       [lib.y12.id, 'image', null, [], 'Tyler'],
       [lib.crocodile.id, 'video', 12, ['Maya Reed'], 'Tyler'],
@@ -408,7 +412,7 @@ describe('F1 · on this day (C12, C13, C14, C15)', () => {
   test('C14: configured but never synced reads offline, not an error', async () => {
     const h = house();
     expect((await h.json(`${P}/today`)).body).toEqual({ status: 'offline', asOf: null, date: h.today, total: 0, years: [] });
-    expect((await h.json(`${P}/people`)).body).toEqual({ status: 'offline', people: [] });
+    expect((await h.json(`${P}/people`)).body).toEqual({ status: 'offline', people: [], family: [], unlinked: [] });
   });
 });
 
@@ -419,7 +423,7 @@ describe('F2 · find a photo (C16, C19)', () => {
     expect(r.status).toBe('ok');
     expect(r.query).toBe('crocodile');
     expect(r.items.map((i: { id: string }) => i.id)).toEqual([h.lib.crocodile.id, h.lib.y12.id]);
-    expect(r.items[0]).toMatchObject({ kind: 'video', year: 2012, video: `${P}/asset/${h.lib.crocodile.id}/video` });
+    expect(r.items[0]).toMatchObject({ kind: 'video', year: 2012, video: `${P}/asset/primary/${h.lib.crocodile.id}/video` });
     const smart = h.fake.seen.filter((s) => s.path === '/api/search/smart').at(-1)!;
     expect(smart.body).toEqual({ query: 'crocodile', size: 48, withExif: true });
     expect((await h.json(`${P}/search?q=`)).body).toEqual({ query: '', status: 'ok', items: [] });
@@ -438,9 +442,12 @@ describe('F2 · find a photo (C16, C19)', () => {
 
   test('C19: /people lists named, unhidden people with faces; /person/:id is newest first', async () => {
     const h = await synced();
+    const people = [PEOPLE.nora, PEOPLE.maya].map((p) => ({
+      id: p.id, server: 'primary', serverName: 'Immich', name: p.name, immichName: p.name, userId: null, face: `${P}/person/primary/${p.id}/face`,
+    }));
+    // Nobody is linked yet: no family rows, and every person is the one server's unlinked.
     expect((await h.json(`${P}/people`)).body).toEqual({
-      status: 'ok',
-      people: [PEOPLE.nora, PEOPLE.maya].map((p) => ({ id: p.id, name: p.name, immichName: p.name, userId: null, face: `${P}/person/${p.id}/face` })),
+      status: 'ok', people, family: [], unlinked: [{ server: 'primary', serverName: 'Immich', people }],
     });
     const person = (await h.json(`${P}/person/${PEOPLE.maya.id}`)).body;
     expect(person.person.name).toBe('Maya Reed');
@@ -492,8 +499,8 @@ describe('F3 · nothing leaves the house (C20-C24)', () => {
     const block = (await h.json('/api/panel', null)).body.blocks.pensieve;
     const ids = [h.lib.y24[1]!.id, h.lib.y20[0]!.id, h.lib.y24[2]!.id]; // C41: only photos with a named person
     expect(block.status).toBe('ok');
-    expect(block.slides.map((s: { src: string }) => s.src)).toEqual(ids.map((id) => `/api/panel/m/pensieve/asset/${id}/preview`));
-    expect(block.slides[0]).toEqual({ year: 2024, ago: agoWords(thisYear(h.today) - 2024), people: ['Nora'], place: 'Oak Valley', src: `/api/panel/m/pensieve/asset/${ids[0]}/preview` });
+    expect(block.slides.map((s: { src: string }) => s.src)).toEqual(ids.map((id) => `/api/panel/m/pensieve/asset/primary/${id}/preview`));
+    expect(block.slides[0]).toEqual({ year: 2024, ago: agoWords(thisYear(h.today) - 2024), people: ['Nora'], place: 'Oak Valley', src: `/api/panel/m/pensieve/asset/primary/${ids[0]}/preview` });
     const ok = await h.call(block.slides[0].src, null);
     expect(ok.status).toBe(200);
     expect(ok.headers.get('content-type')).toBe('image/webp');
@@ -666,7 +673,7 @@ describe('F4 · Immich stays the record (C26, C27, C28)', () => {
   test('C27: every other pensieve table is transient and named with a reason; the mapping is counted', async () => {
     const h = await synced();
     const tables = h.db.query<{ name: string }, []>("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'pensieve_%' ORDER BY name").all().map((r) => r.name);
-    expect(tables).toEqual(['pensieve_cache', 'pensieve_faces', 'pensieve_front', 'pensieve_people', 'pensieve_sync', 'pensieve_wall_mode', 'pensieve_wall_sources']);
+    expect(tables).toEqual(['pensieve_cache', 'pensieve_faces', 'pensieve_front', 'pensieve_people', 'pensieve_server_seq', 'pensieve_servers', 'pensieve_sync', 'pensieve_wall_mode', 'pensieve_wall_sources']);
     for (const t of ['pensieve_cache', 'pensieve_sync']) {
       expect(NOT_IN_THE_EXPORT[t]!.length, t).toBeGreaterThan(30);
       expect(t in countOf(h.db), t).toBe(false);
@@ -684,10 +691,10 @@ describe('F4 · Immich stays the record (C26, C27, C28)', () => {
     expect(view.body.people.map((p: { id: string }) => p.id)).toEqual([PEOPLE.nora.id, PEOPLE.maya.id]);
     expect(view.body.users.map((u: { name: string }) => u.name)).toEqual(['Alex', 'Sam', 'Maya', 'Leo', 'Nora', 'Eli']);
     expect(await put('Alex', PEOPLE.nora.id, { userId: h.ids.Nora })).toMatchObject({ status: 200, body: { ok: true } });
-    expect(h.db.query('SELECT * FROM pensieve_people').all()).toEqual([{ person_id: PEOPLE.nora.id, user_id: h.ids.Nora, immich_name: 'Nora Reed' }]);
+    expect(h.db.query('SELECT * FROM pensieve_people').all()).toEqual([{ server: 'primary', person_id: PEOPLE.nora.id, user_id: h.ids.Nora, immich_name: 'Nora Reed' }]);
     const row = h.db.query<{ actor: string; action: string; target: string; meta: string }, []>("SELECT * FROM audit_log WHERE action = 'pensieve.mapping.set'").get()!;
     expect(row).toMatchObject({ actor: `user:${h.ids.Alex}`, target: PEOPLE.nora.id });
-    expect(JSON.parse(row.meta)).toEqual({ userId: h.ids.Nora });
+    expect(JSON.parse(row.meta)).toEqual({ server: 'primary', userId: h.ids.Nora });
     expect((await h.json(`${P}/people`)).body.people[0]).toMatchObject({ name: 'Nora', immichName: 'Nora Reed', userId: h.ids.Nora });
     // Refused: a child, a guest, a parent impersonating a child, and a parent demoted a moment ago.
     expect((await put('Nora', PEOPLE.maya.id, { userId: h.ids.Maya })).status).toBe(403);
@@ -720,7 +727,7 @@ describe('F4 · Immich stays the record (C26, C27, C28)', () => {
     process.env.BURROW_IMMICH_URL = 'http://127.0.0.1:9';
     h.db.query("DELETE FROM pensieve_sync WHERE kind = 'people'").run();
     expect((await put('Alex', PEOPLE.nora.id, { userId: null })).status).toBe(200);
-    expect(rows()).toEqual([{ person_id: PEOPLE.maya.id, user_id: h.ids.Maya, immich_name: 'Maya Reed' }]);
+    expect(rows()).toEqual([{ server: 'primary', person_id: PEOPLE.maya.id, user_id: h.ids.Maya, immich_name: 'Maya Reed' }]);
     expect(h.db.query<{ n: number }, []>("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'pensieve.mapping.set'").get()!.n).toBe(3);
   });
 });
@@ -753,12 +760,16 @@ describe('C42 · the year rail spans the library; a year opens its photos', () =
     expect(first.page).toBe(1);
     expect(first.items).toHaveLength(96);
     expect(first.nextPage).toBe(2);
-    expect(first.items[0]).toMatchObject({ id: rest.video09.id, kind: 'video', durationSec: 7, video: `${P}/asset/${rest.video09.id}/video` });
+    expect(typeof first.nextCursor).toBe('string');
+    expect(first.items[0]).toMatchObject({ id: rest.video09.id, kind: 'video', durationSec: 7, video: `${P}/asset/primary/${rest.video09.id}/video` });
     const asked = h.fake.seen.filter((s) => s.path === '/api/search/metadata').at(-1)!;
     expect(asked.body).toEqual({ ...yearWindow(2009, ZONE), page: 1, size: 96, withExif: true, withPeople: true, order: 'desc' });
     const second = (await h.json(`${P}/year/2009?page=2`)).body;
     expect(second.items).toHaveLength(35);
     expect(second.nextPage).toBeNull();
+    expect(second.nextCursor).toBeNull();
+    // The cursor walks the same pages as the numbers in a house of the one server.
+    expect((await h.json(`${P}/year/2009?cursor=${first.nextCursor}`)).body).toEqual(second);
     const all = [...first.items, ...second.items] as Item[];
     expect(new Set(all.map((i) => i.id)).size).toBe(131);
     for (let i = 1; i < all.length; i++) expect(all[i - 1]!.takenAt >= all[i]!.takenAt, `${i}`).toBe(true);
@@ -768,7 +779,7 @@ describe('C42 · the year rail spans the library; a year opens its photos', () =
     expect(y08.items.map((i: Item) => i.id)).not.toContain(rest.archived08.id);
     expect(y08.nextPage).toBeNull();
     // A year inside the range that holds nothing answers empty, not 404.
-    expect((await h.json(`${P}/year/2001`)).body).toEqual({ status: 'ok', year: 2001, page: 1, items: [], nextPage: null });
+    expect((await h.json(`${P}/year/2001`)).body).toEqual({ status: 'ok', year: 2001, page: 1, items: [], nextPage: null, nextCursor: null });
     // Every byte URL keeps the C21 shape and loads.
     expect((await h.call(first.items[5].thumb)).status).toBe(200);
   });
@@ -788,19 +799,19 @@ describe('C42 · the year rail spans the library; a year opens its photos', () =
   test('C42/C33: the new views say not_connected when dormant, offline when never synced or Immich is down, stale with its as-of', async () => {
     const dormant = house({ connected: false });
     expect((await dormant.json(`${P}/years`)).body).toEqual({ status: 'not_connected', asOf: null, first: null, last: null, years: [] });
-    expect((await dormant.json(`${P}/year/2009`)).body).toEqual({ status: 'not_connected', year: 2009, page: 1, items: [], nextPage: null });
+    expect((await dormant.json(`${P}/year/2009`)).body).toEqual({ status: 'not_connected', year: 2009, page: 1, items: [], nextPage: null, nextCursor: null });
     expect((await dormant.json(`${P}/today/2012`)).body).toMatchObject({ status: 'not_connected', year: 2012, items: [] });
     expect(dormant.fake.seen).toEqual([]);
 
     const never = house();
     expect((await never.json(`${P}/years`)).body).toEqual({ status: 'offline', asOf: null, first: null, last: null, years: [] });
-    expect((await never.json(`${P}/year/2009`)).body).toEqual({ status: 'offline', year: 2009, page: 1, items: [], nextPage: null });
+    expect((await never.json(`${P}/year/2009`)).body).toEqual({ status: 'offline', year: 2009, page: 1, items: [], nextPage: null, nextCursor: null });
     expect((await never.json(`${P}/today/2012`)).body).toMatchObject({ status: 'offline', year: 2012, items: [] });
     expect(never.fake.seen).toEqual([]);
 
     const h = await synced();
     process.env.BURROW_IMMICH_URL = 'http://127.0.0.1:9';
-    expect((await h.json(`${P}/year/2012`)).body).toEqual({ status: 'offline', year: 2012, page: 1, items: [], nextPage: null });
+    expect((await h.json(`${P}/year/2012`)).body).toEqual({ status: 'offline', year: 2012, page: 1, items: [], nextPage: null, nextCursor: null });
     expect((await h.json(`${P}/today/2012`)).body).toMatchObject({ status: 'offline', year: 2012, items: [] });
     // Review 87527a5: a person's photos while Immich is down say offline, never an empty "no photos" answer.
     expect((await h.json(`${P}/person/${PEOPLE.maya.id}`)).body).toMatchObject({ status: 'offline', items: [] });
@@ -984,7 +995,7 @@ describe('wall memories · the login-free read (ISC-20 to ISC-24, ISC-30, ISC-37
     return { status: response.status, text, body: response.status === 200 ? JSON.parse(text) : null };
   }
   const photo = (id: string, people: string[], place: string | null) => ({
-    id, people, place, src: `${WALL}/asset/${id}/preview`, thumb: `${WALL}/asset/${id}/thumb`,
+    id, server: 'primary', people, place, src: `${WALL}/asset/primary/${id}/preview`, thumb: `${WALL}/asset/primary/${id}/thumb`,
   });
 
   test('memories read: the stored set\'s photos by year, newest first, images only, on the wall\'s own routes', async () => {
@@ -1019,7 +1030,7 @@ describe('wall memories · the login-free read (ISC-20 to ISC-24, ISC-30, ISC-37
     expect(wall).toEqual(page);
     const slides = (await h.json('/api/panel', null)).body.blocks.pensieve.slides.map((slide: { src: string }) => slide.src);
     expect(slides.length).toBeGreaterThan(0);
-    for (const src of slides) expect(wall.map((id: string) => `${WALL}/asset/${id}/preview`)).toContain(src);
+    for (const src of slides) expect(wall.map((id: string) => `${WALL}/asset/primary/${id}/preview`)).toContain(src);
   });
 
   test('byte door: a preview and a thumbnail for any stored photo, and nothing for a video, an archived photo or any other id', async () => {
@@ -1106,7 +1117,7 @@ describe('wall memories · the login-free read (ISC-20 to ISC-24, ISC-30, ISC-37
       else if (value && typeof value === 'object') for (const [key, inner] of Object.entries(value)) { keys.add(key); walk(inner); }
     };
     walk(body);
-    expect([...keys].sort()).toEqual(['ago', 'asOf', 'date', 'id', 'items', 'people', 'photos', 'place', 'src', 'status', 'thumb', 'year', 'years']);
+    expect([...keys].sort()).toEqual(['ago', 'asOf', 'date', 'id', 'items', 'people', 'photos', 'place', 'server', 'src', 'status', 'thumb', 'year', 'years']);
   });
 
   test('asks Immich nothing: the memories read is built from the stored set alone', async () => {
@@ -1130,7 +1141,7 @@ describe('wall memories · the login-free read (ISC-20 to ISC-24, ISC-30, ISC-37
     const portrait: FakeAsset = { id: uid(), type: 'IMAGE', ...atLocal(`2020${today.slice(4)}`, 12), people: [titled] };
     const h = await synced({ noPeople: true, extra: [portrait] });
     const block = (await h.json('/api/panel', null)).body.blocks.pensieve as { slides: { src: string; people: string[] }[] };
-    expect(block.slides.map((slide) => slide.src)).toEqual([`${WALL}/asset/${portrait.id}/preview`]);
+    expect(block.slides.map((slide) => slide.src)).toEqual([`${WALL}/asset/primary/${portrait.id}/preview`]);
     expect(block.slides[0]!.people).toEqual([]);
     expect(JSON.stringify(block)).not.toContain('Outsider-Surname');
     const unnamed = ((await h.json(`${P}/today`)).body.years as { items: { id: string; kind: string }[] }[])
@@ -1357,7 +1368,7 @@ describe('wall memories · the whole day of one year (ISC-31, ISC-36)', () => {
     expect(new Set(ids(day.body.items))).toEqual(new Set([h.lib.y20[0]!.id, ...ids(extra.photos)]));
     expect(day.text).not.toContain(extra.video.id);
     for (const item of day.body.items) {
-      expect(item).toEqual({ id: item.id, people: expect.any(Array), place: null, src: `${WALL}/asset/${item.id}/preview`, thumb: `${WALL}/asset/${item.id}/thumb` });
+      expect(item).toEqual({ id: item.id, server: 'primary', people: expect.any(Array), place: null, src: `${WALL}/asset/primary/${item.id}/preview`, thumb: `${WALL}/asset/primary/${item.id}/thumb` });
     }
     // People first, as in the stored set; a friend by first name only.
     expect(day.body.items[0]).toMatchObject({ id: h.lib.y20[0]!.id, people: ['Nora', 'Maya'] });
@@ -1568,5 +1579,866 @@ describe('wall memories · the whole day of one year (ISC-31, ISC-36)', () => {
     expect(once).toBeGreaterThan(0);
     expect((await wallDayView(h.db, '2020', aged + 30_000)).status).toBe('stale');
     expect(searches(h) - mark).toBe(once);
+  });
+});
+
+describe('Task 4 · the sync, per server', () => {
+  const KEY2 = 'SECOND-SENTINEL';
+  const MASTER = Buffer.alloc(32, 7).toString('base64');
+
+  /** The `.env` house plus a page server `s2` on a second fake Immich with its own library. */
+  async function twoServers(opts: { albums?: boolean } = {}) {
+    const h = house({ env: { BURROW_SECRET_KEY: MASTER } });
+    const lib2 = library(h.today);
+    const album = { id: uid(), albumName: 'Wall two', assetIds: [lib2.y24[0]!.id] };
+    let down = false;
+    const fake2 = fakeImmich({
+      key: KEY2, assets: lib2.assets, ...(opts.albums ? { albums: [album] } : {}),
+      fail: () => (down ? new Response('gateway timeout', { status: 504 }) : null),
+    });
+    cleanups.push(fake2.stop);
+    const s2 = await addServer(h.db, { name: 'Grandma', url: fake2.url, key: KEY2 }, h.ids.Alex!);
+    expect(s2).toBe('s2');
+    return { ...h, lib2, fake2, album, setDown: (v: boolean) => { down = v; } };
+  }
+  const ids = (payload: { years: { items: { id: string }[] }[] }) => payload.years.flatMap((y) => y.items.map((i) => i.id));
+
+  test("two servers: each server's set is stored under its own row", async () => {
+    const h = await twoServers();
+    const outcome = await syncPensieve(h.db);
+    expect(outcome.result).toBe('synced');
+    expect(outcome.servers).toEqual([{ id: 'primary', result: 'synced' }, { id: 's2', result: 'synced' }]);
+    const rows = h.db.query<{ server: string; kind: string }, []>('SELECT server, kind FROM pensieve_sync ORDER BY server, kind').all();
+    expect(rows).toEqual([
+      { server: 'primary', kind: 'people' }, { server: 'primary', kind: 'today' },
+      { server: 's2', kind: 'people' }, { server: 's2', kind: 'today' },
+    ]);
+    const one = new Set(h.lib.assets.map((a) => a.id));
+    const two = new Set(h.lib2.assets.map((a) => a.id));
+    const primary = storedToday(h.db, PRIMARY_SERVER)!;
+    const second = storedToday(h.db, 's2')!;
+    expect(ids(primary.payload).length).toBeGreaterThan(0);
+    expect(ids(primary.payload).every((id) => one.has(id))).toBe(true);
+    expect(ids(second.payload).length).toBeGreaterThan(0);
+    expect(ids(second.payload).every((id) => two.has(id))).toBe(true);
+    expect(storedTodays(h.db).map((t) => t.server)).toEqual(['primary', 's2']);
+    expect(storedPeoples(h.db).map((p) => p.server)).toEqual(['primary', 's2']);
+    expect(storedPeople(h.db, 's2')!.people.length).toBeGreaterThan(0);
+    expect(serverSyncState(h.db)).toEqual([
+      { server: 'primary', asOf: primary.asOf, error: null },
+      { server: 's2', asOf: second.asOf, error: null },
+    ]);
+    // Each fake was asked with its own key only.
+    expect(h.fake.seen.every((s) => s.key === KEY)).toBe(true);
+    expect(h.fake2.seen.every((s) => s.key === KEY2)).toBe(true);
+    // The views merge both servers' sets (Task 6).
+    const today = (await h.json(`${P}/today`)).body;
+    expect(today.total).toBe(primary.payload.total + second.payload.total);
+  });
+
+  test('server s2 times out: primary updates, s2 keeps its last set and its error', async () => {
+    const h = await twoServers();
+    const t0 = Date.now();
+    expect((await syncPensieve(h.db, t0)).result).toBe('synced');
+    const good = storedToday(h.db, 's2')!;
+    const goodPeople = storedPeople(h.db, 's2')!;
+    h.setDown(true);
+    const log = spyOn(console, 'log');
+    let outcome;
+    try {
+      outcome = await syncPensieve(h.db, t0 + 60_000);
+    } finally {
+      log.mockRestore();
+    }
+    expect(outcome.result).toBe('synced');
+    expect(outcome.servers).toEqual([
+      { id: 'primary', result: 'synced' },
+      { id: 's2', result: 'failed', error: expect.stringContaining('504') },
+    ]);
+    expect(storedToday(h.db, PRIMARY_SERVER)!.asOf).toBe(new Date(t0 + 60_000).toISOString());
+    expect(storedToday(h.db, 's2')).toEqual(good);
+    expect(storedPeople(h.db, 's2')).toEqual(goodPeople);
+    const state = serverSyncState(h.db);
+    expect(state[0]).toEqual({ server: 'primary', asOf: new Date(t0 + 60_000).toISOString(), error: null });
+    expect(state[1]!.server).toBe('s2');
+    expect(state[1]!.asOf).toBe(good.asOf);
+    expect(state[1]!.error).toContain('504');
+    expect(JSON.stringify(state)).not.toContain(KEY2);
+  });
+
+  test("s2's wall picks change only s2's wallFingerprint", async () => {
+    const h = await twoServers({ albums: true });
+    const settings = { mode: 'matching' as const, picks: [{ server: 's2', kind: 'album' as const, role: 'include' as const, id: h.album.id, name: 'Wall two' }] };
+    h.db.transaction(() => saveWallSettings(h.db, 's2', settings, h.ids.Alex!, new Date().toISOString())).immediate();
+    expect((await syncPensieve(h.db)).result).toBe('synced');
+    const primary = storedToday(h.db, PRIMARY_SERVER)!.payload;
+    const second = storedToday(h.db, 's2')!.payload;
+    expect(primary).not.toHaveProperty('wallFingerprint');
+    for (const y of primary.years) expect(y).not.toHaveProperty('wallIds');
+    expect(second.wallFingerprint).toBe(wallFingerprint(wallSettings(h.db, 's2')));
+    expect(second.years.find((y) => y.year === 2024)!.wallIds).toEqual([h.lib2.y24[0]!.id]);
+    // The version gate and the album list are asked of s2 alone.
+    expect(h.fake.seen.some((s) => s.path === '/api/server/version' || s.path === '/api/albums')).toBe(false);
+    expect(h.fake2.seen.some((s) => s.path === '/api/server/version')).toBe(true);
+  });
+
+  test("s2's Immich older than 1.135 fails s2's lane only", async () => {
+    const h = house({ env: { BURROW_SECRET_KEY: MASTER } });
+    const lib2 = library(h.today);
+    const album = { id: uid(), albumName: 'Wall two', assetIds: [lib2.y24[0]!.id] };
+    const fake2 = fakeImmich({ key: KEY2, assets: lib2.assets, albums: [album], version: { major: 1, minor: 134, patch: 0 } });
+    cleanups.push(fake2.stop);
+    await addServer(h.db, { name: 'Old', url: fake2.url, key: KEY2 }, h.ids.Alex!);
+    h.db.transaction(() => saveWallSettings(h.db, 's2', { mode: 'matching', picks: [{ server: 's2', kind: 'album', role: 'include', id: album.id, name: 'Wall two' }] }, h.ids.Alex!, new Date().toISOString())).immediate();
+    const log = spyOn(console, 'log');
+    let outcome;
+    try {
+      outcome = await syncPensieve(h.db);
+    } finally {
+      log.mockRestore();
+    }
+    expect(outcome.result).toBe('synced');
+    expect(outcome.servers![1]).toEqual({ id: 's2', result: 'failed', error: expect.stringContaining('1.135') });
+    expect(storedToday(h.db, PRIMARY_SERVER)).not.toBeNull();
+    expect(storedToday(h.db, 's2')).toBeNull();
+    expect(serverSyncState(h.db)[1]!.error).toContain('1.135');
+  });
+
+  test('a single-server house migrates its sync rows to primary and keeps serving', async () => {
+    isolateEnv({});
+    const dir = mkdtempSync(join(tmpdir(), 'pensieve-sync-migrate-'));
+    cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+    const file = join(dir, 'burrow.sqlite');
+    const before = openDb(file, allMigrations().filter((m) => m.name !== 'pensieve/008_sync_per_server.sql'));
+    expect(before.query<{ name: string }, []>("SELECT name FROM pragma_table_info('pensieve_sync')").all().map((c) => c.name)).not.toContain('server');
+    const payload = { total: 1, years: [{ year: 2020, count: 1, videos: 0, items: [] }] };
+    before.query("INSERT INTO pensieve_sync (kind, day, as_of, attempted_at, error, payload) VALUES ('today', '2026-12-20', '2026-12-20T10:00:00.000Z', '2026-12-20T10:05:00.000Z', 'it was down', ?)").run(JSON.stringify(payload));
+    before.query("INSERT INTO pensieve_sync (kind, day, as_of, attempted_at, error, payload) VALUES ('people', NULL, '2026-12-20T10:00:00.000Z', '2026-12-20T10:00:00.000Z', NULL, '[]')").run();
+    before.close();
+    const after = openDb(file, allMigrations());
+    cleanups.push(() => after.close());
+    const rows = () => after.query('SELECT server, kind, day, as_of, attempted_at, error, payload FROM pensieve_sync ORDER BY kind').all();
+    expect(rows()).toEqual([
+      { server: 'primary', kind: 'people', day: null, as_of: '2026-12-20T10:00:00.000Z', attempted_at: '2026-12-20T10:00:00.000Z', error: null, payload: '[]' },
+      { server: 'primary', kind: 'today', day: '2026-12-20', as_of: '2026-12-20T10:00:00.000Z', attempted_at: '2026-12-20T10:05:00.000Z', error: 'it was down', payload: JSON.stringify(payload) },
+    ]);
+    expect(storedToday(after, PRIMARY_SERVER)).toEqual({ day: '2026-12-20', asOf: '2026-12-20T10:00:00.000Z', payload });
+    expect(storedPeople(after, PRIMARY_SERVER)).toEqual({ asOf: '2026-12-20T10:00:00.000Z', people: [] });
+    // Running the migration again changes nothing.
+    const migration = allMigrations().find((m) => m.name === 'pensieve/008_sync_per_server.sql')!;
+    migration.run!(after);
+    expect(rows()).toHaveLength(2);
+    // Keeps serving: a sync with the house's one server writes the primary rows in place.
+    const h = await synced();
+    expect(h.db.query('SELECT server FROM pensieve_sync').all()).toEqual([{ server: 'primary' }, { server: 'primary' }]);
+  });
+
+  test('a server added while the lane runs is synced without waiting for the poll', async () => {
+    const h = house({ env: { BURROW_SECRET_KEY: MASTER } });
+    const lib2 = library(h.today);
+    const fake2 = fakeImmich({ key: KEY2, assets: lib2.assets });
+    cleanups.push(fake2.stop);
+    const interval = spyOn(globalThis, 'setInterval');
+    const log = spyOn(console, 'log');
+    try {
+      startPensieve(h.db);
+      cleanups.push(() => stopPensieve(h.db));
+      await addServer(h.db, { name: 'Grandma', url: fake2.url, key: KEY2 }, h.ids.Alex!);
+      const deadline = Date.now() + 5000;
+      while (!storedToday(h.db, 's2') && Date.now() < deadline) await Bun.sleep(20);
+      await Bun.sleep(50);
+      expect(interval).toHaveBeenCalledTimes(1);
+    } finally {
+      interval.mockRestore();
+      log.mockRestore();
+    }
+    expect(storedToday(h.db, 's2')).not.toBeNull();
+    // Removing it takes its rows with it, and the readers skip it at once.
+    removeServer(h.db, 's2');
+    expect(h.db.query("SELECT COUNT(*) AS n FROM pensieve_sync WHERE server = 's2'").get()).toEqual({ n: 0 });
+    expect(storedTodays(h.db).map((t) => t.server)).toEqual(['primary']);
+  });
+
+  test('a house with no .env server starts its lane once a page server is added', async () => {
+    const h = house({ connected: false, env: { BURROW_SECRET_KEY: MASTER } });
+    const lib2 = library(h.today);
+    const fake2 = fakeImmich({ key: KEY2, assets: lib2.assets });
+    cleanups.push(fake2.stop);
+    const interval = spyOn(globalThis, 'setInterval');
+    const log = spyOn(console, 'log');
+    try {
+      startPensieve(h.db);
+      cleanups.push(() => stopPensieve(h.db));
+      expect(interval).not.toHaveBeenCalled();
+      await addServer(h.db, { name: 'Grandma', url: fake2.url, key: KEY2 }, h.ids.Alex!);
+      expect(interval).toHaveBeenCalledTimes(1);
+      const deadline = Date.now() + 5000;
+      while (!storedToday(h.db, 's2') && Date.now() < deadline) await Bun.sleep(20);
+      await Bun.sleep(50);
+    } finally {
+      interval.mockRestore();
+      log.mockRestore();
+    }
+    expect(storedToday(h.db, 's2')).not.toBeNull();
+    expect(h.fake.seen).toEqual([]);
+  });
+});
+
+describe('Task 5 · photos carry their server', () => {
+  const KEY2 = 'SECOND-SENTINEL';
+  const MASTER = Buffer.alloc(32, 7).toString('base64');
+  const WALL = '/api/panel/m/pensieve';
+  const HOUSE = '192.0.2.150';
+
+  /** The `.env` house plus page server `s2` on a second fake Immich, both synced, the wall's networks open to HOUSE. */
+  async function twoServers(opts: { env?: Record<string, string>; live?: boolean } = {}) {
+    const h = house({ env: { BURROW_SECRET_KEY: MASTER, BURROW_WALL_NETS: '192.0.2.0/24', ...opts.env } });
+    const lib2 = library(h.today);
+    let half: FakeAsset | null = null;
+    if (opts.live) {
+      half = { id: uid(), type: 'VIDEO', ...atLocal(shiftDay(`2019${h.today.slice(4)}`, 40)), visibility: 'hidden', duration: '0:00:02.00000' };
+      Object.assign(lib2.y24[1]!, { livePhotoVideoId: half.id });
+      lib2.assets.push(half);
+    }
+    const fake2 = fakeImmich({ key: KEY2, assets: lib2.assets });
+    cleanups.push(fake2.stop);
+    expect(await addServer(h.db, { name: 'Grandma', url: fake2.url, key: KEY2 }, h.ids.Alex!)).toBe('s2');
+    expect((await syncPensieve(h.db)).servers).toEqual([{ id: 'primary', result: 'synced' }, { id: 's2', result: 'synced' }]);
+    const wall = (path: string, ip = HOUSE) => h.app.fetch(new Request(`http://burrow.local${path}`, { headers: { host: 'burrow.local' } }), ip);
+    return { ...h, lib2, fake2, half, wall };
+  }
+
+  test("server B's URL with server A's photo id is 404: on the wall neither server is called; on the portal A is never asked and no bytes are fetched", async () => {
+    const h = await twoServers();
+    const mine = h.lib2.y24[0]!.id; // s2's, in s2's stored set
+    const theirs = h.lib.y24[0]!.id; // primary's, in primary's stored set
+    const seen = () => [h.fake.seen.length, h.fake2.seen.length];
+    // The wall: the stored-set check names the server, so neither Immich is asked.
+    let before = seen();
+    for (const path of [`${WALL}/asset/s2/${theirs}/preview`, `${WALL}/asset/s2/${theirs}/thumb`, `${WALL}/asset/primary/${mine}/preview`, `${WALL}/asset/${mine}/preview`]) {
+      expect((await h.wall(path)).status, path).toBe(404);
+    }
+    expect(seen()).toEqual(before);
+    // Unknown or malformed server segments are refused before any Immich call, on the wall and the portal.
+    for (const server of ['s9', 's3', 'bogus', 'S2', 's', 'primary2', '..']) {
+      expect((await h.wall(`${WALL}/asset/${server}/${mine}/preview`)).status, server).toBe(404);
+      for (const part of ['thumb', 'preview', 'video']) expect((await h.call(`${P}/asset/${server}/${mine}/${part}`)).status, `${server} ${part}`).toBe(404);
+      expect((await h.call(`${P}/person/${server}/${PEOPLE.nora.id}/face`)).status, server).toBe(404);
+      expect((await h.call(`${P}/person/${server}/${PEOPLE.nora.id}`)).status, server).toBe(404);
+    }
+    expect(seen()).toEqual(before);
+    // The portal: primary is never asked about s2's URL; s2 is asked only its own asset info (the verdict path), never for bytes.
+    before = seen();
+    for (const part of ['thumb', 'preview', 'video']) expect((await h.call(`${P}/asset/s2/${theirs}/${part}`)).status, part).toBe(404);
+    expect(h.fake.seen.length).toBe(before[0]);
+    expect(h.fake2.seen.slice(before[1]).filter((s) => s.path !== `/api/assets/${theirs}`)).toEqual([]);
+    // The right server's URL serves, fetched from that server alone.
+    before = seen();
+    const ok = await h.wall(`${WALL}/asset/s2/${mine}/preview`);
+    expect(ok.status).toBe(200);
+    expect(new Uint8Array(await ok.arrayBuffer())).toEqual(WEBP);
+    expect((await h.call(`${P}/asset/s2/${mine}/thumb`)).status).toBe(200);
+    expect(h.fake.seen.length).toBe(before[0]);
+    expect(h.fake2.seen.slice(before[1]).some((s) => s.path === `/api/assets/${mine}/thumbnail`)).toBe(true);
+  });
+
+  test('the wall memories viewer keeps every photo the server sends, keyed by server and id', async () => {
+    const h = await twoServers();
+    const memories = await (await h.wall(`${WALL}/memories`)).json();
+    const set = daySet(memories);
+    // The merge sends both servers' photos; the viewer keys primary's by id and every other server's by server and id.
+    const sent = memories.years.flatMap((y: { items: { id: string; server: string }[] }) => y.items.map((i) => (i.server === 'primary' ? i.id : `${i.server}:${i.id}`)));
+    expect(sent.length).toBeGreaterThan(0);
+    expect(allPhotos(set).map((p) => p.id)).toEqual(sent);
+    expect([...new Set(allPhotos(set).map((p) => p.server))].sort()).toEqual(['primary', 's2']);
+    expect(sent.some((key: string) => key.startsWith('s2:'))).toBe(true);
+    const block = (await (await h.wall('/api/panel')).json()).blocks.pensieve;
+    expect(allPhotos(slidesSet(block.slides)).length).toBe(block.slides.length);
+  });
+
+  test('the old /asset/:id/preview URL still serves primary\'s photo', async () => {
+    const h = await twoServers();
+    const id = h.lib.y24[1]!.id; // a slide: Nora is in it
+    const block = (await h.json('/api/panel', null)).body.blocks.pensieve;
+    expect(block.slides[0].src).toBe(`${WALL}/asset/primary/${id}/preview`);
+    for (const path of [`${WALL}/asset/${id}/preview`, `${WALL}/asset/primary/${id}/preview`]) {
+      const r = await h.app.fetch(new Request(`http://burrow.local${path}`, { headers: { host: 'burrow.local' } }), '203.0.113.9');
+      expect(r.status, path).toBe(200);
+    }
+    for (const part of ['thumb', 'preview']) {
+      expect((await h.call(`${P}/asset/${id}/${part}`)).status, part).toBe(200);
+      expect((await h.call(`${P}/asset/primary/${id}/${part}`)).status, part).toBe(200);
+    }
+    expect((await h.call(`${P}/asset/${h.lib.crocodile.id}/video`)).status).toBe(200);
+    expect((await h.call(`${P}/person/${PEOPLE.nora.id}/face`)).status).toBe(200);
+    expect((await h.call(`${P}/person/primary/${PEOPLE.nora.id}/face`)).status).toBe(200);
+    expect((await h.json(`${P}/person/${PEOPLE.nora.id}`)).status).toBe(200);
+    expect((await h.json(`${P}/person/primary/${PEOPLE.nora.id}`)).status).toBe(200);
+    // Nothing of it reached s2.
+    expect(h.fake2.seen.filter((s) => s.path.includes(id))).toEqual([]);
+    // Every URL the views emit is the new form, primary included.
+    const today = (await h.json(`${P}/today`)).body;
+    const item = today.years[0].items[0];
+    expect(item.server).toBe('primary');
+    expect(item.thumb).toBe(`${P}/asset/primary/${item.id}/thumb`);
+    expect(item.preview).toBe(`${P}/asset/primary/${item.id}/preview`);
+    const people = (await h.json(`${P}/people`)).body.people;
+    expect(people.find((p: { id: string }) => p.id === PEOPLE.nora.id).face).toBe(`${P}/person/primary/${PEOPLE.nora.id}/face`);
+  });
+
+  test('removing s2 makes its photo URLs 404 at once', async () => {
+    const h = await twoServers();
+    const id = h.lib2.y24[0]!.id;
+    expect((await h.call(`${P}/asset/s2/${id}/thumb`)).status).toBe(200);
+    expect((await h.wall(`${WALL}/asset/s2/${id}/preview`)).status).toBe(200);
+    expect((await h.wall(`${WALL}/asset/s2/${id}/thumb`)).status).toBe(200);
+    removeServer(h.db, 's2');
+    const before = h.fake2.seen.length;
+    // Cached bytes and a remembered answer do not outlive the server.
+    expect((await h.call(`${P}/asset/s2/${id}/thumb`)).status).toBe(404);
+    expect((await h.call(`${P}/asset/s2/${id}/preview`)).status).toBe(404);
+    expect((await h.wall(`${WALL}/asset/s2/${id}/preview`)).status).toBe(404);
+    expect((await h.wall(`${WALL}/asset/s2/${id}/thumb`)).status).toBe(404);
+    expect(h.fake2.seen.length).toBe(before);
+    // primary is untouched.
+    expect((await h.call(`${P}/asset/primary/${h.lib.y24[0]!.id}/thumb`)).status).toBe(200);
+  });
+
+  test("s2's thumb is cached under its own key", async () => {
+    const h = await twoServers();
+    const id = h.lib2.y24[0]!.id;
+    const primaryId = h.lib.y24[0]!.id;
+    expect(cacheKey('thumb', PRIMARY_SERVER, primaryId)).toBe(`thumb-${primaryId}`);
+    expect(cacheKey('thumb', 's2', id)).toBe(`thumb-s2-${id}`);
+    const thumbs = () => h.fake2.seen.filter((s) => s.path === `/api/assets/${id}/thumbnail`).length;
+    expect((await h.call(`${P}/asset/s2/${id}/thumb`)).status).toBe(200);
+    expect((await h.call(`${P}/asset/s2/${id}/thumb`)).status).toBe(200);
+    expect(thumbs()).toBe(1);
+    expect((await h.call(`${P}/asset/${primaryId}/thumb`)).status).toBe(200);
+    expect(readdirSync(h.cache).sort()).toEqual([`thumb-${primaryId}`, `thumb-s2-${id}`].sort());
+    // The start-up sweep keeps both kinds of indexed file and removes unindexed ones of both kinds.
+    const stray = uid();
+    writeFileSync(join(h.cache, `thumb-${stray}`), JPEG);
+    writeFileSync(join(h.cache, `preview-s2-${stray}`), JPEG);
+    writeFileSync(join(h.cache, `.thumb-s3-${stray}.123.tmp`), JPEG);
+    writeFileSync(join(h.cache, 'notes.txt'), 'keep me');
+    sweepOrphans(h.db);
+    expect(readdirSync(h.cache).sort()).toEqual([`thumb-${primaryId}`, `thumb-s2-${id}`, 'notes.txt'].sort());
+    // Hidden on s2: s2's cached files go, primary's stay.
+    h.lib2.y24[0]!.isArchived = true;
+    forgetVerdicts(h.db);
+    expect((await h.call(`${P}/asset/s2/${id}/thumb`)).status).toBe(404);
+    expect(readdirSync(h.cache).sort()).toEqual([`thumb-${primaryId}`, 'notes.txt'].sort());
+  });
+
+  test("a non-primary Live Photo's clip is named with its server and served", async () => {
+    const h = await twoServers({ env: { BURROW_FFMPEG: '/fake/bin/ffmpeg' }, live: true });
+    const live = h.lib2.y24[1]!;
+    // Through the real merge: s2's Live Photo reaches the wall beside primary's photos, carrying its server.
+    expect(storedToday(h.db, 's2')!.payload.years.find((y) => y.year === 2024)!.live!.map((i) => i.id)).toEqual([live.id]);
+    const MP4 = new Uint8Array([0, 0, 0, 0x18, ...new TextEncoder().encode('ftypisom'), 0, 0, 2, 0, ...new TextEncoder().encode('isomavc1'), ...new Array(64).fill(3)]);
+    setMotionDepsForTests({ run: async (argv) => { writeFileSync(argv[argv.length - 1]!, MP4); return { exit: 0, timedOut: false }; } });
+    cleanups.push(() => setMotionDepsForTests());
+    const block = async () => (await (await h.wall('/api/panel')).json()).blocks.pensieve;
+    const src = `${WALL}/asset/s2/${live.id}/preview`;
+    expect((await block()).slides.map((s: { src: string }) => s.src)).toContain(src);
+    await drainMotionForTests(h.db);
+    expect(readdirSync(clipDir())).toEqual([`s2-${live.id}.mp4`]);
+    const entry = (await block()).front.live.find((e: { src: string }) => e.src === src);
+    expect(entry.motion).toBe(`${WALL}/motion/s2/${live.id}`);
+    const clip = await h.wall(entry.motion);
+    expect(clip.status).toBe(200);
+    expect(clip.headers.get('content-type')).toBe('video/mp4');
+    expect(new Uint8Array(await clip.arrayBuffer())).toEqual(MP4);
+    // The primary form names primary's clip, which this is not; and primary was never asked about it.
+    expect((await h.wall(`${WALL}/motion/${live.id}`)).status).toBe(404);
+    expect((await h.wall(`${WALL}/motion/primary/${live.id}`)).status).toBe(404);
+    expect((await h.wall(`${WALL}/motion/s9/${live.id}`)).status).toBe(404);
+    expect(h.fake.seen.filter((s) => s.path.includes(live.id) || s.path.includes(h.half!.id))).toEqual([]);
+    expect(h.fake2.seen.some((s) => s.path === `/api/assets/${h.half!.id}/video/playback`)).toBe(true);
+  });
+});
+
+describe('Task 6 · views merge the servers', () => {
+  const KEY2 = 'SECOND-SENTINEL';
+  const MASTER = Buffer.alloc(32, 7).toString('base64');
+  const WALL = '/api/panel/m/pensieve';
+  const HOUSE = '192.0.2.150';
+  type Item = { id: string; server: string; takenAt: string; year: number };
+
+  /** The `.env` house plus page server `s2` on a second fake Immich with its own library, both synced. */
+  async function twoServers(opts: { connected?: boolean; extra?: FakeAsset[]; extra2?: FakeAsset[]; albums?: boolean; smart2?: (lib2: ReturnType<typeof library>) => Record<string, string[]> } = {}) {
+    const h = house({ connected: opts.connected, extra: opts.extra, env: { BURROW_SECRET_KEY: MASTER, BURROW_WALL_NETS: '192.0.2.0/24' } });
+    const lib2 = library(h.today);
+    if (opts.extra2) lib2.assets.push(...opts.extra2);
+    const album = { id: uid(), albumName: 'Wall two', assetIds: [lib2.y24[1]!.id] };
+    const fake2 = fakeImmich({ key: KEY2, assets: lib2.assets, smart: opts.smart2?.(lib2), ...(opts.albums ? { albums: [album] } : {}) });
+    cleanups.push(fake2.stop);
+    expect(await addServer(h.db, { name: 'Grandma', url: fake2.url, key: KEY2 }, h.ids.Alex!)).toBe('s2');
+    const outcome = await syncPensieve(h.db);
+    expect(outcome.result).toBe('synced');
+    const wall = (path: string, ip = HOUSE) => h.app.fetch(new Request(`http://burrow.local${path}`, { headers: { host: 'burrow.local' } }), ip);
+    return { ...h, lib2, fake2, album, wall };
+  }
+  const servers = (items: { server: string }[]) => [...new Set(items.map((i) => i.server))].sort();
+
+  test('a year on both servers is one year with up to 12 items and added counts', async () => {
+    const h = await twoServers();
+    const today = (await h.json(`${P}/today`)).body;
+    expect(today.status).toBe('ok');
+    expect(today.years.map((y: { year: number }) => y.year)).toEqual([2024, 2020, 2016, 2012]);
+    const one = storedToday(h.db, PRIMARY_SERVER)!.payload;
+    const two = storedToday(h.db, 's2')!.payload;
+    expect(today.total).toBe(one.total + two.total);
+    const y24 = today.years[0];
+    expect(y24.count).toBe(10);
+    expect(y24.items.length).toBeLessThanOrEqual(12);
+    expect(y24.items).toHaveLength(10);
+    expect(servers(y24.items)).toEqual(['primary', 's2']);
+    // Each item's addresses name the server it came from.
+    for (const item of y24.items) expect(item.thumb).toBe(`${P}/asset/${item.server}/${item.id}/thumb`);
+    const y12 = today.years.find((y: { year: number }) => y.year === 2012);
+    expect(y12.videos).toBe(2);
+    // The library adds both servers' counts; the home strip agrees on the years.
+    const years = (await h.json(`${P}/years`)).body;
+    expect(years.years.find((y: { year: number }) => y.year === 2024).count).toBe(10);
+    const widget = (await h.json('/api/home')).body.widgets.pensieve;
+    expect(widget.dayYears).toEqual([2024, 2020, 2016, 2012]);
+    expect(widget.years.length).toBeLessThanOrEqual(8);
+    // The wall shows both servers too.
+    const memories = await (await h.wall(`${WALL}/memories`)).json();
+    expect(servers(memories.years.flatMap((y: { items: Item[] }) => y.items))).toEqual(['primary', 's2']);
+    const s2Photo = memories.years[0].items.find((i: Item) => i.server === 's2');
+    expect((await h.wall(s2Photo.thumb)).status).toBe(200);
+  });
+
+  test('a year on one server only appears', async () => {
+    const today = localToday();
+    const only = { id: uid(), type: 'IMAGE' as const, ...atLocal(`2018${today.slice(4)}`, 12) };
+    const h = await twoServers({ extra2: [only] });
+    const body = (await h.json(`${P}/today`)).body;
+    const y18 = body.years.find((y: { year: number }) => y.year === 2018);
+    expect(y18.count).toBe(1);
+    expect(y18.items.map((i: Item) => [i.server, i.id])).toEqual([['s2', only.id]]);
+    expect((await h.json(`${P}/years`)).body.years.some((y: { year: number }) => y.year === 2018)).toBe(true);
+    const more = (await h.json(`${P}/today/2018`)).body;
+    expect(more.items.map((i: Item) => [i.server, i.id])).toEqual([['s2', only.id]]);
+  });
+
+  test('a server whose wall fingerprint mismatches contributes no wall photos, the other still does', async () => {
+    const h = await twoServers({ albums: true });
+    const wallServers = async () => servers((await (await h.wall(`${WALL}/memories`)).json()).years.flatMap((y: { items: Item[] }) => y.items));
+    expect(await wallServers()).toEqual(['primary', 's2']);
+    const s2Id = h.lib2.y24[0]!.id;
+    expect((await h.wall(`${WALL}/asset/s2/${s2Id}/thumb`)).status).toBe(200);
+    // s2's picks change; no sync since: s2's stored pool is for other settings, so none of it reaches the wall.
+    h.db.transaction(() => saveWallSettings(h.db, 's2', { mode: 'matching', picks: [{ server: 's2', kind: 'album', role: 'include', id: h.album.id, name: 'Wall two' }] }, h.ids.Alex!, new Date().toISOString())).immediate();
+    expect(await wallServers()).toEqual(['primary']);
+    expect((await h.wall(`${WALL}/asset/s2/${s2Id}/thumb`)).status).toBe(404);
+    expect((await h.wall(`${WALL}/asset/primary/${h.lib.y24[0]!.id}/thumb`)).status).toBe(200);
+    // The portal still shows both: the wall's picks are the wall's.
+    expect(servers((await h.json(`${P}/today`)).body.years[0].items)).toEqual(['primary', 's2']);
+    // After a sync, s2 shows its album's photo alone.
+    expect((await syncPensieve(h.db)).result).toBe('synced');
+    const memories = await (await h.wall(`${WALL}/memories`)).json();
+    const s2Photos = memories.years.flatMap((y: { items: Item[] }) => y.items).filter((i: Item) => i.server === 's2');
+    expect(s2Photos.map((i: Item) => i.id)).toEqual([h.lib2.y24[1]!.id]);
+  });
+
+  test('year paging walks both servers newest first with no repeats or gaps', async () => {
+    const today = localToday();
+    const rest1 = libraryRest(today);
+    const rest2 = libraryRest(today);
+    const h = await twoServers({ extra: rest1.assets, extra2: rest2.assets });
+    const pages: { items: Item[]; nextCursor: string | null; nextPage: number | null }[] = [];
+    let cursor: string | null = null;
+    do {
+      const r = await h.json(`${P}/year/2009${cursor ? `?cursor=${cursor}` : ''}`);
+      expect(r.status).toBe(200);
+      expect(r.body.status).toBe('ok');
+      pages.push(r.body);
+      cursor = r.body.nextCursor;
+    } while (cursor && pages.length < 10);
+    expect(pages.map((p) => p.items.length)).toEqual([96, 96, 70]);
+    // Old clients never see a page number they could not follow in a house of two servers.
+    expect(pages.every((p) => p.nextPage === null)).toBe(true);
+    const all = pages.flatMap((p) => p.items);
+    const want = [...rest1.y09, rest1.video09].map((a) => `primary:${a.id}`).concat([...rest2.y09, rest2.video09].map((a) => `s2:${a.id}`));
+    expect(all.map((i) => `${i.server}:${i.id}`).sort()).toEqual(want.sort());
+    for (let i = 1; i < all.length; i++) expect(all[i - 1]!.takenAt >= all[i]!.takenAt, `${i}`).toBe(true);
+    // A year one server lacks pages through the other alone.
+    const y99 = (await h.json(`${P}/year/1999`)).body;
+    expect(y99.items.map((i: Item) => i.server).sort()).toEqual(['primary', 's2']);
+    expect(y99.nextCursor).toBeNull();
+    // A page number past the first means nothing across two servers.
+    expect((await h.call(`${P}/year/2009?page=2`)).status).toBe(404);
+  });
+
+  test('a forged cursor is a 400', async () => {
+    const h = await twoServers({ extra: libraryRest(localToday()).assets });
+    const before = [h.fake.seen.length, h.fake2.seen.length];
+    const forge = (v: unknown) => Buffer.from(JSON.stringify(v)).toString('base64url');
+    for (const bad of ['x', '!!', forge([1]), forge({ primary: -1 }), forge({ primary: 'a' }), forge({ evil: 1 }), forge({ primary: 10_000_000 })]) {
+      expect((await h.call(`${P}/year/2009?cursor=${encodeURIComponent(bad)}`)).status, bad).toBe(400);
+    }
+    expect([h.fake.seen.length, h.fake2.seen.length]).toEqual(before);
+  });
+
+  test('search interleaves both servers\' results', async () => {
+    const h = await twoServers({ smart2: (lib2) => ({ crocodile: [lib2.y24[0]!.id, lib2.y20[0]!.id] }) });
+    const found = (await h.json(`${P}/search?q=crocodile`)).body;
+    expect(found.status).toBe('ok');
+    expect(found.items.map((i: Item) => `${i.server}:${i.id}`)).toEqual([
+      `primary:${h.lib.crocodile.id}`, `s2:${h.lib2.y24[0]!.id}`, `primary:${h.lib.y12.id}`, `s2:${h.lib2.y20[0]!.id}`,
+    ]);
+    // One server away: the other still answers.
+    h.fake2.stop();
+    const half = (await h.json(`${P}/search?q=crocodile`)).body;
+    expect(half.status).toBe('ok');
+    expect(servers(half.items)).toEqual(['primary']);
+  });
+
+  test('"+N more" lists both servers\' whole day', async () => {
+    const h = await twoServers();
+    const more = (await h.json(`${P}/today/2024`)).body;
+    expect(more.status).toBe('ok');
+    const got = more.items.map((i: Item) => `${i.server}:${i.id}`).sort();
+    expect(got).toEqual([...h.lib.y24.map((a) => `primary:${a.id}`), ...h.lib2.y24.map((a) => `s2:${a.id}`)].sort());
+    // On the wall too, each photo's bytes from its own server.
+    const wallDay = await (await h.wall(`${WALL}/memories/2024`)).json();
+    expect(wallDay.status).toBe('ok');
+    expect(wallDay.items.map((i: Item) => `${i.server}:${i.id}`).sort()).toEqual(got);
+    for (const item of wallDay.items) expect((await h.wall(item.thumb)).status, item.thumb).toBe(200);
+  });
+
+  test('a server whose key cannot be read leaves every view, and its photos 404', async () => {
+    const h = await twoServers();
+    const s2Id = h.lib2.y24[0]!.id;
+    expect(servers((await h.json(`${P}/today`)).body.years[0].items)).toEqual(['primary', 's2']);
+    process.env.BURROW_SECRET_KEY = 'ab'.repeat(32);
+    expect(registeredIds(h.db)).toEqual(['primary']);
+    expect(servers((await h.json(`${P}/today`)).body.years[0].items)).toEqual(['primary']);
+    expect(storedTodays(h.db).map((t) => t.server)).toEqual(['primary']);
+    const seen = h.fake2.seen.length;
+    expect((await h.call(`${P}/asset/s2/${s2Id}/thumb`)).status).toBe(404);
+    expect((await h.wall(`${WALL}/asset/s2/${s2Id}/thumb`)).status).toBe(404);
+    expect((await h.json(`${P}/today/2024`)).body.items.every((i: Item) => i.server === 'primary')).toBe(true);
+    expect(h.fake2.seen.length).toBe(seen);
+  });
+
+  test('registeredIds: .env first, then the page by position, capped at four, keys that work only', async () => {
+    const h = house({ connected: false, env: { BURROW_SECRET_KEY: MASTER } });
+    for (const name of ['B', 'C', 'D', 'E']) await addServer(h.db, { name, url: h.fake.url, key: KEY }, h.ids.Alex!);
+    expect(registeredIds(h.db)).toEqual(['s2', 's3', 's4', 's5']);
+    process.env.BURROW_IMMICH_URL = h.fake.url;
+    process.env.BURROW_IMMICH_KEY = KEY;
+    expect(registeredIds(h.db)).toEqual(['primary', 's2', 's3', 's4']);
+    expect((await immichServers(h.db)).map((s) => s.id)).toEqual(registeredIds(h.db));
+    expect(await serverById(h.db, 's5')).toBeNull();
+    expect((await serverById(h.db, 's4'))?.id).toBe('s4');
+    // A page server whose key is gone makes no room for the one past the cap.
+    h.db.query("DELETE FROM connection_secrets WHERE id = 'immich:s3'").run();
+    expect(registeredIds(h.db)).toEqual(['primary', 's2', 's4']);
+  });
+
+  test('a house of page servers alone reads as connected, every view merged from them', async () => {
+    const h = await twoServers({ connected: false, extra2: libraryRest(localToday()).assets });
+    const today = (await h.json(`${P}/today`)).body;
+    expect(today.status).toBe('ok');
+    expect(servers(today.years[0].items)).toEqual(['s2']);
+    expect((await h.json(`${P}/years`)).body.status).toBe('ok');
+    const page = (await h.json(`${P}/year/2009`)).body;
+    expect(page.status).toBe('ok');
+    expect(page.items).toHaveLength(96);
+    expect(page.nextPage).toBeNull();
+    expect(typeof page.nextCursor).toBe('string');
+    expect((await h.json(`${P}/today/2024`)).body.status).toBe('ok');
+    expect((await h.wall(`${WALL}/memories`)).status).toBe(200);
+    expect(h.fake.seen).toEqual([]);
+  });
+
+  test('status is ok while any merged server is current', async () => {
+    const h = await twoServers();
+    const old = new Date(Date.now() - 46 * 60_000).toISOString();
+    h.db.query("UPDATE pensieve_sync SET as_of = ? WHERE server = 'primary'").run(old);
+    expect((await h.json(`${P}/today`)).body.status).toBe('ok');
+    expect((await h.json(`${P}/years`)).body.status).toBe('ok');
+    h.db.query("UPDATE pensieve_sync SET as_of = ? WHERE server = 's2'").run(old);
+    expect((await h.json(`${P}/today`)).body.status).toBe('stale');
+  });
+
+  test('a key replaced or a server edited on the page forgets that server\'s remembered photo answers', async () => {
+    const h = await twoServers();
+    const s2Id = h.lib2.y24[0]!.id;
+    const p1Id = h.lib.y24[0]!.id;
+    const asked = (fake: typeof h.fake, id: string) => fake.seen.filter((s) => s.path === `/api/assets/${id}`).length;
+    expect((await h.call(`${P}/asset/s2/${s2Id}/thumb`)).status).toBe(200);
+    expect((await h.call(`${P}/asset/primary/${p1Id}/thumb`)).status).toBe(200);
+    const once = asked(h.fake2, s2Id);
+    const primaryOnce = asked(h.fake, p1Id);
+    expect(once).toBe(1);
+    // Remembered: the next read does not ask Immich again.
+    expect((await h.call(`${P}/asset/s2/${s2Id}/thumb`)).status).toBe(200);
+    expect(asked(h.fake2, s2Id)).toBe(once);
+    expect((await h.call('/api/admin/connections/immich/s2/key', 'Alex', { method: 'PUT', body: { key: KEY2 } })).status).toBe(200);
+    expect((await h.call(`${P}/asset/s2/${s2Id}/thumb`)).status).toBe(200);
+    expect(asked(h.fake2, s2Id)).toBe(once + 1);
+    // Another server's answers stand.
+    expect((await h.call(`${P}/asset/primary/${p1Id}/thumb`)).status).toBe(200);
+    expect(asked(h.fake, p1Id)).toBe(primaryOnce);
+    expect((await h.call('/api/admin/connections/immich/s2', 'Alex', { method: 'PATCH', body: { name: 'Grandma 2' } })).status).toBe(200);
+    expect((await h.call(`${P}/asset/s2/${s2Id}/thumb`)).status).toBe(200);
+    expect(asked(h.fake2, s2Id)).toBe(once + 2);
+  });
+
+  test('a server whose sync has not turned the day keeps its library years on the rail and its year pages', async () => {
+    const rest2 = libraryRest(localToday());
+    const h = await twoServers({ extra2: rest2.assets });
+    // s2's last stored set is yesterday's: its On This Day years stay out, its library does not.
+    expect(h.db.query("UPDATE pensieve_sync SET day = ? WHERE server = 's2' AND kind = 'today'").run(shiftDay(h.today, -1)).changes).toBe(1);
+    expect(servers((await h.json(`${P}/today`)).body.years.flatMap((y: { items: Item[] }) => y.items))).toEqual(['primary']);
+    const lib = (await h.json(`${P}/years`)).body;
+    expect(lib.years.map((y: { year: number }) => y.year)).toContain(2008);
+    expect(lib.first).toBe(1999);
+    const y08 = await h.json(`${P}/year/2008`);
+    expect(y08.status).toBe(200);
+    expect(y08.body.status).toBe('ok');
+    expect(y08.body.items.map((i: Item) => `${i.server}:${i.id}`).sort()).toEqual(rest2.y08.map((a) => `s2:${a.id}`).sort());
+  });
+});
+
+describe('Task 7 · people and faces per server', () => {
+  const KEY2 = 'SECOND-SENTINEL';
+  const MASTER = Buffer.alloc(32, 7).toString('base64');
+  const WALL = '/api/panel/m/pensieve';
+  const HOUSE = '192.0.2.150';
+  type Item = { id: string; server: string; takenAt: string };
+  type Row = { userId: string; name: string; face: string | null; servers: { id: string; name: string }[]; href: string };
+  type Person = { id: string; server: string; serverName: string; name: string; immichName: string; face: string; userId: string | null };
+
+  /** `count` photos of Maya on one day of 2010, a minute apart. */
+  const mayaDay = (count: number): FakeAsset[] =>
+    Array.from({ length: count }, (_, i) => ({ id: uid(), type: 'IMAGE' as const, ...atLocal('2010-03-15', 8 + Math.floor(i / 60), i % 60), people: [PEOPLE.maya] }));
+
+  /** The `.env` house plus page server `s2` ("Grandma") on a second fake Immich; both libraries know Nora and Maya by the same ids. */
+  async function twoServers(opts: { extra?: FakeAsset[]; extra2?: FakeAsset[] } = {}) {
+    const h = house({ extra: opts.extra, env: { BURROW_SECRET_KEY: MASTER, BURROW_WALL_NETS: '192.0.2.0/24' } });
+    const lib2 = library(h.today);
+    if (opts.extra2) lib2.assets.push(...opts.extra2);
+    const fake2 = fakeImmich({ key: KEY2, assets: lib2.assets });
+    cleanups.push(fake2.stop);
+    expect(await addServer(h.db, { name: 'Grandma', url: fake2.url, key: KEY2 }, h.ids.Alex!)).toBe('s2');
+    expect((await syncPensieve(h.db)).result).toBe('synced');
+    const link = (server: string | null, personId: string, userId: string | null) =>
+      h.json(`${P}/mapping/${server === null ? '' : `${server}/`}${personId}`, 'Alex', { method: 'PUT', body: { userId } });
+    const wall = (path: string, ip = HOUSE) => h.app.fetch(new Request(`http://burrow.local${path}`, { headers: { host: 'burrow.local' } }), ip);
+    return { ...h, lib2, fake2, link, wall };
+  }
+
+  test('Maya linked on both servers is listed once and her page has both servers\' photos', async () => {
+    const h = await twoServers({ extra: mayaDay(60), extra2: mayaDay(60) });
+    expect((await h.link('primary', PEOPLE.maya.id, h.ids.Maya!)).status).toBe(200);
+    expect((await h.link('s2', PEOPLE.maya.id, h.ids.Maya!)).status).toBe(200);
+    const audit = h.db.query<{ target: string; meta: string }, []>("SELECT target, meta FROM audit_log WHERE action = 'pensieve.mapping.set' ORDER BY id").all();
+    expect(audit.map((row) => [row.target, JSON.parse(row.meta)])).toEqual([
+      [PEOPLE.maya.id, { server: 'primary', userId: h.ids.Maya }],
+      [PEOPLE.maya.id, { server: 's2', userId: h.ids.Maya }],
+    ]);
+    const people = (await h.json(`${P}/people`)).body;
+    expect(people.status).toBe('ok');
+    const mayas = people.family.filter((row: Row) => row.userId === h.ids.Maya);
+    expect(mayas).toEqual([{
+      userId: h.ids.Maya, name: 'Maya', face: null, href: `/pensieve/member/${h.ids.Maya}`,
+      servers: [{ id: 'primary', name: 'Immich' }, { id: 's2', name: 'Grandma' }],
+    }]);
+    // Maya is linked on both, so she is under neither server's unlinked people.
+    const unlinkedMaya = (people.unlinked as { people: Person[] }[]).some((group) => group.people.some((p) => p.id === PEOPLE.maya.id));
+    expect(unlinkedMaya).toBe(false);
+    // Her page: every photo of her on both servers, newest first, paged with no repeats or gaps.
+    const pages: { items: Item[]; nextCursor: string | null }[] = [];
+    let cursor: string | null = null;
+    do {
+      const r = await h.json(`${P}/member/${h.ids.Maya}${cursor ? `?cursor=${cursor}` : ''}`);
+      expect(r.status).toBe(200);
+      expect(r.body.status).toBe('ok');
+      expect(r.body.member).toEqual({ userId: h.ids.Maya, name: 'Maya', face: null });
+      pages.push(r.body);
+      cursor = r.body.nextCursor;
+    } while (cursor && pages.length < 5);
+    expect(pages.length).toBe(2);
+    expect(pages[0]!.items).toHaveLength(96);
+    const all = pages.flatMap((p) => p.items);
+    const hers = (lib: typeof h.lib) => lib.assets.filter((a) => !a.isArchived && (a.people ?? []).some((p) => p.id === PEOPLE.maya.id));
+    const want = [...hers(h.lib).map((a) => `primary:${a.id}`), ...hers(h.lib2).map((a) => `s2:${a.id}`)];
+    expect(all.map((i) => `${i.server}:${i.id}`).sort()).toEqual(want.sort());
+    expect(new Set(all.map((i) => `${i.server}:${i.id}`)).size).toBe(all.length);
+    for (let i = 1; i < all.length; i++) expect(all[i - 1]!.takenAt >= all[i]!.takenAt, `${i}`).toBe(true);
+    // Her photos carry her Burrow name on both servers.
+    expect(all.find((i) => i.server === 's2' && i.id === h.lib2.y24[2]!.id)).toMatchObject({ people: ['Maya'] });
+    // A forged cursor is a 400 before any Immich is asked; someone not in the family, or linked nowhere, is a 404.
+    const before = [h.fake.seen.length, h.fake2.seen.length];
+    const forge = (v: unknown) => Buffer.from(JSON.stringify(v)).toString('base64url');
+    for (const bad of ['x', forge({ evil: 1 }), forge({ primary: 0 }), forge({ [`primary:${PEOPLE.maya.id}`]: -1 }), forge({ [`primary:${PEOPLE.maya.id}`]: 10_000_000 })]) {
+      expect((await h.call(`${P}/member/${h.ids.Maya}?cursor=${encodeURIComponent(bad)}`)).status, bad).toBe(400);
+    }
+    for (const who of [h.ids.guest!, 'nobody', h.ids.Eli ?? userId('Eli')]) expect((await h.call(`${P}/member/${who}`)).status, who).toBe(404);
+    expect([h.fake.seen.length, h.fake2.seen.length]).toEqual(before);
+    expect((await h.call(`${P}/member/${h.ids.Maya}`, 'guest')).status).toBe(403);
+    // A face chosen on s2 is her ring on both doors, and only on s2's address.
+    expect((await h.json(`${P}/faces/${h.ids.Maya}/photo`, 'Alex', { method: 'PUT', body: { server: 's2', personId: PEOPLE.maya.id } })).status).toBe(200);
+    expect(h.db.query('SELECT server, person_id FROM pensieve_faces WHERE user_id = ?').get(h.ids.Maya!)).toEqual({ server: 's2', person_id: PEOPLE.maya.id });
+    const row = (await h.json(`${P}/people`)).body.family.find((r: Row) => r.userId === h.ids.Maya);
+    expect(row.face).toBe(`${P}/person/s2/${PEOPLE.maya.id}/face`);
+    expect((await h.json(`${P}/member/${h.ids.Maya}`)).body.member.face).toBe(`${P}/person/s2/${PEOPLE.maya.id}/face`);
+    const panel = (await (await h.wall('/api/panel')).json()).blocks.pensieve;
+    const ring = panel.people.find((p: { id: string }) => p.id === h.ids.Maya).face;
+    expect(ring).toStartWith(`${WALL}/face/s2/${h.ids.Maya}?v=`);
+    expect((await h.wall(ring)).status).toBe(200);
+    expect((await h.wall(`${WALL}/face/primary/${h.ids.Maya}`)).status).toBe(404);
+    expect((await h.wall(`${WALL}/face/${h.ids.Maya}`)).status).toBe(404);
+    // A face on a server that does not know the person is refused.
+    expect((await h.json(`${P}/faces/${h.ids.Maya}/photo`, 'Alex', { method: 'PUT', body: { server: 's3', personId: PEOPLE.maya.id } })).status).toBe(400);
+  });
+
+  test('two people on one server linked to one member: both people\'s photos, a photo of both once, paged', async () => {
+    const day = (people: { id: string; name: string }[], count: number, hh: number): FakeAsset[] =>
+      Array.from({ length: count }, (_, i) => ({ id: uid(), type: 'IMAGE' as const, ...atLocal('2010-03-15', hh, i), people }));
+    // 50 of Maya, 50 of Nora, and 10 of both, at times that interleave.
+    const both = day([PEOPLE.maya, PEOPLE.nora], 10, 11);
+    const h = await twoServers({ extra: [...day([PEOPLE.maya], 50, 9), ...day([PEOPLE.nora], 50, 10), ...both] });
+    // Immich's people are two clusters of one child: a parent links both to Maya, on primary.
+    expect((await h.link('primary', PEOPLE.maya.id, h.ids.Maya!)).status).toBe(200);
+    expect((await h.link('primary', PEOPLE.nora.id, h.ids.Maya!)).status).toBe(200);
+    const row = (await h.json(`${P}/people`)).body.family;
+    expect(row.map((r: Row) => [r.userId, r.servers.map((s) => s.id)])).toEqual([[h.ids.Maya, ['primary']]]);
+    const pages: { items: Item[]; nextCursor: string | null }[] = [];
+    let cursor: string | null = null;
+    do {
+      const r = await h.json(`${P}/member/${h.ids.Maya}${cursor ? `?cursor=${cursor}` : ''}`);
+      expect(r.status).toBe(200);
+      pages.push(r.body);
+      cursor = r.body.nextCursor;
+    } while (cursor && pages.length < 5);
+    expect(pages.length).toBe(2);
+    const all = pages.flatMap((p) => p.items).map((i) => `${i.server}:${i.id}`);
+    const ofEither = h.lib.assets.filter((a) => !a.isArchived && (a.people ?? []).some((p) => p.id === PEOPLE.maya.id || p.id === PEOPLE.nora.id));
+    expect([...all].sort()).toEqual(ofEither.map((a) => `primary:${a.id}`).sort());
+    // Each photo once, a photo of both people included (y20's, and the ten on 2010-03-15), across the pages too.
+    expect(new Set(all).size).toBe(all.length);
+    for (const a of [h.lib.y20[0]!, ...both]) expect(all.filter((ref) => ref === `primary:${a.id}`)).toHaveLength(1);
+    const taken = pages.flatMap((p) => p.items).map((i) => i.takenAt);
+    for (let i = 1; i < taken.length; i++) expect(taken[i - 1]! >= taken[i]!, `${i}`).toBe(true);
+    // The member cursor is per person: a year page's cursor, a foreign key or too many lanes is a 400, asking no Immich.
+    const forge = (v: unknown) => Buffer.from(JSON.stringify(v)).toString('base64url');
+    const before = h.fake.seen.length;
+    const many = Object.fromEntries(Array.from({ length: 17 }, (_, i) => [`s${i + 2}:${PEOPLE.maya.id}`, 0]));
+    for (const bad of [forge({ primary: 0 }), forge({ [`primary:${PEOPLE.maya.id.toUpperCase()}`]: 0 }), forge({ [`evil:${PEOPLE.maya.id}`]: 0 }), forge(many), forge({ [`primary:${PEOPLE.maya.id}`]: -1 })]) {
+      expect((await h.call(`${P}/member/${h.ids.Maya}?cursor=${encodeURIComponent(bad)}`)).status, bad).toBe(400);
+    }
+    expect(h.fake.seen.length).toBe(before);
+    // The year page's cursor is still one position per server.
+    expect((await h.call(`${P}/year/2010?cursor=${forge({ [`primary:${PEOPLE.maya.id}`]: 0 })}`)).status).toBe(400);
+  });
+
+  test('an unlinked person on s2 is listed under s2\'s name', async () => {
+    const h = await twoServers();
+    // Nora is linked on primary only, by the older address, which means primary.
+    expect((await h.link(null, PEOPLE.nora.id, h.ids.Nora!)).status).toBe(200);
+    expect(h.db.query('SELECT server, person_id, user_id FROM pensieve_people').all()).toEqual([{ server: 'primary', person_id: PEOPLE.nora.id, user_id: h.ids.Nora }]);
+    const people = (await h.json(`${P}/people`)).body;
+    expect(people.family).toEqual([{
+      userId: h.ids.Nora, name: 'Nora', face: null, href: `/pensieve/member/${h.ids.Nora}`, servers: [{ id: 'primary', name: 'Immich' }],
+    }]);
+    expect(people.unlinked.map((g: { server: string; serverName: string; people: Person[] }) => [g.server, g.serverName, g.people.map((p) => p.immichName)])).toEqual([
+      ['primary', 'Immich', ['Maya Reed']],
+      ['s2', 'Grandma', ['Nora Reed', 'Maya Reed']],
+    ]);
+    const nora2 = people.unlinked[1].people[0];
+    expect(nora2).toMatchObject({ id: PEOPLE.nora.id, server: 's2', serverName: 'Grandma', name: 'Nora Reed', userId: null, face: `${P}/person/s2/${PEOPLE.nora.id}/face` });
+    // Her s2 page and face come from s2.
+    const page = (await h.json(`${P}/person/s2/${PEOPLE.nora.id}`)).body;
+    expect(page.person).toMatchObject({ server: 's2', name: 'Nora Reed' });
+    expect(page.items.map((i: Item) => `${i.server}:${i.id}`)).toEqual([h.lib2.y24[1]!.id, h.lib2.y20[0]!.id].map((id) => `s2:${id}`));
+    // On s2 she is not linked, so s2's photos name her as Immich does; on primary she is Nora.
+    expect(page.items[0].people).toEqual(['Nora Reed']);
+    const today = (await h.json(`${P}/today`)).body.years[0].items as (Item & { people: string[] })[];
+    expect(today.find((i) => i.server === 'primary' && i.id === h.lib.y24[1]!.id)!.people).toEqual(['Nora']);
+    expect(today.find((i) => i.server === 's2' && i.id === h.lib2.y24[1]!.id)!.people).toEqual(['Nora Reed']);
+    expect((await h.call(`${P}/person/s2/${PEOPLE.nora.id}/face`)).status).toBe(200);
+    expect((await h.call(`${P}/person/s3/${PEOPLE.nora.id}`)).status).toBe(404);
+    // Search by name asks each server for its own Nora.
+    const found = (await h.json(`${P}/search?q=nora%20reed`)).body;
+    const refs = found.items.map((i: Item) => `${i.server}:${i.id}`);
+    for (const ref of [`primary:${h.lib.y24[1]!.id}`, `s2:${h.lib2.y24[1]!.id}`]) expect(refs).toContain(ref);
+    // The Keeper's who-is-who page lists every server's people, each with its server's name.
+    const mapping = (await h.json(`${P}/mapping`, 'Alex')).body;
+    expect(mapping.servers).toEqual([{ id: 'primary', name: 'Immich' }, { id: 's2', name: 'Grandma' }]);
+    expect(mapping.people.map((p: Person) => [p.server, p.serverName, p.id, p.userId])).toEqual([
+      ['primary', 'Immich', PEOPLE.nora.id, h.ids.Nora],
+      ['primary', 'Immich', PEOPLE.maya.id, null],
+      ['s2', 'Grandma', PEOPLE.nora.id, null],
+      ['s2', 'Grandma', PEOPLE.maya.id, null],
+    ]);
+    // A server that does not hold the person, or is no server, is a 404 and changes nothing.
+    expect((await h.link('s3', PEOPLE.nora.id, h.ids.Nora!)).status).toBe(404);
+    expect((await h.link('evil', PEOPLE.nora.id, h.ids.Nora!)).status).toBe(404);
+    expect(h.db.query('SELECT COUNT(*) AS n FROM pensieve_people').get()).toEqual({ n: 1 });
+  });
+
+  test('old people.md and faces.json restore as primary', async () => {
+    const fresh = openDb(':memory:', allMigrations());
+    cleanups.push(() => fresh.close());
+    seedUsers(fresh);
+    const old = [
+      '# Pensieve: who is who in the photos',
+      '',
+      'Every photo and video lives in the house Immich. The Burrow keeps only this',
+      'list, which says which person Immich recognises is which person in the family.',
+      '',
+      '| Immich person | Name in Immich | Burrow person |',
+      '| --- | --- | --- |',
+      `| ${PEOPLE.nora.id} | Nora Reed | nora |`,
+      '',
+    ].join('\n');
+    const faces = `${JSON.stringify([{ person: 'nora', photo: PEOPLE.nora.id, names: ['Mils'] }], null, 2)}\n`;
+    pensieve.restore!(fresh, [{ path: 'pensieve/people.md', content: old }, { path: 'pensieve/faces.json', content: faces }], peopleInDb(fresh), new TextNormalization());
+    expect(fresh.query('SELECT server, person_id, user_id, immich_name FROM pensieve_people').all())
+      .toEqual([{ server: 'primary', person_id: PEOPLE.nora.id, user_id: userId('Nora'), immich_name: 'Nora Reed' }]);
+    expect(fresh.query('SELECT user_id, server, person_id FROM pensieve_faces').all()).toEqual([{ user_id: userId('Nora'), server: 'primary', person_id: PEOPLE.nora.id }]);
+    // The export now names each row's server, and reads back the same.
+    fresh.query("INSERT INTO pensieve_people (server, person_id, user_id, immich_name) VALUES ('s2', ?, ?, 'Nora R')").run(PEOPLE.nora.id, userId('Nora'));
+    const files = collectExport(fresh).filter((f) => f.path.startsWith('pensieve/'));
+    const md = files.find((f) => f.path === 'pensieve/people.md')!.content!;
+    expect(md).toContain('| Server | Immich person | Name in Immich | Burrow person |');
+    expect(md).toContain(`| primary | ${PEOPLE.nora.id} | Nora Reed | nora |`);
+    expect(md).toContain(`| s2 | ${PEOPLE.nora.id} | Nora R | nora |`);
+    expect(JSON.parse(files.find((f) => f.path === 'pensieve/faces.json')!.content!)).toEqual([{ person: 'nora', server: 'primary', photo: PEOPLE.nora.id, names: ['Mils'] }]);
+    const again = openDb(':memory:', allMigrations());
+    cleanups.push(() => again.close());
+    seedUsers(again);
+    pensieve.restore!(again, files, peopleInDb(again), new TextNormalization());
+    expect(collectExport(again).filter((f) => f.path.startsWith('pensieve/'))).toEqual(files);
+    // A row naming no server is refused by name.
+    const bad = openDb(':memory:', allMigrations());
+    cleanups.push(() => bad.close());
+    seedUsers(bad);
+    expect(() => pensieve.restore!(bad, [{ path: 'pensieve/people.md', content: md.replace('| s2 |', '| evil |') }], peopleInDb(bad), new TextNormalization())).toThrow(/pensieve\/people\.md/);
+  });
+
+  test('the migration moves a house\'s mappings and faces to primary and runs again harmlessly', () => {
+    const migrations = allMigrations();
+    const before = migrations.filter((m) => m.name !== 'pensieve/009_people_per_server.sql');
+    const db = openDb(':memory:', before);
+    cleanups.push(() => db.close());
+    seedUsers(db);
+    // The tables as they were before 009, rebuilt by hand.
+    db.exec('DROP TABLE pensieve_people; CREATE TABLE pensieve_people (person_id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), immich_name TEXT NOT NULL);');
+    db.query('INSERT INTO pensieve_people VALUES (?, ?, ?)').run(PEOPLE.nora.id, userId('Nora'), 'Nora Reed');
+    const step = migrations.find((m) => m.name === 'pensieve/009_people_per_server.sql')!;
+    step.run!(db);
+    step.run!(db);
+    expect(db.query('SELECT server, person_id, user_id, immich_name FROM pensieve_people').all())
+      .toEqual([{ server: 'primary', person_id: PEOPLE.nora.id, user_id: userId('Nora'), immich_name: 'Nora Reed' }]);
+    expect(db.query<{ name: string }, []>("SELECT name FROM pragma_table_info('pensieve_faces')").all().map((c) => c.name)).toContain('server');
   });
 });

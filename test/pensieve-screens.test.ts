@@ -12,7 +12,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import type { CalendarDayView, PensieveItem, PensieveLibrary, PensievePanelBlock, PensievePerson, PensieveToday, PensieveWidget } from '../client/src/api.ts';
+import type { CalendarDayView, PensieveItem, PensieveLibrary, PensievePanelBlock, PensievePeople, PensievePerson, PensieveToday, PensieveWidget } from '../client/src/api.ts';
 import {
   agoWords,
   durationLabel,
@@ -33,7 +33,11 @@ import { PENSIEVE_TURN_MS, PensieveWallSection, wallSlides, wallYears } from '..
 import {
   Pensieve,
   PensieveChapters,
-  PensieveFaces,
+  appendNew,
+  PensieveMemberPhotos,
+  PensievePeopleSection,
+  serverWords,
+  type MemberView,
   PensieveRail,
   PensieveResults,
   PensieveViewer,
@@ -53,6 +57,7 @@ const AS_OF = new Date(2026, 9, 31, 9, 40).toISOString();
 function item(id: string, year: number, extra: Partial<PensieveItem> = {}): PensieveItem {
   return {
     id,
+    server: 'primary',
     kind: 'image',
     year,
     takenAt: `${year}-10-31T18:22:00.000Z`,
@@ -88,9 +93,30 @@ const WIDGET: PensieveWidget = {
 };
 
 const FACES: PensievePerson[] = [
-  { id: 'p1', name: 'Nora', immichName: 'Nora Reed', userId: 'u-nora', face: '/api/m/pensieve/person/p1/face' },
-  { id: 'p2', name: 'Eli', immichName: 'Eli', userId: null, face: '/api/m/pensieve/person/p2/face' },
+  { id: 'p1', server: 'primary', serverName: 'Upstairs', name: 'Nora', immichName: 'Nora Reed', userId: 'u-nora', face: '/api/m/pensieve/person/primary/p1/face' },
+  { id: 'p2', server: 'primary', serverName: 'Upstairs', name: 'Eli', immichName: 'Eli', userId: null, face: '/api/m/pensieve/person/primary/p2/face' },
 ];
+/** A house of one server: Nora linked, Eli not. */
+const PEOPLE_ONE: PensievePeople = {
+  status: 'ok',
+  people: FACES,
+  family: [{ userId: 'u-nora', name: 'Nora', face: null, servers: [{ id: 'primary', name: 'Upstairs' }], href: '/pensieve/member/u-nora' }],
+  unlinked: [{ server: 'primary', serverName: 'Upstairs', people: [FACES[1]!] }],
+};
+/** Mockup frame I: Maya linked on both servers, Nora on one, and someone unlinked under each server's name. */
+const GRANDPA: PensievePerson = { id: 'p3', server: 's2', serverName: 'Downstairs', name: 'Grandpa', immichName: 'Grandpa', userId: null, face: '/api/m/pensieve/person/s2/p3/face' };
+const PEOPLE_TWO: PensievePeople = {
+  status: 'ok',
+  people: [...FACES, GRANDPA],
+  family: [
+    { userId: 'u-maya', name: 'Maya', face: '/api/m/pensieve/person/s2/p9/face', servers: [{ id: 'primary', name: 'Upstairs' }, { id: 's2', name: 'Downstairs' }], href: '/pensieve/member/u-maya' },
+    { userId: 'u-nora', name: 'Nora', face: null, servers: [{ id: 'primary', name: 'Upstairs' }], href: '/pensieve/member/u-nora' },
+  ],
+  unlinked: [
+    { server: 'primary', serverName: 'Upstairs', people: [FACES[1]!] },
+    { server: 's2', serverName: 'Downstairs', people: [GRANDPA] },
+  ],
+};
 
 describe('the shared words (pensieve.ts)', () => {
   test('years ago, names and durations read like a person wrote them', () => {
@@ -322,11 +348,13 @@ describe('C31 the page: search on top, chapters, faces, the year rail', () => {
   });
 
   test('the family’s faces open their photos; the rail marks its year with a dot and aria-pressed', () => {
-    const faces = renderToStaticMarkup(createElement(PensieveFaces, { people: FACES, onOpen: NOOP }));
-    expect(faces).toContain('2 faces');
-    expect(faces).toContain('src="/api/m/pensieve/person/p1/face"');
-    expect(faces).toContain('<span class="pv-face-name">Nora</span>');
-    expect(renderToStaticMarkup(createElement(PensieveFaces, { people: [], onOpen: NOOP }))).toBe('');
+    const faces = renderToStaticMarkup(createElement(PensievePeopleSection, { people: PEOPLE_ONE, onMember: NOOP, onPerson: NOOP }));
+    expect(faces).toContain('<a class="pv-pp-row" href="/pensieve/member/u-nora">');
+    expect(faces).toContain('src="/api/m/pensieve/person/primary/p2/face"');
+    // One server: no server is named.
+    expect(faces).not.toContain('Upstairs');
+    expect(renderToStaticMarkup(createElement(PensievePeopleSection, { people: { status: 'ok', people: [], family: [], unlinked: [] }, onMember: NOOP, onPerson: NOOP }))).toBe('');
+    expect(renderToStaticMarkup(createElement(PensievePeopleSection, { people: null, onMember: NOOP, onPerson: NOOP }))).toBe('');
     const rail = renderToStaticMarkup(createElement(PensieveRail, { years: [2012, 2019], active: 2012, onJump: NOOP }));
     expect(rail).toContain('2012 to 2019');
     expect(rail).toContain('<button type="button" aria-pressed="true">2012</button>');
@@ -370,10 +398,24 @@ describe('C32 the open photo', () => {
     expect(html).toContain('2019 · seven years ago');
     expect(html).toContain('<div class="pv-viewer-t">Nora and Eli</div>');
     expect(html).toContain('Pine Ridge · Thursday, October 31, 2019');
-    expect(html).toContain('<img src="/api/m/pensieve/person/p1/face" alt=""/>Nora');
+    expect(html).toContain('<img src="/api/m/pensieve/person/primary/p1/face" alt=""/>Nora');
     expect(html).toContain('1 of 3 · 2019');
     expect(html).toContain('Close');
     expect(html).toMatch(/<button type="button" disabled="">.*Previous<\/button>/);
+  });
+
+  test('a face chip shows the portrait from the photo\'s own server, when a name is on two servers', () => {
+    const grandmaNora: PensievePerson = { id: 'p9', server: 's2', serverName: 'Grandma', name: 'Nora', immichName: 'Nora R', userId: 'u-nora', face: '/api/m/pensieve/person/s2/p9/face' };
+    const onS2 = item('b2b2b2b2-0000-4000-8000-000000002019', 2019, { server: 's2', people: ['Nora'] });
+    const open = (items: PensieveItem[]) => renderToStaticMarkup(createElement(PensieveViewer, {
+      items, index: 0, label: '2019', people: [...FACES, grandmaNora], nowYear: 2026, onIndex: NOOP, onClose: NOOP,
+    }));
+    const primary = open([NORA]);
+    expect(primary).toContain('<img src="/api/m/pensieve/person/primary/p1/face" alt=""/>Nora');
+    expect(primary).not.toContain('/person/s2/');
+    const second = open([onS2]);
+    expect(second).toContain('<img src="/api/m/pensieve/person/s2/p9/face" alt=""/>Nora');
+    expect(second).not.toContain('/person/primary/');
   });
 
   test('a video plays inline from its Burrow video route, with the preview as its poster', () => {
@@ -412,14 +454,14 @@ describe('C34 and the house rules: tokens only, the right ink, no secrets in the
       const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       return css.match(new RegExp(`(?:^|\\n)${escaped}\\s*\\{[^}]*?(?:^|[;\\s])color:\\s*var\\(--([a-z0-9-]+)\\)`))?.[1];
     };
-    const sheet = ['.pv-hline', '.pv-strip-year', '.pv-hmeta', '.pv-sheet', '.pv-line', '.pv-chap-y', '.pv-chap-ago', '.pv-faces-cap', '.pv-how', '.pv-find-box'];
+    const sheet = ['.pv-hline', '.pv-strip-year', '.pv-hmeta', '.pv-sheet', '.pv-line', '.pv-chap-y', '.pv-chap-ago', '.pv-pp-h', '.pv-pp-tx', '.pv-pp-empty', '.pv-how', '.pv-find-box'];
     const ground = ['.pv-page', '.pv-hint', '.pv-sec h2', '.pv-stale', '.pv-asof', '.pv-viewer', '.pv-viewer-k', '.pv-viewer-t', '.pv-viewer-s', '.pv-panel .pv-eyebrow', '.pv-panel .pv-t', '.pv-panel .pv-wall-line'];
     for (const selector of sheet) expect(color(selector), selector).toMatch(/^ink(-2)?$/);
     for (const selector of ground) expect(color(selector), selector).toMatch(/^on-/);
   });
 
   test('every Pensieve control clears 44px and says touch-action: manipulation', () => {
-    for (const selector of ['.pv-go', '.pv-more button, .pv-cells button', '.pv-faces button', '.pv-rail button', '.pv-back', '.pv-viewer button']) {
+    for (const selector of ['.pv-go', '.pv-more button, .pv-cells button', '.pv-pp-row', '.pv-rail button', '.pv-back', '.pv-viewer button']) {
       const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       const body = css.match(new RegExp(`(?:^|\\n)${escaped}\\s*\\{([^}]*)\\}`))?.[1] ?? '';
       expect(body.length, selector).toBeGreaterThan(0);
@@ -454,7 +496,9 @@ describe('C34 and the house rules: tokens only, the right ink, no secrets in the
   test('the page is a family door: routed for anyone but a guest', () => {
     const app = source('client/src/App.tsx');
     expect(app).toContain("path === '/pensieve' && me.role !== 'guest' ? (");
-    expect(app).toContain('<Pensieve key={me.id} />');
+    expect(app).toContain('<Pensieve key={me.id} go={go} />');
+    // A family member's page is a family door too.
+    expect(app).toContain("pensieveMember && me.role !== 'guest' ? (");
   });
 });
 
@@ -494,25 +538,25 @@ describe('C42 the year rail spans the library; a year opens its photos, newest f
     expect(page).not.toContain('scrollIntoView');
     const client = source('client/src/api.ts');
     expect(client).toContain("call<PensieveLibrary>('/api/m/pensieve/years', { signal })");
-    expect(client).toContain('call<PensieveYearPage>(`/api/m/pensieve/year/${encodeURIComponent(String(year))}?page=${encodeURIComponent(String(page))}`, { signal })');
+    expect(client).toContain("call<PensieveYearPage>(`/api/m/pensieve/year/${encodeURIComponent(String(year))}${cursor === null ? '' : `?cursor=${encodeURIComponent(cursor)}`}`, { signal })");
   });
 
   const cells = (n: number, year: number) => Array.from({ length: n }, (_, i) => item(`y${year}-${i}`, year));
   const yearPage = (view: YearView) => renderToStaticMarkup(createElement(PensieveYearPhotos, { view, onBack: NOOP, onMore: NOOP, onOpen: NOOP, nowYear: 2026 }));
-  const base: YearView = { year: 2009, items: null, status: 'ok', nextPage: null, failed: false, loadingMore: false };
+  const base: YearView = { year: 2009, items: null, status: 'ok', nextCursor: null, failed: false, loadingMore: false };
 
   test('a year shows its photos and videos with "Load more" while the house has more', () => {
     const video = item('v2009', 2009, { kind: 'video', durationSec: 7, video: '/api/m/pensieve/asset/v2009/video' });
-    const first = yearPage({ ...base, items: [...cells(95, 2009), video], nextPage: 2 });
+    const first = yearPage({ ...base, items: [...cells(95, 2009), video], nextCursor: 'next' });
     expect(first).toContain('<h2>Photos from 2009</h2><span class="pv-n">95 photos, 1 video so far</span>');
     expect(first).toContain('<b>2009</b><span>seventeen years ago · newest first</span>');
     expect(first.match(/<img /g)).toHaveLength(96);
     expect(first).not.toContain('pv-yrchip'); // every cell is the same year
     expect(first).toContain('<button class="pv-load" type="button">Load more from 2009</button>');
-    const all = yearPage({ ...base, items: [...cells(130, 2009), video], nextPage: null });
+    const all = yearPage({ ...base, items: [...cells(130, 2009), video], nextCursor: null });
     expect(all).toContain('<span class="pv-n">130 photos, 1 video</span>');
     expect(all).not.toContain('pv-load');
-    expect(yearPage({ ...base, items: cells(96, 2009), nextPage: 2, loadingMore: true })).toContain('<button class="pv-load" type="button" disabled="">Loading…</button>');
+    expect(yearPage({ ...base, items: cells(96, 2009), nextCursor: 'next', loadingMore: true })).toContain('<button class="pv-load" type="button" disabled="">Loading…</button>');
   });
 
   test('C33 on a year page: words for every state, never blank', () => {
@@ -521,7 +565,7 @@ describe('C42 the year rail spans the library; a year opens its photos, newest f
     expect(yearPage({ ...base, items: [], status: 'not_connected' })).toContain('The Pensieve is not connected to the house photo server yet.');
     expect(yearPage({ ...base, items: [], status: 'offline' })).toContain('The house photo server is not answering right now.');
     expect(yearPage({ ...base, items: [] })).toContain('No photos from 2009 on the house photo server.');
-    expect(yearPage({ ...base, items: cells(3, 2009), nextPage: 2, failed: true })).toContain('The next photos could not be loaded just now. Try again.');
+    expect(yearPage({ ...base, items: cells(3, 2009), nextCursor: 'next', failed: true })).toContain('The next photos could not be loaded just now. Try again.');
   });
 
   test('"Load more" clears 44px, says touch-action: manipulation, and takes --ink on the sheet', () => {
@@ -630,9 +674,48 @@ describe('C44 the three surfaces agree in words', () => {
     expect(model.title).toBe('On this day · 2019, seven years ago · Nora and Eli');
   });
 
-  test('the faces section is headed for a list that includes friends', () => {
-    const faces = renderToStaticMarkup(createElement(PensieveFaces, { people: FACES, onOpen: NOOP }));
-    expect(faces).toContain('<section aria-label="People in the photos"><div class="pv-sec"><h2>People in the photos</h2><span class="pv-n">2 faces</span></div>');
-    expect(faces).not.toContain('The family<');
+  test('People (frame I): a family member once with every server that links them; the unlinked under each server\'s name', () => {
+    const html = renderToStaticMarkup(createElement(PensievePeopleSection, { people: PEOPLE_TWO, onMember: NOOP, onPerson: NOOP }));
+    expect(html).toContain('<section aria-label="People"><div class="pv-sec"><h2>People</h2><span class="pv-n">who is in the photos</span></div>');
+    expect(html).toContain('<h3 class="pv-pp-h">The family</h3>');
+    expect(html.match(/>Maya</g)).toHaveLength(1);
+    expect(html).toContain('Maya<small>Upstairs and Downstairs</small>');
+    expect(html).toContain('Nora<small>Upstairs only</small>');
+    expect(html).toContain('src="/api/m/pensieve/person/s2/p9/face"');
+    expect(html).toContain('<h3 class="pv-pp-h">Not linked yet</h3>');
+    expect(html).toMatch(/<p class="pv-pp-srv">Upstairs<\/p>.*Eli<small>Upstairs<\/small>.*<p class="pv-pp-srv">Downstairs<\/p>.*Grandpa<small>Downstairs<\/small>/s);
+    expect(html).toContain('data-un=""');
+    expect(serverWords(['A', 'B', 'C'])).toBe('A, B and C');
+  });
+
+  test('People (frame J): nobody linked yet says so, in the approved words', () => {
+    const empty: PensievePeople = { status: 'ok', people: FACES.map((p) => ({ ...p, userId: null })), family: [], unlinked: [{ server: 'primary', serverName: 'Upstairs', people: FACES }] };
+    const html = renderToStaticMarkup(createElement(PensievePeopleSection, { people: empty, onMember: NOOP, onPerson: NOOP }));
+    expect(html).toContain('<p class="pv-pp-empty">Nobody is linked to a person in Immich yet.</p>');
+  });
+
+  test('a member\'s page reads as a person\'s, with Load more while there are more', () => {
+    const view: MemberView = {
+      member: { userId: 'u-maya', name: 'Maya', face: '/api/m/pensieve/person/s2/p9/face' },
+      items: [item('m1', 2024, { server: 's2' }), item('m1', 2024)], status: 'ok', nextCursor: 'abc', failed: false, gone: false, loadingMore: false,
+    };
+    const html = renderToStaticMarkup(createElement(PensieveMemberPhotos, { view, onBack: NOOP, onMore: NOOP, onOpen: NOOP, nowYear: 2026 }));
+    expect(html).toContain('<b>Maya</b>');
+    expect(html).toContain('src="/api/m/pensieve/person/s2/p9/face"');
+    expect(html).toContain('Load more of Maya');
+    expect(html).toContain('so far');
+    const done = renderToStaticMarkup(createElement(PensieveMemberPhotos, { view: { ...view, items: [], nextCursor: null }, onBack: NOOP, onMore: NOOP, onOpen: NOOP }));
+    expect(done).toContain('No photos of Maya yet.');
+    expect(done).not.toContain('Load more');
+    const gone = renderToStaticMarkup(createElement(PensieveMemberPhotos, { view: { ...view, gone: true, failed: true }, onBack: NOOP, onMore: NOOP, onOpen: NOOP }));
+    expect(gone).toContain('not linked to anyone in the photos any more');
+  });
+
+  test('Load more keeps two servers\' photos that share an id, and drops only a true repeat', () => {
+    const a = item('same-id', 2024);
+    const b = item('same-id', 2024, { server: 's2' });
+    const c = item('other', 2023, { server: 's2' });
+    const out = appendNew([a], [b, a, c, b]);
+    expect(out.map((i) => `${i.server}:${i.id}`)).toEqual(['primary:same-id', 's2:same-id', 's2:other']);
   });
 });

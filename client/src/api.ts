@@ -75,8 +75,28 @@ export type AdminConnection = {
   facts: { label: string; value: string }[];
   problem: string | null;
   vars: { name: string; set: boolean }[];
+  /** On an Immich card, which server it is (one card per server). */
+  server?: AdminImmichServer;
 };
-export type AdminConnections = { checked_at: string; me: { user_id: string; name: string } | null; connections: AdminConnection[] };
+export type AdminImmichServer = {
+  id: string; name: string; source: 'env' | 'page'; problem: 'unreadable' | 'no_key' | null;
+  /** The `.env` server only: the names that set it. */
+  settings?: string[];
+  /** On a problem card: not answering, the key refused, or something else. */
+  trouble?: 'offline' | 'refused' | 'other';
+};
+/** Whether a parent can add an Immich server: BURROW_SECRET_KEY valid (and set at all), and room under `max`. */
+export type AdminImmichSetup = { secretsReady: boolean; secretKeySet: boolean; canAdd: boolean; max: number };
+export type AdminConnections = {
+  checked_at: string;
+  me: { user_id: string; name: string } | null;
+  connections: AdminConnection[];
+  immichSetup: AdminImmichSetup;
+};
+/** Test's answer: what the server can reach with the values entered, or why not. Never the key. */
+export type AdminImmichTest =
+  | { ok: true; version: string; albums: number; tags: number | null; people: number }
+  | { ok: false; problem: string };
 /** A print job as the server keeps it (server/printer/store.ts PrintJob). */
 export type PrintJob = { id: string; user_id: string; reason: 'daily' | 'button' | 'test'; day: string; requested_at: string; claimed_at: string | null; printed_at: string | null };
 export type { GuidedView, TaskView as GuidedTask } from '../../server/modules/scriptorium/guided/store.ts';
@@ -2127,6 +2147,8 @@ export type StuckCard = {
 export type PensieveStatus = 'ok' | 'stale' | 'not_connected' | 'offline';
 export type PensieveItem = {
   id: string;
+  /** The Immich server the item is on: `primary` (the `.env` one) or a page server's id. */
+  server: string;
   kind: 'image' | 'video';
   year: number;
   /** Local date-time as the photo server gives it: the wall-clock time it was taken. */
@@ -2150,16 +2172,35 @@ export type PensieveLibrary = {
   last: number | null;
   years: { year: number; count: number }[];
 };
-/** One page of one year, newest first, up to 96; `nextPage` when there are more. */
-export type PensieveYearPage = { status: PensieveStatus; year: number; page: number; items: PensieveItem[]; nextPage: number | null };
+/**
+ * One page of one year across every server, newest first, up to 96; `nextCursor` when there are more.
+ * `page` and `nextPage` are the older numbered paging, answered only in a house of the `.env` server alone.
+ */
+export type PensieveYearPage = {
+  status: PensieveStatus; year: number; page: number; items: PensieveItem[]; nextPage: number | null; nextCursor: string | null;
+};
 /** "+N more": every photo and video of one year on the day the chapters show. */
 export type PensieveDay = { status: PensieveStatus; date: string; year: number; ago: string; items: PensieveItem[] };
 export type PensieveToday = { status: PensieveStatus; asOf: string | null; date: string; total: number; years: PensieveYear[] };
-export type PensievePerson = { id: string; name: string; immichName: string; userId: string | null; face: string };
+/** A person Immich named on one server (`server`, named `serverName`), by the family's name for them. */
+export type PensievePerson = { id: string; server: string; serverName: string; name: string; immichName: string; userId: string | null; face: string };
 export type PensieveSearch = { query: string; status: PensieveStatus; items: PensieveItem[] };
-export type PensievePeople = { status: PensieveStatus; people: PensievePerson[] };
+/** One family member on the People page, once however many servers link them; `href` opens their page. */
+export type PensieveFamilyRow = { userId: string; name: string; face: string | null; servers: { id: string; name: string }[]; href: string };
+/** One server's people that no family member is linked to yet. */
+export type PensieveUnlinked = { server: string; serverName: string; people: PensievePerson[] };
+/** `people` is every person on every server; `family` and `unlinked` are the People page's two lists. */
+export type PensievePeople = { status: PensieveStatus; people: PensievePerson[]; family: PensieveFamilyRow[]; unlinked: PensieveUnlinked[] };
 export type PensievePersonPhotos = { person: PensievePerson; status: PensieveStatus; items: PensieveItem[] };
-export type PensieveMapping = { people: PensievePerson[]; users: { id: string; name: string }[] };
+/** A family member's page: every linked person's photos on every server, newest first; `nextCursor` while there are more. */
+export type PensieveMemberPhotos = {
+  member: { userId: string; name: string; face: string | null };
+  status: PensieveStatus;
+  items: PensieveItem[];
+  nextCursor: string | null;
+};
+/** The Keeper's who-is-who: every server's people, grouped by server in `servers` order. */
+export type PensieveMapping = { people: PensievePerson[]; users: { id: string; name: string }[]; servers: { id: string; name: string }[] };
 /**
  * The home widget: one image per year, at most eight years. `dayYears` is
  * every year of today's set, newest first, so the home and the page count
@@ -2194,7 +2235,7 @@ export type PensievePanelBlock = {
   front?: PensieveFront;
 };
 /** The wall's memories viewer: one photo of the stored set, by the wall's own routes. */
-export type PensieveWallPhoto = { id: string; people: string[]; place: string | null; src: string; thumb: string };
+export type PensieveWallPhoto = { id: string; server: string; people: string[]; place: string | null; src: string; thumb: string };
 /** One year of this day on the wall. `photos` counts every photo of the year's day, which may be more than `items` holds. */
 export type PensieveWallYear = { year: number; ago: string; photos: number; items: PensieveWallPhoto[] };
 export type PensieveWallDay = { status: PensieveStatus; asOf: string | null; date: string; years: PensieveWallYear[] };
@@ -3003,16 +3044,20 @@ export const api = {
     call<PensieveSearch>(`/api/m/pensieve/search?q=${encodeURIComponent(query)}`, { signal }),
   pensievePeople: (signal?: AbortSignal) => call<PensievePeople>('/api/m/pensieve/people', { signal }),
   pensieveYears: (signal?: AbortSignal) => call<PensieveLibrary>('/api/m/pensieve/years', { signal }),
-  pensieveYear: (year: number, page: number, signal?: AbortSignal) =>
-    call<PensieveYearPage>(`/api/m/pensieve/year/${encodeURIComponent(String(year))}?page=${encodeURIComponent(String(page))}`, { signal }),
+  /** A year's first page (`cursor` null), or the page a previous one's `nextCursor` names. */
+  pensieveYear: (year: number, cursor: string | null, signal?: AbortSignal) =>
+    call<PensieveYearPage>(`/api/m/pensieve/year/${encodeURIComponent(String(year))}${cursor === null ? '' : `?cursor=${encodeURIComponent(cursor)}`}`, { signal }),
   pensieveDay: (year: number, signal?: AbortSignal) =>
     call<PensieveDay>(`/api/m/pensieve/today/${encodeURIComponent(String(year))}`, { signal }),
-  pensievePerson: (id: string, signal?: AbortSignal) =>
-    call<PensievePersonPhotos>(`/api/m/pensieve/person/${encodeURIComponent(id)}`, { signal }),
+  pensievePerson: (server: string, id: string, signal?: AbortSignal) =>
+    call<PensievePersonPhotos>(`/api/m/pensieve/person/${encodeURIComponent(server)}/${encodeURIComponent(id)}`, { signal }),
+  /** A family member's first page (`cursor` null), or the page a previous one's `nextCursor` names. */
+  pensieveMember: (userId: string, cursor: string | null, signal?: AbortSignal) =>
+    call<PensieveMemberPhotos>(`/api/m/pensieve/member/${encodeURIComponent(userId)}${cursor === null ? '' : `?cursor=${encodeURIComponent(cursor)}`}`, { signal }),
   /** The Keeper's side: which Burrow person each named face is. Admin only on the server. */
   pensieveMapping: () => call<PensieveMapping>('/api/m/pensieve/mapping'),
-  pensieveSetMapping: (personId: string, userId: string | null) =>
-    call<{ ok: true }>(`/api/m/pensieve/mapping/${encodeURIComponent(personId)}`, {
+  pensieveSetMapping: (server: string, personId: string, userId: string | null) =>
+    call<{ ok: true }>(`/api/m/pensieve/mapping/${encodeURIComponent(server)}/${encodeURIComponent(personId)}`, {
       method: 'PUT',
       body: JSON.stringify({ userId }),
     }),
@@ -4034,6 +4079,17 @@ export const api = {
     call<HouseSettings>('/api/admin/house', { method: 'PATCH', body: JSON.stringify(patch) }),
   adminPrinter: () => call<AdminPrinter>('/api/admin/printer'),
   adminConnections: (fresh = false) => call<AdminConnections>(`/api/admin/connections${fresh ? '?fresh=1' : ''}`),
+  adminImmichTest: (input: { url: string; key?: string; server?: string }) =>
+    call<AdminImmichTest>('/api/admin/connections/immich/test', { method: 'POST', body: JSON.stringify(input) }),
+  adminImmichAdd: (input: { name: string; url: string; key: string }) =>
+    call<{ id: string }>('/api/admin/connections/immich', { method: 'POST', body: JSON.stringify(input) }),
+  /** A new address at another origin needs `key` in the same change. */
+  adminImmichEdit: (id: string, patch: { name?: string; url?: string; key?: string }) =>
+    call<{ ok: true }>(`/api/admin/connections/immich/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+  adminImmichKey: (id: string, key: string) =>
+    call<{ ok: true }>(`/api/admin/connections/immich/${encodeURIComponent(id)}/key`, { method: 'PUT', body: JSON.stringify({ key }) }),
+  adminImmichRemove: (id: string) =>
+    call<{ ok: true }>(`/api/admin/connections/immich/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   adminPrinterPatch: (id: string, patch: AdminPrinterPatch) =>
     call<Omit<AdminPrinterPerson, 'name' | 'glyph' | 'effective'>>(`/api/admin/printer/people/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(patch) }),
   adminPrinterTest: (id: string) =>

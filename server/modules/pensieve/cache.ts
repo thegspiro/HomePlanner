@@ -3,7 +3,9 @@
  *
  * Files live under BURROW_PENSIEVE_CACHE (default `var/pensieve-cache`,
  * repository-relative like every other Burrow default), one file per
- * `<kind>-<uuid>`, indexed by the transient `pensieve_cache` table. The whole
+ * `<kind>-<uuid>` for the `.env` server (`primary`, the names it always had)
+ * and `<kind>-<server>-<uuid>` for a page server, indexed by the transient
+ * `pensieve_cache` table. The whole
  * folder is capped by BURROW_PENSIEVE_CACHE_MB (default 2048): after every
  * write, the least recently used files go until the total fits.
  *
@@ -14,6 +16,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { DB } from '../../db.ts';
+import { PAGE_SERVER_ID, PRIMARY_SERVER } from './server-id.ts';
 
 const ROOT = resolve(import.meta.dir, '../../..');
 const DEFAULT_CAP_MB = 2048;
@@ -47,8 +50,9 @@ function tick(db: DB): number {
   return Math.max(Date.now(), last + 1);
 }
 
-export function cacheKey(kind: CacheKind, id: string): string {
-  return `${kind}-${id}`;
+/** One cached image's name. `primary` keeps the name it had before there were other servers, so its files stay good. */
+export function cacheKey(kind: CacheKind, server: string, id: string): string {
+  return server === PRIMARY_SERVER ? `${kind}-${id}` : `${kind}-${server}-${id}`;
 }
 
 export function cacheRead(db: DB, key: string): { bytes: Uint8Array; type: string } | null {
@@ -90,10 +94,10 @@ export function cacheWrite(db: DB, key: string, bytes: Uint8Array, type: string)
   evict(db, cap);
 }
 
-/** Every cached image of one asset, gone: Immich has hidden it. */
-export function cacheForget(db: DB, id: string): void {
+/** Every cached image of one asset on one server, gone: that server's Immich has hidden it. */
+export function cacheForget(db: DB, server: string, id: string): void {
   for (const kind of ['thumb', 'preview'] as const) {
-    const key = cacheKey(kind, id);
+    const key = cacheKey(kind, server, id);
     rmSync(join(cacheDir(), key), { force: true });
     db.query('DELETE FROM pensieve_cache WHERE key = ?').run(key);
   }
@@ -113,7 +117,7 @@ export function evict(db: DB, cap = cacheCapBytes()): void {
 }
 
 /** A name this cache writes: a cached image, or a write that never finished. */
-const OURS = /^\.?(thumb|preview|face)-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(\.\d+\.tmp)?$/;
+const OURS = new RegExp(`^\\.?(thumb|preview|face)-(${PAGE_SERVER_ID}-)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(\\.\\d+\\.tmp)?$`);
 
 /**
  * At start: cache files the index does not know, and index rows with no

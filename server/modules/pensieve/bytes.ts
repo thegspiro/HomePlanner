@@ -1,6 +1,12 @@
 /**
  * Pictures, faces and video, proxied from the house Immich (C21-C24).
  *
+ * Every byte names its server (`primary`, the `.env` one, or a page server's
+ * id): it is served only while that server is registered and its key can be
+ * read, its answer is asked of that server alone, and its remembered answer
+ * and cached files are that server's own. An unknown or malformed server is a
+ * 404 before any Immich is asked.
+ *
  * The browser only ever sees Burrow URLs; the key stays on the server. Every
  * byte route takes exactly a UUID, and an asset streams only after Immich's
  * own asset info says it is not archived, not trashed and in the timeline.
@@ -22,8 +28,9 @@
 import type { DB } from '../../db.ts';
 import { notFound } from '../../lib/http.ts';
 import { cacheForget, cacheKey, cacheRead, cacheWrite, imageType } from './cache.ts';
-import { assetImage, assetInfo, immichConfig, personFace, videoPlayback, type ImmichConfig } from './immich.ts';
-import { uuid, visible } from './items.ts';
+import { assetImage, assetInfo, personFace, videoPlayback } from './immich.ts';
+import { itemRef, uuid, visible } from './items.ts';
+import { serverById, serverParam, type ImmichServer } from './servers.ts';
 import { knownPerson } from './view.ts';
 
 export const VERDICT_MS = 5 * 60 * 1000;
@@ -49,10 +56,32 @@ export function forgetVerdicts(db: DB): void {
   verdicts.delete(db);
 }
 
-/** `graceMs`: when Immich cannot be asked, how long the last answer stands from when Immich gave it; without it, it stands. */
-async function verdictFor(db: DB, cfg: ImmichConfig, id: string, signal?: AbortSignal, graceMs?: number): Promise<StandingVerdict | null> {
+/**
+ * Forget every remembered answer for one server: after its key is replaced, its
+ * address or name edited, or it is removed, an answer the old key gave must not
+ * keep serving photos the new one may not see.
+ */
+export function forgetServerVerdicts(db: DB, server: string): void {
+  const map = verdicts.get(db);
+  if (!map) return;
+  const prefix = itemRef(server, '');
+  for (const ref of map.keys()) if (ref.startsWith(prefix)) map.delete(ref);
+}
+
+/** The registered server a URL names, or null: a malformed id is refused before the registry is read. */
+async function serverNamed(db: DB, raw: unknown): Promise<ImmichServer | null> {
+  const id = serverParam(raw);
+  return id ? serverById(db, id) : null;
+}
+
+/**
+ * One server's answer for one of its assets, remembered under `server:uuid`.
+ * `graceMs`: when Immich cannot be asked, how long the last answer stands from when Immich gave it; without it, it stands.
+ */
+async function verdictFor(db: DB, cfg: ImmichServer, id: string, signal?: AbortSignal, graceMs?: number): Promise<StandingVerdict | null> {
   const map = verdictMap(db);
-  const known = map.get(id);
+  const ref = itemRef(cfg.id, id);
+  const known = map.get(ref);
   const now = Date.now();
   if (known && now - known.at < VERDICT_MS) return { ...known, leftMs: known.at + VERDICT_MS - now };
   let info: unknown;
@@ -71,8 +100,8 @@ async function verdictFor(db: DB, cfg: ImmichConfig, id: string, signal?: AbortS
     at: now,
   };
   if (map.size >= MAX_VERDICTS) map.clear();
-  map.set(id, fresh);
-  if (!fresh.show) cacheForget(db, id);
+  map.set(ref, fresh);
+  if (!fresh.show) cacheForget(db, cfg.id, id);
   return { ...fresh, leftMs: VERDICT_MS };
 }
 
@@ -90,21 +119,21 @@ function imageOut(bytes: Uint8Array, type: string, maxAge = FAMILY_MAX_AGE_S): R
 }
 
 /**
- * A visible asset's thumbnail or preview, from the cache or from Immich.
+ * A visible asset's thumbnail or preview, from the cache or from its server's Immich.
  * `wall` applies the kitchen wall's login-free rules (the three at the top
  * of this file): photos only, five minutes in a browser, and a last answer
  * that stands one hour when Immich cannot be reached.
  */
 export async function assetImageResponse(
-  db: DB, rawId: unknown, size: 'thumbnail' | 'preview', signal?: AbortSignal, opts: { wall?: boolean } = {},
+  db: DB, server: unknown, rawId: unknown, size: 'thumbnail' | 'preview', signal?: AbortSignal, opts: { wall?: boolean } = {},
 ): Promise<Response> {
   const id = uuid(rawId);
-  const cfg = immichConfig();
+  const cfg = id ? await serverNamed(db, server) : null;
   if (!id || !cfg) throw notFound('no such photo');
   const verdict = await verdictFor(db, cfg, id, signal, opts.wall ? WALL_VERDICT_GRACE_MS : undefined);
   if (!verdict?.show || (opts.wall && verdict.video)) throw notFound('no such photo');
   const maxAge = opts.wall ? Math.max(0, Math.floor(verdict.leftMs / 1000)) : FAMILY_MAX_AGE_S;
-  const key = cacheKey(size === 'thumbnail' ? 'thumb' : 'preview', id);
+  const key = cacheKey(size === 'thumbnail' ? 'thumb' : 'preview', cfg.id, id);
   const hit = cacheRead(db, key);
   if (hit) return imageOut(hit.bytes, hit.type, maxAge);
   let bytes: Uint8Array | null = null;
@@ -125,19 +154,23 @@ export async function assetImageResponse(
  * answer no older than the hour's grace while Immich cannot be asked. The
  * motion read (`motion.ts`) serves a Live Photo's clip only while this holds.
  */
-export async function wallShowsPhoto(db: DB, id: string, signal?: AbortSignal): Promise<boolean> {
-  const cfg = immichConfig();
+export async function wallShowsPhoto(db: DB, server: string, id: string, signal?: AbortSignal): Promise<boolean> {
+  const cfg = await serverNamed(db, server);
   if (!cfg) return false;
   const verdict = await verdictFor(db, cfg, id, signal, WALL_VERDICT_GRACE_MS);
   return !!verdict?.show && !verdict.video;
 }
 
-/** A named, unhidden person's face. */
-export async function faceResponse(db: DB, rawId: unknown, signal?: AbortSignal): Promise<Response> {
-  const person = knownPerson(db, rawId, null);
-  const cfg = immichConfig();
+/**
+ * A named, unhidden person's face, from the server the address names: only a
+ * person that server's own people list holds, so another server's id is a 404
+ * before any Immich is asked.
+ */
+export async function faceResponse(db: DB, server: unknown, rawId: unknown, signal?: AbortSignal): Promise<Response> {
+  const person = knownPerson(db, server, rawId, null);
+  const cfg = person ? await serverById(db, person.server) : null;
   if (!person || !cfg) throw notFound('no such person');
-  const key = cacheKey('face', person.id);
+  const key = cacheKey('face', cfg.id, person.id);
   const hit = cacheRead(db, key);
   if (hit) return imageOut(hit.bytes, hit.type);
   let bytes: Uint8Array | null = null;
@@ -162,9 +195,9 @@ function rangeOf(value: string | null): string | null {
  * so the answer is Immich's own 206 with Content-Range and Accept-Ranges
  * (C23). Videos are never cached on disk.
  */
-export async function videoResponse(db: DB, rawId: unknown, req: Request): Promise<Response> {
+export async function videoResponse(db: DB, server: unknown, rawId: unknown, req: Request): Promise<Response> {
   const id = uuid(rawId);
-  const cfg = immichConfig();
+  const cfg = id ? await serverNamed(db, server) : null;
   if (!id || !cfg) throw notFound('no such video');
   const verdict = await verdictFor(db, cfg, id, req.signal);
   if (!verdict?.show || !verdict.video) throw notFound('no such video');

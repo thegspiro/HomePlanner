@@ -107,7 +107,7 @@ async function house(opts: { ffmpeg?: string | null; nets?: string | null; immic
   const wall = (path: string, ip = HOUSE, init: { method?: string; headers?: Record<string, string> } = {}) =>
     app.fetch(new Request(`http://burrow.local${path}`, { method: init.method ?? 'GET', headers: { host: 'burrow.local', ...(init.headers ?? {}) } }), ip);
   const block = async () => (await (await wall('/api/panel')).json()).blocks.pensieve;
-  const src = (id: string) => `${WALL}/asset/${id}/preview`;
+  const src = (id: string) => `${WALL}/asset/primary/${id}/preview`;
   const seenPlayback = (id: string) => fake.seen.filter((s) => s.path === `/api/assets/${id}/video/playback`).length;
   const seenInfo = (id: string) => fake.seen.filter((s) => s.path === `/api/assets/${id}`).length;
   const files = () => (existsSync(motion.clipDir()) ? readdirSync(motion.clipDir()).sort() : []);
@@ -146,7 +146,7 @@ describe('ISC-162: a Live Photo in today\'s slides is made once, in the backgrou
     const second = (await h.block()).front.live;
     const expected = slideSrcs
       .filter((s: string) => s === h.src(h.liveA.id) || s === h.src(h.liveB.id))
-      .map((s: string) => ({ src: s, motion: `${WALL}/motion/${s.split('/')[6]}` }));
+      .map((s: string) => ({ src: s, motion: `${WALL}/motion/${s.split('/').at(-2)}` }));
     expect(second).toEqual(expected);
     expect(ff.runs).toHaveLength(2);
     expect(h.seenPlayback(h.halfA.id)).toBe(1);
@@ -353,7 +353,7 @@ describe('ISC-162: a Live Photo in today\'s slides is made once, in the backgrou
     motion.setMotionDepsForTests({ run: fakeFfmpeg().run, now: () => clock });
     const firstPanel = await (await app.fetch(new Request('http://burrow.local/api/panel', { headers: { host: 'burrow.local' } }), HOUSE)).json();
     const orderedIds = (firstPanel.blocks.pensieve.slides as Array<{ src: string }>)
-      .map((s) => /asset\/([0-9a-f-]+)\/preview/.exec(s.src)![1]!);
+      .map((s) => /asset\/primary\/([0-9a-f-]+)\/preview/.exec(s.src)![1]!);
     expect(orderedIds).toHaveLength(4);
     await motion.drainMotionForTests(app.db);
     expect(readdirSync(motion.clipDir()).filter((n) => n.endsWith('.mp4'))).toHaveLength(4);
@@ -594,6 +594,52 @@ describe('ISC-113 and ISC-51: the motion read', () => {
   });
 });
 
+describe('a page server\'s motion read', () => {
+  test('a page server whose sync drops the clip while its photo is being checked serves nothing, though primary did not change', async () => {
+    const h = await house();
+    process.env.BURROW_SECRET_KEY = Buffer.alloc(32, 7).toString('base64');
+    const KEY2 = 'pensieve-SECOND-key-motion-4b1c';
+    const lib2 = library(localToday());
+    const half2: FakeAsset = { id: uid(), type: 'VIDEO', ...at(shiftDay(`2019${localToday().slice(4)}`, 40)), visibility: 'hidden', duration: '0:00:02.00000' };
+    const live2 = lib2.y24[1]!;
+    Object.assign(live2, { livePhotoVideoId: half2.id });
+    lib2.assets.push(half2);
+    let during: (() => void) | null = null;
+    const fake2 = fakeImmich({
+      key: KEY2,
+      assets: lib2.assets,
+      fail: (path) => {
+        if (path === `/api/assets/${live2.id}` && during) { const act = during; during = null; act(); }
+        return null;
+      },
+    });
+    cleanups.push(fake2.stop);
+    const { addServer } = await import('../server/modules/pensieve/servers.ts');
+    const { forgetVerdicts } = await import('../server/modules/pensieve/bytes.ts');
+    expect(await addServer(h.db, { name: 'Grandma', url: fake2.url, key: KEY2 }, (h.db.query<{ id: string }, []>('SELECT id FROM users LIMIT 1').get())!.id)).toBe('s2');
+    expect((await syncPensieve(h.db)).result).toBe('synced');
+    // primary holds the newest sync, so the merged as-of is primary's.
+    h.db.query("UPDATE pensieve_sync SET as_of = ? WHERE server = 's2' AND kind = 'today'").run(new Date(Date.now() - 60_000).toISOString());
+    motion.setMotionDepsForTests({ run: fakeFfmpeg().run });
+    await h.block();
+    await motion.drainMotionForTests(h.db);
+    const live = (await h.block()).front.live as { motion: string }[];
+    const path = `${WALL}/motion/s2/${live2.id}`;
+    expect(live.map((entry) => entry.motion)).toContain(path);
+    expect((await h.wall(path)).status).toBe(200);
+    // s2 syncs while its photo is asked about: its new set holds no years, so the clip has left the slides.
+    forgetVerdicts(h.db);
+    during = () => {
+      const row = h.db.query<{ payload: string }, []>("SELECT payload FROM pensieve_sync WHERE server = 's2' AND kind = 'today'").get()!;
+      const payload = JSON.parse(row.payload);
+      h.db.query("UPDATE pensieve_sync SET payload = ?, as_of = ? WHERE server = 's2' AND kind = 'today'")
+        .run(JSON.stringify({ ...payload, years: [] }), new Date(Date.now() - 30_000).toISOString());
+    };
+    expect((await h.wall(path)).status).toBe(404);
+    expect(during).toBeNull();
+  });
+});
+
 describe('Daily Burrow Live-Photo pool and pre-warm (ISC-1, ISC-2, ISC-3, ISC-4, ISC-8)', () => {
   async function customHouse(assets: FakeAsset[], opts: { autoSync?: boolean } = {}) {
     const fake = fakeImmich({ key: KEY, assets });
@@ -618,7 +664,7 @@ describe('Daily Burrow Live-Photo pool and pre-warm (ISC-1, ISC-2, ISC-3, ISC-4,
     const wall = (path: string, ip = HOUSE, init: { method?: string; headers?: Record<string, string> } = {}) =>
       app.fetch(new Request(`http://burrow.local${path}`, { method: init.method ?? 'GET', headers: { host: 'burrow.local', ...(init.headers ?? {}) } }), ip);
     const block = async () => (await (await wall('/api/panel')).json()).blocks.pensieve;
-    const src = (id: string) => `${WALL}/asset/${id}/preview`;
+    const src = (id: string) => `${WALL}/asset/primary/${id}/preview`;
     return { app, db: app.db, wall, block, src, fake, cache };
   }
 
@@ -650,8 +696,8 @@ describe('Daily Burrow Live-Photo pool and pre-warm (ISC-1, ISC-2, ISC-3, ISC-4,
     // slidesView holds the 3 top stills, never the lower-ranked Live Photos.
     const base = slidesView(h.db);
     expect(base.slides).toHaveLength(3);
-    expect(base.ids.has(live1.id)).toBe(false);
-    expect(base.ids.has(live2.id)).toBe(false);
+    expect(base.ids.has(`primary:${live1.id}`)).toBe(false);
+    expect(base.ids.has(`primary:${live2.id}`)).toBe(false);
 
     // liveSlidesView finds both Live Photos.
     const liveView = liveSlidesView(h.db);

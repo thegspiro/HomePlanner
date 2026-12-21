@@ -115,7 +115,8 @@ describe('the lane is on, through the seams the foundation cut', () => {
     expect(pensieve.migrations.map((m) => m.name)).toContain('pensieve/002_faces.sql');
     const h = await house();
     const columns = h.db.query<{ name: string }, []>('SELECT name FROM pragma_table_info(\'pensieve_faces\')').all().map((c) => c.name);
-    expect(columns).toEqual(['user_id', 'person_id', 'names']);
+    // Task 7: `server` names the server the chosen face is on (pensieve/009_people_per_server.sql).
+    expect(columns).toEqual(['user_id', 'person_id', 'names', 'server']);
   });
 
   test('the table refuses a row that says nothing, a face that is no library id, and a names value that is no list', async () => {
@@ -140,7 +141,7 @@ describe('a parent chooses or clears a face on a phone (ISC-11)', () => {
     expect(body.people.map((p: { id: string }) => p.id)).toEqual(['Alex', 'Sam', 'Maya', 'Leo', 'Nora', 'Eli'].map(userId));
     expect(body.people.every((p: { photo: unknown; face: unknown }) => p.photo === null && p.face === null)).toBe(true);
     expect(body.people.find((p: { id: string }) => p.id === h.ids.guest)).toBeUndefined();
-    expect(body.people[4]).toEqual({ id: h.ids.Nora, name: 'Nora', names: ['Nora'], first_name_only: true, photo: null, face: null });
+    expect(body.people[4]).toEqual({ id: h.ids.Nora, name: 'Nora', names: ['Nora'], first_name_only: true, photo: null, server: null, face: null });
     // Named, unhidden people only: the hidden and the unnamed are not choices.
     expect(body.library.map((f: { id: string }) => f.id).sort()).toEqual([PEOPLE.nora.id, PEOPLE.maya.id].sort());
     expect(body.library_connected).toBe(true);
@@ -166,7 +167,7 @@ describe('a parent chooses or clears a face on a phone (ISC-11)', () => {
     const first = await choose(h, 'Nora', PEOPLE.nora.id);
     expect(first.status).toBe(200);
     const nora = () => first.body.people.find((p: { id: string }) => p.id === h.ids.Nora);
-    expect(nora()).toMatchObject({ photo: PEOPLE.nora.id, face: `${P}/person/${PEOPLE.nora.id}/face` });
+    expect(nora()).toMatchObject({ photo: PEOPLE.nora.id, face: `${P}/person/primary/${PEOPLE.nora.id}/face` });
     const changed = await choose(h, 'Nora', PEOPLE.maya.id, 'Alex');
     expect(changed.body.people.find((p: { id: string }) => p.id === h.ids.Nora).photo).toBe(PEOPLE.maya.id);
     const cleared = await choose(h, 'Nora', null);
@@ -291,7 +292,7 @@ describe('the wall\'s panel carries the family (ISC-10, ISC-12)', () => {
     expect(before.people[0]).toEqual({ id: h.ids.Alex, name: 'Alex', names: ['Alex'], face: null });
     await choose(h, 'Nora', PEOPLE.nora.id);
     const after = (await h.panel()).people.find((p: { id: string }) => p.id === h.ids.Nora);
-    expect(after.face).toBe(`${WALL}/face/${h.ids.Nora}?v=${PEOPLE.nora.id.slice(0, 8)}`);
+    expect(after.face).toBe(`${WALL}/face/primary/${h.ids.Nora}?v=${PEOPLE.nora.id.slice(0, 8)}`);
     // A face the library has since stopped knowing is no face: the wall shows her letter.
     h.db.query("UPDATE pensieve_sync SET payload = '[]' WHERE kind = 'people'").run();
     expect((await h.panel()).people.find((p: { id: string }) => p.id === h.ids.Nora).face).toBeNull();
@@ -325,6 +326,9 @@ describe('the face\'s picture is served only to the wall at home and to the fami
     expect((await h.wall(`${WALL}/face/${h.ids.Maya}`, HOUSE)).status).toBe(404);
     expect((await h.wall(`${WALL}/face/${h.ids.guest}`, HOUSE)).status).toBe(404);
     expect((await h.wall(`${WALL}/face/${h.ids.Nora}/x`, HOUSE)).status).toBe(404);
+    // The older address, with no server, still means primary; an unknown or other server has no face.
+    expect((await h.wall(`${WALL}/face/${h.ids.Nora}`, HOUSE)).status).toBe(200);
+    for (const server of ['s2', 'bogus', 'S2']) expect((await h.wall(`${WALL}/face/${server}/${h.ids.Nora}`, HOUSE)).status, server).toBe(404);
     const post = await h.app.fetch(new Request(`http://burrow.local${WALL}/face/${h.ids.Nora}`, { method: 'POST', headers: { host: 'burrow.local' } }), HOUSE);
     expect(post.status).toBe(404);
   });
@@ -358,8 +362,8 @@ describe('the export holds ids and names only, and restores through Pensieve\'s 
     expect(files.map((f) => f.path)).toEqual(['pensieve/faces.json']);
     const text = files[0]!.content!;
     expect(JSON.parse(text)).toEqual([
-      { person: 'eli', photo: null, names: ['Eli', 'Gigi'] },
-      { person: 'nora', photo: PEOPLE.nora.id, names: ['Nora', 'Mils'] },
+      { person: 'eli', server: 'primary', photo: null, names: ['Eli', 'Gigi'] },
+      { person: 'nora', server: 'primary', photo: PEOPLE.nora.id, names: ['Nora', 'Mils'] },
     ]);
     expect(files.every((f) => f.bytes === undefined)).toBe(true);
     expect(text).not.toContain('Nora Reed');

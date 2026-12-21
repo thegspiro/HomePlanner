@@ -28,14 +28,16 @@ import type { BurrowModule, Ctx, ExportFile, PanelApiCtx, RestorePeople } from '
 import * as faces from './faces.ts';
 import * as front from './front.ts';
 import * as wall from './wall-sources.ts';
+import * as servers from './servers.ts';
 import * as wallRoutes from './wall-routes.ts';
 import * as motion from './motion.ts';
 import { assetImageResponse, faceResponse, videoResponse } from './bytes.ts';
-import { uuid } from './items.ts';
-import { exportMapping, familyPerson, mappingRows, requireParent, restoreMapping, setMapping } from './mapping.ts';
-import { startPensieve } from './sync.ts';
+import { itemRef, uuid } from './items.ts';
+import { PRIMARY_SERVER, serverParam } from './servers.ts';
+import { exportMapping, familyPerson, mappingRows, MIGRATIONS as MAPPING_MIGRATIONS, requireParent, restoreMapping, setMapping } from './mapping.ts';
+import { MIGRATIONS as SYNC_MIGRATIONS, startPensieve } from './sync.ts';
 import {
-  dayView, libraryView, mappingView, memoriesView, panelView, peopleList, peopleView, personView, searchView, slidesView, todayView, wallDayHolds,
+  dayView, libraryView, mappingView, memberView, memoriesView, panelView, peopleList, peopleView, personView, searchView, slidesView, todayView, wallDayHolds,
   wallDayView, wallImageIds, widgetView, yearView,
 } from './view.ts';
 import { demoFacePath, demoImageResponse, demoPhotoPath, isPensieveDemo } from '../../demo/index.ts';
@@ -66,6 +68,10 @@ const now = () => Date.now();
  * address, those answer 404 and the viewer works on the slides. Every picture is still
  * visibility-checked, so a photo archived since the last poll stays hidden,
  * and a video's poster is never served as a photo.
+ *
+ * A photo's address names its server (`/asset/<server>/<id>/…`; the older
+ * `/asset/<id>/…` means `primary`). It answers only when that server's own
+ * set holds the id, so another server's id is a 404 before any Immich is asked.
  */
 async function wallPhotosApi({ db, req, ip, method, subPath }: PanelApiCtx): Promise<Response | null> {
   if (method !== 'GET') return null;
@@ -74,17 +80,65 @@ async function wallPhotosApi({ db, req, ip, method, subPath }: PanelApiCtx): Pro
   if (subPath === '/memories') return wide ? json(memoriesView(db, now())) : null;
   const wholeDay = /^\/memories\/(\d{4})$/.exec(subPath);
   if (wholeDay) return wide ? json(await wallDayView(db, wholeDay[1], now())) : null;
-  const match = /^\/asset\/([^/]+)\/(preview|thumb)$/.exec(subPath);
+  const match = /^\/asset\/(?:([^/]+)\/)?([^/]+)\/(preview|thumb)$/.exec(subPath);
   if (!match) return null;
-  if (demo) {
-    const p = demoPhotoPath(match[1]!);
+  const server = match[1] === undefined ? PRIMARY_SERVER : serverParam(match[1]);
+  if (demo && server === PRIMARY_SERVER) {
+    const p = demoPhotoPath(match[2]!);
     if (p) return demoImageResponse(p);
   }
-  const id = uuid(match[1]);
-  const size = match[2] === 'thumb' ? 'thumbnail' : 'preview';
-  const slide = size === 'preview' && !!id && slidesView(db).ids.has(id);
-  if (!id || !(slide || (wide && (wallImageIds(db).has(id) || await wallDayHolds(db, id, now()))))) throw notFound('no such photo');
-  return assetImageResponse(db, id, size, req.signal, { wall: true });
+  const id = uuid(match[2]);
+  if (!server || !id) throw notFound('no such photo');
+  const size = match[3] === 'thumb' ? 'thumbnail' : 'preview';
+  const slide = size === 'preview' && slidesView(db).ids.has(itemRef(server, id));
+  if (!(slide || (wide && (wallImageIds(db, server).has(id) || await wallDayHolds(db, server, id, now()))))) throw notFound('no such photo');
+  return assetImageResponse(db, server, id, size, req.signal, { wall: true });
+}
+
+/** A family read of a photo's thumbnail or preview; demo photos stand in for `primary`'s. */
+function imageRoute(ctx: Ctx, server: string | undefined, size: 'thumbnail' | 'preview'): Promise<Response> | Response {
+  familyViewer(ctx);
+  if (isPensieveDemo(ctx.db) && serverParam(server) === PRIMARY_SERVER) {
+    const p = demoPhotoPath(ctx.params.id ?? '');
+    if (p) return demoImageResponse(p);
+  }
+  return assetImageResponse(ctx.db, server, ctx.params.id, size, ctx.req.signal);
+}
+
+/** A family read of a person's face; demo faces stand in for `primary`'s. */
+function faceRoute(ctx: Ctx, server: string | undefined): Promise<Response> | Response {
+  familyViewer(ctx);
+  if (isPensieveDemo(ctx.db) && serverParam(server) === PRIMARY_SERVER) {
+    const p = demoFacePath(ctx.params.id ?? '');
+    if (p) return demoImageResponse(p);
+  }
+  return faceResponse(ctx.db, server, ctx.params.id, ctx.req.signal);
+}
+
+type MappingChange = { server: string; personId: string; target: string | null; immichName: string };
+
+/**
+ * A parent's link of an Immich person on one server to someone in the family,
+ * or its clearing (`{ userId: null }`), checked: the person must be one that
+ * server names now, or one already linked there (so a link can be cleared
+ * while Immich is away). The handler writes it and audits it with the server.
+ */
+async function mappingChange(ctx: Ctx, rawServer: unknown): Promise<MappingChange> {
+  requireParent(ctx);
+  const server = serverParam(rawServer);
+  const personId = uuid(ctx.params.personId);
+  if (!server || !personId) throw notFound('no such person');
+  const body = await ctx.body<unknown>();
+  if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).join(',') !== 'userId') {
+    throw badRequest('Send { userId }: someone in the family, or null to clear.');
+  }
+  const wanted = (body as { userId: unknown }).userId;
+  const target = wanted === null ? null : familyPerson(ctx.db, wanted)?.id;
+  if (target === undefined) throw badRequest('Choose someone in the family.');
+  const immichName = peopleList(ctx.db, null, server).find(person => person.id === personId)?.immichName
+    ?? mappingRows(ctx.db).find(row => row.server === server && row.person_id === personId)?.immich_name;
+  if (!immichName) throw notFound('no such person');
+  return { server, personId, target, immichName };
 }
 
 /**
@@ -100,6 +154,7 @@ function exportPensieve(db: DB, text?: TextNormalization): ExportFile[] {
     ...(faces.READY ? faces.exportFaces(db, text) : []),
     ...(front.READY ? front.exportFront(db, text) : []),
     ...wall.exportWall(db),
+    ...servers.exportServers(db),
   ];
 }
 
@@ -108,9 +163,11 @@ function restorePensieve(db: DB, files: readonly ExportFile[], people: RestorePe
   const faceFiles = laneFiles(files, faces, faces.FILES);
   const frontFiles = laneFiles(files, front, front.FILES);
   const wallFiles = files.filter((f) => wall.FILES.includes(f.path));
-  const rest = unclaimedFiles(files, [faceFiles, frontFiles, wallFiles]);
+  const serverFiles = files.filter((f) => servers.FILES.includes(f.path));
+  const rest = unclaimedFiles(files, [faceFiles, frontFiles, wallFiles, serverFiles]);
   db.transaction(() => {
     restoreMapping(db, rest, people);
+    servers.restoreServers(db, serverFiles, people);
     if (faces.READY) faces.restoreFaces(db, faceFiles, people, text);
     if (front.READY) front.restoreFront(db, frontFiles, people, text);
     wall.restoreWall(db, wallFiles, people);
@@ -126,6 +183,9 @@ export const pensieve: BurrowModule = {
     ...laneList(faces, faces.MIGRATIONS),
     ...laneList(front, front.MIGRATIONS),
     ...wall.MIGRATIONS,
+    ...servers.MIGRATIONS,
+    ...SYNC_MIGRATIONS,
+    ...MAPPING_MIGRATIONS,
     ...laneList(motion, motion.MIGRATIONS),
   ],
   routes: [
@@ -141,9 +201,9 @@ export const pensieve: BurrowModule = {
       familyViewer(ctx);
       return libraryView(ctx.db, now());
     } },
-    // One year of the library, newest first, a page at a time (C42).
+    // One year of the library, newest first, a page at a time across every server (C42): `?cursor=`, or `?page=` in a house of `.env` alone.
     { method: 'GET', path: '/year/:year', scope: 'pensieve:read', handler: ctx => {
-      return yearView(ctx.db, ctx.params.year, ctx.url.searchParams.get('page'), familyViewer(ctx), ctx.req.signal);
+      return yearView(ctx.db, ctx.params.year, ctx.url.searchParams.get('page'), familyViewer(ctx), ctx.req.signal, ctx.url.searchParams.get('cursor'));
     } },
     { method: 'GET', path: '/search', scope: 'pensieve:read', handler: ctx => {
       return searchView(ctx.db, ctx.url.searchParams.get('q'), familyViewer(ctx), ctx.req.signal);
@@ -151,58 +211,51 @@ export const pensieve: BurrowModule = {
     { method: 'GET', path: '/people', scope: 'pensieve:read', handler: ctx => {
       return peopleView(ctx.db, now(), familyViewer(ctx));
     } },
+    // A person and their face, on the server the address names. The older addresses mean `primary`.
     { method: 'GET', path: '/person/:id', scope: 'pensieve:read', handler: ctx => {
-      return personView(ctx.db, ctx.params.id, familyViewer(ctx), ctx.req.signal);
+      return personView(ctx.db, PRIMARY_SERVER, ctx.params.id, familyViewer(ctx), ctx.req.signal);
     } },
-    { method: 'GET', path: '/person/:id/face', scope: 'pensieve:read', handler: ctx => {
-      familyViewer(ctx);
-      if (isPensieveDemo(ctx.db)) {
-        const p = demoFacePath(ctx.params.id ?? '');
-        if (p) return demoImageResponse(p);
-      }
-      return faceResponse(ctx.db, ctx.params.id, ctx.req.signal);
+    // Before `/person/:server/:id`, which has as many segments: first match wins.
+    { method: 'GET', path: '/person/:id/face', scope: 'pensieve:read', handler: ctx => faceRoute(ctx, PRIMARY_SERVER) },
+    { method: 'GET', path: '/person/:server/:id', scope: 'pensieve:read', handler: ctx => {
+      return personView(ctx.db, ctx.params.server, ctx.params.id, familyViewer(ctx), ctx.req.signal);
     } },
-    { method: 'GET', path: '/asset/:id/thumb', scope: 'pensieve:read', handler: ctx => {
-      familyViewer(ctx);
-      if (isPensieveDemo(ctx.db)) {
-        const p = demoPhotoPath(ctx.params.id ?? '');
-        if (p) return demoImageResponse(p);
-      }
-      return assetImageResponse(ctx.db, ctx.params.id, 'thumbnail', ctx.req.signal);
+    { method: 'GET', path: '/person/:server/:id/face', scope: 'pensieve:read', handler: ctx => faceRoute(ctx, ctx.params.server) },
+    // A family member's page: every person linked to them on every server, newest first, a page at a time (`?cursor=`).
+    { method: 'GET', path: '/member/:userId', scope: 'pensieve:read', handler: ctx => {
+      return memberView(ctx.db, ctx.params.userId, ctx.url.searchParams.get('cursor'), familyViewer(ctx), ctx.req.signal);
     } },
-    { method: 'GET', path: '/asset/:id/preview', scope: 'pensieve:read', handler: ctx => {
-      familyViewer(ctx);
-      if (isPensieveDemo(ctx.db)) {
-        const p = demoPhotoPath(ctx.params.id ?? '');
-        if (p) return demoImageResponse(p);
-      }
-      return assetImageResponse(ctx.db, ctx.params.id, 'preview', ctx.req.signal);
-    } },
+    // A photo's or video's bytes, from the server its address names; the older addresses mean `primary`.
+    { method: 'GET', path: '/asset/:id/thumb', scope: 'pensieve:read', handler: ctx => imageRoute(ctx, PRIMARY_SERVER, 'thumbnail') },
+    { method: 'GET', path: '/asset/:id/preview', scope: 'pensieve:read', handler: ctx => imageRoute(ctx, PRIMARY_SERVER, 'preview') },
     { method: 'GET', path: '/asset/:id/video', scope: 'pensieve:read', handler: ctx => {
       familyViewer(ctx);
-      return videoResponse(ctx.db, ctx.params.id, ctx.req);
+      return videoResponse(ctx.db, PRIMARY_SERVER, ctx.params.id, ctx.req);
+    } },
+    { method: 'GET', path: '/asset/:server/:id/thumb', scope: 'pensieve:read', handler: ctx => imageRoute(ctx, ctx.params.server, 'thumbnail') },
+    { method: 'GET', path: '/asset/:server/:id/preview', scope: 'pensieve:read', handler: ctx => imageRoute(ctx, ctx.params.server, 'preview') },
+    { method: 'GET', path: '/asset/:server/:id/video', scope: 'pensieve:read', handler: ctx => {
+      familyViewer(ctx);
+      return videoResponse(ctx.db, ctx.params.server, ctx.params.id, ctx.req);
     } },
     { method: 'GET', path: '/mapping', scope: 'pensieve:read', admin: true, handler: ctx => {
       requireParent(ctx);
       return mappingView(ctx.db);
     } },
+    // The older address means `primary`, so a page open from before servers keeps working.
     { method: 'PUT', path: '/mapping/:personId', scope: 'pensieve:write', admin: true, handler: async ctx => {
-      requireParent(ctx);
-      const personId = uuid(ctx.params.personId);
-      if (!personId) throw notFound('no such person');
-      const body = await ctx.body<unknown>();
-      if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).join(',') !== 'userId') {
-        throw badRequest('Send { userId }: someone in the family, or null to clear.');
-      }
-      const wanted = (body as { userId: unknown }).userId;
-      const target = wanted === null ? null : familyPerson(ctx.db, wanted)?.id;
-      if (target === undefined) throw badRequest('Choose someone in the family.');
-      const immichName = peopleList(ctx.db, null).find(person => person.id === personId)?.immichName
-        ?? mappingRows(ctx.db).find(row => row.person_id === personId)?.immich_name;
-      if (!immichName) throw notFound('no such person');
+      const { server, personId, target, immichName } = await mappingChange(ctx, PRIMARY_SERVER);
       ctx.db.transaction(() => {
-        setMapping(ctx.db, personId, target, immichName);
-        audit(ctx.db, ctx.actor, 'pensieve.mapping.set', personId, { userId: target });
+        setMapping(ctx.db, server, personId, target, immichName);
+        audit(ctx.db, ctx.actor, 'pensieve.mapping.set', personId, { server, userId: target });
+      }).immediate();
+      return { ok: true };
+    } },
+    { method: 'PUT', path: '/mapping/:server/:personId', scope: 'pensieve:write', admin: true, handler: async ctx => {
+      const { server, personId, target, immichName } = await mappingChange(ctx, ctx.params.server);
+      ctx.db.transaction(() => {
+        setMapping(ctx.db, server, personId, target, immichName);
+        audit(ctx.db, ctx.actor, 'pensieve.mapping.set', personId, { server, userId: target });
       }).immediate();
       return { ok: true };
     } },

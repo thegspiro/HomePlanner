@@ -255,6 +255,7 @@ test('ISC-377: registry GET route walk hides an active guest from family people 
         day: ['1'],
         entityId: ['fixture-missing'],
         year: ['2012', '1998'],
+        server: ['primary'],
       };
       let filled = [route.path];
       for (const parameter of route.path.matchAll(/:([a-zA-Z]+)/g)) filled = filled.flatMap((path) => values[parameter[1]!]!.map((value) => path.replace(parameter[0], encodeURIComponent(value))));
@@ -297,9 +298,9 @@ test('ISC-377: registry GET route walk hides an active guest from family people 
     await call(guest.id, '/api/m/tasks/today', undefined, 'GET', 403);
     app.db.query('INSERT INTO module_grants(user_id,module_id,created_at) VALUES(?,?,?)').run(guest.id, 'pensieve', at);
     const pensieveRoutes = moduleRoutes().filter((route) => route.group === 'pensieve');
-    expect(pensieveRoutes.filter((route) => route.method !== 'GET').map((route) => `${route.method} ${route.path}`)).toEqual(['PUT /api/m/pensieve/mapping/:personId', 'PUT /api/m/pensieve/faces/:id/photo', 'PUT /api/m/pensieve/faces/:id/names', 'PUT /api/m/pensieve/front', 'PUT /api/m/pensieve/wall-sources']);
+    expect(pensieveRoutes.filter((route) => route.method !== 'GET').map((route) => `${route.method} ${route.path}`)).toEqual(['PUT /api/m/pensieve/mapping/:personId', 'PUT /api/m/pensieve/mapping/:server/:personId', 'PUT /api/m/pensieve/faces/:id/photo', 'PUT /api/m/pensieve/faces/:id/names', 'PUT /api/m/pensieve/front', 'PUT /api/m/pensieve/wall-sources']);
     for (const route of pensieveRoutes) {
-      const path = route.path.replace(':id', 'fixture-missing').replace(':personId', 'fixture-missing');
+      const path = route.path.replace(':id', 'fixture-missing').replace(':personId', 'fixture-missing').replace(':server', 'primary').replace(':userId', 'fixture-missing');
       expect(await call(guest.id, path, route.method === 'GET' ? undefined : { userId: null }, route.method, 403))
         .toEqual({ error: 'forbidden', message: `this needs the pensieve:${route.method === 'GET' ? 'read' : 'write'} scope` });
     }

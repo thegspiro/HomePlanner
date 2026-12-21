@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   api,
+  type PensieveFamilyRow,
   type PensieveItem,
   type PensieveLibrary,
+  type PensieveMemberPhotos,
+  type PensievePeople,
   type PensievePerson,
   type PensieveStatus,
   type PensieveToday,
@@ -63,7 +66,8 @@ export type YearView = {
   year: number;
   items: PensieveItem[] | null;
   status: PensieveStatus;
-  nextPage: number | null;
+  /** Where the next page starts, across every server; null when the year is all shown. */
+  nextCursor: string | null;
   failed: boolean;
   loadingMore: boolean;
   /** The first page showing is the store's earlier copy, and reading it again just failed (fix11). */
@@ -76,27 +80,39 @@ export const dayRetryable = (open: DayOpen): boolean => open.items !== null && (
 
 const drawable = (items: readonly PensieveItem[]) => items.filter((item) => pensieveSrc(item.thumb) && pensieveSrc(item.preview));
 
-/** `more` after `have`, without repeating an id `have` already holds. */
-function appendNew(have: readonly PensieveItem[], more: readonly PensieveItem[]): PensieveItem[] {
-  const seen = new Set(have.map((item) => item.id));
+/** One photo as one string: two servers may hold the same id, and they are two photos. */
+export const itemRef = (item: Pick<PensieveItem, 'server' | 'id'>): string => `${item.server}:${item.id}`;
+
+/** `more` after `have`, without repeating a photo `have` already holds (told apart by server and id). */
+export function appendNew(have: readonly PensieveItem[], more: readonly PensieveItem[]): PensieveItem[] {
+  const seen = new Set(have.map(itemRef));
   const out = [...have];
   for (const item of more) {
-    if (seen.has(item.id)) continue;
-    seen.add(item.id);
+    const ref = itemRef(item);
+    if (seen.has(ref)) continue;
+    seen.add(ref);
     out.push(item);
   }
   return out;
 }
 
+/** A person's opened level: `server/id`. An older level, a bare id, is `primary`'s. */
+const personKey = (person: Pick<PensievePerson, 'server' | 'id'>): string => `${person.server}/${person.id}`;
+function personOf(key: string): { server: string; id: string } {
+  const at = key.indexOf('/');
+  return at < 0 ? { server: 'primary', id: key } : { server: key.slice(0, at), id: key.slice(at + 1) };
+}
+
 /** A chapter of today's memories: its lead photo, the rest, and both in the order the viewer steps through. */
 function chapterPhotos(entry: PensieveYear, open: DayOpen | undefined) {
   const lead = entry.items.find((item) => item.kind === 'image') ?? entry.items[0]!;
-  const rest = appendNew([], [...entry.items, ...(open?.items ?? [])]).filter((item) => item.id !== lead.id);
+  const rest = appendNew([], [...entry.items, ...(open?.items ?? [])]).filter((item) => itemRef(item) !== itemRef(lead));
   return { lead, rest, ordered: [lead, ...rest] };
 }
 
-/** The opened levels (O05 to O07) hold identities, never the views (fix7): a person's id, a year, and the photo with
- *  the list it was opened from. Each reopens through the screen's own way of opening it, with a fresh read. */
+/** The opened levels (O05 to O07) hold identities, never the views (fix7): a person's `server/id`, a year, and the
+ *  photo (`server:id`) with the list it was opened from. Each reopens through the screen's own way of opening it,
+ *  with a fresh read. */
 type PensievePersonLevel = string;
 type PensieveYearLevel = number;
 type ViewerFrom = 'search' | 'person' | 'year' | 'today';
@@ -116,7 +132,7 @@ function viewerOn(level: PensievePhotoLevel, from: ViewerSources): Viewer | null
   if (level.from === 'search' && from.found?.query === level.key) {
     items = from.found.items;
     label = `“${level.key}”`;
-  } else if (level.from === 'person' && from.personView?.person.id === level.key) {
+  } else if (level.from === 'person' && from.personView && personKey(from.personView.person) === level.key) {
     items = from.personView.items;
     label = from.personView.person.name;
   } else if (level.from === 'year' && from.yearView !== null && String(from.yearView.year) === level.key) {
@@ -128,25 +144,27 @@ function viewerOn(level: PensievePhotoLevel, from: ViewerSources): Viewer | null
     if (entry) items = chapterPhotos(entry, from.days[entry.year]).ordered;
     label = level.key;
   }
-  const index = items?.findIndex((item) => item.id === level.photo) ?? -1;
+  // A level from before photos carried their server names the bare id.
+  const index = items?.findIndex((item) => itemRef(item) === level.photo || item.id === level.photo) ?? -1;
   return items && index >= 0 ? { items, index, label, from: level.from, key: level.key } : null;
 }
 
 function photoLevel(viewer: Viewer): PensievePhotoLevel | null {
   const item = viewer.items[viewer.index];
-  return item ? openedIdentity({ from: viewer.from, key: viewer.key, photo: item.id }) : null;
+  return item ? openedIdentity({ from: viewer.from, key: viewer.key, photo: itemRef(item) }) : null;
 }
 
-export function Pensieve({ now = new Date() }: { now?: Date }) {
+export function Pensieve({ now = new Date(), go }: { now?: Date; go?: (href: string) => void }) {
   /** A person's page as it opens: what the store already holds for her, if anything, until her read answers (CONTRACT
    *  7.1 step 5). An answer that said the photo server was away is not an earlier copy worth showing. The seed's call
    *  text is the read's (readPerson), with no signal. */
-  function personOpening(id: string, known: PensievePerson | undefined): PersonView {
+  function personOpening(key: string, known: PensievePerson | undefined): PersonView {
+    const { server, id } = personOf(key);
     const signal: AbortSignal | undefined = undefined;
-    const copy = kept(() => api.pensievePerson(id, signal));
+    const copy = kept(() => api.pensievePerson(server, id, signal));
     const held = copy && copy.status !== 'offline' ? copy : undefined;
     return {
-      person: held?.person ?? known ?? { id, name: '', immichName: '', userId: null, face: '' },
+      person: held?.person ?? known ?? { id, server, serverName: '', name: '', immichName: '', userId: null, face: '' },
       items: held ? drawable(held.items) : null,
       failed: false,
       held: held !== undefined,
@@ -155,15 +173,15 @@ export function Pensieve({ now = new Date() }: { now?: Date }) {
 
   /** A year as it opens: the first page the store already holds for it, if any, until fetchYear refreshes it. */
   function yearOpening(year: number): YearView {
-    const page = 1;
+    const first = null;
     const signal: AbortSignal | undefined = undefined;
-    const copy = kept(() => api.pensieveYear(year, page, signal));
+    const copy = kept(() => api.pensieveYear(year, first, signal));
     const held = copy && copy.status !== 'offline' ? copy : undefined;
     return {
       year,
       items: held ? drawable(held.items) : null,
       status: held?.status ?? 'ok',
-      nextPage: held?.nextPage ?? null,
+      nextCursor: held?.nextCursor ?? null,
       failed: false,
       loadingMore: false,
     };
@@ -172,7 +190,8 @@ export function Pensieve({ now = new Date() }: { now?: Date }) {
   const [today, setToday] = useState<PensieveToday | null>(null);
   const [todayFailed, setTodayFailed] = useState(false);
   const [library, setLibrary] = useState<PensieveLibrary | null>(null);
-  const [people, setPeople] = useState<PensievePerson[]>([]);
+  const [people, setPeople] = useState<PensievePeople | null>(null);
+  const everyone = people?.people ?? [];
   const [query, setQuery] = useState('');
   const [found, setFound] = useState<Found | null>(null);
   const [searching, setSearching] = useState(false);
@@ -191,7 +210,7 @@ export function Pensieve({ now = new Date() }: { now?: Date }) {
     reopened.photo === null ? null : viewerOn(reopened.photo, { found: null, personView, yearView, today: null, days: {} }));
   // Opened things (CONTRACT §8.1 O05 to O07; ISA Decisions 2026-11-13 07:50), parent first: the
   // photo viewer opens above the person or the year it was opened from. Another year on the rail replaces the year.
-  useOpened<PensievePersonLevel>('pensieve:person', personView?.person.id ?? null, (next) => {
+  useOpened<PensievePersonLevel>('pensieve:person', personView ? personKey(personView.person) : null, (next) => {
     if (next === null) closePerson();
     else openPerson(next, true);
   });
@@ -233,7 +252,7 @@ export function Pensieve({ now = new Date() }: { now?: Date }) {
       .then((value) => { if (!controller.signal.aborted) setLibrary(value); })
       .catch(() => undefined);
     api.pensievePeople(controller.signal)
-      .then((value) => { if (!controller.signal.aborted) setPeople(value.people); })
+      .then((value) => { if (!controller.signal.aborted) setPeople(value); })
       .catch(() => undefined);
     return () => {
       controller.abort();
@@ -299,26 +318,27 @@ export function Pensieve({ now = new Date() }: { now?: Date }) {
     inputRef.current?.focus();
   }
 
-  /** Her page, from a tap on her face or from her id alone (a Forward): it opens on what the store already holds for
-   *  her, if anything, and her photos are always read again, so a read that a Back abandoned starts over (finding 4).
-   *  `reopening`: the shell restores the page's spot, so it does not jump to the top. */
+  /** Her page, from a tap on her face or from her `server/id` alone (a Forward): it opens on what the store already
+   *  holds for her, if anything, and her photos are always read again, so a read that a Back abandoned starts over
+   *  (finding 4). `reopening`: the shell restores the page's spot, so it does not jump to the top. */
   function openPerson(who: PensievePerson | string, reopening = false) {
-    const id = typeof who === 'string' ? who : who.id;
+    const key = typeof who === 'string' ? who : personKey(who);
     closeYear();
-    const opening = personOpening(id, typeof who === 'string' ? people.find((person) => person.id === id) : who);
+    const opening = personOpening(key, typeof who === 'string' ? everyone.find((person) => personKey(person) === key) : who);
     setPersonView(opening);
     if (!reopening) toTop.current = true;
-    readPerson(id, opening);
+    readPerson(key, opening);
   }
 
-  /** Her photos, read; the answer lands only while this is still the read for the page showing (closing the page or
-   *  opening another aborts it). */
-  function readPerson(id: string, opening: PersonView) {
+  /** Her photos, read from her own server; the answer lands only while this is still the read for the page showing
+   *  (closing the page or opening another aborts it). */
+  function readPerson(key: string, opening: PersonView) {
     personFetch.current?.abort();
     const controller = new AbortController();
     personFetch.current = controller;
     const signal = controller.signal;
-    api.pensievePerson(id, signal)
+    const { server, id } = personOf(key);
+    api.pensievePerson(server, id, signal)
       .then((result) => {
         if (signal.aborted || personFetch.current !== controller) return;
         setPersonView({ person: result.person, items: drawable(result.items), failed: result.status === 'offline' });
@@ -336,13 +356,13 @@ export function Pensieve({ now = new Date() }: { now?: Date }) {
     setPersonView(null);
   }
 
-  /** One page of a year (C42): page 1 replaces the view, a later page appends to it. */
-  function fetchYear(year: number, page: number) {
+  /** One page of a year (C42): the first (`cursor` null) replaces the view, a later page appends to it. */
+  function fetchYear(year: number, cursor: string | null) {
     yearFetch.current?.abort();
     const controller = new AbortController();
     yearFetch.current = controller;
     const signal = controller.signal;
-    api.pensieveYear(year, page, signal)
+    api.pensieveYear(year, cursor, signal)
       .then((result) => {
         if (controller.signal.aborted) return;
         setYearView((current) => {
@@ -350,9 +370,9 @@ export function Pensieve({ now = new Date() }: { now?: Date }) {
           const items = drawable(result.items);
           return {
             year,
-            items: page === 1 ? items : appendNew(current.items ?? [], items),
+            items: cursor === null ? items : appendNew(current.items ?? [], items),
             status: result.status,
-            nextPage: result.nextPage,
+            nextCursor: result.nextCursor ?? null,
             failed: false,
             loadingMore: false,
           };
@@ -362,7 +382,7 @@ export function Pensieve({ now = new Date() }: { now?: Date }) {
         if (controller.signal.aborted) return;
         // The first page of a year already showing stays when its re-read failed; a refused re-read takes it down.
         setYearView((current) => (current && current.year === year
-          ? page === 1 && !saysGone(error) && (current.items?.length ?? 0) > 0
+          ? cursor === null && !saysGone(error) && (current.items?.length ?? 0) > 0
             ? { ...current, stale: true }
             : { ...current, items: saysGone(error) ? [] : current.items ?? [], failed: true, loadingMore: false }
           : current));
@@ -376,22 +396,22 @@ export function Pensieve({ now = new Date() }: { now?: Date }) {
     setPersonView(null);
     setYearView(yearOpening(year));
     if (!reopening) toTop.current = true;
-    fetchYear(year, 1);
+    fetchYear(year, null);
   }
 
   // A Back from another door reopened a person or a year in the first render: its read goes out now. A photo the
   // store's copy did not hold is not reopened (its list is read again from nothing), so its level is forgotten.
   useEffect(() => {
     if (reopened.person !== null && personView !== null) readPerson(reopened.person, personView);
-    if (reopened.year !== null) fetchYear(reopened.year, 1);
+    if (reopened.year !== null) fetchYear(reopened.year, null);
     if (reopened.photo !== null && viewer === null) forgetOpened('pensieve:photo');
   }, []);
 
   function moreOfYear() {
-    if (!yearView || yearView.nextPage === null || yearView.loadingMore) return;
-    const page = yearView.nextPage;
+    if (!yearView || yearView.nextCursor === null || yearView.loadingMore) return;
+    const cursor = yearView.nextCursor;
     setYearView({ ...yearView, loadingMore: true, failed: false });
-    fetchYear(yearView.year, page);
+    fetchYear(yearView.year, cursor);
   }
 
   function closeYear() {
@@ -467,9 +487,9 @@ export function Pensieve({ now = new Date() }: { now?: Date }) {
           <PensievePersonPhotos
             view={personView}
             onBack={closePerson}
-            onRetry={() => readPerson(personView.person.id, personView)}
+            onRetry={() => readPerson(personKey(personView.person), personView)}
             nowYear={now.getFullYear()}
-            onOpen={(items, index) => setViewer({ items, index, label: personView.person.name, from: 'person', key: personView.person.id })}
+            onOpen={(items, index) => setViewer({ items, index, label: personView.person.name, from: 'person', key: personKey(personView.person) })}
           />
         ) : yearView ? (
           <>
@@ -493,7 +513,11 @@ export function Pensieve({ now = new Date() }: { now?: Date }) {
               onMore={openDay}
               onOpen={(items, index, year) => setViewer({ items, index, label: String(year), from: 'today', key: String(year) })}
             />
-            <PensieveFaces people={people} onOpen={openPerson} />
+            <PensievePeopleSection
+              people={people}
+              onMember={(row) => (go ? go(row.href) : window.location.assign(row.href))}
+              onPerson={openPerson}
+            />
             <PensieveRail years={libraryYears} active={null} onJump={openYear} library={library} now={now} />
             <PensieveFoot today={today} now={now} />
           </>
@@ -504,7 +528,7 @@ export function Pensieve({ now = new Date() }: { now?: Date }) {
           items={viewer.items}
           index={viewer.index}
           label={viewer.label}
-          people={people}
+          people={everyone}
           nowYear={now.getFullYear()}
           onIndex={(index) => setViewer({ ...viewer, index })}
           onClose={() => setViewer(null)}
@@ -620,7 +644,7 @@ export function PensieveChapters({
                 {shown.length > 0 || hidden > 0 ? (
                   <div className="pv-more">
                     {shown.map((item, position) => (
-                      <button type="button" key={item.id} onClick={() => onOpen(ordered, position + 1, entry.year)}>
+                      <button type="button" key={itemRef(item)} onClick={() => onOpen(ordered, position + 1, entry.year)}>
                         <img src={item.thumb} alt="" loading="lazy" decoding="async" />
                         <VideoBadge item={item} />
                         <span className="pv-vh">{item.kind === 'video' ? 'Play the video' : 'Open the photo'}</span>
@@ -643,26 +667,89 @@ export function PensieveChapters({
   );
 }
 
-export function PensieveFaces({ people, onOpen }: { people: PensievePerson[]; onOpen: (person: PensievePerson) => void }) {
-  const faces = people.filter((person) => pensieveSrc(person.face));
-  if (faces.length === 0) return null;
-  // Named friends are in this list too, so it is headed for what it is (C44).
+/** "Upstairs", "Upstairs and Downstairs", "Upstairs, Downstairs and Attic". */
+export function serverWords(names: readonly string[]): string {
+  if (names.length <= 1) return names[0] ?? '';
+  return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+}
+
+/** A person's ring on the People page: their face when there is one, else their letter (or "?" for someone unlinked). */
+function PeopleFace({ face, letter, unlinked = false }: { face: string | null; letter: string; unlinked?: boolean }) {
+  const src = face ? pensieveSrc(face) : null;
   return (
-    <section aria-label="People in the photos">
-      <SectionHead title="People in the photos" count={`${faces.length} ${faces.length === 1 ? 'face' : 'faces'}`} />
-      <div className="pv-sheet">
-        <ul className="pv-faces">
-          {faces.map((person) => (
-            <li key={person.id}>
-              <button type="button" onClick={() => onOpen(person)}>
-                <img src={person.face} alt="" loading="lazy" decoding="async" />
-                <span className="pv-face-name">{person.name}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-        <p className="pv-faces-cap">Tap a face for every photo of that person. Names come from <b>the Keeper</b>; a new face waits until a parent names it.</p>
+    <span className="pv-pp-face" data-un={unlinked ? '' : undefined} aria-hidden="true">
+      {src ? <img src={src} alt="" loading="lazy" decoding="async" /> : letter}
+    </span>
+  );
+}
+
+/**
+ * The People (mockup frames I and J): each family member once, however many
+ * servers link them, opening their own page; then the people no one is linked
+ * to yet, under each server's name. With one server, no server is named.
+ * Nothing shows while the house's photo library knows no one.
+ */
+export function PensievePeopleSection({
+  people,
+  onMember,
+  onPerson,
+}: {
+  people: PensievePeople | null;
+  onMember: (row: PensieveFamilyRow) => void;
+  onPerson: (person: PensievePerson) => void;
+}) {
+  if (!people || (people.people.length === 0 && people.family.length === 0)) return null;
+  const servers = new Set([...people.people.map((person) => person.server), ...people.family.flatMap((row) => row.servers.map((s) => s.id))]);
+  const many = servers.size > 1;
+  return (
+    <section aria-label="People">
+      <SectionHead title="People" count="who is in the photos" />
+      <div className="pv-sheet pv-pp">
+        <h3 className="pv-pp-h">The family</h3>
+        {people.family.length === 0 ? (
+          <p className="pv-pp-empty">Nobody is linked to a person in Immich yet.</p>
+        ) : people.family.map((row) => {
+          const names = row.servers.map((s) => s.name);
+          return (
+            <a
+              className="pv-pp-row"
+              key={row.userId}
+              href={row.href}
+              onClick={(event) => {
+                event.preventDefault();
+                onMember(row);
+              }}
+            >
+              <PeopleFace face={row.face} letter={[...row.name][0] ?? '?'} />
+              <span className="pv-pp-tx">
+                {row.name}
+                {many ? <small>{serverWords(names)}{names.length === 1 ? ' only' : ''}</small> : null}
+              </span>
+              <span className="pv-pp-go" aria-hidden="true">›</span>
+            </a>
+          );
+        })}
       </div>
+      {people.unlinked.length > 0 ? (
+        <div className="pv-sheet pv-pp">
+          <h3 className="pv-pp-h">Not linked yet</h3>
+          {people.unlinked.map((group) => (
+            <div className="pv-pp-group" key={group.server}>
+              {many ? <p className="pv-pp-srv">{group.serverName}</p> : null}
+              {group.people.map((person) => (
+                <button className="pv-pp-row" type="button" key={personKey(person)} onClick={() => onPerson(person)}>
+                  <PeopleFace face={person.face} letter="?" unlinked />
+                  <span className="pv-pp-tx">
+                    {person.name}
+                    {many ? <small>{group.serverName}</small> : null}
+                  </span>
+                  <span className="pv-pp-go" aria-hidden="true">›</span>
+                </button>
+              ))}
+            </div>
+          ))}
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -719,7 +806,7 @@ function PhotoCells({ items, onOpen, nowYear, yearChips = true }: { items: Pensi
   return (
     <div className="pv-cells">
       {items.map((item, index) => (
-        <button type="button" key={item.id} onClick={() => onOpen(index)}>
+        <button type="button" key={itemRef(item)} onClick={() => onOpen(index)}>
           <img src={item.thumb} alt="" loading="lazy" decoding="async" />
           {yearChips ? <span className="pv-yrchip">{item.year}</span> : null}
           <VideoBadge item={item} />
@@ -847,8 +934,8 @@ export function PensieveYearPhotos({
   else if (view.failed && items.length === 0) line = `The Pensieve could not open ${view.year} just now.`;
   else if (view.status === 'not_connected') line = statusLine('not_connected', false);
   else if (view.status === 'offline' && items.length === 0) line = statusLine('offline', false);
-  else if (items.length === 0 && view.nextPage === null) line = `No photos from ${view.year} on the house photo server.`;
-  const count = view.items === null ? undefined : `${itemWords(items)}${view.nextPage !== null ? ' so far' : ''}`;
+  else if (items.length === 0 && view.nextCursor === null) line = `No photos from ${view.year} on the house photo server.`;
+  const count = view.items === null ? undefined : `${itemWords(items)}${view.nextCursor !== null ? ' so far' : ''}`;
   return (
     <section aria-label={String(view.year)}>
       <SectionHead title={`Photos from ${view.year}`} count={count} />
@@ -869,7 +956,7 @@ export function PensieveYearPhotos({
         ) : view.stale ? (
           <p className="pv-how" role="status">These photos could not be read again just now; they are from before. Tap {view.year} to try again.</p>
         ) : null}
-        {view.nextPage !== null ? (
+        {view.nextCursor !== null ? (
           <button className="pv-load" type="button" disabled={view.loadingMore} onClick={onMore}>
             {view.loadingMore ? 'Loading…' : `Load more from ${view.year}`}
           </button>
@@ -946,7 +1033,9 @@ export function PensieveViewer({
   const preview = pensieveSrc(item.preview);
   const video = item.kind === 'video' ? pensieveSrc(item.video) : null;
   const who = namesLine(item.people);
-  const faces = new Map(people.map((person) => [person.name, pensieveSrc(person.face)]));
+  // A name can be on two servers: the chip shows the portrait from this photo's own server (none says primary).
+  const server = item.server || 'primary';
+  const faces = new Map(people.filter((person) => (person.server || 'primary') === server).map((person) => [person.name, pensieveSrc(person.face)]));
   const place = item.place?.trim() ?? '';
   const date = takenDateLine(item.takenAt);
   return (
@@ -961,9 +1050,9 @@ export function PensieveViewer({
       </div>
       <div className="pv-viewer-pic">
         {video ? (
-          <video key={item.id} src={video} poster={preview ?? undefined} controls playsInline preload="metadata" />
+          <video key={itemRef(item)} src={video} poster={preview ?? undefined} controls playsInline preload="metadata" />
         ) : preview ? (
-          <img key={item.id} src={preview} alt={whoAndWhere(item.people, item.place) || `A photo from ${item.year}`} />
+          <img key={itemRef(item)} src={preview} alt={whoAndWhere(item.people, item.place) || `A photo from ${item.year}`} />
         ) : null}
       </div>
       <div className="pv-viewer-cap">
@@ -995,5 +1084,144 @@ export function PensieveViewer({
         </button>
       </div>
     </div>
+  );
+}
+
+/** A family member's page as it stands: `items` null until the first page answers. */
+export type MemberView = {
+  member: PensieveMemberPhotos['member'] | null;
+  items: PensieveItem[] | null;
+  status: PensieveStatus;
+  nextCursor: string | null;
+  failed: boolean;
+  /** The member is gone: not in the family, or linked to no one in the photos any more. */
+  gone: boolean;
+  loadingMore: boolean;
+};
+
+/**
+ * One family member's photos (`/pensieve/member/<userId>`): every person
+ * linked to them on every Immich server, newest first, 96 at a time with
+ * "Load more" while there are more. Laid out as a person's page is.
+ */
+export function PensieveMemberPhotos({
+  view,
+  onBack,
+  onMore,
+  onOpen,
+  nowYear = new Date().getFullYear(),
+}: {
+  view: MemberView;
+  onBack: () => void;
+  onMore: () => void;
+  onOpen: (items: PensieveItem[], index: number) => void;
+  nowYear?: number;
+}) {
+  const items = view.items ?? [];
+  const name = view.member?.name ?? '';
+  const face = view.member?.face ? pensieveSrc(view.member.face) : null;
+  let line: string | null = null;
+  if (view.gone) line = 'This person is not linked to anyone in the photos any more.';
+  else if (view.items === null) line = 'Looking…';
+  else if (view.failed && items.length === 0) line = 'The Pensieve could not find those photos just now.';
+  else if (view.status === 'offline' && items.length === 0) line = statusLine('offline', false);
+  else if (items.length === 0) line = `No photos of ${name} yet.`;
+  const count = view.items === null || view.gone ? undefined : `${itemWords(items)}${view.nextCursor !== null ? ' so far' : ''}`;
+  return (
+    <section aria-label={name || 'Photos of'}>
+      <SectionHead title="Photos of" count={count} />
+      <div className="pv-sheet pv-res" aria-busy={view.items === null || view.loadingMore}>
+        <div className="pv-q">
+          {face ? <img className="pv-q-face" src={face} alt="" /> : null}
+          <b>{name}</b>
+          <span>newest first</span>
+          <button className="pv-back" type="button" onClick={onBack}>
+            <Icon name="chevLeft" />
+            back
+          </button>
+        </div>
+        {line ? <p className="pv-line pv-line-in" role="status" data-pensieve-status={view.status}>{line}</p> : (
+          <PhotoCells items={items} nowYear={nowYear} onOpen={(index) => onOpen(items, index)} />
+        )}
+        {view.failed && items.length > 0 ? <p className="pv-how" role="status">The next photos could not be loaded just now. Try again.</p> : null}
+        {view.nextCursor !== null && !view.gone ? (
+          <button className="pv-load" type="button" disabled={view.loadingMore} onClick={onMore}>
+            {view.loadingMore ? 'Loading…' : `Load more of ${name}`}
+          </button>
+        ) : null}
+      </div>
+    </section>
+  );
+}
+
+/** `/pensieve/member/<userId>`: the member's photos, with the photo viewer over them. */
+export function PensieveMember({ userId, go, now = new Date() }: { userId: string; go: (href: string) => void; now?: Date }) {
+  const [view, setView] = useState<MemberView>({ member: null, items: null, status: 'ok', nextCursor: null, failed: false, gone: false, loadingMore: false });
+  const [viewer, setViewer] = useState<{ index: number } | null>(null);
+  const fetching = useRef<AbortController | null>(null);
+
+  /** One page: the first (`cursor` null) replaces the view, a later one appends to it, never repeating a photo. */
+  function fetchPage(cursor: string | null) {
+    fetching.current?.abort();
+    const controller = new AbortController();
+    fetching.current = controller;
+    api.pensieveMember(userId, cursor, controller.signal)
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        const items = drawable(result.items);
+        setView((current) => ({
+          member: result.member,
+          items: cursor === null ? items : appendNew(current.items ?? [], items),
+          status: result.status,
+          nextCursor: result.nextCursor,
+          failed: false,
+          gone: false,
+          loadingMore: false,
+        }));
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        const gone = saysGone(error);
+        setView((current) => ({ ...current, items: gone ? [] : current.items ?? [], failed: true, gone, loadingMore: false }));
+      });
+  }
+
+  useEffect(() => {
+    fetchPage(null);
+    return () => fetching.current?.abort();
+  }, [userId]);
+
+  function more() {
+    if (view.nextCursor === null || view.loadingMore) return;
+    const cursor = view.nextCursor;
+    setView({ ...view, loadingMore: true, failed: false });
+    fetchPage(cursor);
+  }
+
+  const items = view.items ?? [];
+  return (
+    <main className="pv-page">
+      <DeskMasthead heading="The Pensieve" title="The Pensieve" sub={view.member?.name} />
+      <div className="pv-pad">
+        <PensieveMemberPhotos
+          view={view}
+          onBack={() => go('/pensieve')}
+          onMore={more}
+          nowYear={now.getFullYear()}
+          onOpen={(_list, index) => setViewer({ index })}
+        />
+      </div>
+      {viewer && items.length > 0 ? (
+        <PensieveViewer
+          items={items}
+          index={viewer.index}
+          label={view.member?.name ?? ''}
+          people={[]}
+          nowYear={now.getFullYear()}
+          onIndex={(index) => setViewer({ index })}
+          onClose={() => setViewer(null)}
+        />
+      ) : null}
+    </main>
   );
 }

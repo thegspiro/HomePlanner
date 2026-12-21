@@ -12,18 +12,42 @@
  * are saved, so the stored wall pool follows the new setting without waiting
  * for the next poll; a nudge runs one more sync once any sync in flight ends.
  *
+ * Every Immich server the registry lists (`immichServers`) is synced in
+ * turn, one after another, and keeps its own rows (`pensieve_sync` is keyed by
+ * `(server, kind)`, migration `008_sync_per_server.sql`): a server that fails
+ * keeps its last good set and records its own error while the others update.
+ * Its wall plan, and the Immich version gate behind it, are its own too.
+ * Adding, editing, re-keying or removing a server nudges the lane.
+ *
  * Reads never reach Immich from here. The home row, the wall and `/today`
  * render the stored set, so a slow or absent Immich cannot slow them down.
  */
 
-import type { DB } from '../../db.ts';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { DB, Migration } from '../../db.ts';
 import { dayOf, shiftDay, startOfDay, tz } from '../calendar/time.ts';
-import { ImmichError, immichConfig, listAlbums, listPeople, listTags, MIN_FILTER_VERSION, searchMetadataAll, serverVersion, timelineBuckets, versionAtLeast, type ImmichConfig, type TimelineBucket } from './immich.ts';
+import { ImmichError, listAlbums, listPeople, listTags, MIN_FILTER_VERSION, searchMetadataAll, serverVersion, timelineBuckets, versionAtLeast, type ImmichConfig, type TimelineBucket } from './immich.ts';
 import { assetPeople, rankImages, rankYear, YEAR_ITEMS, storedItems, type PensieveStatus, type StoredItem, type StoredPerson } from './items.ts';
 import { sweepOrphans } from './cache.ts';
 import { isPensieveDemo } from '../../demo/index.ts';
 import { eligibleImages, filtering, wallPlan, type DayMembership, type WallPlan } from './wall-filter.ts';
 import { wallFingerprint, wallSettings } from './wall-sources.ts';
+import { immichServers, onServersChanged, registeredIds, type ImmichServer } from './servers.ts';
+
+const REBUILD = readFileSync(join(import.meta.dir, '008_sync_per_server.sql'), 'utf8');
+
+export const MIGRATIONS: Migration[] = [
+  {
+    // The rebuild runs only while the table has no `server` column, so running it again changes nothing.
+    name: 'pensieve/008_sync_per_server.sql',
+    sql: 'SELECT 1',
+    run: (db) => {
+      const cols = db.query<{ name: string }, []>("SELECT name FROM pragma_table_info('pensieve_sync')").all();
+      if (cols.length && !cols.some((c) => c.name === 'server')) db.exec(REBUILD);
+    },
+  },
+];
 
 const syncListeners: Array<(db: DB) => void> = [];
 
@@ -58,6 +82,7 @@ export type TodayPayload = { total: number; years: StoredYear[]; library?: Libra
   wallFingerprint?: string };
 
 type SyncRow = {
+  server: string;
   kind: 'today' | 'people';
   day: string | null;
   as_of: string | null;
@@ -66,13 +91,11 @@ type SyncRow = {
   payload: string | null;
 };
 
-function syncRow(db: DB, kind: SyncRow['kind']): SyncRow | null {
-  return db.query<SyncRow, [string]>('SELECT * FROM pensieve_sync WHERE kind = ?').get(kind) ?? null;
+function syncRow(db: DB, server: string, kind: SyncRow['kind']): SyncRow | null {
+  return db.query<SyncRow, [string, string]>('SELECT * FROM pensieve_sync WHERE server = ? AND kind = ?').get(server, kind) ?? null;
 }
 
-/** The last good on-this-day set, or null when there has never been one. */
-export function storedToday(db: DB): { day: string; asOf: string; payload: TodayPayload } | null {
-  const row = syncRow(db, 'today');
+function todayOf(row: SyncRow | null): { day: string; asOf: string; payload: TodayPayload } | null {
   if (!row?.payload || !row.as_of || !row.day) return null;
   try {
     return { day: row.day, asOf: row.as_of, payload: JSON.parse(row.payload) as TodayPayload };
@@ -81,9 +104,7 @@ export function storedToday(db: DB): { day: string; asOf: string; payload: Today
   }
 }
 
-/** The last good list of named, unhidden people, or null. */
-export function storedPeople(db: DB): { asOf: string; people: StoredPerson[] } | null {
-  const row = syncRow(db, 'people');
+function peopleOf(row: SyncRow | null): { asOf: string; people: StoredPerson[] } | null {
   if (!row?.payload || !row.as_of) return null;
   try {
     return { asOf: row.as_of, people: JSON.parse(row.payload) as StoredPerson[] };
@@ -92,30 +113,97 @@ export function storedPeople(db: DB): { asOf: string; people: StoredPerson[] } |
   }
 }
 
-/** The contract's status in one place, so every surface answers the same. */
-export function statusOf(asOf: string | null, at: number): PensieveStatus {
-  if (!immichConfig() && !isPensieveDemo()) return 'not_connected';
+/** One server's last good on-this-day set, or null when it has never had one. */
+export function storedToday(db: DB, server: string): { day: string; asOf: string; payload: TodayPayload } | null {
+  return todayOf(syncRow(db, server, 'today'));
+}
+
+/** One server's last good list of named, unhidden people, or null. */
+export function storedPeople(db: DB, server: string): { asOf: string; people: StoredPerson[] } | null {
+  return peopleOf(syncRow(db, server, 'people'));
+}
+
+/**
+ * Every server's rows of one kind, in registry order (`registeredIds`: `.env`
+ * first, then the page's by position, at most MAX_SERVERS), read without
+ * opening a key. A server whose key is missing or cannot be read is left out:
+ * its set counts in no view until its key is entered again.
+ */
+function rowsOf(db: DB, kind: SyncRow['kind']): SyncRow[] {
+  const rows = new Map(db.query<SyncRow, [string]>('SELECT * FROM pensieve_sync WHERE kind = ?').all(kind).map((r) => [r.server, r]));
+  return registeredIds(db).map((id) => rows.get(id)).filter((r): r is SyncRow => r !== undefined);
+}
+
+/** Every registered server's last good on-this-day set, in registry order; a server with none is left out. */
+export function storedTodays(db: DB): { server: string; day: string; asOf: string; payload: TodayPayload }[] {
+  return rowsOf(db, 'today').flatMap((r) => {
+    const t = todayOf(r);
+    return t ? [{ server: r.server, ...t }] : [];
+  });
+}
+
+/** Every registered server's last good people list, in registry order; a server with none is left out. */
+export function storedPeoples(db: DB): { server: string; asOf: string; people: StoredPerson[] }[] {
+  return rowsOf(db, 'people').flatMap((r) => {
+    const p = peopleOf(r);
+    return p ? [{ server: r.server, ...p }] : [];
+  });
+}
+
+/**
+ * Each registered server's on-this-day sync, for the Connections cards: when
+ * its set was last good, and why its last try failed (null once one works).
+ * The error is the sync's own words, which never carry a key.
+ */
+export function serverSyncState(db: DB): { server: string; asOf: string | null; error: string | null }[] {
+  const rows = new Map(rowsOf(db, 'today').map((r) => [r.server, r]));
+  return registeredIds(db).map((server) => {
+    const r = rows.get(server);
+    return { server, asOf: r?.as_of ?? null, error: r?.error ?? null };
+  });
+}
+
+/** Each registered server's people-sync error, by server id (a server whose people lane last worked is left out). */
+export function serverPeopleErrors(db: DB): Map<string, string> {
+  return new Map(rowsOf(db, 'people').filter((r) => r.error).map((r) => [r.server, r.error!]));
+}
+
+/**
+ * The contract's status in one place, so every surface answers the same.
+ * `asOf` is the newest of the merged servers' sets, so the status is the best
+ * of theirs: `ok` while any one is current. No server at all is
+ * `not_connected`, unless demo mode stands in.
+ */
+export function statusOf(db: DB, asOf: string | null, at: number): PensieveStatus {
+  if (registeredIds(db).length === 0 && !isPensieveDemo(db)) return 'not_connected';
   if (!asOf) return 'offline';
   const stamp = Date.parse(asOf);
   return Number.isNaN(stamp) || at - stamp > STALE_AFTER_MS ? 'stale' : 'ok';
 }
 
-function recordGood(db: DB, kind: SyncRow['kind'], day: string | null, payload: unknown, at: number): void {
-  const stamp = new Date(at).toISOString();
-  db.query(
-    `INSERT INTO pensieve_sync (kind, day, as_of, attempted_at, error, payload) VALUES (?, ?, ?, ?, NULL, ?)
-     ON CONFLICT(kind) DO UPDATE SET day = excluded.day, as_of = excluded.as_of,
-       attempted_at = excluded.attempted_at, error = NULL, payload = excluded.payload`,
-  ).run(kind, day, stamp, stamp, JSON.stringify(payload));
+/** Whether the server is still in the registry; a server removed while its sync ran must leave no rows behind. */
+function stillListed(db: DB, server: string): boolean {
+  return registeredIds(db).includes(server);
 }
 
-/** A failure keeps the last good payload and its asOf; it records only when and why. */
-function recordFailure(db: DB, kind: SyncRow['kind'], message: string, at: number): void {
+function recordGood(db: DB, server: string, kind: SyncRow['kind'], day: string | null, payload: unknown, at: number): void {
+  if (!stillListed(db, server)) return;
   const stamp = new Date(at).toISOString();
   db.query(
-    `INSERT INTO pensieve_sync (kind, attempted_at, error) VALUES (?, ?, ?)
-     ON CONFLICT(kind) DO UPDATE SET attempted_at = excluded.attempted_at, error = excluded.error`,
-  ).run(kind, stamp, message);
+    `INSERT INTO pensieve_sync (server, kind, day, as_of, attempted_at, error, payload) VALUES (?, ?, ?, ?, ?, NULL, ?)
+     ON CONFLICT(server, kind) DO UPDATE SET day = excluded.day, as_of = excluded.as_of,
+       attempted_at = excluded.attempted_at, error = NULL, payload = excluded.payload`,
+  ).run(server, kind, day, stamp, stamp, JSON.stringify(payload));
+}
+
+/** A failure keeps the server's last good payload and its asOf; it records only when and why. */
+function recordFailure(db: DB, server: string, kind: SyncRow['kind'], message: string, at: number): void {
+  if (!stillListed(db, server)) return;
+  const stamp = new Date(at).toISOString();
+  db.query(
+    `INSERT INTO pensieve_sync (server, kind, attempted_at, error) VALUES (?, ?, ?, ?)
+     ON CONFLICT(server, kind) DO UPDATE SET attempted_at = excluded.attempted_at, error = excluded.error`,
+  ).run(server, kind, stamp, message);
 }
 
 function failureText(error: unknown): string {
@@ -260,9 +348,23 @@ export async function pullPeople(cfg: ImmichConfig, signal?: AbortSignal): Promi
   return assetPeople(await listPeople(cfg, signal));
 }
 
-export type SyncOutcome = { result: 'dormant' | 'synced' | 'failed'; day?: string; years?: number; total?: number; people?: number; error?: string };
+/** One server's part of a poll. */
+export type ServerOutcome = { id: string; result: 'synced' | 'failed'; error?: string };
 
-type Runtime = { timer?: ReturnType<typeof setInterval>; flight?: Promise<SyncOutcome>; run?: () => void; nudged?: boolean };
+/**
+ * One poll over every server. `result` is `synced` when any server synced
+ * whole; `years`, `total` and `people` add up the servers whose sets were
+ * stored; `error` is the first server's error when none synced whole.
+ */
+export type SyncOutcome = {
+  result: 'dormant' | 'synced' | 'failed'; day?: string; years?: number; total?: number; people?: number; error?: string;
+  servers?: ServerOutcome[];
+};
+
+/** A server's lane, as today's one-server sync answered it. */
+type LaneOutcome = { result: 'synced' | 'failed'; years?: number; total?: number; people?: number; error?: string };
+
+type Runtime = { timer?: ReturnType<typeof setInterval>; flight?: Promise<SyncOutcome>; run?: () => void; nudged?: boolean; armed?: boolean };
 const runtimes = new WeakMap<DB, Runtime>();
 function runtime(db: DB): Runtime {
   let rt = runtimes.get(db);
@@ -271,48 +373,81 @@ function runtime(db: DB): Runtime {
 }
 
 /**
- * One poll: the people, then today's set. Each half keeps its own last good
- * copy, so a failed people read never throws away a good on-this-day set.
- * Concurrent calls share one flight.
+ * One server's poll: the people, then today's set. Each half keeps its own
+ * last good copy, so a failed people read never throws away a good
+ * on-this-day set. The wall plan is this server's own: its picks, its albums
+ * and tags, its version gate; a plan that cannot be computed fails this
+ * server's set only.
+ */
+async function syncServer(db: DB, server: ImmichServer, day: string, at: number): Promise<LaneOutcome> {
+  const cfg: ImmichConfig = server;
+  let people: StoredPerson[] | null = null;
+  let error: string | undefined;
+  try {
+    people = await pullPeople(cfg);
+    recordGood(db, server.id, 'people', null, people, at);
+  } catch (e) {
+    error = failureText(e);
+    recordFailure(db, server.id, 'people', error, at);
+  }
+  try {
+    const settings = wallSettings(db, server.id);
+    let plan: WallPlan | undefined;
+    if (wallFingerprint(settings) !== 'all|') {
+      // An Immich older than the filter fields ignores them, which would read as "everything included": refuse instead.
+      if (!versionAtLeast(await serverVersion(cfg), MIN_FILTER_VERSION)) {
+        throw new ImmichError(null, 'Immich 1.135 or newer is needed to choose wall photos');
+      }
+      const albums = await listAlbums(cfg);
+      const tags = settings.picks.some((p) => p.kind === 'tag') ? await listTags(cfg) : null;
+      plan = wallPlan(settings, albums, tags).plan;
+    }
+    const payload = await pullToday(cfg, day, tz(), undefined, plan);
+    recordGood(db, server.id, 'today', day, payload, at);
+    return error
+      ? { result: 'failed', years: payload.years.length, total: payload.total, error }
+      : { result: 'synced', years: payload.years.length, total: payload.total, people: people?.length ?? 0 };
+  } catch (e) {
+    const message = failureText(e);
+    recordFailure(db, server.id, 'today', message, at);
+    return { result: 'failed', error: message };
+  }
+}
+
+/**
+ * One poll: every server in turn, one after another, so each Immich sees no
+ * more load than it did alone. A server's failure is its own; the loop goes
+ * on. Concurrent calls share one flight.
  */
 export function syncPensieve(db: DB, at = Date.now()): Promise<SyncOutcome> {
   const rt = runtime(db);
   if (rt.flight) return rt.flight;
   const flight = (async (): Promise<SyncOutcome> => {
-    const cfg = immichConfig();
-    if (!cfg) return { result: 'dormant' };
+    const servers = await immichServers(db);
+    if (!servers.length) return { result: 'dormant' };
     const day = dayOf(at, tz());
-    let people: StoredPerson[] | null = null;
-    let error: string | undefined;
-    try {
-      people = await pullPeople(cfg);
-      recordGood(db, 'people', null, people, at);
-    } catch (e) {
-      error = failureText(e);
-      recordFailure(db, 'people', error, at);
-    }
-    try {
-      const settings = wallSettings(db);
-      let plan: WallPlan | undefined;
-      if (wallFingerprint(settings) !== 'all|') {
-        // An Immich older than the filter fields ignores them, which would read as "everything included": refuse instead.
-        if (!versionAtLeast(await serverVersion(cfg), MIN_FILTER_VERSION)) {
-          throw new ImmichError(null, 'Immich 1.135 or newer is needed to choose wall photos');
-        }
-        const albums = await listAlbums(cfg);
-        const tags = settings.picks.some((p) => p.kind === 'tag') ? await listTags(cfg) : null;
-        plan = wallPlan(settings, albums, tags).plan;
+    const lanes: LaneOutcome[] = [];
+    const parts: ServerOutcome[] = [];
+    for (const server of servers) {
+      let lane: LaneOutcome;
+      try {
+        lane = await syncServer(db, server, day, at);
+      } catch (e) {
+        // syncServer records its own failures; this guards the loop against anything it did not foresee.
+        lane = { result: 'failed', error: failureText(e) };
       }
-      const payload = await pullToday(cfg, day, tz(), undefined, plan);
-      recordGood(db, 'today', day, payload, at);
-      return error
-        ? { result: 'failed', day, years: payload.years.length, total: payload.total, error }
-        : { result: 'synced', day, years: payload.years.length, total: payload.total, people: people?.length ?? 0 };
-    } catch (e) {
-      const message = failureText(e);
-      recordFailure(db, 'today', message, at);
-      return { result: 'failed', day, error: message };
+      lanes.push(lane);
+      parts.push(lane.result === 'synced' ? { id: server.id, result: 'synced' } : { id: server.id, result: 'failed', ...(lane.error ? { error: lane.error } : {}) });
     }
+    const stored = lanes.filter((l) => l.years !== undefined);
+    const sum = (pick: (l: LaneOutcome) => number | undefined) => stored.reduce((n, l) => n + (pick(l) ?? 0), 0);
+    if (lanes.some((l) => l.result === 'synced')) {
+      return { result: 'synced', day, years: sum((l) => l.years), total: sum((l) => l.total), people: sum((l) => l.people), servers: parts };
+    }
+    const error = lanes.find((l) => l.error)?.error;
+    return stored.length
+      ? { result: 'failed', day, years: sum((l) => l.years), total: sum((l) => l.total), error, servers: parts }
+      : { result: 'failed', day, error, servers: parts };
   })();
   rt.flight = flight;
   void flight.finally(() => { if (rt.flight === flight) rt.flight = undefined; });
@@ -327,6 +462,12 @@ function logOutcome(outcome: SyncOutcome): void {
   } else if (outcome.result === 'failed') {
     console.log(`Pensieve · sync failed, keeping the last good set: ${outcome.error}`);
   }
+  // With more than one server, say which one failed; its own last good set stands.
+  if ((outcome.servers?.length ?? 0) > 1) {
+    for (const part of outcome.servers!) {
+      if (part.result === 'failed') console.log(`Pensieve · server ${part.id} failed, keeping its last good set: ${part.error ?? 'unknown error'}`);
+    }
+  }
 }
 
 /**
@@ -338,11 +479,14 @@ function logOutcome(outcome: SyncOutcome): void {
  * finds the new date, so the set rolls within one poll (C13).
  */
 export function startPensieve(db: DB): void {
-  if (!immichConfig()) {
-    console.log('Pensieve is dormant: BURROW_IMMICH_URL and BURROW_IMMICH_KEY are not both set');
+  const rt = runtime(db);
+  if (registeredIds(db).length === 0) {
+    // Armed: a page server added later starts the lane (`onServersChanged` below), without a restart.
+    if (!rt.armed) console.log('Pensieve is dormant: BURROW_IMMICH_URL and BURROW_IMMICH_KEY are not both set');
+    rt.armed = true;
     return;
   }
-  const rt = runtime(db);
+  rt.armed = false;
   if (rt.timer) return;
   sweepOrphans(db);
   const run = () => {
@@ -374,6 +518,7 @@ export function stopPensieve(db: DB): void {
   if (rt.timer) clearInterval(rt.timer);
   rt.timer = undefined;
   rt.run = undefined;
+  rt.armed = false;
 }
 
 /**
@@ -391,3 +536,15 @@ export function nudgePensieve(db: DB): void {
     rt.run?.();
   });
 }
+
+/**
+ * A server added, edited, given a new key or removed: the lane syncs again
+ * once any sync in flight ends, so the change shows within one sync rather
+ * than one poll. A lane the start hook left dormant (no server then) starts
+ * now that there is one. Nothing happens unless the start hook ran.
+ */
+onServersChanged((db) => {
+  const rt = runtime(db);
+  if (rt.armed && !rt.timer) startPensieve(db);
+  else nudgePensieve(db);
+});

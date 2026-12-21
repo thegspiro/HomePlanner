@@ -23,6 +23,11 @@ export function immichConfig(): ImmichConfig | null {
   return { base: url.endsWith('/api') ? url : `${url}/api`, key };
 }
 
+/** The `.env` server's name as set in BURROW_IMMICH_NAME, trimmed; '' when unset. */
+export function immichEnvName(): string {
+  return (process.env.BURROW_IMMICH_NAME ?? '').trim();
+}
+
 export class ImmichError extends Error {
   constructor(readonly status: number | null, message: string) {
     super(message);

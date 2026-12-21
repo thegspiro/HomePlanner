@@ -7,10 +7,14 @@
  * moment, so a parent's mapping shows on the next page load, not the next poll.
  */
 
+import { PRIMARY_SERVER } from './wall-sources.ts';
+
 export type PensieveStatus = 'ok' | 'stale' | 'not_connected' | 'offline';
 
 export type PensieveItem = {
   id: string;
+  /** The Immich server the item lives on: `primary` (the `.env` one) or a page server's id. */
+  server: string;
   kind: 'image' | 'video';
   year: number;
   takenAt: string;
@@ -37,6 +41,8 @@ export type StoredItem = {
   w: number;
   h: number;
   livePhotoVideoId?: string;
+  /** The server it came from, set by the merge; absent means `primary`. */
+  server?: string;
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -189,15 +195,40 @@ export function agoWords(years: number): string {
 
 const MOUNT = '/api/m/pensieve';
 
-/** A StoredItem as the contract's PensieveItem, people named by the mapping when there is one. */
+/** The server an item lives on. */
+export function serverOf(item: Pick<StoredItem, 'server'>): string {
+  return item.server ?? PRIMARY_SERVER;
+}
+
+/** `server:uuid`: one string for one photo, where a set or a map needs a single key. */
+export function itemRef(server: string, id: string): string {
+  return `${server}:${id}`;
+}
+
+/** A photo's or video's byte route under a mount (the family's or the wall's): `<mount>/asset/<server>/<id>/<part>`. */
+export function assetPath(mount: string, server: string, id: string, part: 'thumb' | 'preview' | 'video'): string {
+  return `${mount}/asset/${server}/${id}/${part}`;
+}
+
+/** A person's face route under a mount: `<mount>/person/<server>/<personId>/face`. */
+export function facePath(mount: string, server: string, personId: string): string {
+  return `${mount}/person/${server}/${personId}/face`;
+}
+
+/**
+ * A StoredItem as the contract's PensieveItem, people named by the mapping when there is one. `names` is keyed
+ * `server:personId` (`mappedNames`); a person is looked up under the item's own server.
+ */
 export function renderItem(item: StoredItem, names: ReadonlyMap<string, string>): PensieveItem {
+  const server = serverOf(item);
   const people: string[] = [];
   for (const person of item.people) {
-    const name = names.get(person.id) ?? person.name;
+    const name = names.get(itemRef(server, person.id)) ?? person.name;
     if (!people.includes(name)) people.push(name);
   }
   return {
     id: item.id,
+    server,
     kind: item.kind,
     year: item.year,
     takenAt: item.takenAt,
@@ -206,8 +237,8 @@ export function renderItem(item: StoredItem, names: ReadonlyMap<string, string>)
     durationSec: item.kind === 'video' ? item.durationSec : null,
     w: item.w,
     h: item.h,
-    thumb: `${MOUNT}/asset/${item.id}/thumb`,
-    preview: `${MOUNT}/asset/${item.id}/preview`,
-    video: item.kind === 'video' ? `${MOUNT}/asset/${item.id}/video` : null,
+    thumb: assetPath(MOUNT, server, item.id, 'thumb'),
+    preview: assetPath(MOUNT, server, item.id, 'preview'),
+    video: item.kind === 'video' ? assetPath(MOUNT, server, item.id, 'video') : null,
   };
 }

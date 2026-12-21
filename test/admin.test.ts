@@ -964,6 +964,12 @@ describe("the Keeper's Desk — sessions, audit, and agent keys", () => {
       { method: 'POST', path: '/tokens', body: {} },
       { method: 'POST', path: '/tokens/token_nobody/revoke' },
       { method: 'GET', path: '/scopes' },
+      { method: 'GET', path: '/connections' },
+      { method: 'POST', path: '/connections/immich/test', body: { url: 'http://immich.lan:2283', key: 'k' } },
+      { method: 'POST', path: '/connections/immich', body: { name: 'Den', url: 'http://immich.lan:2283', key: 'k' } },
+      { method: 'PATCH', path: '/connections/immich/s2', body: { name: 'Den' } },
+      { method: 'PUT', path: '/connections/immich/s2/key', body: { key: 'k' } },
+      { method: 'DELETE', path: '/connections/immich/s2' },
     ];
     expect(routes.length).toBeGreaterThan(0);
     for (const cookie of [nora, nana]) {

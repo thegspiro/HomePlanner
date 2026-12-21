@@ -139,3 +139,62 @@
 }
 
 .cn-foot { margin: 0; color: var(--on-bg-3); font-size: 13px; text-align: center; }
+
+/* ── Immich servers set up on the page (approved mockup var/mockup-multi-server.html, frames A to F) ── */
+.cn-lede { margin: 2px 0 0; color: var(--on-bg-2); font-size: 15px; }
+.cn-pill[data-state='env'] { border-color: var(--gold-ink); color: var(--gold-ink); }
+.cn-pill[data-state='env']::before { display: none; }
+.cn-aside code { font: 12.5px/1.4 ui-monospace, Menlo, monospace; font-style: normal; }
+.cn-sent b { font-family: var(--display); font-weight: 400; }
+
+.cn-form { display: grid; gap: 10px; padding-top: 10px; border-top: 1px solid var(--line-soft); }
+.cn-field { display: grid; gap: 4px; }
+.cn-field label { color: var(--ink-2); font: 11px var(--display); letter-spacing: .14em; text-transform: uppercase; }
+.cn-in {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background-color: var(--surface-2);
+  color: var(--ink);
+  font: inherit;
+  font-size: 15px;
+}
+.cn-dots { letter-spacing: .25em; }
+.cn-keyset { flex: 1; color: var(--ink); letter-spacing: 0; }
+.cn-replace {
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background-color: transparent;
+  color: var(--accent-ink);
+  font: 13px var(--display);
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.cn-help { color: var(--ink-2); font-size: 13px; }
+.cn-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.cn-confirm {
+  display: grid;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 2px solid var(--accent-ink);
+  border-radius: var(--radius-sm);
+  background-color: var(--surface-3);
+  color: var(--ink);
+  font-size: 14px;
+}
+.cn-confirm b { color: var(--accent-ink); font-family: var(--display); font-weight: 400; }
+
+.cn-addrow { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+.cn-addrow .btn-add { background-color: var(--surface); color: var(--ink); border: 2px solid var(--gold); }
+.cn-addrow .btn-add:disabled { background-color: var(--disabled-bg); color: var(--disabled-ink); border: 2px dashed var(--disabled-line); }
+.cn-why { color: var(--on-bg-2); font-size: 14px; font-style: italic; }

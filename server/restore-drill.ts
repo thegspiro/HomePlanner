@@ -58,6 +58,7 @@ export const NOT_IN_THE_EXPORT: Record<string, string> = {
   print_jobs: 'transient print queue: each sheet is built from the day\'s data when claimed, and jobs are swept after two days',
   sessions: 'secret — a restore must never resurrect a login',
   agent_tokens: 'secret',
+  connection_secrets: 'encrypted connection keys; a restore asks a parent to enter them again',
   login_attempts: 'transient rate-limit state, minutes old',
   bell_seen:
     'transient read-position state, not family content — same class as login_attempts',
@@ -286,8 +287,8 @@ export const NOT_COMPARED_COLUMNS: Record<string, Record<string, string>> = {
   print_people: { user_id: 'an id; the row is named by its person (username in printer.md)' },
   // The night hours (wall beats Skylight F5): one row for the house, always id 1, which pensieve/front.json does not write.
   pensieve_front: { id: 'always 1: the house has one pair of night hours' },
-  // Wall photo sources: one mode row for the house, always id 1, which pensieve/wall.json does not write.
-  pensieve_wall_mode: { id: 'always 1: the house has one wall setting' },
+  // Immich servers: the id-sequence row, always id 1, which pensieve/servers.json does not write (it writes `last`).
+  pensieve_server_seq: { id: 'always 1: the house has one server-id sequence' },
   decks: {
     id: 'an id; a deck is named by its slug',
     visibility: 'family on every deck in v1 (ISC-29); the deck markdown does not write it',
@@ -434,13 +435,16 @@ const CARRIED_COLUMNS: Record<string, readonly string[]> = {
   print_people: ['enabled', 'fallback_time', 'ha_entity', 'sections'],
   // Dinner, one line a day (wall beats Skylight F10): grocery/dinner.md carries every column, the setter by name.
   grocery_dinners: ['day', 'dish', 'via', 'set_by', 'set_at'],
-  // Faces (wall beats Skylight F1): pensieve/faces.json carries the chosen face id and the listed names.
-  pensieve_faces: ['person_id', 'names'],
+  // Faces (wall beats Skylight F1): pensieve/faces.json carries the chosen face's server and id and the listed names.
+  pensieve_faces: ['person_id', 'names', 'server'],
   // The night hours (wall beats Skylight F5): pensieve/front.json carries both times, the setter by username and when.
   pensieve_front: ['rest_from', 'wake_at', 'set_by', 'set_at'],
-  // Wall photo sources: pensieve/wall.json carries the mode, the setter by username and when, and every pick.
-  pensieve_wall_mode: ['mode', 'set_by', 'set_at'],
+  // Wall photo sources: pensieve/wall.json carries, per server, the mode, the setter by username and when, and every pick.
+  pensieve_wall_mode: ['server', 'mode', 'set_by', 'set_at'],
   pensieve_wall_sources: ['server', 'kind', 'role', 'immich_id', 'immich_name'],
+  // Immich servers: pensieve/servers.json carries every row (never its key, which a restore asks for again), the setter by username, and the last id issued.
+  pensieve_servers: ['id', 'name', 'url', 'position', 'set_by', 'set_at'],
+  pensieve_server_seq: ['last'],
   // Countdowns (wall beats Skylight F4): calendar/countdowns.json carries every column, its people by username.
   calendar_countdowns: ['id', 'kind', 'event_id', 'name', 'day', 'added_by', 'via'],
   calendar_countdown_hidden: ['kind', 'person_id', 'day', 'hidden_by'],
@@ -722,9 +726,9 @@ function facesOf(db: DB, columns: string[]): Map<string, Fields> {
   );
 }
 
-/** The house's wall photo setting: its mode row, the setter by name. */
+/** The wall's photo mode, one row per Immich server named by its id, the setter by name. */
 function wallModeOf(db: DB, columns: string[]): Map<string, Fields> {
-  return keyed(namedPeople(db, db.query<Row, []>(`SELECT 'wall' AS "@row", ${selected('w', columns)} FROM pensieve_wall_mode w`).all(), ['set_by']), () => 'wall');
+  return keyed(namedPeople(db, db.query<Row, []>(`SELECT w.server AS "@row", ${selected('w', columns)} FROM pensieve_wall_mode w`).all(), ['set_by']), (row) => String(row['@row']));
 }
 
 /** The wall's picks, each named by its kind, role and Immich id. */
@@ -733,6 +737,19 @@ function wallSourcesOf(db: DB, columns: string[]): Map<string, Fields> {
     db.query<Row, []>(`SELECT w.server || ':' || w.kind || ':' || w.role || ':' || w.immich_id AS "@row", ${selected('w', columns)} FROM pensieve_wall_sources w`).all(),
     (row) => String(row['@row']),
   );
+}
+
+/** The page-added Immich servers, each named by its id, the setter by name. */
+function serversOf(db: DB, columns: string[]): Map<string, Fields> {
+  return keyed(
+    namedPeople(db, db.query<Row, []>(`SELECT s.id AS "@row", ${selected('s', columns)} FROM pensieve_servers s ORDER BY s.id`).all(), ['set_by']),
+    (row) => String(row['@row']),
+  );
+}
+
+/** The server-id sequence: its one row, the last id issued. */
+function serverSeqOf(db: DB, columns: string[]): Map<string, Fields> {
+  return keyed(db.query<Row, []>(`SELECT 'seq' AS "@row", ${selected('q', columns)} FROM pensieve_server_seq q`).all(), () => 'seq');
 }
 
 /** The house's night hours (wall beats Skylight F5), its one row, the setter by name. */
@@ -874,6 +891,8 @@ export function contentDifferences(a: DB, b: DB, sides: Sides = LIVE_AND_RESTORE
     ...(hasTable(a, 'pensieve_front') && hasTable(b, 'pensieve_front') ? both('pensieve_front', frontOf) : []),
     ...(hasTable(a, 'pensieve_wall_mode') && hasTable(b, 'pensieve_wall_mode') ? both('pensieve_wall_mode', wallModeOf) : []),
     ...(hasTable(a, 'pensieve_wall_sources') && hasTable(b, 'pensieve_wall_sources') ? both('pensieve_wall_sources', wallSourcesOf) : []),
+    ...(hasTable(a, 'pensieve_servers') && hasTable(b, 'pensieve_servers') ? both('pensieve_servers', serversOf) : []),
+    ...(hasTable(a, 'pensieve_server_seq') && hasTable(b, 'pensieve_server_seq') ? both('pensieve_server_seq', serverSeqOf) : []),
     ...both('calendar_countdowns', countdownsOf),
     ...both('calendar_countdown_hidden', countdownHidesOf),
     ...GUIDED_TABLES.flatMap(table => both(table, (db, columns) => guidedOf(db, table, columns))),

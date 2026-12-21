@@ -3,7 +3,9 @@
  *
  * One read of how each outside connection, and the two in-app systems the house leans on, stand right now: live,
  * demo, not set up, a problem, or (the printer) a slip left waiting. Everything here is read from what The Burrow
- * already keeps, or asked of the connection as the tab is read. Nothing is stored and nothing is written.
+ * already keeps, or asked of the connection as the tab is read. Nothing is stored and nothing is written here: the
+ * Immich servers a parent sets up on the tab are written by `server/modules/pensieve/servers.ts`, from the audited
+ * routes in `server/admin.ts`. Immich has one card per server, the `.env` one first.
  *
  * It never returns a key, a token or any other value from `.env`: only each variable's name and whether it is set,
  * and an address cut down to its scheme, host and port, so a secret written into a URL cannot show.
@@ -18,7 +20,15 @@ import { isStandaloneCalendar } from './modules/calendar/write/add.ts';
 import { clockLabel, dayOf } from './modules/calendar/time.ts';
 import { musicSetupMessage } from './modules/map/music.ts';
 import { musicLibraryAnswers } from './modules/music/catalogue.ts';
-import { immichConfig, ImmichError, timelineBuckets, type ImmichConfig } from './modules/pensieve/immich.ts';
+import {
+  immichConfig, ImmichError, listAlbums, listPeople, listTags, serverVersion, timelineBuckets, type ImmichConfig,
+} from './modules/pensieve/immich.ts';
+import {
+  cleanKey, cleanUrl, immichServers, MAX_SERVERS, PRIMARY_SERVER, registeredIds, serverById, serverParam, serverRows, type ImmichServer,
+} from './modules/pensieve/servers.ts';
+import { badRequest, notFound } from './lib/http.ts';
+import { serverPeopleErrors, serverSyncState } from './modules/pensieve/sync.ts';
+import { secretsReady } from './secrets.ts';
 import { family, tasksIn } from './modules/tasks/model.ts';
 import { earnsKoin } from './modules/tasks/koin-pay.ts';
 import { parentAsks } from './modules/tasks/koin-shop.ts';
@@ -40,12 +50,30 @@ export type Connection = {
   problem: string | null;
   /** The `.env` names this connection reads, shown when it is not live. Never a value. */
   vars: ConnectionVar[];
+  /** On an Immich card, which server it is: one card per server. Absent on the one card shown when there is none. */
+  server?: {
+    id: string; name: string; source: 'env' | 'page'; problem: 'unreadable' | 'no_key' | null;
+    /** The `.env` server only: the names that set it, where it is renamed or removed (the client names no Immich setting itself). */
+    settings?: string[];
+    /** On a problem card: Immich is not answering, refused the key, or something else is wrong. */
+    trouble?: 'offline' | 'refused' | 'other';
+  };
+};
+/** Whether a parent can add an Immich server here, and why not. */
+export type ImmichSetup = {
+  /** BURROW_SECRET_KEY is set and valid, so page keys can be sealed. */
+  secretsReady: boolean;
+  /** BURROW_SECRET_KEY is set at all, valid or not (never its value). */
+  secretKeySet: boolean;
+  canAdd: boolean;
+  max: number;
 };
 export type ConnectionsOverview = {
   checked_at: string;
   /** The person signed in, for Print my day; null for an agent key. */
   me: { user_id: string; name: string } | null;
   connections: Connection[];
+  immichSetup: ImmichSetup;
 };
 
 /** The outside calls, injected so tests run with no network. */
@@ -144,37 +172,166 @@ function calendar(db: DB, at: Date): Connection {
   return card('calendar', 'problem', { facts: [...facts, wallFact], problem, vars: vars(...CALENDAR_VARS) });
 }
 
-let immichAnswer: { at: number; problem: string | null } | null = null;
-/** Forget the last Immich answer (tests). */
-export function resetConnectionsCache(): void { immichAnswer = null; }
+/** What each server last answered, by server id and the address it was asked at. */
+type Trouble = 'offline' | 'refused' | 'other';
+type Answer = { problem: string; trouble: Trouble } | null;
+const immichAnswers = new Map<string, { at: number; base: string; answer: Answer }>();
+/** Forget the last Immich answers (tests). */
+export function resetConnectionsCache(): void { immichAnswers.clear(); }
+/** Forget what one server last answered: its key, address or name changed, or it is gone, so the next read asks again. */
+export function forgetImmichAnswer(id: string): void { immichAnswers.delete(id); }
 
-async function immich(db: DB, deps: ConnectionDeps, at: Date, fresh: boolean): Promise<Connection> {
+function troubleOf(error: unknown): Trouble {
+  const status = error instanceof ImmichError ? error.status : null;
+  return status === null ? 'offline' : status === 401 || status === 403 ? 'refused' : 'other';
+}
+
+/** An Immich failure in the house's words. Never the key: an ImmichError names a status and a path only. */
+function immichProblem(error: unknown, envNamed: boolean): string {
+  const status = error instanceof ImmichError ? error.status : null;
+  return status === null ? 'Immich could not be reached. The server may be off, or the address may be wrong.'
+    : status >= 200 && status < 300 ? `That address answered, but not as Immich.${envNamed ? ' Check BURROW_IMMICH_URL.' : ' Check the address.'}`
+    : status === 401 || status === 403 ? `Immich answered ${status}: the API key was refused. It may have been deleted or lost a permission.`
+    : `Immich answered ${status}.`;
+}
+
+async function probe(deps: ConnectionDeps, server: ImmichServer, at: Date, fresh: boolean): Promise<Answer> {
+  const last = immichAnswers.get(server.id);
+  if (!fresh && last && last.base === server.base && at.getTime() - last.at < IMMICH_PROBE_TTL_MS) return last.answer;
+  let answer: Answer = null;
+  try {
+    await deps.probeImmich(server);
+  } catch (error) {
+    answer = { problem: immichProblem(error, server.source === 'env'), trouble: troubleOf(error) };
+  }
+  immichAnswers.set(server.id, { at: at.getTime(), base: server.base, answer });
+  return answer;
+}
+
+const UNREADABLE = 'Key can\'t be read, enter it again.';
+const NO_KEY = 'No key is saved for this server, enter it again.';
+const PAST_CAP = `The Burrow reads up to ${MAX_SERVERS} Immich servers, so this one is not read.`;
+
+/**
+ * One Immich card per server: the `.env` one first, then the page's. With none at all, the one card of before (demo,
+ * not set up, or half set in `.env`). A page server's identity and key problem come from its row, not the sync state:
+ * a server whose key cannot be read is not in the sync at all.
+ */
+async function immichCards(db: DB, deps: ConnectionDeps, at: Date, fresh: boolean): Promise<Connection[]> {
   const names = vars('BURROW_IMMICH_URL', 'BURROW_IMMICH_KEY');
-  const address = addressOf(process.env.BURROW_IMMICH_URL);
-  const facts = [addressFact(address)];
+  const envAddress = addressOf(process.env.BURROW_IMMICH_URL);
+  const rows = serverRows(db);
   const cfg = immichConfig();
+  const out: Promise<Connection>[] = [];
   if (!cfg) {
-    if (isPensieveDemo(db)) return card('immich', 'demo', { address, facts, vars: names });
-    return names.some((v) => v.set)
-      ? card('immich', 'problem', { address, facts, problem: 'Both BURROW_IMMICH_URL and BURROW_IMMICH_KEY are needed.', vars: names })
-      : card('immich', 'off', { address, facts, vars: names });
-  }
-  if (fresh || !immichAnswer || at.getTime() - immichAnswer.at >= IMMICH_PROBE_TTL_MS) {
-    let problem: string | null = null;
-    try {
-      await deps.probeImmich(cfg);
-    } catch (error) {
-      const status = error instanceof ImmichError ? error.status : null;
-      problem = status === null ? 'Immich could not be reached. The server may be off, or the address may be wrong.'
-        : status >= 200 && status < 300 ? 'That address answered, but not as Immich. Check BURROW_IMMICH_URL.'
-        : status === 401 || status === 403 ? `Immich answered ${status}: the API key was refused. It may have been deleted or lost a permission.`
-        : `Immich answered ${status}.`;
+    const facts = [addressFact(envAddress)];
+    if (names.some((v) => v.set)) {
+      out.push(Promise.resolve(card('immich', 'problem', { address: envAddress, facts, problem: 'Both BURROW_IMMICH_URL and BURROW_IMMICH_KEY are needed.', vars: names })));
+    } else if (rows.length === 0) {
+      out.push(Promise.resolve(card('immich', isPensieveDemo(db) ? 'demo' : 'off', { address: envAddress, facts, vars: names })));
     }
-    immichAnswer = { at: at.getTime(), problem };
   }
-  return immichAnswer.problem
-    ? card('immich', 'problem', { address, facts, problem: immichAnswer.problem, vars: names })
-    : card('immich', 'live', { address, facts });
+  const readable = await immichServers(db);
+  const byId = new Map(readable.map((s) => [s.id, s]));
+  const synced = new Map(serverSyncState(db).map((s) => [s.server, s]));
+  const peopleErrors = serverPeopleErrors(db);
+  const lastSync = (id: string) => {
+    const asOf = synced.get(id)?.asOf ?? null;
+    return asOf ? ago(asOf, at) : 'Never';
+  };
+  const reach = async (server: ImmichServer, address: string | null): Promise<Connection> => {
+    const identity = { id: server.id, name: server.name, source: server.source, problem: null,
+      ...(server.source === 'env' ? { settings: ['BURROW_IMMICH_NAME', 'BURROW_IMMICH_URL', 'BURROW_IMMICH_KEY'] } : {}) };
+    const facts = [addressFact(address), { label: 'Last sync', value: lastSync(server.id) }];
+    const answered = await probe(deps, server, at, fresh);
+    const state = synced.get(server.id);
+    const syncError = state?.error ?? peopleErrors.get(server.id) ?? null;
+    const envVars = server.source === 'env' ? names : [];
+    if (answered) {
+      const words = answered.trouble === 'offline' && state?.asOf
+        ? `Immich isn't answering. Showing the last photos it sent, from ${ago(state.asOf, at)}.` : answered.problem;
+      return card('immich', 'problem', { address, facts, problem: words, vars: envVars, server: { ...identity, trouble: answered.trouble } });
+    }
+    if (syncError) {
+      return card('immich', 'problem', { address, facts, problem: `The last sync did not finish: ${syncError}`, vars: envVars, server: { ...identity, trouble: 'other' } });
+    }
+    return card('immich', 'live', { address, facts, server: identity });
+  };
+  const env = byId.get(PRIMARY_SERVER);
+  if (env) out.push(reach(env, envAddress));
+  // The page's rows past the cap are not read, as immichServers cuts them.
+  const room = MAX_SERVERS - (cfg ? 1 : 0);
+  rows.forEach((r, i) => {
+    // A page server's address is kept already checked (no user, password, query or fragment), path and all: the
+    // edit form starts from it.
+    const address = r.url;
+    const server = byId.get(r.id);
+    const base = { id: r.id, name: r.name, source: 'page' as const };
+    if (i >= room) {
+      out.push(Promise.resolve(card('immich', 'problem', { address, facts: [addressFact(address)], problem: PAST_CAP, server: { ...base, problem: null } })));
+      return;
+    }
+    if (!server) {
+      // Left out for its key: no row, or one that will not open (a key check that matches over a damaged ciphertext too).
+      const problem = r.problem === 'no_key' ? 'no_key' : 'unreadable';
+      const facts = [addressFact(address), { label: 'Last sync', value: problem === 'no_key' ? 'Not until a key is entered' : 'Not since the key changed' }];
+      out.push(Promise.resolve(card('immich', 'problem', { address, facts, problem: problem === 'no_key' ? NO_KEY : UNREADABLE, server: { ...base, problem } })));
+      return;
+    }
+    out.push(reach(server, address));
+  });
+  return Promise.all(out);
+}
+
+export type ImmichTest =
+  | { ok: true; version: string; albums: number; tags: number | null; people: number }
+  | { ok: false; problem: string };
+
+/**
+ * Test asks one server for its version, albums, tags and people with the address entered, before anything is saved.
+ * With no key it uses the stored key of `server`, and then only at that server's own host: a stored key is never
+ * sent to a host a parent has just typed. Writes nothing.
+ */
+export async function testImmich(db: DB, input: { url: unknown; key?: unknown; server?: unknown }): Promise<ImmichTest> {
+  const url = cleanUrl(input.url);
+  let key: string;
+  if (input.key !== undefined) {
+    key = cleanKey(input.key);
+  } else {
+    const id = serverParam(input.server);
+    if (!id) throw badRequest('enter the Immich API key');
+    const stored = id === PRIMARY_SERVER ? (process.env.BURROW_IMMICH_URL ?? '').trim() : serverRows(db).find((r) => r.id === id)?.url;
+    if (!stored || (id === PRIMARY_SERVER && !immichConfig())) throw notFound('no such server');
+    // Scheme, host and port: a stored key is not sent to another host, nor to its own host over plain http.
+    if (new URL(url).origin !== new URL(stored).origin) throw badRequest('Enter the key again to test a new address.');
+    const server = await serverById(db, id);
+    if (!server) {
+      const row = serverRows(db).find((r) => r.id === id);
+      // Inside the cap with no key problem on its row is a key that will not open (a damaged ciphertext).
+      const problem = row?.problem === 'no_key' ? NO_KEY : !row || row.problem === 'unreadable' || registeredIds(db).includes(id) ? UNREADABLE : PAST_CAP;
+      return { ok: false, problem };
+    }
+    // Again against the address read with the key: the server may have moved while its key was opened.
+    if (new URL(url).origin !== new URL(server.base).origin) throw badRequest('Enter the key again to test a new address.');
+    key = server.key;
+  }
+  const cfg: ImmichConfig = { base: url.endsWith('/api') ? url : `${url}/api`, key };
+  const signal = AbortSignal.timeout(PROBE_TIMEOUT_MS);
+  try {
+    const [version, albums, tags, people] = await Promise.all([
+      serverVersion(cfg, signal), listAlbums(cfg, signal), listTags(cfg, signal), listPeople(cfg, signal),
+    ]);
+    return { ok: true, version: `${version.major}.${version.minor}.${version.patch}`, albums: albums.length, tags: tags ? tags.length : null, people: people.length };
+  } catch (error) {
+    return { ok: false, problem: immichProblem(error, false) };
+  }
+}
+
+/** The Add an Immich server line: whether keys can be sealed here and whether there is room for another. */
+export function immichSetup(db: DB): ImmichSetup {
+  const ready = secretsReady();
+  const count = (immichConfig() ? 1 : 0) + serverRows(db).length;
+  return { secretsReady: ready, secretKeySet: env('BURROW_SECRET_KEY') !== '', canAdd: ready && count < MAX_SERVERS, max: MAX_SERVERS };
 }
 
 async function homeAssistant(deps: ConnectionDeps, at: Date): Promise<{ card: Connection; client: { getSync(): HASync } | undefined }> {
@@ -304,10 +461,11 @@ export async function connectionsOverview(
     const [tunes, slips] = await Promise.all([music(deps, house.client, house.card.state), printer(db, deps, at, house.card.state === 'live')]);
     return { house, tunes, slips };
   });
-  const [photos, { house, tunes, slips }] = await Promise.all([immich(db, deps, at, fresh), houseSide]);
+  const [photos, { house, tunes, slips }] = await Promise.all([immichCards(db, deps, at, fresh), houseSide]);
   return {
     checked_at: at.toISOString(),
     me: actor.kind === 'user' ? { user_id: actor.user.id, name: actor.user.name } : null,
-    connections: [calendar(db, at), photos, house.card, tunes, slips, tasks(db, at)],
+    connections: [calendar(db, at), ...photos, house.card, tunes, slips, tasks(db, at)],
+    immichSetup: immichSetup(db),
   };
 }

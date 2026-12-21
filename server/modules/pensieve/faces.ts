@@ -30,10 +30,10 @@ import type { Ctx, ExportFile, PanelApiCtx, RestorePeople, Route, ViewCtx } from
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { faceResponse } from './bytes.ts';
-import { immichConfig } from './immich.ts';
-import { uuid } from './items.ts';
+import { facePath, uuid } from './items.ts';
 import { familyPerson, requireParent } from './mapping.ts';
-import { storedPeople } from './sync.ts';
+import { storedPeoples } from './sync.ts';
+import { PRIMARY_SERVER, serverParam } from './servers.ts';
 import { knownPerson, peopleList } from './view.ts';
 
 export const READY: boolean = true;
@@ -105,12 +105,17 @@ export function cleanNames(raw: unknown): string[] {
 
 // ── the stored rows ──────────────────────────────────────────────────────────
 
-type FaceRow = { user_id: string; person_id: string | null; names: string };
+type FaceRow = { user_id: string; server: string; person_id: string | null; names: string };
 type Member = { id: string; name: string; username: string | null };
+/** A chosen face: the person on one server (the parent picks which), or none. */
+type Chosen = { server: string; personId: string } | null;
 
-function faceRows(db: DB): Map<string, { personId: string | null; names: string[] }> {
-  const rows = db.query<FaceRow, []>('SELECT user_id, person_id, names FROM pensieve_faces ORDER BY user_id').all();
-  return new Map(rows.map((row) => [row.user_id, { personId: row.person_id, names: JSON.parse(row.names) as string[] }]));
+function faceRows(db: DB): Map<string, { face: Chosen; names: string[] }> {
+  const rows = db.query<FaceRow, []>('SELECT user_id, server, person_id, names FROM pensieve_faces ORDER BY user_id').all();
+  return new Map(rows.map((row) => [row.user_id, {
+    face: row.person_id ? { server: row.server, personId: row.person_id } : null,
+    names: JSON.parse(row.names) as string[],
+  }]));
 }
 
 /** Everyone in the family, in family order: enabled, never a guest. */
@@ -148,25 +153,29 @@ function takenBy(db: DB, name: string, except: string): Member | null {
   return members(db).find((member) => member.id !== except && namesOf(member, rows.get(member.id)?.names).some((n) => fold(n) === wanted)) ?? null;
 }
 
-function write(db: DB, userId: string, personId: string | null, names: readonly string[]): void {
-  if (personId === null && names.length === 0) {
+function write(db: DB, userId: string, face: Chosen, names: readonly string[]): void {
+  if (face === null && names.length === 0) {
     db.query('DELETE FROM pensieve_faces WHERE user_id = ?').run(userId);
     return;
   }
+  // A row with no face is `primary`'s: the server names only where a chosen face lives.
   db.query(
-    `INSERT INTO pensieve_faces (user_id, person_id, names) VALUES (?, ?, ?)
-     ON CONFLICT(user_id) DO UPDATE SET person_id = excluded.person_id, names = excluded.names`,
-  ).run(userId, personId, JSON.stringify(names));
+    `INSERT INTO pensieve_faces (user_id, server, person_id, names) VALUES (?, ?, ?, ?)
+     ON CONFLICT(user_id) DO UPDATE SET server = excluded.server, person_id = excluded.person_id, names = excluded.names`,
+  ).run(userId, face?.server ?? PRIMARY_SERVER, face?.personId ?? null, JSON.stringify(names));
 }
 
-/** A chosen face the library still knows; a face it has since hidden or forgotten is no face at all. */
-function knownFace(db: DB, personId: string | null): string | null {
-  return personId && knownPerson(db, personId, null) ? personId : null;
+/** A chosen face its server still knows; a face it has since hidden or forgotten, or a server gone, is no face at all. */
+function knownFace(db: DB, face: Chosen | undefined): Chosen {
+  return face && knownPerson(db, face.server, face.personId, null) ? face : null;
 }
 
-/** The wall's own address for a person's face. `v` names the chosen face, so a new pick is never an old cached picture. */
-export function wallFaceSrc(userId: string, personId: string): string {
-  return `/api/panel/m/pensieve/face/${encodeURIComponent(userId)}?v=${personId.slice(0, 8)}`;
+/**
+ * The wall's own address for a person's face, naming the server the face is
+ * on. `v` names the chosen face, so a new pick is never an old cached picture.
+ */
+export function wallFaceSrc(server: string, userId: string, personId: string): string {
+  return `/api/panel/m/pensieve/face/${server}/${encodeURIComponent(userId)}?v=${personId.slice(0, 8)}`;
 }
 
 // ── the wall ─────────────────────────────────────────────────────────────────
@@ -177,30 +186,33 @@ export function panelPeople(ctx: ViewCtx): WallPersonView[] | undefined {
   const demo = isPensieveDemo(ctx.db);
   return members(ctx.db).map((member) => {
     const row = rows.get(member.id);
-    const face = knownFace(ctx.db, row?.personId ?? null);
+    const face = knownFace(ctx.db, row?.face);
     return {
       id: member.id,
       name: nameFor(ctx.db, member.id, member.name, null),
       names: namesOf(member, row?.names),
-      face: face ? wallFaceSrc(member.id, face) : demo ? wallFaceSrc(member.id, '00000000') : null,
+      face: face ? wallFaceSrc(face.server, member.id, face.personId) : demo ? wallFaceSrc(PRIMARY_SERVER, member.id, '00000000') : null,
     };
   });
 }
 
-const WALL_FACE = /^\/face\/([A-Za-z0-9_-]{1,64})$/;
+/** `/face/<server>/<user>`, or the older `/face/<user>`, which means `primary`. */
+const WALL_FACE = /^\/face\/(?:([^/]+)\/)?([A-Za-z0-9_-]{1,64})$/;
 
 export function facesPanelApi({ db, req, ip, method, subPath }: PanelApiCtx): PanelAnswer {
   const match = WALL_FACE.exec(subPath);
   if (method !== 'GET' || !match) return null;
-  if (isPensieveDemo(db)) {
-    const p = demoFacePath(match[1]!);
+  const server = match[1] === undefined ? PRIMARY_SERVER : serverParam(match[1]);
+  if (isPensieveDemo(db) && server === PRIMARY_SERVER) {
+    const p = demoFacePath(match[2]!);
     if (p) return demoImageResponse(p);
   }
   if (!inNets(ip, process.env.BURROW_WALL_NETS)) return null;
-  const member = familyPerson(db, match[1]);
-  const face = member ? knownFace(db, faceRows(db).get(member.id)?.personId ?? null) : null;
-  if (!face) throw notFound('no such face');
-  return faceResponse(db, face, req.signal);
+  // The address names the server the face was chosen on; any other server's address has none.
+  const member = server ? familyPerson(db, match[2]) : null;
+  const face = member ? knownFace(db, faceRows(db).get(member.id)?.face) : null;
+  if (!face || face.server !== server) throw notFound('no such face');
+  return faceResponse(db, face.server, face.personId, req.signal);
 }
 
 // ── the parents' page ───────────────────────────────────────────────────────
@@ -218,31 +230,34 @@ export type FacesPage = {
     first_name_only: boolean;
     /** The chosen face's library id, or null for the letter. */
     photo: string | null;
+    /** The server the chosen face is on, or null for the letter. */
+    server: string | null;
     /** The chosen face for a signed-in phone, or null. */
     face: string | null;
   }[];
-  /** The faces the photo library knows, by the name the family uses. */
-  library: { id: string; name: string; face: string }[];
+  /** The faces every server's photo library knows, by the name the family uses, each with its server. */
+  library: { id: string; server: string; serverName: string; name: string; face: string }[];
 };
 
 function facesPage(db: DB, viewerId: string): FacesPage {
   const rows = faceRows(db);
   const library = peopleList(db, viewerId);
   return {
-    library_connected: Boolean(immichConfig() && storedPeople(db)),
+    library_connected: storedPeoples(db).length > 0,
     people: members(db).map((member) => {
       const row = rows.get(member.id);
-      const photo = knownFace(db, row?.personId ?? null);
+      const face = knownFace(db, row?.face);
       return {
         id: member.id,
         name: nameFor(db, member.id, member.name, viewerId),
         names: namesOf(member, row?.names),
         first_name_only: firstNameOnly(member, row?.names),
-        photo,
-        face: photo ? `/api/m/pensieve/person/${photo}/face` : null,
+        photo: face?.personId ?? null,
+        server: face?.server ?? null,
+        face: face ? facePath('/api/m/pensieve', face.server, face.personId) : null,
       };
     }),
-    library: library.map((person) => ({ id: person.id, name: person.name, face: person.face })),
+    library: library.map((person) => ({ id: person.id, server: person.server, serverName: person.serverName, name: person.name, face: person.face })),
   };
 }
 
@@ -252,9 +267,9 @@ function target(ctx: Ctx): { id: string; name: string } {
   return member;
 }
 
-function bodyOf(raw: unknown, key: string, message: string): unknown {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw) || !exactKeys(raw as Record<string, unknown>, [key])) throw badRequest(message);
-  return (raw as Record<string, unknown>)[key];
+function bodyOf(raw: unknown, keys: string[], message: string): Record<string, unknown> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw) || !exactKeys(raw as Record<string, unknown>, keys)) throw badRequest(message);
+  return raw as Record<string, unknown>;
 }
 
 /** A parent's face pick and clear, and the names each person goes by, on a phone (ISC-11, ISC-12). */
@@ -263,19 +278,25 @@ export const ROUTES: Route[] = [
     const viewer = requireParent(ctx);
     return facesPage(ctx.db, viewer);
   } },
-  // Choose a face the photo library knows, or null to go back to the letter.
+  // Choose a face a server's photo library knows (`{ server, personId }`; `{ personId }` alone means `primary`), or
+  // null to go back to the letter.
   { method: 'PUT', path: '/faces/:id/photo', scope: 'pensieve:write', admin: true, handler: async ctx => {
     const viewer = requireParent(ctx);
     const member = target(ctx);
-    const wanted = bodyOf(await ctx.body<unknown>(), 'personId', 'Send { personId }: a face the photo library knows, or null for the letter.');
-    let personId: string | null = null;
-    if (wanted !== null) {
-      personId = uuid(wanted);
-      if (!personId || !knownPerson(ctx.db, personId, null)) throw badRequest('Choose a face the photo library knows.');
+    const message = 'Send { server, personId }: a face a photo library knows, or null for the letter.';
+    const raw = await ctx.body<unknown>();
+    const withServer = !!raw && typeof raw === 'object' && !Array.isArray(raw) && 'server' in raw;
+    const wanted = bodyOf(raw, withServer ? ['server', 'personId'] : ['personId'], message);
+    let face: Chosen = null;
+    if (wanted.personId !== null) {
+      const server = withServer ? serverParam(wanted.server) : PRIMARY_SERVER;
+      const personId = uuid(wanted.personId);
+      if (!server || !personId || !knownPerson(ctx.db, server, personId, null)) throw badRequest('Choose a face the photo library knows.');
+      face = { server, personId };
     }
     ctx.db.transaction(() => {
-      write(ctx.db, member.id, personId, faceRows(ctx.db).get(member.id)?.names ?? []);
-      audit(ctx.db, ctx.actor, personId ? 'pensieve.face.chosen' : 'pensieve.face.cleared', member.id, {});
+      write(ctx.db, member.id, face, faceRows(ctx.db).get(member.id)?.names ?? []);
+      audit(ctx.db, ctx.actor, face ? 'pensieve.face.chosen' : 'pensieve.face.cleared', member.id, face ? { server: face.server } : {});
     }).immediate();
     return facesPage(ctx.db, viewer);
   } },
@@ -283,14 +304,14 @@ export const ROUTES: Route[] = [
   { method: 'PUT', path: '/faces/:id/names', scope: 'pensieve:write', admin: true, handler: async ctx => {
     const viewer = requireParent(ctx);
     const member = target(ctx);
-    const names = cleanNames(bodyOf(await ctx.body<unknown>(), 'names', 'Send { names }: a list of the names this person goes by.'));
+    const names = cleanNames(bodyOf(await ctx.body<unknown>(), ['names'], 'Send { names }: a list of the names this person goes by.').names);
     ctx.db.transaction(() => {
       const effective = namesOf({ ...member, username: null }, names);
       for (const name of effective) {
         const other = takenBy(ctx.db, name, member.id);
         if (other) throw new HttpError(409, `${nameFor(ctx.db, other.id, other.name, viewer)} already goes by "${name}", so a title saying it would not know whose it is.`, 'name_taken');
       }
-      write(ctx.db, member.id, faceRows(ctx.db).get(member.id)?.personId ?? null, firstNameOnly(member, names) ? [] : names);
+      write(ctx.db, member.id, faceRows(ctx.db).get(member.id)?.face ?? null, firstNameOnly(member, names) ? [] : names);
       audit(ctx.db, ctx.actor, 'pensieve.face.names', member.id, { count: names.length });
     }).immediate();
     return facesPage(ctx.db, viewer);
@@ -299,22 +320,25 @@ export const ROUTES: Route[] = [
 
 // ── the export ───────────────────────────────────────────────────────────────
 
-type FaceExportRow = { person: string; photo: string | null; names: string[] };
+type FaceExportRow = { person: string; server: string; photo: string | null; names: string[] };
 
 /**
  * `pensieve/faces.json`: one row per person a parent set something for, named
- * by username, with the chosen face's library id and the listed names. No
- * file when no one has a row, so an older house exports exactly as before.
+ * by username, with the server and library id of the chosen face and the
+ * listed names. No file when no one has a row, so an older house exports
+ * exactly as before. A row without `server` (an export from before servers)
+ * restores as `primary`'s.
  */
 export function exportFaces(db: DB, text?: TextNormalization): ExportFile[] {
   const rows = db.query<FaceRow & { who: string }, []>(
     // guests: export/restore/migration: a row names its person by username
-    `SELECT f.user_id, f.person_id, f.names, COALESCE(u.username, u.name) AS who
+    `SELECT f.user_id, f.server, f.person_id, f.names, COALESCE(u.username, u.name) AS who
        FROM pensieve_faces f JOIN users u ON u.id = f.user_id ORDER BY who, f.user_id`,
   ).all();
   if (!rows.length) return [];
   const out: FaceExportRow[] = rows.map((row) => ({
     person: row.who,
+    server: row.server,
     photo: row.person_id,
     names: (JSON.parse(row.names) as string[]).map((name, index) => (text ? text.line(name, `${FILE}:${row.who}:${index}`) : name)),
   }));
@@ -328,7 +352,10 @@ export function restoreFaces(db: DB, files: readonly ExportFile[], people: Resto
   const seen = new Set<string>();
   const rows = jsonRows(content, FILE).map((row, index) => {
     const where = `${FILE} row ${index}`;
-    if (!exactKeys(row, ['person', 'photo', 'names'])) throw new Error(`${where} is malformed`);
+    const old = !('server' in row);
+    if (!exactKeys(row, old ? ['person', 'photo', 'names'] : ['person', 'server', 'photo', 'names'])) throw new Error(`${where} is malformed`);
+    const server = old ? PRIMARY_SERVER : serverParam(row.server);
+    if (!server) throw new Error(`${where} names no Immich server`);
     const userId = people.byUsername(row.person) ?? people.byName(row.person) ?? undefined;
     // A member a parent later made a guest keeps her row (the live table does), so it restores whatever her role is now.
     if (!userId) throw new Error(`${where} names no one in the family`);
@@ -344,9 +371,9 @@ export function restoreFaces(db: DB, files: readonly ExportFile[], people: Resto
     }
     if (JSON.stringify(names) !== JSON.stringify(row.names)) throw new Error(`${where} has a name a parent could not have listed`);
     if (photo === null && names.length === 0) throw new Error(`${where} says nothing`);
-    return { userId, photo, names };
+    return { userId, server, photo, names };
   });
   for (const row of rows) {
-    db.query('INSERT INTO pensieve_faces (user_id, person_id, names) VALUES (?, ?, ?)').run(row.userId, row.photo, JSON.stringify(row.names));
+    db.query('INSERT INTO pensieve_faces (user_id, server, person_id, names) VALUES (?, ?, ?, ?)').run(row.userId, row.server, row.photo, JSON.stringify(row.names));
   }
 }

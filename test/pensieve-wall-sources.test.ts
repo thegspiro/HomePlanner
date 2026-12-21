@@ -9,7 +9,7 @@ import { openDb, type DB } from '../server/db.ts';
 import { peopleInDb } from '../server/lib/restore.ts';
 import { allMigrations, MODULES } from '../server/modules/index.ts';
 import {
-  checkPicks, exportWall, FILES, restoreWall, saveWallSettings, wallFingerprint, wallSettings, wallSettingsSet,
+  checkPicks, exportWall, FILES, PRIMARY_SERVER, restoreWall, allWallSettings, saveWallSettings, wallFingerprint, wallSettings, wallSettingsSet,
   type WallPick, type WallSettings,
 } from '../server/modules/pensieve/wall-sources.ts';
 import { ImmichError, listAlbums, listTags, MIN_FILTER_VERSION, serverVersion, versionAtLeast } from '../server/modules/pensieve/immich.ts';
@@ -19,6 +19,7 @@ import { seedUsers, userId } from '../server/seed.ts';
 
 import { fakeImmich, library, localToday, PEOPLE, uid, ZONE, type FakeAlbum, type FakeTag } from './fixtures/pensieve-immich.ts';
 import { bothSlidesView, forgetWallDays } from '../server/modules/pensieve/view.ts';
+import { addServer, removeServer } from '../server/modules/pensieve/servers.ts';
 import { dayWindow, nudgePensieve, startPensieve, stopPensieve, storedToday, syncPensieve } from '../server/modules/pensieve/sync.ts';
 
 const cleanups: (() => void)[] = [];
@@ -35,7 +36,7 @@ const A = '11111111-1111-4111-8111-111111111111';
 const B = '22222222-2222-4222-8222-222222222222';
 const C = '33333333-3333-4333-8333-333333333333';
 const pick = (id: string, over: Partial<WallPick> = {}): WallPick => ({ server: 'primary', kind: 'album', role: 'include', id, name: `Name ${id.slice(0, 2)}`, ...over });
-const save = (db: DB, s: WallSettings) => db.transaction(() => saveWallSettings(db, s, userId('alex'), '2026-12-09T10:00:00.000Z')).immediate();
+const save = (db: DB, s: WallSettings, server = 'primary') => db.transaction(() => saveWallSettings(db, server, s, userId('alex'), '2026-12-09T10:00:00.000Z')).immediate();
 const counts = (db: DB) => [
   db.query<{ n: number }, []>('SELECT COUNT(*) AS n FROM pensieve_wall_mode').get()!.n,
   db.query<{ n: number }, []>('SELECT COUNT(*) AS n FROM pensieve_wall_sources').get()!.n,
@@ -44,8 +45,8 @@ const counts = (db: DB) => [
 describe('wall photo sources: the durable setting', () => {
   test('defaults: no row reads as whole library with no picks', () => {
     const db = fresh();
-    expect(wallSettings(db)).toEqual({ mode: 'all', picks: [] });
-    expect(wallSettingsSet(db)).toBe(false);
+    expect(wallSettings(db, 'primary')).toEqual({ mode: 'all', picks: [] });
+    expect(wallSettingsSet(db, 'primary')).toBe(false);
   });
 
   test('fingerprint: whole library ignores include picks; excludes and matching count; order does not matter', () => {
@@ -71,10 +72,10 @@ describe('wall photo sources: the durable setting', () => {
   test('save replaces the whole set and the mode in one call', () => {
     const db = fresh();
     save(db, { mode: 'matching', picks: [pick(A), pick(B, { role: 'exclude' })] });
-    expect(wallSettingsSet(db)).toBe(true);
+    expect(wallSettingsSet(db, 'primary')).toBe(true);
     const second: WallSettings = { mode: 'all', picks: [pick(C, { kind: 'tag', role: 'exclude' })] };
     save(db, second);
-    expect(wallSettings(db)).toEqual(second);
+    expect(wallSettings(db, 'primary')).toEqual(second);
   });
 
   test('export/restore round-trips pensieve/wall.json; the setter is written by username', () => {
@@ -86,17 +87,87 @@ describe('wall photo sources: the durable setting', () => {
     expect(files.map((f) => f.path)).toEqual(['pensieve/wall.json']);
     expect(FILES).toEqual(['pensieve/wall.json']);
     const rows = JSON.parse(files[0]!.content as string);
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ mode: 'matching', set_by: 'alex', set_at: '2026-12-09T10:00:00.000Z' });
-    expect(Object.keys(rows[0]).sort()).toEqual(['mode', 'picks', 'set_at', 'set_by']);
-    expect(rows[0].picks).toContainEqual({ server: 'primary', kind: 'album', role: 'include', id: A, name: `Name ${A.slice(0, 2)}` });
+    expect(Object.keys(rows)).toEqual(['servers']);
+    expect(Object.keys(rows.servers)).toEqual(['primary']);
+    const row = rows.servers.primary;
+    expect(row).toMatchObject({ mode: 'matching', set_by: 'alex', set_at: '2026-12-09T10:00:00.000Z' });
+    expect(Object.keys(row).sort()).toEqual(['mode', 'picks', 'set_at', 'set_by']);
+    expect(row.picks).toContainEqual({ server: 'primary', kind: 'album', role: 'include', id: A, name: `Name ${A.slice(0, 2)}` });
 
     const other = fresh();
     restoreWall(other, files, peopleInDb(other));
     const byKey = (a: WallPick, b: WallPick) => `${a.kind}${a.role}${a.id}`.localeCompare(`${b.kind}${b.role}${b.id}`);
-    expect({ ...wallSettings(other), picks: [...wallSettings(other).picks].sort(byKey) }).toEqual({ ...s, picks: [...s.picks].sort(byKey) });
-    expect(wallSettings(other)).toEqual(wallSettings(db));
+    expect({ ...wallSettings(other, 'primary'), picks: [...wallSettings(other, 'primary').picks].sort(byKey) }).toEqual({ ...s, picks: [...s.picks].sort(byKey) });
+    expect(wallSettings(other, 'primary')).toEqual(wallSettings(db, 'primary'));
     expect(exportWall(other)).toEqual(files);
+  });
+
+  test('the old single row migrates to primary', () => {
+    const path = join(mkdtempSync(join(tmpdir(), 'burrow-wall-')), 'old.sqlite');
+    cleanups.push(() => rmSync(path, { force: true }));
+    // A house from before: migrations up to 005, one `id = 1` mode row.
+    const old = openDb(path, allMigrations().filter((m) => !m.name.includes('007_wall_mode')));
+    seedUsers(old);
+    expect(old.query("SELECT name FROM pragma_table_info('pensieve_wall_mode') WHERE name = 'id'").all()).toHaveLength(1);
+    old.query("INSERT INTO pensieve_wall_mode (id, mode, set_by, set_at) VALUES (1, 'matching', ?, '2026-12-01T08:00:00.000Z')").run(userId('alex'));
+    old.query("INSERT INTO pensieve_wall_sources (server, kind, role, immich_id, immich_name) VALUES ('primary', 'album', 'include', ?, 'Wall')").run(A);
+    old.close();
+    const db = openDb(path, allMigrations());
+    cleanups.push(() => db.close());
+    expect(db.query('SELECT server, mode, set_by, set_at FROM pensieve_wall_mode').all()).toEqual([
+      { server: 'primary', mode: 'matching', set_by: userId('alex'), set_at: '2026-12-01T08:00:00.000Z' },
+    ]);
+    expect(wallSettings(db, 'primary')).toEqual({ mode: 'matching', picks: [pick(A, { name: 'Wall' })] });
+    expect(wallSettingsSet(db, 'primary')).toBe(true);
+    // Reopening, and running the rebuild again, leaves the one row where it is.
+    const again = allMigrations().find((m) => m.name.includes('007_wall_mode'))!;
+    again.run!(db);
+    expect(db.query('SELECT server FROM pensieve_wall_mode').all()).toEqual([{ server: 'primary' }]);
+  });
+
+  test('a house with no old row gets an empty per-server table', () => {
+    const db = fresh();
+    expect(counts(db)).toEqual([0, 0]);
+    expect(db.query("SELECT name FROM pragma_table_info('pensieve_wall_mode') ORDER BY cid").all()).toEqual([{ name: 'server' }, { name: 'mode' }, { name: 'set_by' }, { name: 'set_at' }]);
+  });
+
+  test("saving s2's settings leaves primary's mode, picks and fingerprint untouched", () => {
+    const db = fresh();
+    save(db, { mode: 'matching', picks: [pick(A), pick(B, { role: 'exclude' })] });
+    const before = [wallSettings(db, 'primary'), wallFingerprint(wallSettings(db, 'primary')), db.query("SELECT * FROM pensieve_wall_mode WHERE server = 'primary'").get()];
+    const s2: WallSettings = { mode: 'all', picks: [pick(C, { server: 's2', role: 'exclude' })] };
+    save(db, s2, 's2');
+    expect(wallSettings(db, 's2')).toEqual(s2);
+    expect(wallSettingsSet(db, 's2')).toBe(true);
+    expect([wallSettings(db, 'primary'), wallFingerprint(wallSettings(db, 'primary')), db.query("SELECT * FROM pensieve_wall_mode WHERE server = 'primary'").get()]).toEqual(before);
+    expect(wallSettings(db, 's3')).toEqual({ mode: 'all', picks: [] });
+    expect(wallSettingsSet(db, 's3')).toBe(false);
+    expect([...allWallSettings(db).keys()]).toEqual(['primary', 's2']);
+    expect(allWallSettings(db).get('s2')).toEqual(s2);
+    save(db, { mode: 'matching', picks: [] }, 's2');
+    expect(wallSettings(db, 'primary')).toEqual(before[0] as WallSettings);
+    expect(() => save(db, { mode: 'all', picks: [pick(A)] }, 's2')).toThrow(/cannot be saved under s2/);
+  });
+
+  test('export/restore keeps each server apart; an old-shape wall.json restores as primary\'s', () => {
+    const db = fresh();
+    save(db, { mode: 'matching', picks: [pick(A)] });
+    save(db, { mode: 'all', picks: [pick(B, { server: 's2', role: 'exclude' })] }, 's2');
+    const files = exportWall(db);
+    expect(Object.keys(JSON.parse(files[0]!.content as string).servers)).toEqual(['primary', 's2']);
+    const other = fresh();
+    restoreWall(other, files, peopleInDb(other));
+    expect(allWallSettings(other)).toEqual(allWallSettings(db));
+    expect(exportWall(other)).toEqual(files);
+
+    const old = { mode: 'matching', set_by: 'alex', set_at: '2026-12-09T10:00:00.000Z', picks: [pick(A)] };
+    const legacy = fresh();
+    restoreWall(legacy, [{ path: 'pensieve/wall.json', content: JSON.stringify([old]) }], peopleInDb(legacy));
+    expect([...allWallSettings(legacy).keys()]).toEqual(['primary']);
+    expect(wallSettings(legacy, 'primary')).toEqual({ mode: 'matching', picks: [pick(A)] });
+    const mismatched = fresh();
+    const bad = { servers: { s2: { ...old, picks: [pick(A)] } } };
+    expect(() => restoreWall(mismatched, [{ path: 'pensieve/wall.json', content: JSON.stringify(bad) }], peopleInDb(mismatched))).toThrow(/server s2/);
   });
 
   test('restore refuses a malformed wall.json by name', () => {
@@ -110,7 +181,7 @@ describe('wall photo sources: the durable setting', () => {
       { ...good, set_by: null },
     ]) {
       const db = fresh();
-      expect(() => restoreWall(db, [{ path: 'pensieve/wall.json', content: JSON.stringify([bad]) }], peopleInDb(db))).toThrow(/pensieve\/wall\.json/);
+      expect(() => restoreWall(db, [{ path: 'pensieve/wall.json', content: JSON.stringify({ servers: { primary: bad } }) }], peopleInDb(db))).toThrow(/pensieve\/wall\.json/);
       expect(counts(db)).toEqual([0, 0]);
     }
   });
@@ -311,7 +382,7 @@ function wallHouse(fail?: Parameters<typeof fakeImmich>[0]['fail']) {
   return { today, lib, fake, db, wall, notWall, family, holidays, ids: { inAlbum, tagged, maya, screenshot, plain }, mayaPick };
 }
 
-const year = (db: DB, y: number) => storedToday(db)!.payload.years.find(v => v.year === y)!;
+const year = (db: DB, y: number) => storedToday(db, PRIMARY_SERVER)!.payload.years.find(v => v.year === y)!;
 const searchesWith = (fake: { seen: { path: string; body: unknown }[] }, field: string) =>
   fake.seen.filter(s => s.path === '/api/search/metadata' && (s.body as Record<string, unknown>)[field] !== undefined);
 
@@ -319,7 +390,7 @@ describe('wall photo sources: the sync', () => {
   test('whole library, no picks: the payload is byte-for-byte what it was', async () => {
     const h = wallHouse();
     expect((await syncPensieve(h.db)).result).toBe('synced');
-    const payload = storedToday(h.db)!.payload;
+    const payload = storedToday(h.db, PRIMARY_SERVER)!.payload;
     expect(Object.keys(payload)).not.toContain('wallFingerprint');
     for (const y of payload.years) for (const k of ['wall', 'wallLive', 'wallIds']) expect(Object.keys(y), `${y.year} ${k}`).not.toContain(k);
     expect(payload).not.toHaveProperty('wallFingerprint');
@@ -332,14 +403,14 @@ describe('wall photo sources: the sync', () => {
     const h = wallHouse();
     const before = await syncPensieve(h.db);
     expect(before.result).toBe('synced');
-    const plain = storedToday(h.db)!.payload;
+    const plain = storedToday(h.db, PRIMARY_SERVER)!.payload;
     const settings: WallSettings = {
       mode: 'matching',
       picks: [pick(h.wall.id, { name: 'Wall' }), pick(h.family.id, { kind: 'tag', name: 'Family' }), h.mayaPick],
     };
     save(h.db, settings);
     expect((await syncPensieve(h.db)).result).toBe('synced');
-    const payload = storedToday(h.db)!.payload;
+    const payload = storedToday(h.db, PRIMARY_SERVER)!.payload;
     expect(payload.wallFingerprint).toBe(wallFingerprint(settings));
     const y24 = year(h.db, 2024);
     const want = [h.ids.inAlbum.id, h.ids.tagged.id, h.ids.maya.id].sort();
@@ -372,7 +443,7 @@ describe('wall photo sources: the sync', () => {
     await syncPensieve(h.db);
     const asks = h.fake.seen.filter(s => s.path === '/api/search/metadata').map(s => s.body as Record<string, unknown>)
       .filter(b => b.albumIds || b.tagIds);
-    const years = storedToday(h.db)!.payload.years.map(v => v.year);
+    const years = storedToday(h.db, PRIMARY_SERVER)!.payload.years.map(v => v.year);
     // include album, exclude album, and the tag Family plus its descendant Holidays.
     expect(years.length).toBeGreaterThan(0);
     expect(asks.length).toBe(years.length * 4);
@@ -397,12 +468,12 @@ describe('wall photo sources: the sync', () => {
     const first: WallSettings = { mode: 'matching', picks: [pick(h.wall.id)] };
     save(h.db, first);
     expect((await syncPensieve(h.db)).result).toBe('synced');
-    const good = storedToday(h.db)!;
+    const good = storedToday(h.db, PRIMARY_SERVER)!;
     save(h.db, { mode: 'matching', picks: [pick(h.notWall.id)] });
     broken = true;
     const outcome = await syncPensieve(h.db, Date.now() + 60_000);
     expect(outcome.result).toBe('failed');
-    const after = storedToday(h.db)!;
+    const after = storedToday(h.db, PRIMARY_SERVER)!;
     expect(after.payload).toEqual(good.payload);
     expect(after.payload.wallFingerprint).toBe(wallFingerprint(first));
     expect(after.asOf).toBe(good.asOf);
@@ -425,15 +496,15 @@ describe('wall photo sources: the sync', () => {
     const h = wallHouse((path) => (old && path === '/api/server/version' ? Response.json({ major: 1, minor: 134, patch: 0 }) : null));
     save(h.db, { mode: 'matching', picks: [pick(h.wall.id)] });
     expect((await syncPensieve(h.db)).result).toBe('synced');
-    const good = storedToday(h.db)!;
+    const good = storedToday(h.db, PRIMARY_SERVER)!;
     save(h.db, { mode: 'matching', picks: [pick(h.notWall.id)] });
     old = true;
     const searches = h.fake.seen.length;
     const outcome = await syncPensieve(h.db, Date.now() + 60_000);
     expect(outcome.result).toBe('failed');
     expect(outcome.error).toContain('1.135');
-    expect(storedToday(h.db)!.payload).toEqual(good.payload);
-    expect(storedToday(h.db)!.asOf).toBe(good.asOf);
+    expect(storedToday(h.db, PRIMARY_SERVER)!.payload).toEqual(good.payload);
+    expect(storedToday(h.db, PRIMARY_SERVER)!.asOf).toBe(good.asOf);
     const row = h.db.query<{ error: string | null }, []>("SELECT error FROM pensieve_sync WHERE kind = 'today'").get()!;
     expect(row.error).toContain('1.135');
     // The only filter-related asks after the save were the version read: no membership search was sent.
@@ -480,10 +551,10 @@ describe('wall photo sources: the sync', () => {
     nudgePensieve(h.db); // coalesces
     release();
     const deadline = Date.now() + 5000;
-    while (storedToday(h.db)?.payload.wallFingerprint !== wallFingerprint(next) && Date.now() < deadline) await Bun.sleep(20);
+    while (storedToday(h.db, PRIMARY_SERVER)?.payload.wallFingerprint !== wallFingerprint(next) && Date.now() < deadline) await Bun.sleep(20);
     await Bun.sleep(100); // let the lane log its outcome while the spy still holds
     log.mockRestore();
-    expect(storedToday(h.db)!.payload.wallFingerprint).toBe(wallFingerprint(next));
+    expect(storedToday(h.db, PRIMARY_SERVER)!.payload.wallFingerprint).toBe(wallFingerprint(next));
   });
 
   test('nudge is a no-op when the lane is not running', () => {
@@ -522,7 +593,7 @@ describe('wall photo sources: every wall surface reads the wall pool', () => {
   const matching = (h: ReturnType<typeof wallHouse>): WallSettings => ({
     mode: 'matching', picks: [pick(h.wall.id, { name: 'Wall' }), pick(h.family.id, { kind: 'tag', name: 'Family' }), h.mayaPick],
   });
-  const srcId = (src: string) => /asset\/([^/]+)\//.exec(src)![1]!;
+  const srcId = (src: string) => /asset\/(?:primary\/)?([^/]+)\//.exec(src)![1]!;
 
   test('the wall\'s slides, memories and live pool hold only eligible photos', async () => {
     const h = await wallApp(matching);
@@ -539,7 +610,7 @@ describe('wall photo sources: every wall surface reads the wall pool', () => {
     expect(memories.years.find((y: { year: number }) => y.year === 2012)).toBeUndefined();
     expect(memories.years.find((y: { year: number }) => y.year === 2024).photos).toBe(3);
     const live = bothSlidesView(h.db).live;
-    expect([...live.ids]).toEqual([h.ids.inAlbum.id]);
+    expect([...live.ids]).toEqual([`primary:${h.ids.inAlbum.id}`]);
   });
 
   test('the portal still shows the whole day', async () => {
@@ -660,12 +731,174 @@ describe('wall photo sources: the parents\' page', () => {
         body: init.body === undefined ? undefined : JSON.stringify(init.body),
       }), HOUSE_IP);
       const text = await response.text();
-      return { status: response.status, body: text ? JSON.parse(text) : null };
+      const raw = text ? JSON.parse(text) : null;
+      // A page answer: `body` is primary's section with the house-wide counts, `house` the whole answer.
+      const body = raw && Array.isArray(raw.servers)
+        ? { ...raw.servers.find((s: { server: string }) => s.server === 'primary'), maxPicks: raw.maxPicks, picksUsed: raw.picksUsed }
+        : raw;
+      return { status: response.status, body, house: raw };
     }
     const put = (body: unknown, who = 'Alex') => call(who, { method: 'PUT', body });
-    const rows = () => [wallSettings(app.db), wallSettingsSet(app.db), app.db.query('SELECT COUNT(*) AS n FROM audit_log WHERE action = ?').get('pensieve.wall_sources.set')];
-    return { ...h, app, db: app.db, ids, call, put, rows, offline: (on: boolean) => { broken = on; }, version: (v: typeof reported) => { reported = v; } };
+    const rows = () => [wallSettings(app.db, 'primary'), wallSettingsSet(app.db, 'primary'), app.db.query('SELECT COUNT(*) AS n FROM audit_log WHERE action = ?').get('pensieve.wall_sources.set')];
+    /** Adds a second server, `s2` named Grandma, with its own key, albums and tags; `offline2` makes its lists fail. */
+    async function second() {
+      let broken2 = false;
+      process.env.BURROW_SECRET_KEY = Buffer.alloc(32, 7).toString('base64');
+      const lib2 = library(h.today);
+      const cabin: FakeAlbum = { id: uid(), albumName: 'Cabin', assetIds: [lib2.y24[0]!.id] };
+      const trips: FakeTag = { id: uid(), name: 'Trips', value: 'Trips', parentId: null, assetIds: [] };
+      const fake2 = fakeImmich({
+        key: KEY2, assets: lib2.assets, albums: [cabin], tags: [trips],
+        fail: (path) => (broken2 && (path === '/api/albums' || path === '/api/tags') ? new Response('boom', { status: 500 }) : null),
+      });
+      cleanups.push(fake2.stop);
+      expect(await addServer(app.db, { name: 'Grandma', url: fake2.url, key: KEY2 }, ids.Alex!)).toBe('s2');
+      return { fake2, cabin, trips, offline2: (on: boolean) => { broken2 = on; } };
+    }
+    return { ...h, app, db: app.db, ids, call, put, rows, second, offline: (on: boolean) => { broken = on; }, version: (v: typeof reported) => { reported = v; } };
   }
+  const KEY2 = 'second-key-Hy8Pq2LmXc4Vb7Nz';
+  const ask2 = (kind: string, id: string, role = 'include') => ({ server: 's2', kind, role, id });
+  const section = (house: { servers: Record<string, unknown>[] }, id: string) => house.servers.find((s) => s.server === id) as Record<string, unknown>;
+
+  test('GET answers { maxPicks, picksUsed, servers } with one section per server, each with its own lists', async () => {
+    const h = await parentsApp();
+    const one = await h.call('Alex');
+    expect(Object.keys(one.house).sort()).toEqual(['maxPicks', 'picksUsed', 'servers']);
+    expect(one.house.servers.map((s: { server: string; name: string }) => [s.server, s.name])).toEqual([['primary', 'Immich']]);
+    expect(one.house.servers[0]).not.toHaveProperty('maxPicks');
+    const two = await h.second();
+    const { house } = await h.call('Alex');
+    expect(house.servers.map((s: { server: string; name: string }) => [s.server, s.name])).toEqual([['primary', 'Immich'], ['s2', 'Grandma']]);
+    expect(section(house, 's2')).toMatchObject({ immich: 'ok', mode: 'all', set: false, picks: [], albums: [{ id: two.cabin.id, name: 'Cabin', count: 1 }], tags: [{ id: two.trips.id, name: 'Trips' }] });
+    expect((section(house, 'primary').albums as { name: string }[]).map((a) => a.name).sort()).toEqual(['Not wall', 'Wall']);
+    // Each server's lists were read with that server's own key.
+    expect(two.fake2.seen.some((s) => s.path === '/api/albums')).toBe(true);
+    expect(two.fake2.seen.every((s) => s.key === KEY2)).toBe(true);
+  });
+
+  test("saving s2's section leaves primary's untouched", async () => {
+    const h = await parentsApp();
+    const two = await h.second();
+    expect((await h.put({ mode: 'all', picks: [ask('album', h.notWall.id, 'exclude')] })).status).toBe(200);
+    const before = JSON.stringify(wallSettings(h.db, 'primary'));
+    const res = await h.put({ server: 's2', mode: 'matching', picks: [ask2('album', two.cabin.id), ask2('tag', two.trips.id, 'exclude')] });
+    expect(res.status).toBe(200);
+    expect(JSON.stringify(wallSettings(h.db, 'primary'))).toBe(before);
+    expect(wallSettings(h.db, 's2')).toEqual({ mode: 'matching', picks: expect.arrayContaining([
+      { server: 's2', kind: 'album', role: 'include', id: two.cabin.id, name: 'Cabin' },
+      { server: 's2', kind: 'tag', role: 'exclude', id: two.trips.id, name: 'Trips' },
+    ]) });
+    expect(section(res.house, 's2')).toMatchObject({ mode: 'matching', set: true });
+    expect(res.house.picksUsed).toBe(3);
+    const meta = JSON.parse(h.db.query<{ meta: string }, []>("SELECT meta FROM audit_log WHERE action = 'pensieve.wall_sources.set' ORDER BY rowid DESC").get()!.meta);
+    expect(meta).toMatchObject({ server: 's2', mode: 'matching', include: 1, exclude: 1 });
+    // A pick for primary cannot be saved under s2, and an album only primary lists is not s2's.
+    expect((await h.put({ server: 's2', mode: 'all', picks: [ask('album', h.wall.id)] })).status).toBe(400);
+    expect((await h.put({ server: 's2', mode: 'all', picks: [ask2('album', h.wall.id)] })).status).toBe(400);
+  });
+
+  test("an old-shape PUT saves primary's", async () => {
+    const h = await parentsApp();
+    await h.second();
+    const res = await h.put({ mode: 'matching', picks: [ask('album', h.wall.id)] });
+    expect(res.status).toBe(200);
+    expect(wallSettings(h.db, 'primary')).toEqual({ mode: 'matching', picks: [pick(h.wall.id, { name: 'Wall' })] });
+    expect(wallSettingsSet(h.db, 's2')).toBe(false);
+    expect((await h.put({ server: 'primary', mode: 'all', picks: [] })).status).toBe(200);
+    expect(wallSettings(h.db, 'primary')).toEqual({ mode: 'all', picks: [] });
+  });
+
+  test('an unknown, removed or malformed server is refused and nothing is saved or audited', async () => {
+    const h = await parentsApp();
+    await h.second();
+    const before = JSON.stringify([h.rows(), allWallSettings(h.db).size]);
+    for (const [server, status] of [['s9', 404], ['S2', 400], ['../s2', 400], [2, 400], [null, 400]] as const) {
+      const r = await h.put({ server, mode: 'all', picks: [] });
+      expect(r.status, String(server)).toBe(status);
+      expect(typeof r.house.message).toBe('string');
+    }
+    removeServer(h.db, 's2');
+    expect((await h.put({ server: 's2', mode: 'all', picks: [] })).status).toBe(404);
+    expect(JSON.stringify([h.rows(), allWallSettings(h.db).size])).toBe(before);
+  });
+
+  test("s2 offline blocks adding s2's albums only", async () => {
+    const h = await parentsApp();
+    const two = await h.second();
+    two.offline2(true);
+    const { house } = await h.call('Alex');
+    expect(section(house, 's2')).toMatchObject({ immich: 'offline', albums: null, tags: null });
+    expect(section(house, 'primary')).toMatchObject({ immich: 'ok' });
+    const refused = await h.put({ server: 's2', mode: 'all', picks: [ask2('album', two.cabin.id, 'exclude')] });
+    expect(refused.status).toBe(400);
+    expect(refused.house.message).toMatch(/Immich can't be reached/);
+    expect(wallSettingsSet(h.db, 's2')).toBe(false);
+    // s2's mode still switches; primary still adds albums.
+    expect((await h.put({ server: 's2', mode: 'matching', picks: [] })).status).toBe(200);
+    expect((await h.put({ mode: 'all', picks: [ask('album', h.notWall.id, 'exclude')] })).status).toBe(200);
+    expect(wallSettings(h.db, 'primary').picks.map((p) => p.name)).toEqual(['Not wall']);
+  });
+
+  test('the 20-pick cap counts both servers', async () => {
+    const h = await parentsApp();
+    const two = await h.second();
+    const filler = Array.from({ length: 19 }, (_, i) => pick(`00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, { role: 'exclude', name: `Old ${i}` }));
+    save(h.db, { mode: 'all', picks: filler });
+    expect((await h.call('Alex')).house.picksUsed).toBe(19);
+    expect((await h.put({ server: 's2', mode: 'all', picks: [ask2('album', two.cabin.id, 'exclude')] })).status).toBe(200);
+    expect((await h.call('Alex')).house.picksUsed).toBe(20);
+    const before = JSON.stringify([wallSettings(h.db, 'primary'), wallSettings(h.db, 's2')]);
+    const over = await h.put({ server: 's2', mode: 'all', picks: [ask2('album', two.cabin.id, 'exclude'), ask2('tag', two.trips.id, 'exclude')] });
+    expect(over.status).toBe(400);
+    expect(over.house.message).toBe('Those picks cannot be kept: at most 20 picks.');
+    const overPrimary = await h.put({ mode: 'all', picks: [...filler.map((p) => ask('album', p.id, 'exclude')), ask('album', h.notWall.id, 'exclude')] });
+    expect(overPrimary.status).toBe(400);
+    expect(JSON.stringify([wallSettings(h.db, 'primary'), wallSettings(h.db, 's2')])).toBe(before);
+    // Removing from one server frees a slot for the other.
+    expect((await h.put({ mode: 'all', picks: filler.slice(1).map((p) => ask('album', p.id, 'exclude')) })).status).toBe(200);
+    expect((await h.put({ server: 's2', mode: 'all', picks: [ask2('album', two.cabin.id, 'exclude'), ask2('tag', two.trips.id, 'exclude')] })).status).toBe(200);
+  });
+
+  test("picks the page has no section for do not count: .env unset with a page server, primary's stale picks", async () => {
+    const h = await parentsApp();
+    const two = await h.second();
+    const stale = Array.from({ length: 19 }, (_, i) => pick(`00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, { role: 'exclude', name: `Old ${i}` }));
+    save(h.db, { mode: 'all', picks: stale });
+    expect((await h.call('Alex')).house.picksUsed).toBe(19);
+    delete process.env.BURROW_IMMICH_URL;
+    delete process.env.BURROW_IMMICH_KEY;
+    const { house } = await h.call('Alex');
+    expect(house.servers.map((s: { server: string }) => s.server)).toEqual(['s2']);
+    expect(house.picksUsed).toBe(0);
+    // Primary's rows are still saved, but they no longer take any of the house's 20.
+    expect(wallSettings(h.db, 'primary').picks).toHaveLength(19);
+    const res = await h.put({ server: 's2', mode: 'all', picks: [ask2('album', two.cabin.id, 'exclude'), ask2('tag', two.trips.id, 'exclude')] });
+    expect(res.status).toBe(200);
+    expect(res.house.picksUsed).toBe(2);
+  });
+
+  test('a house over 20 after a restore can still remove picks, one step at a time, but not add', async () => {
+    const h = await parentsApp();
+    const two = await h.second();
+    const ids = (n: number, from: number) => Array.from({ length: n }, (_, i) => `00000000-0000-4000-8000-${String(from + i).padStart(12, '0')}`);
+    // A restore checks each server alone, so the house can hold 15 + 10.
+    save(h.db, { mode: 'all', picks: ids(15, 0).map((id) => pick(id, { role: 'exclude', name: id })) });
+    save(h.db, { mode: 'all', picks: ids(10, 100).map((id) => pick(id, { server: 's2', role: 'exclude', name: id })) }, 's2');
+    expect((await h.call('Alex')).house.picksUsed).toBe(25);
+    const s2Kept = ids(10, 100).map((id) => ask2('album', id, 'exclude'));
+    const removed = await h.put({ server: 's2', mode: 'all', picks: s2Kept.slice(1) });
+    expect(removed.status).toBe(200);
+    expect(removed.house.picksUsed).toBe(24);
+    // Primary may step back too, and switch modes keeping the same count.
+    expect((await h.put({ mode: 'all', picks: ids(14, 0).map((id) => ask('album', id, 'exclude')) })).status).toBe(200);
+    expect((await h.put({ mode: 'matching', picks: ids(14, 0).map((id) => ask('album', id, 'exclude')) })).status).toBe(200);
+    // An add while over the cap is still refused.
+    const add = await h.put({ server: 's2', mode: 'all', picks: [...s2Kept.slice(1), ask2('album', two.cabin.id, 'exclude')] });
+    expect(add.status).toBe(400);
+    expect(add.house.message).toBe('Those picks cannot be kept: at most 20 picks.');
+    expect(wallSettings(h.db, 's2').picks).toHaveLength(9);
+  });
   const HOUSE_IP = '192.0.2.150';
   const ask = (kind: string, id: string, role = 'include') => ({ server: 'primary', kind, role, id });
 
@@ -700,7 +933,7 @@ describe('wall photo sources: the parents\' page', () => {
     // ...then each Keep off pick removed.
     expect((await h.put({ mode: 'all', picks: [kept[0]] })).status).toBe(200);
     expect((await h.put({ mode: 'all', picks: [] })).status).toBe(200);
-    expect(wallFingerprint(wallSettings(h.db))).toBe('all|');
+    expect(wallFingerprint(wallSettings(h.db, 'primary'))).toBe('all|');
     // Removing a pick while still matching saves too.
     save(h.db, { mode: 'matching', picks: [pick(h.wall.id, { role: 'exclude', name: 'Wall' })] });
     expect((await h.put({ mode: 'matching', picks: [] })).status).toBe(200);
@@ -708,7 +941,7 @@ describe('wall photo sources: the parents\' page', () => {
     save(h.db, { mode: 'all', picks: [] });
     h.offline(true);
     expect((await h.put({ mode: 'matching', picks: [] })).status).toBe(200);
-    expect(wallSettings(h.db).mode).toBe('matching');
+    expect(wallSettings(h.db, 'primary').mode).toBe('matching');
   });
 
   test('only a parent reads or writes', async () => {
@@ -747,7 +980,7 @@ describe('wall photo sources: the parents\' page', () => {
     const flags = (body: { picks: { id: string; missing: boolean }[] }) => Object.fromEntries(body.picks.map(p => [p.id, p.missing]));
     const want = { [goneAlbum]: true, [goneTag]: true, [goneMan]: true, [h.wall.id]: false, [PEOPLE.maya.id]: false };
     expect(flags((await h.call('Alex')).body)).toEqual(want);
-    save(h.db, { mode: 'matching', picks: wallSettings(h.db).picks });
+    save(h.db, { mode: 'matching', picks: wallSettings(h.db, 'primary').picks });
     expect(flags((await h.call('Alex')).body)).toEqual(want);
   });
 
@@ -766,14 +999,14 @@ describe('wall photo sources: the parents\' page', () => {
     expect(body.mode).toBe('matching');
     expect(body.set).toBe(true);
     expect(body.picks).toHaveLength(4);
-    expect(wallSettings(h.db).picks.map((p) => p.name).sort()).toEqual(['Family/Holidays', 'Maya Reed', 'Not wall', 'Wall']);
+    expect(wallSettings(h.db, 'primary').picks.map((p) => p.name).sort()).toEqual(['Family/Holidays', 'Maya Reed', 'Not wall', 'Wall']);
     const row = h.db.query<{ actor: string; target: string; meta: string }, []>("SELECT * FROM audit_log WHERE action = 'pensieve.wall_sources.set'").get()!;
     expect(row).toMatchObject({ actor: `user:${h.ids.Alex}`, target: 'wall' });
     const meta = JSON.parse(row.meta);
-    expect(meta).toEqual({ mode: 'matching', include: 3, exclude: 1, ids: expect.any(Array) });
+    expect(meta).toEqual({ server: 'primary', mode: 'matching', include: 3, exclude: 1, ids: expect.any(Array) });
     expect(meta.ids.sort()).toEqual([h.wall.id, h.holidays.id, h.notWall.id, PEOPLE.maya.id].sort());
     expect(row.meta).not.toMatch(/Wall|Maya|Holidays/);
-    expect(wallSettings(h.db)).toEqual({ mode: 'matching', picks: expect.any(Array) });
+    expect(wallSettings(h.db, 'primary')).toEqual({ mode: 'matching', picks: expect.any(Array) });
     expect(h.db.query<{ set_by: string }, []>('SELECT set_by FROM pensieve_wall_mode').get()!.set_by).toBe(h.ids.Alex);
   });
 
@@ -815,7 +1048,7 @@ describe('wall photo sources: the parents\' page', () => {
     const r = await h.put({ mode: 'matching', picks: [ask('album', gone), ask('album', h.wall.id)] });
     expect(r.status).toBe(200);
     expect(r.body.picks.find((p: { id: string }) => p.id === gone)).toMatchObject({ name: 'Deleted', missing: true });
-    expect(wallSettings(h.db).picks.map((p) => p.name).sort()).toEqual(['Deleted', 'Wall']);
+    expect(wallSettings(h.db, 'primary').picks.map((p) => p.name).sort()).toEqual(['Deleted', 'Wall']);
   });
 
   test('Immich offline: a mode-only or remove-only PUT succeeds; adding an album or tag is refused naming the outage', async () => {
