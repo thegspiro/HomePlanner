@@ -2,15 +2,18 @@
 // rows `s2`, `s3`, … never reused, at most four in all; their keys are sealed in connection_secrets under
 // `immich:<id>`. A server whose key cannot be read drops out of immichServers and is reported in serverRows; a
 // restore brings servers back keyless, and the export never carries a key.
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import { openDb, type DB } from '../server/db.ts';
 import { isPensieveDemo } from '../server/demo/index.ts';
 import { peopleInDb } from '../server/lib/restore.ts';
 import { allMigrations, MODULES } from '../server/modules/index.ts';
 import {
-  addServer, editServer, exportServers, FILES, immichServers, MAX_SERVERS, onServersChanged, PRIMARY_SERVER, removeServer, replaceKey,
-  restoreServers, serverById, serverRows,
+  addServer, editServer, editServerWithKey, exportServers, FILES, immichServers, MAX_SERVERS, onServersChanged, PRIMARY_SERVER, removeServer,
+  replaceKey, restoreServers, serverById, serverParam, serverRows,
 } from '../server/modules/pensieve/servers.ts';
+import { isServerId } from '../server/modules/pensieve/server-id.ts';
+import { statusOf } from '../server/modules/pensieve/sync.ts';
+import { restoreWall } from '../server/modules/pensieve/wall-sources.ts';
 import { saveWallSettings } from '../server/modules/pensieve/wall-sources.ts';
 import { seedUsers, userId } from '../server/seed.ts';
 import { openSecret } from '../server/secrets.ts';
@@ -241,5 +244,153 @@ describe('the Immich server registry', () => {
     await add('Mum');
     expect(isPensieveDemo(db)).toBe(false);
     expect(isPensieveDemo()).toBe(true);
+  });
+});
+
+describe("a server's key and address always travel together", () => {
+  const OLD = 'http://old.lan:2283';
+  const NEW = 'http://new.lan:2283';
+
+  /** Holds the next `crypto.subtle.decrypt` until `release()`: the moment a read is mid-decrypt, made to last. */
+  function holdNextDecrypt(): { held: Promise<void>; release: () => void; restore: () => void } {
+    const subtle = crypto.subtle as unknown as { decrypt: (...args: unknown[]) => Promise<ArrayBuffer> };
+    const original = subtle.decrypt;
+    let release!: () => void;
+    let started!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const held = new Promise<void>((resolve) => (started = resolve));
+    let first = true;
+    const spy = spyOn(subtle, 'decrypt').mockImplementation(async (...args: unknown[]) => {
+      if (first) {
+        first = false;
+        started();
+        await gate;
+      }
+      return original.apply(crypto.subtle, args);
+    });
+    return { held, release, restore: () => spy.mockRestore() };
+  }
+
+  test('a new address and key landing while immichServers decrypts never pair the old address with the new key', async () => {
+    const first = await add('First', 'http://first.lan', KEY);
+    const second = await add('Second', OLD, KEY);
+    const hold = holdNextDecrypt();
+    try {
+      const reading = immichServers(db);
+      await hold.held; // the first server's key is being opened; the second's row was read before this
+      await editServerWithKey(db, second, { url: NEW, key: KEY2 }, ALEX);
+      hold.release();
+      const got = await reading;
+      expect(got.find((s) => s.id === first)).toEqual({ id: first, name: 'First', source: 'page', base: 'http://first.lan/api', key: KEY });
+      const s = got.find((x) => x.id === second);
+      // never the old address with the new key; here the read came after the edit, so it is the new pair
+      expect(s && `${s.base}|${s.key}`).toBe(`${NEW}/api|${KEY2}`);
+    } finally {
+      hold.restore();
+    }
+  });
+
+  test('an edit landing while a server\'s own key is opened is read again, never mixed', async () => {
+    const id = await add('Mum', OLD, KEY);
+    const hold = holdNextDecrypt();
+    try {
+      const reading = immichServers(db);
+      await hold.held; // this server's old key is being opened
+      await editServerWithKey(db, id, { url: NEW, key: KEY2 }, ALEX);
+      hold.release();
+      const got = await reading;
+      expect(got.map((s) => `${s.base}|${s.key}`)).toEqual([`${NEW}/api|${KEY2}`]);
+    } finally {
+      hold.restore();
+    }
+  });
+
+  test('a key replaced while serverById decrypts never travels with an address it was not entered for', async () => {
+    const id = await add('Mum', OLD, KEY);
+    const reading = serverById(db, id);
+    await editServerWithKey(db, id, { url: NEW, key: KEY2 }, ALEX);
+    const s = await reading;
+    expect(s === null || `${s.base}|${s.key}` === `${OLD}/api|${KEY}` || `${s.base}|${s.key}` === `${NEW}/api|${KEY2}`).toBe(true);
+  });
+
+  const secretRow = (id: string) => db.query('SELECT id FROM connection_secrets WHERE id = ?').get(`immich:${id}`);
+
+  test('replaceKey racing removeServer is refused as not found and leaves no key behind', async () => {
+    const id = await add('Mum');
+    const replacing = refusal(replaceKey(db, id, KEY2, ALEX));
+    removeServer(db, id);
+    expect((await replacing)?.status).toBe(404);
+    expect(secretRow(id)).toBeNull();
+  });
+
+  test('editServerWithKey racing removeServer is refused as not found and leaves no key behind', async () => {
+    const id = await add('Mum');
+    const editing = refusal(editServerWithKey(db, id, { url: NEW, key: KEY2 }, ALEX));
+    removeServer(db, id);
+    expect((await editing)?.status).toBe(404);
+    expect(secretRow(id)).toBeNull();
+    expect(db.query('SELECT id FROM pensieve_servers').all()).toEqual([]);
+  });
+
+  test('addServer racing removeServer leaves no key behind', async () => {
+    const adding = refusal(add('Mum'));
+    await Promise.resolve();
+    for (const r of serverRows(db)) removeServer(db, r.id);
+    await adding;
+    expect(db.query("SELECT id FROM connection_secrets WHERE id LIKE 'immich:%'").all()).toEqual([]);
+  });
+
+  test('replaceKey and editServerWithKey still work', async () => {
+    const id = await add('Mum', OLD, KEY);
+    await replaceKey(db, id, KEY2, ALEX);
+    expect(await serverById(db, id)).toEqual({ id, name: 'Mum', source: 'page', base: `${OLD}/api`, key: KEY2 });
+    await editServerWithKey(db, id, { name: 'Mum 2', url: NEW, key: KEY }, ALEX);
+    expect(await serverById(db, id)).toEqual({ id, name: 'Mum 2', source: 'page', base: `${NEW}/api`, key: KEY });
+    expect((await refusal(replaceKey(db, 's99', KEY, ALEX)))?.status).toBe(404);
+    expect((await refusal(editServerWithKey(db, 's99', { key: KEY }, ALEX)))?.status).toBe(404);
+  });
+});
+
+describe('one server-id rule', () => {
+  test('isServerId and serverParam agree: primary, or s and one to nine digits', () => {
+    for (const ok of ['primary', 's2', 's0', 's123456789']) {
+      expect(isServerId(ok)).toBe(true);
+      expect(serverParam(ok)).toBe(ok);
+    }
+    for (const bad of ['s', 's1234567890', 'S2', 's2x', ' s2', 'primary2', 2, null, undefined]) {
+      expect(isServerId(bad)).toBe(false);
+      expect(serverParam(bad)).toBeNull();
+    }
+  });
+
+  const serversFile = (id: string) => [{
+    path: 'pensieve/servers.json',
+    content: JSON.stringify({ last: 2, servers: [{ id, name: 'Mum', url: 'http://photos.lan', position: 1, set_by: 'alex', set_at: '2026-12-20T10:00:00.000Z' }] }),
+  }];
+
+  test('restoreServers refuses an id every URL refuses', () => {
+    expect(() => restoreServers(db, serversFile('s1234567890'), peopleInDb(db))).toThrow(/no valid id/);
+    expect(() => restoreServers(db, serversFile('primary'), peopleInDb(db))).toThrow(/no valid id/);
+    expect(db.query('SELECT id FROM pensieve_servers').all()).toEqual([]);
+  });
+
+  test('restoreWall refuses a server id every URL refuses', () => {
+    const content = JSON.stringify({ servers: { s1234567890: { mode: 'all', set_by: 'alex', set_at: '2026-12-20T10:00:00.000Z', picks: [] } } });
+    expect(() => db.transaction(() => restoreWall(db, [{ path: 'pensieve/wall.json', content }], peopleInDb(db)))()).toThrow(/malformed/);
+  });
+
+  test('the table refuses an id that is not s and digits', () => {
+    for (const bad of ['s2x', 's', 's1234567890']) {
+      expect(() => db.query("INSERT INTO pensieve_servers (id, name, url, position, set_by, set_at) VALUES (?, 'M', 'http://a.lan', 1, ?, 'x')").run(bad, ALEX))
+        .toThrow();
+    }
+  });
+});
+
+describe('the status in demo mode', () => {
+  test('a demo house whose only server is a keyless page server reads not_connected', () => {
+    process.env.BURROW_DEMO_MODE = 'on';
+    db.query("INSERT INTO pensieve_servers (id, name, url, position, set_by, set_at) VALUES ('s2', 'Mum', 'http://a.lan', 1, ?, '2026-12-20T10:00:00.000Z')").run(ALEX);
+    expect(statusOf(db, null, Date.now())).toBe('not_connected');
   });
 });

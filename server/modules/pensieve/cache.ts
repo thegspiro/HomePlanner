@@ -16,7 +16,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { DB } from '../../db.ts';
-import { PRIMARY_SERVER } from './wall-sources.ts';
+import { PAGE_SERVER_ID, PRIMARY_SERVER } from './server-id.ts';
 
 const ROOT = resolve(import.meta.dir, '../../..');
 const DEFAULT_CAP_MB = 2048;
@@ -117,7 +117,7 @@ export function evict(db: DB, cap = cacheCapBytes()): void {
 }
 
 /** A name this cache writes: a cached image, or a write that never finished. */
-const OURS = /^\.?(thumb|preview|face)-(s[0-9]+-)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(\.\d+\.tmp)?$/;
+const OURS = new RegExp(`^\\.?(thumb|preview|face)-(${PAGE_SERVER_ID}-)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(\\.\\d+\\.tmp)?$`);
 
 /**
  * At start: cache files the index does not know, and index rows with no

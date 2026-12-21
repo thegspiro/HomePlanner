@@ -22,11 +22,13 @@ import type { DB, Migration } from '../../db.ts';
 import { badRequest, notFound } from '../../lib/http.ts';
 import { exactKeys, fileText, validIso } from '../../lib/restore.ts';
 import type { ExportFile, RestorePeople } from '../../module.ts';
-import { dropSecret, openSecret, sealSecret, secretsReady, secretState } from '../../secrets.ts';
+import {
+  dropSecret, encryptSecret, openSealed, readSealed, sameSealed, secretsReady, secretState, writeSealed, type SealedSecret,
+} from '../../secrets.ts';
 import { immichConfig, immichEnvName, type ImmichConfig } from './immich.ts';
-import { PRIMARY_SERVER } from './wall-sources.ts';
+import { isPageServerId, PRIMARY_SERVER, serverParam } from './server-id.ts';
 
-export { PRIMARY_SERVER };
+export { PRIMARY_SERVER, serverParam };
 
 export const MIGRATIONS: Migration[] = [
   { name: 'pensieve/006_servers.sql', sql: readFileSync(join(import.meta.dir, '006_servers.sql'), 'utf8') },
@@ -43,7 +45,6 @@ export const MAX_SERVERS = 4;
 const MAX_NAME = 40;
 const DEFAULT_NAME = 'Immich';
 const SECRET_KIND = 'immich';
-const ID = /^s([0-9]+)$/;
 
 export type ImmichServer = ImmichConfig & { id: string; name: string; source: 'env' | 'page' };
 export type ServerProblem = { id: string; name: string; problem: 'unreadable' | 'no_key' };
@@ -91,10 +92,29 @@ function row(db: DB, id: string): Row | null {
   return db.query<Row, [string]>('SELECT id, name, url, position, set_by, set_at FROM pensieve_servers WHERE id = ?').get(id) ?? null;
 }
 
-async function pageServer(db: DB, r: Row): Promise<ImmichServer | null> {
-  const key = await openSecret(db, secretId(r.id));
-  if (key === null || key === 'unreadable') return null;
-  return { id: r.id, name: r.name, source: 'page', base: apiBase(r.url), key };
+/** How often a read whose row or key changed while its key was opened is tried again before the server is left out. */
+const READ_TRIES = 3;
+
+/**
+ * A page server with its key, its address and key from one state of the database. The row and the sealed key
+ * are read together, synchronously (every write that changes either changes both in one transaction); after the
+ * key is opened both are read again, and if the address or the sealed key changed meanwhile the pair is stale and
+ * is read afresh. So a key never travels with an address it was not stored beside. Null when the row is gone,
+ * the key is missing or cannot be opened, or the row kept changing.
+ */
+async function pageServer(db: DB, id: string): Promise<ImmichServer | null> {
+  for (let attempt = 0; attempt < READ_TRIES; attempt++) {
+    const before = row(db, id);
+    const sealed = before && readSealed(db, secretId(id));
+    if (!before || !sealed) return null;
+    const key = await openSealed(sealed);
+    const after = row(db, id);
+    if (!after) return null;
+    if (after.url !== before.url || !sameSealed(sealed, readSealed(db, secretId(id)))) continue;
+    if (key === 'unreadable') return null;
+    return { id, name: after.name, source: 'page', base: apiBase(after.url), key };
+  }
+  return null;
 }
 
 /**
@@ -107,15 +127,10 @@ export async function immichServers(db: DB): Promise<ImmichServer[]> {
   const env = envServer();
   if (env) out.push(env);
   for (const r of rows(db).slice(0, MAX_SERVERS - out.length)) {
-    const s = await pageServer(db, r);
+    const s = await pageServer(db, r.id);
     if (s) out.push(s);
   }
   return out;
-}
-
-/** A server id as a URL names it: `primary`, or `s` and digits. Null for anything else, before the registry is asked. */
-export function serverParam(raw: unknown): string | null {
-  return typeof raw === 'string' && (raw === PRIMARY_SERVER || /^s[0-9]{1,9}$/.test(raw)) ? raw : null;
 }
 
 /**
@@ -135,8 +150,7 @@ export function registeredIds(db: DB): string[] {
 export async function serverById(db: DB, id: string): Promise<ImmichServer | null> {
   if (!registeredIds(db).includes(id)) return null;
   if (id === PRIMARY_SERVER) return envServer();
-  const r = row(db, id);
-  return r ? pageServer(db, r) : null;
+  return pageServer(db, id);
 }
 
 /** Each server's name by id, for the views that say which server a person is on: `.env`'s, then every page row's. */
@@ -212,14 +226,32 @@ export async function addServer(db: DB, input: { name: string; url: string; key:
     db.query('INSERT INTO pensieve_servers (id, name, url, position, set_by, set_at) VALUES (?, ?, ?, ?, ?, ?)').run(next, name, url, position, setBy, at);
     return next;
   }).immediate();
+  let sealed: SealedSecret;
   try {
-    await sealSecret(db, secretId(id), SECRET_KIND, key, setBy, at);
+    sealed = await encryptSecret(secretId(id), key);
   } catch (err) {
     db.query('DELETE FROM pensieve_servers WHERE id = ?').run(id);
     throw err;
   }
+  // Removed while the key was encrypted: storeKey answers not found and stores nothing, so no key outlives its server.
+  storeKey(db, id, sealed, setBy, at, () => {});
   changed(db);
   return id;
+}
+
+/**
+ * Stores a key sealed for page server `id` and makes `change` to its row, in one synchronous IMMEDIATE
+ * transaction, after checking the row is still there (it may have been removed, or moved, while the key was
+ * encrypted). `change` may refuse by throwing; then nothing is written. A server that is gone answers not found
+ * and leaves no key behind.
+ */
+function storeKey(db: DB, id: string, sealed: SealedSecret, setBy: string, at: string, change: (now: Row) => void): void {
+  db.transaction(() => {
+    const now = row(db, id);
+    if (!now) throw notFound('no such server');
+    change(now);
+    writeSealed(db, sealed, SECRET_KIND, setBy, at);
+  }).immediate();
 }
 
 /** The message for an address moved to a new origin without its key. */
@@ -249,24 +281,33 @@ export function editServer(db: DB, id: string, input: { name?: string; url?: str
 
 /**
  * Renames a page server and/or moves it, with a new key, as one change: everything is checked before anything is
- * written, the new key is sealed first and the row changed after, so the old key is never stored beside the new
- * address. The listeners (the sync) hear of it once, when both are in.
+ * written, the new key is encrypted first, then the key and the row are written in one transaction, so neither key
+ * is ever stored beside the other's address. The listeners (the sync) hear of it once, when both are in.
  */
 export async function editServerWithKey(db: DB, id: string, input: { name?: string; url?: string; key: string }, setBy: string): Promise<void> {
   const { name, url } = editPlan(db, id, input, true);
   const key = cleanKey(input.key);
   const at = new Date().toISOString();
-  await sealSecret(db, secretId(id), SECRET_KIND, key, setBy, at);
-  db.query('UPDATE pensieve_servers SET name = ?, url = ?, set_by = ?, set_at = ? WHERE id = ?').run(name, url, setBy, at, id);
+  const sealed = await encryptSecret(secretId(id), key);
+  storeKey(db, id, sealed, setBy, at, () => {
+    db.query('UPDATE pensieve_servers SET name = ?, url = ?, set_by = ?, set_at = ? WHERE id = ?').run(name, url, setBy, at, id);
+  });
   changed(db);
 }
 
-/** Seals a new key for a page server. */
+/** The message for a key whose server moved to a new origin while the key was being saved. */
+export const MOVED_WHILE_SAVING = 'The address changed while the key was saved. Enter the key again.';
+
+/** Seals a new key for a page server. The key is stored only beside the origin it was entered for. */
 export async function replaceKey(db: DB, id: string, key: string, setBy: string): Promise<void> {
   if (id === PRIMARY_SERVER) throw badRequest('this server is set in .env');
-  if (!row(db, id)) throw notFound('no such server');
+  const r = row(db, id);
+  if (!r) throw notFound('no such server');
   const k = cleanKey(key);
-  await sealSecret(db, secretId(id), SECRET_KIND, k, setBy, new Date().toISOString());
+  const sealed = await encryptSecret(secretId(id), k);
+  storeKey(db, id, sealed, setBy, new Date().toISOString(), (now) => {
+    if (new URL(now.url).origin !== new URL(r.url).origin) throw badRequest(MOVED_WHILE_SAVING);
+  });
   changed(db);
 }
 
@@ -331,9 +372,9 @@ export function restoreServers(db: DB, files: readonly ExportFile[], people: Res
     const where = `${FILE} server ${i}`;
     if (!s || typeof s !== 'object' || Array.isArray(s) || !exactKeys(s as Record<string, unknown>, SERVER_KEYS)) throw new Error(`${where} is malformed`);
     const r = s as Record<string, unknown>;
-    const m = typeof r.id === 'string' ? ID.exec(r.id) : null;
-    const n = m ? Number(m[1]) : 0;
-    if (!m || n < 2 || !Number.isSafeInteger(n) || seen.has(r.id as string)) throw new Error(`${where} has no valid id`);
+    // exactly the ids a URL accepts (server-id.ts), so a restored server is always servable
+    if (!isPageServerId(r.id) || seen.has(r.id)) throw new Error(`${where} has no valid id`);
+    const n = Number(r.id.slice(1));
     if (!Number.isSafeInteger(r.position) || typeof r.set_by !== 'string' || !validIso(r.set_at)) throw new Error(`${where} is malformed`);
     let name: string;
     let url: string;

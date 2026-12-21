@@ -17,6 +17,7 @@ import { join } from 'node:path';
 import type { DB, Migration } from '../../db.ts';
 import { exactKeys, fileText, jsonRows, validIso } from '../../lib/restore.ts';
 import type { ExportFile, RestorePeople } from '../../module.ts';
+import { isServerId, PRIMARY_SERVER } from './server-id.ts';
 
 const REBUILD = readFileSync(join(import.meta.dir, '007_wall_mode_per_server.sql'), 'utf8');
 
@@ -38,8 +39,7 @@ const FILE = 'pensieve/wall.json';
 /** The export paths `restoreWall` reads. */
 export const FILES: readonly string[] = [FILE];
 
-/** The one Immich server the house has. */
-export const PRIMARY_SERVER = 'primary';
+export { PRIMARY_SERVER };
 
 /** The most picks a house may keep. */
 export const MAX_PICKS = 20;
@@ -132,7 +132,6 @@ export function wallFingerprint(s: WallSettings): string {
 
 const KEYS = ['mode', 'set_by', 'set_at', 'picks'];
 const PICK_KEYS = ['server', 'kind', 'role', 'id', 'name'];
-const SERVER_ID = /^(primary|s[0-9]+)$/;
 
 /**
  * `pensieve/wall.json`: `{ servers: { [server]: { mode, set_by, set_at, picks } } }`, each server's
@@ -175,7 +174,7 @@ export function restoreWall(db: DB, files: readonly ExportFile[], people: Restor
   }
   for (const [server, value] of entries) {
     const where = `${FILE} server ${server}`;
-    if (!SERVER_ID.test(server)) throw new Error(`${where} is malformed`);
+    if (!isServerId(server)) throw new Error(`${where} is malformed`);
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(`${where} is malformed`);
     const row = value as Record<string, unknown>;
     if (!exactKeys(row, KEYS) || !validIso(row.set_at) || typeof row.mode !== 'string' || !MODES.includes(row.mode) || typeof row.set_by !== 'string') {

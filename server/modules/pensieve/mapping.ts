@@ -16,7 +16,7 @@ import { nameFor } from '../../lib/guests.ts';
 import { completeFolder, fileText, folderEntries } from '../../lib/restore.ts';
 import type { Ctx, ExportFile, RestorePeople } from '../../module.ts';
 import { itemRef, uuid } from './items.ts';
-import { PRIMARY_SERVER } from './wall-sources.ts';
+import { isServerId, PRIMARY_SERVER } from './server-id.ts';
 
 const PER_SERVER = readFileSync(join(import.meta.dir, '009_people_per_server.sql'), 'utf8');
 
@@ -114,7 +114,6 @@ const INTRO = [
 const HEAD = [...INTRO, '| Server | Immich person | Name in Immich | Burrow person |', '| --- | --- | --- | --- |'];
 /** The table before servers: every row is `primary`'s. Still read, so an older export restores. */
 const OLD_HEAD = [...INTRO, '| Immich person | Name in Immich | Burrow person |', '| --- | --- | --- |'];
-const SERVER = /^(primary|s[0-9]{1,9})$/;
 
 function cell(value: string): string {
   return value.replace(/[\r\n\u2028\u2029]+/g, ' ').replace(/\\/g, '\\\\').replace(/\|/g, '\\|');
@@ -172,7 +171,7 @@ export function restoreMapping(db: DB, files: readonly ExportFile[], people: Res
     const where = `${PATH} row ${index + 1}`;
     if (!row || row.length !== (old ? 3 : 4)) throw new Error(`${where} is malformed`);
     const [server, rawId, name, who] = (old ? [PRIMARY_SERVER, ...row] : row) as [string, string, string, string];
-    if (!SERVER.test(server)) throw new Error(`${where} names no Immich server`);
+    if (!isServerId(server)) throw new Error(`${where} names no Immich server`);
     const personId = uuid(rawId);
     if (!personId || personId !== rawId) throw new Error(`${where} names no Immich person`);
     if (seen.has(itemRef(server, personId))) throw new Error(`${where} repeats an Immich person`);

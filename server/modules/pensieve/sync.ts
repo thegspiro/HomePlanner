@@ -175,7 +175,7 @@ export function serverPeopleErrors(db: DB): Map<string, string> {
  * `not_connected`, unless demo mode stands in.
  */
 export function statusOf(db: DB, asOf: string | null, at: number): PensieveStatus {
-  if (registeredIds(db).length === 0 && !isPensieveDemo()) return 'not_connected';
+  if (registeredIds(db).length === 0 && !isPensieveDemo(db)) return 'not_connected';
   if (!asOf) return 'offline';
   const stamp = Date.parse(asOf);
   return Number.isNaN(stamp) || at - stamp > STALE_AFTER_MS ? 'stale' : 'ok';

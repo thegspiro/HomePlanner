@@ -707,7 +707,7 @@ export function PensievePeopleSection({
       <div className="pv-sheet pv-pp">
         <h3 className="pv-pp-h">The family</h3>
         {people.family.length === 0 ? (
-          <p className="pv-pp-empty">Nobody is linked to a person in Immich yet. Link people on the Keeper's Desk.</p>
+          <p className="pv-pp-empty">Nobody is linked to a person in Immich yet.</p>
         ) : people.family.map((row) => {
           const names = row.servers.map((s) => s.name);
           return (

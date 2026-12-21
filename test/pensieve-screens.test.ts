@@ -677,7 +677,7 @@ describe('C44 the three surfaces agree in words', () => {
   test('People (frame J): nobody linked yet says so, in the approved words', () => {
     const empty: PensievePeople = { status: 'ok', people: FACES.map((p) => ({ ...p, userId: null })), family: [], unlinked: [{ server: 'primary', serverName: 'Upstairs', people: FACES }] };
     const html = renderToStaticMarkup(createElement(PensievePeopleSection, { people: empty, onMember: NOOP, onPerson: NOOP }));
-    expect(html).toContain('<p class="pv-pp-empty">Nobody is linked to a person in Immich yet. Link people on the Keeper&#x27;s Desk.</p>');
+    expect(html).toContain('<p class="pv-pp-empty">Nobody is linked to a person in Immich yet.</p>');
   });
 
   test('a member\'s page reads as a person\'s, with Load more while there are more', () => {

@@ -9,7 +9,8 @@
  */
 
 import { rankYear, type StoredItem } from './items.ts';
-import { MAX_SERVERS, serverParam } from './servers.ts';
+import { SERVER_ID, serverParam } from './server-id.ts';
+import { MAX_SERVERS } from './servers.ts';
 import type { LibraryYear, StoredYear } from './sync.ts';
 
 /** Round-robin: the first of each list, then the second of each, and so on. */
@@ -96,7 +97,7 @@ export function decodeCursor(raw: string | null): YearCursor | null {
 }
 
 const MAX_LANE_CURSOR = 4096;
-const LANE_KEY = /^(primary|s[0-9]{1,9}):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const LANE_KEY = new RegExp(`^${SERVER_ID}:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`);
 
 /**
  * A member page's cursor from a URL: one position per lane, each lane keyed `server:personId` (a server id and a

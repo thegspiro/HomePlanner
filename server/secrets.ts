@@ -10,7 +10,8 @@
  *
  * A row sealed under a different (or now unset) master key opens as
  * 'unreadable': the caller asks a parent to enter that key again. Plain keys
- * never leave this file except as openSecret's answer; errors never carry them.
+ * never leave this file except as openSecret's (or openSealed's) answer; errors
+ * never carry them.
  */
 import { createHmac, hkdfSync } from 'node:crypto';
 import type { DB } from './db.ts';
@@ -74,36 +75,76 @@ function currentKeys(): Promise<Keys> | null {
   return keys;
 }
 
-/** Seal `plain` under row `id` (insert or replace). Throws badRequest when BURROW_SECRET_KEY is not ready. */
-export async function sealSecret(db: DB, id: string, kind: string, plain: string, setBy: string, at: string): Promise<void> {
+/** A key sealed for row `id`, not yet stored: what `encryptSecret` makes and `writeSealed` stores. */
+export interface SealedSecret {
+  readonly id: string;
+  readonly ciphertext: Uint8Array;
+  readonly iv: Uint8Array;
+  readonly keyCheck: string;
+}
+
+/** The stored form of row `id`'s key, as `readSealed` reads it synchronously; `openSealed` opens it. */
+export interface StoredSecret {
+  readonly id: string;
+  readonly ciphertext: Uint8Array;
+  readonly iv: Uint8Array;
+  readonly key_check: string;
+}
+
+/**
+ * Encrypt `plain` for row `id` (the id is the additional data), writing nothing. Throws badRequest when
+ * BURROW_SECRET_KEY is not ready. A caller that must store the key in the same instant as another change
+ * encrypts first, then calls `writeSealed` inside its own synchronous transaction.
+ */
+export async function encryptSecret(id: string, plain: string): Promise<SealedSecret> {
   const pending = currentKeys();
   if (!pending) throw badRequest('set BURROW_SECRET_KEY (at least 32 bytes, base64 or hex) before storing keys');
   const keys = await pending;
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const sealed = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: enc.encode(id) }, keys.aes, enc.encode(plain));
+  return { id, ciphertext: new Uint8Array(sealed), iv, keyCheck: keys.check };
+}
+
+/** Store a key `encryptSecret` sealed (insert or replace). Synchronous, so it can sit inside a transaction. */
+export function writeSealed(db: DB, sealed: SealedSecret, kind: string, setBy: string, at: string): void {
   db.query(
     `INSERT INTO connection_secrets (id, kind, ciphertext, iv, key_check, set_by, set_at)
      VALUES (?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (id) DO UPDATE SET kind = excluded.kind, ciphertext = excluded.ciphertext, iv = excluded.iv,
        key_check = excluded.key_check, set_by = excluded.set_by, set_at = excluded.set_at`,
-  ).run(id, kind, new Uint8Array(sealed), iv, keys.check, setBy, at);
+  ).run(sealed.id, kind, sealed.ciphertext, sealed.iv, sealed.keyCheck, setBy, at);
 }
 
-/** The plain key for row `id`; 'unreadable' when it cannot be opened under the current master key; null when no row. */
-export async function openSecret(db: DB, id: string): Promise<string | 'unreadable' | null> {
+/** Seal `plain` under row `id` (insert or replace). Throws badRequest when BURROW_SECRET_KEY is not ready. */
+export async function sealSecret(db: DB, id: string, kind: string, plain: string, setBy: string, at: string): Promise<void> {
+  writeSealed(db, await encryptSecret(id, plain), kind, setBy, at);
+}
+
+/** Row `id`'s stored key, unopened, read synchronously; null when no row. */
+export function readSealed(db: DB, id: string): StoredSecret | null {
   const row = db
     .query<{ ciphertext: Uint8Array; iv: Uint8Array; key_check: string }, [string]>(
       'SELECT ciphertext, iv, key_check FROM connection_secrets WHERE id = ?',
     )
     .get(id);
-  if (!row) return null;
+  return row ? { id, ...row } : null;
+}
+
+/** Whether two stored forms are the same sealing (same iv and ciphertext): a key replaced in between is not. */
+export function sameSealed(a: StoredSecret | null, b: StoredSecret | null): boolean {
+  if (a === null || b === null) return a === b;
+  return a.key_check === b.key_check && Buffer.from(a.iv).equals(Buffer.from(b.iv)) && Buffer.from(a.ciphertext).equals(Buffer.from(b.ciphertext));
+}
+
+/** The plain key in a stored form `readSealed` returned; 'unreadable' when it cannot be opened under the current master key. */
+export async function openSealed(row: StoredSecret): Promise<string | 'unreadable'> {
   const pending = currentKeys();
   if (!pending) return 'unreadable';
   const keys = await pending;
   if (row.key_check !== keys.check) return 'unreadable';
   try {
     const plain = await crypto.subtle.decrypt(
-      { name: 'AES-GCM', iv: new Uint8Array(row.iv), additionalData: enc.encode(id) },
+      { name: 'AES-GCM', iv: new Uint8Array(row.iv), additionalData: enc.encode(row.id) },
       keys.aes,
       new Uint8Array(row.ciphertext),
     );
@@ -111,6 +152,12 @@ export async function openSecret(db: DB, id: string): Promise<string | 'unreadab
   } catch {
     return 'unreadable';
   }
+}
+
+/** The plain key for row `id`; 'unreadable' when it cannot be opened under the current master key; null when no row. */
+export async function openSecret(db: DB, id: string): Promise<string | 'unreadable' | null> {
+  const row = readSealed(db, id);
+  return row ? openSealed(row) : null;
 }
 
 /** Forget row `id`'s key. */

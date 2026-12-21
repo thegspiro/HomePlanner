@@ -13,6 +13,7 @@
  */
 import type { PensieveSlide, PensieveWallDay, PensieveWallYearDay } from '../../api.ts';
 import { pensieveSrc } from '../../pensieve.ts';
+import { SERVER_ID } from '../../../../server/modules/pensieve/server-id.ts';
 
 export type MemoryPhoto = {
   /** The viewer's key for the photo (`photoKey`): its id on `primary`, `<server>:<id>` on any other server. */
@@ -34,7 +35,7 @@ export type MemoryYear = { year: number; ago: string; photos: number; items: Mem
 export type MemorySet = { source: 'day' | 'slides'; date: string | null; years: MemoryYear[] };
 
 /** The wall's own photo addresses: `/asset/<server>/<id>/…`, or the older `/asset/<id>/…`, which means `primary`. */
-const WALL_PHOTO = /^\/api\/panel\/m\/pensieve\/asset\/(?:(primary|s[0-9]+)\/)?([0-9a-f-]{36})\/(?:preview|thumb)$/i;
+const WALL_PHOTO = new RegExp(`^/api/panel/m/pensieve/asset/(?:(${SERVER_ID})/)?([0-9a-f-]{36})/(?:preview|thumb)$`, 'i');
 const PRIMARY = 'primary';
 
 /** The viewer's key for one photo: the id alone on `primary` (as it always was), `<server>:<id>` on any other server. */

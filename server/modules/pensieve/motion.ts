@@ -57,6 +57,7 @@ import { wallShowsPhoto } from './bytes.ts';
 import { cacheDir } from './cache.ts';
 import { assetInfo, videoPlayback } from './immich.ts';
 import { itemRef, uuid, visible } from './items.ts';
+import { PAGE_SERVER_ID, SERVER_ID } from './server-id.ts';
 import { PRIMARY_SERVER, registeredIds, serverById, serverParam } from './servers.ts';
 import { onPensieveSynced } from './sync.ts';
 import { bothSlidesView, MAX_SLIDES, type PensieveSlide } from './view.ts';
@@ -202,10 +203,10 @@ function motionSrc(clip: Clip): string {
   return clip.server === PRIMARY_SERVER ? `${WALL_MOUNT}/motion/${clip.id}` : `${WALL_MOUNT}/motion/${clip.server}/${clip.id}`;
 }
 
-const CLIP = /^(?:(s[0-9]+)-)?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.mp4$/;
-const TEMP = /^\.(?:s[0-9]+-)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.\d+\.\d+\.(in|out)\.tmp$/;
+const CLIP = new RegExp(`^(?:(${PAGE_SERVER_ID})-)?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\\.mp4$`);
+const TEMP = new RegExp(`^\\.(?:${PAGE_SERVER_ID}-)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.\\d+\\.\\d+\\.(in|out)\\.tmp$`);
 /** A slide's preview address, either form: `/asset/<uuid>/preview` (primary) or `/asset/<server>/<uuid>/preview`. */
-const SLIDE_SRC = /^\/api\/panel\/m\/pensieve\/asset\/(?:(primary|s[0-9]+)\/)?([0-9a-f-]{36})\/preview$/;
+const SLIDE_SRC = new RegExp(`^/api/panel/m/pensieve/asset/(?:(${SERVER_ID})/)?([0-9a-f-]{36})/preview$`);
 
 /** The photo a slide shows, or null. */
 function slideClip(src: string): Clip | null {

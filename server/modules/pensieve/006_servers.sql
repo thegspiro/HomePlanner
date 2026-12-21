@@ -8,7 +8,8 @@
 -- `immich:<id>`. Durable: exported as `pensieve/servers.json` (no key) and
 -- restored by Pensieve's own restore, keyless.
 CREATE TABLE IF NOT EXISTS pensieve_servers (
-  id       TEXT PRIMARY KEY CHECK (id GLOB 's[0-9]*'),
+  -- `s` and one to nine digits: the rule every URL checks (server-id.ts)
+  id       TEXT PRIMARY KEY CHECK (id GLOB 's[0-9]*' AND id NOT GLOB 's*[^0-9]*' AND length(id) <= 10),
   name     TEXT NOT NULL,
   url      TEXT NOT NULL,
   position INTEGER NOT NULL,
