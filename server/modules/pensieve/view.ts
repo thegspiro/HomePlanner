@@ -11,21 +11,34 @@
 
 import { badRequest, notFound } from '../../lib/http.ts';
 import type { DB } from '../../db.ts';
+import { nameFor } from '../../lib/guests.ts';
 import { dayOf, tz } from '../calendar/time.ts';
-import { immichConfig, searchMetadata, searchMetadataPage, searchSmart, type ImmichConfig } from './immich.ts';
+import { searchMetadata, searchMetadataPage, searchSmart, type ImmichConfig } from './immich.ts';
 import {
   agoWords, assetPath, facePath, itemRef, rankImages, renderItem, serverOf, storedItems, uuid, type PensieveItem, type PensieveStatus, type StoredItem,
 } from './items.ts';
 import { familyPerson, mappedNames, mappedUsers, mappingRows } from './mapping.ts';
 import { decodeCursor, encodeCursor, interleave, mergeLibrary, mergeYears, type YearCursor } from './merge.ts';
-import { immichServers, PRIMARY_SERVER, registeredIds, serverById, type ImmichServer } from './servers.ts';
+import { immichServers, PRIMARY_SERVER, registeredIds, serverById, serverNames, serverParam, type ImmichServer } from './servers.ts';
 import { wallFingerprint, wallSettings } from './wall-sources.ts';
-import { pullDay, statusOf, storedPeople, storedTodays, yearWindow, type LibraryYear, type TodayPayload } from './sync.ts';
+import { pullDay, statusOf, storedPeoples, storedTodays, yearWindow, type LibraryYear, type TodayPayload } from './sync.ts';
 import { demoPensieveStoredView, isPensieveDemo } from '../../demo/index.ts';
 
 export type PensieveYear = { year: number; ago: string; count: number; videos: number; items: PensieveItem[] };
 export type PensieveToday = { status: PensieveStatus; asOf: string | null; date: string; total: number; years: PensieveYear[] };
-export type PensievePerson = { id: string; name: string; immichName: string; userId: string | null; face: string };
+/** A person Immich named on one server: `server` and its `serverName`, the family's name for them, and their face. */
+export type PensievePerson = { id: string; server: string; serverName: string; name: string; immichName: string; userId: string | null; face: string };
+/** One family member on the People page, once however many servers link them: `servers` are the ones that do. */
+export type PensieveFamilyRow = { userId: string; name: string; face: string | null; servers: { id: string; name: string }[]; href: string };
+/** One server's people that no family member is linked to. */
+export type PensieveUnlinked = { server: string; serverName: string; people: PensievePerson[] };
+/** A family member's page: every linked person's photos on every server, newest first, a page at a time. */
+export type PensieveMemberPage = {
+  member: { userId: string; name: string; face: string | null };
+  status: PensieveStatus;
+  items: PensieveItem[];
+  nextCursor: string | null;
+};
 export type PensieveSlide = { year: number; ago: string; people: string[]; place: string | null; src: string };
 /** Every year the library holds, newest first; `first` and `last` are its oldest and newest (C42). */
 export type PensieveLibrary = { status: PensieveStatus; asOf: string | null; first: number | null; last: number | null; years: LibraryYear[] };
@@ -256,10 +269,10 @@ type Lane = {
  * in, from the offset, and the page after it when the offset fell mid-page,
  * so a lane holds a whole page's worth whenever the server has one.
  */
-async function readLane(server: ImmichServer, year: number, offset: number, signal?: AbortSignal): Promise<Lane> {
+async function readLane(server: ImmichServer, filter: Record<string, unknown>, offset: number, signal?: AbortSignal): Promise<Lane> {
   const lane: Lane = { server, offset, found: [], width: 0, more: false, failed: false, taken: 0 };
   const ask = (page: number) => searchMetadataPage(server, {
-    ...yearWindow(year), page, size: YEAR_PAGE, withExif: true, withPeople: true, order: 'desc',
+    ...filter, page, size: YEAR_PAGE, withExif: true, withPeople: true, order: 'desc',
   }, signal);
   const page = Math.floor(offset / YEAR_PAGE) + 1;
   const skip = offset % YEAR_PAGE;
@@ -321,8 +334,26 @@ export async function yearView(
   if (!cursor && page > 1 && !primaryOnly) throw notFound('no such page');
   const start: YearCursor = cursor ?? Object.fromEntries(servers.map((server) => [server.id, (page - 1) * YEAR_PAGE]));
   // A server the cursor does not name has finished its year; one it names that has gone since is passed over.
-  const lanes = await Promise.all(servers.filter((server) => start[server.id] !== undefined).map((server) => readLane(server, year, start[server.id]!, signal)));
+  const lanes = await Promise.all(servers.filter((server) => start[server.id] !== undefined)
+    .map((server) => readLane(server, yearWindow(year), start[server.id]!, signal)));
   if (lanes.length && lanes.every((lane) => lane.failed)) return empty('offline');
+  const { items, next } = walkLanes(lanes);
+  const more = Object.keys(next).length > 0;
+  const primaryNext = next[PRIMARY_SERVER];
+  const nextPage = primaryOnly && primaryNext !== undefined && primaryNext % YEAR_PAGE === 0 ? primaryNext / YEAR_PAGE + 1 : null;
+  // In a house of the one server a cursor is a page boundary, so it still says which page this is.
+  const at = start[PRIMARY_SERVER];
+  const shown = cursor && primaryOnly && at !== undefined && at % YEAR_PAGE === 0 ? at / YEAR_PAGE + 1 : page;
+  return { status: 'ok', year, page: shown, items: rendered(db, items, viewerId), nextPage, nextCursor: more ? encodeCursor(next) : null };
+}
+
+/**
+ * Up to a page of the lanes' items, newest first: whichever server's next item is newest goes next, each server's
+ * own order kept. The page ends early where one server's read runs out with more to come, so the next page never
+ * holds an item newer than this one's. `next` holds each unfinished server's position; a server that did not answer
+ * keeps its own, and is asked again on the next page.
+ */
+function walkLanes(lanes: Lane[]): { items: StoredItem[]; next: YearCursor } {
   const items: StoredItem[] = [];
   while (items.length < YEAR_PAGE) {
     let pick: Lane | null = null;
@@ -346,13 +377,7 @@ export async function yearView(
     const at = lane.failed ? lane.offset : head ? lane.offset + head.at : lane.more ? lane.offset + lane.width : null;
     if (at !== null && at <= MAX_YEAR_OFFSET) next[lane.server.id] = at;
   }
-  const more = Object.keys(next).length > 0;
-  const primaryNext = next[PRIMARY_SERVER];
-  const nextPage = primaryOnly && primaryNext !== undefined && primaryNext % YEAR_PAGE === 0 ? primaryNext / YEAR_PAGE + 1 : null;
-  // In a house of the one server a cursor is a page boundary, so it still says which page this is.
-  const at = start[PRIMARY_SERVER];
-  const shown = cursor && primaryOnly && at !== undefined && at % YEAR_PAGE === 0 ? at / YEAR_PAGE + 1 : page;
-  return { status: 'ok', year, page: shown, items: rendered(db, items, viewerId), nextPage, nextCursor: more ? encodeCursor(next) : null };
+  return { items, next };
 }
 
 /** Lists each oldest first, as one list oldest first: whichever list's next item was taken earliest goes next. */
@@ -506,9 +531,10 @@ const WALL_MOUNT = '/api/panel/m/pensieve';
  * reads by first name only, so no wall answer carries their further names.
  */
 export function wallPeople(item: StoredItem, names: ReadonlyMap<string, string>): string[] {
+  // `names` is keyed `server:personId` (`mappedNames`): each person under the photo's own server.
   const people: string[] = [];
   for (const person of item.people) {
-    const name = names.get(person.id) ?? wallFirstName(person.name);
+    const name = names.get(itemRef(serverOf(item), person.id)) ?? wallFirstName(person.name);
     if (name && !people.includes(name)) people.push(name);
   }
   return people;
@@ -821,32 +847,102 @@ export function panelView(db: DB, at: number) {
   return { status: statusOf(db, asOf, at), asOf, slides };
 }
 
-/** Named, unhidden people as the family sees them, mapping applied. */
-export function peopleList(db: DB, viewerId: string | null): PensievePerson[] {
-  if (!immichConfig()) return [];
-  const stored = storedPeople(db, PRIMARY_SERVER);
-  if (!stored) return [];
+const MOUNT = '/api/m/pensieve';
+
+/**
+ * Named, unhidden people as the family sees them, mapping applied, on every merged server in registry order
+ * (`storedPeoples`), or on one `server` alone. The same Immich id on two servers is two people.
+ */
+export function peopleList(db: DB, viewerId: string | null, server?: string): PensievePerson[] {
+  const sets = storedPeoples(db).filter((set) => server === undefined || set.server === server);
+  if (!sets.length) return [];
   const names = mappedNames(db, viewerId);
   const users = mappedUsers(db);
-  return stored.people.map((person) => ({
-    id: person.id,
-    name: names.get(person.id) ?? person.name,
-    immichName: person.name,
-    userId: users.get(person.id) ?? null,
-    face: facePath('/api/m/pensieve', PRIMARY_SERVER, person.id),
+  const serverName = serverNames(db);
+  return sets.flatMap((set) => set.people.map((person) => {
+    const ref = itemRef(set.server, person.id);
+    return {
+      id: person.id,
+      server: set.server,
+      serverName: serverName.get(set.server) ?? set.server,
+      name: names.get(ref) ?? person.name,
+      immichName: person.name,
+      userId: users.get(ref) ?? null,
+      face: facePath(MOUNT, set.server, person.id),
+    };
   }));
 }
 
-export function peopleView(db: DB, at: number, viewerId: string | null): { status: PensieveStatus; people: PensievePerson[] } {
-  const stored = immichConfig() ? storedPeople(db, PRIMARY_SERVER) : null;
-  return { status: statusOf(db, stored?.asOf ?? null, at), people: peopleList(db, viewerId) };
+/** A person the family may look at, or null: a UUID that `server` named and did not hide. */
+export function knownPerson(db: DB, server: unknown, id: unknown, viewerId: string | null): PensievePerson | null {
+  const wanted = uuid(id);
+  const on = serverParam(server);
+  if (!wanted || !on) return null;
+  return peopleList(db, viewerId, on).find((person) => person.id === wanted) ?? null;
 }
 
-/** A person the family may look at, or null: a UUID Immich named and did not hide. */
-export function knownPerson(db: DB, id: unknown, viewerId: string | null): PensievePerson | null {
-  const wanted = uuid(id);
-  if (!wanted) return null;
-  return peopleList(db, viewerId).find((person) => person.id === wanted) ?? null;
+/** The face a parent chose for a family member, as a family address, while its server still knows the person. */
+function memberFace(db: DB, userId: string): string | null {
+  const hasFaces = db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'pensieve_faces'").get();
+  const row = hasFaces
+    ? db.query<{ server: string; person_id: string | null }, [string]>('SELECT server, person_id FROM pensieve_faces WHERE user_id = ?').get(userId)
+    : null;
+  return row?.person_id && knownPerson(db, row.server, row.person_id, null) ? facePath(MOUNT, row.server, row.person_id) : null;
+}
+
+type Member = { id: string; name: string };
+
+function familyMembers(db: DB): Member[] {
+  return db.query<Member, []>(
+    // guests: filtered by helper: SQL role clause; every name handed out goes through nameFor for its viewer
+    "SELECT id, name FROM users WHERE disabled_at IS NULL AND role <> 'guest' ORDER BY sort, name",
+  ).all();
+}
+
+/** Every family member's linked people, by member: each a person a merged server still names, in registry order. */
+function linkedPeople(people: readonly PensievePerson[]): Map<string, PensievePerson[]> {
+  const out = new Map<string, PensievePerson[]>();
+  for (const person of people) {
+    if (!person.userId) continue;
+    const list = out.get(person.userId) ?? [];
+    list.push(person);
+    out.set(person.userId, list);
+  }
+  return out;
+}
+
+/**
+ * The People page: each family member once, however many servers link them, in family order, opening their own
+ * page (`/pensieve/member/<userId>`); then, per server, the people no one is linked to yet, with that server's
+ * name. `people` is every person on every server, as before, so an older page and the viewer's chips still read it.
+ */
+export function peopleView(db: DB, at: number, viewerId: string | null): {
+  status: PensieveStatus; people: PensievePerson[]; family: PensieveFamilyRow[]; unlinked: PensieveUnlinked[];
+} {
+  const sets = storedPeoples(db);
+  const asOf = sets.reduce<string | null>((newest, set) => (newest === null || set.asOf > newest ? set.asOf : newest), null);
+  const people = peopleList(db, viewerId);
+  const linked = linkedPeople(people);
+  const family: PensieveFamilyRow[] = [];
+  for (const member of familyMembers(db)) {
+    const mine = linked.get(member.id);
+    if (!mine) continue;
+    const servers: { id: string; name: string }[] = [];
+    for (const person of mine) if (!servers.some((s) => s.id === person.server)) servers.push({ id: person.server, name: person.serverName });
+    family.push({
+      userId: member.id,
+      name: nameFor(db, member.id, member.name, viewerId),
+      face: memberFace(db, member.id),
+      servers,
+      href: `/pensieve/member/${member.id}`,
+    });
+  }
+  const unlinked: PensieveUnlinked[] = [];
+  for (const set of sets) {
+    const mine = people.filter((person) => person.server === set.server && person.userId === null);
+    if (mine.length) unlinked.push({ server: set.server, serverName: mine[0]!.serverName, people: mine });
+  }
+  return { status: statusOf(db, asOf, at), people, family, unlinked };
 }
 
 function rendered(db: DB, items: readonly StoredItem[], viewerId: string | null): PensieveItem[] {
@@ -858,13 +954,15 @@ function personAssets(cfg: ImmichConfig, id: string, size: number, signal?: Abor
   return searchMetadata(cfg, { personIds: [id], size, withExif: true, withPeople: true, order: 'desc' }, signal);
 }
 
-/** One person's photos and videos, newest first (C19). */
-export async function personView(db: DB, id: unknown, viewerId: string | null, signal?: AbortSignal): Promise<{ person: PensievePerson; status: PensieveStatus; items: PensieveItem[] }> {
-  const person = knownPerson(db, id, viewerId);
-  const cfg = immichConfig();
+/** One person's photos and videos on their own server, newest first (C19). */
+export async function personView(
+  db: DB, server: unknown, id: unknown, viewerId: string | null, signal?: AbortSignal,
+): Promise<{ person: PensievePerson; status: PensieveStatus; items: PensieveItem[] }> {
+  const person = knownPerson(db, server, id, viewerId);
+  const cfg = person ? await serverById(db, person.server) : null;
   if (!person || !cfg) throw notFound('no such person');
   try {
-    const items = storedItems(await personAssets(cfg, person.id, PERSON_LIMIT, signal)).slice(0, PERSON_LIMIT);
+    const items = tag(storedItems(await personAssets(cfg, person.id, PERSON_LIMIT, signal)).slice(0, PERSON_LIMIT), cfg.id);
     return { person, status: 'ok', items: rendered(db, items, viewerId) };
   } catch {
     // Immich did not answer: say so, so the page never shows an outage as "no photos of her".
@@ -873,12 +971,41 @@ export async function personView(db: DB, id: unknown, viewerId: string | null, s
 }
 
 /**
+ * A family member's page (`/member/:userId`): the photos of every Immich person linked to them, on every merged
+ * server, newest first, a page of up to 96 at a time with a cursor holding one position per server, as a year
+ * page pages (`yearView`). A server links one person to the page: when a parent linked more than one person on
+ * the same server to the same member, the first by registry order (then the people list's) is read. A forged
+ * cursor is a 400 before any Immich is asked; someone not in the family, or linked on no merged server, is a 404.
+ */
+export async function memberView(db: DB, rawUserId: unknown, rawCursor: string | null, viewerId: string | null, signal?: AbortSignal): Promise<PensieveMemberPage> {
+  const found = familyPerson(db, rawUserId);
+  if (!found) throw notFound('no such person');
+  let cursor: YearCursor | null = null;
+  if (rawCursor !== null) {
+    cursor = decodeCursor(rawCursor);
+    if (!cursor || Object.values(cursor).some((at) => at > MAX_YEAR_OFFSET)) throw badRequest('That is not a place on this page.');
+  }
+  const links = new Map<string, string>();
+  for (const person of linkedPeople(peopleList(db, viewerId)).get(found.id) ?? []) if (!links.has(person.server)) links.set(person.server, person.id);
+  if (!links.size) throw notFound('no such person');
+  const member = { userId: found.id, name: nameFor(db, found.id, found.name, viewerId), face: memberFace(db, found.id) };
+  const servers = (await immichServers(db)).filter((server) => links.has(server.id));
+  if (!servers.length) return { member, status: 'offline', items: [], nextCursor: null };
+  const start: YearCursor = cursor ?? Object.fromEntries(servers.map((server) => [server.id, 0]));
+  const lanes = await Promise.all(servers.filter((server) => start[server.id] !== undefined)
+    .map((server) => readLane(server, { personIds: [links.get(server.id)!] }, start[server.id]!, signal)));
+  if (lanes.length && lanes.every((lane) => lane.failed)) return { member, status: 'offline', items: [], nextCursor: null };
+  const { items, next } = walkLanes(lanes);
+  return { member, status: 'ok', items: rendered(db, items, viewerId), nextCursor: Object.keys(next).length ? encodeCursor(next) : null };
+}
+
+/**
  * Find a photo (C16), on every server: a query that IS a person's name
- * (Immich's or the Burrow's, any case) brings that person's photos first;
- * Immich's smart search follows. People are `primary`'s alone until they carry
- * their server. Each server's answer keeps its own rank and the servers'
- * answers interleave, because one server's smart-search scores mean nothing
- * beside another's. Archived and trashed never come back; videos do.
+ * (Immich's or the Burrow's, any case) brings that person's photos first, each
+ * server asked for its own people of that name; Immich's smart search follows.
+ * Each server's answer keeps its own rank and the servers' answers interleave,
+ * because one server's smart-search scores mean nothing beside another's.
+ * Archived and trashed never come back; videos do.
  */
 export async function searchView(db: DB, raw: string | null, viewerId: string | null, signal?: AbortSignal): Promise<{ query: string; status: PensieveStatus; items: PensieveItem[] }> {
   const query = (raw ?? '').replace(/[\r\n\u2028\u2029]+/g, ' ').trim().slice(0, MAX_QUERY);
@@ -886,11 +1013,12 @@ export async function searchView(db: DB, raw: string | null, viewerId: string | 
   if (!servers.length) return { query, status: 'not_connected', items: [] };
   if (!query) return { query, status: 'ok', items: [] };
   const lower = query.toLowerCase();
-  const named = peopleList(db, viewerId)
-    .filter((person) => person.immichName.toLowerCase() === lower || person.name.toLowerCase() === lower)
+  const people = peopleList(db, viewerId);
+  const named = (server: string) => people
+    .filter((person) => person.server === server && (person.immichName.toLowerCase() === lower || person.name.toLowerCase() === lower))
     .slice(0, 4);
   const perServer = await Promise.all(servers.map((server) => Promise.allSettled([
-    ...(server.id === PRIMARY_SERVER ? named.map((person) => personAssets(server, person.id, SEARCH_LIMIT, signal)) : []),
+    ...named(server.id).map((person) => personAssets(server, person.id, SEARCH_LIMIT, signal)),
     searchSmart(server, { query, size: SEARCH_LIMIT, withExif: true }, signal),
   ])));
   if (perServer.every((answers) => answers.every((answer) => answer.status === 'rejected'))) return { query, status: 'offline', items: [] };
@@ -898,26 +1026,37 @@ export async function searchView(db: DB, raw: string | null, viewerId: string | 
   return { query, status: 'ok', items: rendered(db, interleave(lists).slice(0, SEARCH_LIMIT), viewerId) };
 }
 
-/** The Keeper's view: everyone Immich named, every mapping, and who they can map to. */
+/**
+ * The Keeper's view: everyone Immich named on every server, every mapping, and who they can map to. `people`
+ * comes grouped by server, in registry order, each with its server's name; `servers` names the groups.
+ */
 export function mappingView(db: DB) {
   // The Keeper's view: a parent reads real names, so no viewer words apply.
   const people = peopleList(db, null);
-  const listed = new Set(people.map((person) => person.id));
+  const listed = new Set(people.map((person) => itemRef(person.server, person.id)));
   const names = mappedNames(db, null);
+  const serverName = serverNames(db);
   for (const row of mappingRows(db)) {
-    if (listed.has(row.person_id)) continue;
+    const ref = itemRef(row.server, row.person_id);
+    if (listed.has(ref)) continue;
     // A mapping whose person is not in the current list (Immich offline, or renamed away) stays visible so it can be cleared.
     people.push({
       id: row.person_id,
-      name: names.get(row.person_id) ?? row.immich_name,
+      server: row.server,
+      serverName: serverName.get(row.server) ?? row.server,
+      name: names.get(ref) ?? row.immich_name,
       immichName: row.immich_name,
       userId: familyPerson(db, row.user_id) ? row.user_id : null,
-      face: facePath('/api/m/pensieve', PRIMARY_SERVER, row.person_id),
+      face: facePath(MOUNT, row.server, row.person_id),
     });
   }
+  const order = [...registeredIds(db)];
+  for (const person of people) if (!order.includes(person.server)) order.push(person.server);
+  people.sort((a, b) => order.indexOf(a.server) - order.indexOf(b.server));
+  const servers = order.map((id) => ({ id, name: serverName.get(id) ?? id }));
   const users = db.query<{ id: string; name: string }, []>(
     // guests: Keeper-only route: mappingView serves only the admin /mapping route, so a parent reads real names
     "SELECT id, name FROM users WHERE disabled_at IS NULL AND role <> 'guest' ORDER BY sort, name",
   ).all();
-  return { people, users };
+  return { people, users, servers };
 }

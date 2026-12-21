@@ -15,18 +15,20 @@ export type FacesPage = {
     names: string[];
     first_name_only: boolean;
     photo: string | null;
+    /** The server the chosen face is on, or null for the letter. */
+    server: string | null;
     face: string | null;
   }[];
-  library: { id: string; name: string; face: string }[];
+  library: { id: string; server: string; serverName: string; name: string; face: string }[];
 };
 
 const BASE = '/api/m/pensieve/faces';
 
 export const facesApi = {
   page: () => call<FacesPage>(BASE),
-  /** A face the photo library knows, or null for the letter. */
-  choose: (userId: string, personId: string | null) =>
-    call<FacesPage>(`${BASE}/${encodeURIComponent(userId)}/photo`, { method: 'PUT', body: JSON.stringify({ personId }) }),
+  /** A face a server's photo library knows, or null for the letter. */
+  choose: (userId: string, face: { server: string; personId: string } | null) =>
+    call<FacesPage>(`${BASE}/${encodeURIComponent(userId)}/photo`, { method: 'PUT', body: JSON.stringify(face ?? { personId: null }) }),
   /** The names a title may call this person; none goes back to their first name. */
   names: (userId: string, names: string[]) =>
     call<FacesPage>(`${BASE}/${encodeURIComponent(userId)}/names`, { method: 'PUT', body: JSON.stringify({ names }) }),

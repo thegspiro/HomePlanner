@@ -98,6 +98,24 @@ describe('the Immich server registry', () => {
     expect((await refusal(() => editServer(db, 's9', { name: 'x' }, ALEX)))?.status).toBe(404);
   });
 
+  test('removeServer deletes its mappings and resets a face chosen on it', async () => {
+    expect(await add('Mum')).toBe('s2');
+    const PERSON = '22222222-2222-4222-8222-222222222222';
+    const people = db.query('INSERT INTO pensieve_people (server, person_id, user_id, immich_name) VALUES (?, ?, ?, ?)');
+    people.run('primary', PERSON, userId('Maya'), 'Maya Reed');
+    people.run('s2', PERSON, userId('Maya'), 'Maya R');
+    const face = db.query('INSERT INTO pensieve_faces (user_id, person_id, names, server) VALUES (?, ?, ?, ?)');
+    face.run(userId('Maya'), PERSON, JSON.stringify(['Bean']), 's2'); // a face on s2, with a nickname
+    face.run(userId('Nora'), PERSON, '[]', 's2'); // a face on s2 and nothing else
+    face.run(userId('Eli'), PERSON, '[]', 'primary'); // a face on primary
+    removeServer(db, 's2');
+    expect(db.query('SELECT server, person_id FROM pensieve_people').all()).toEqual([{ server: 'primary', person_id: PERSON }]);
+    expect(db.query('SELECT user_id, server, person_id, names FROM pensieve_faces ORDER BY user_id').all()).toEqual([
+      { user_id: userId('Eli'), server: 'primary', person_id: PERSON, names: '[]' },
+      { user_id: userId('Maya'), server: 'primary', person_id: null, names: JSON.stringify(['Bean']) },
+    ].sort((a, b) => a.user_id.localeCompare(b.user_id)));
+  });
+
   test('a fifth server (counting .env) is refused', async () => {
     process.env.BURROW_IMMICH_URL = 'http://immich.local:2283';
     process.env.BURROW_IMMICH_KEY = 'env-key';

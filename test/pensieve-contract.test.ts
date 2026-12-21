@@ -20,6 +20,7 @@ import type {
   PensieveDay,
   PensieveLibrary,
   PensieveMapping,
+  PensieveMemberPhotos,
   PensievePanelBlock,
   PensievePeople,
   PensievePersonPhotos,
@@ -41,6 +42,7 @@ import {
   dayView,
   libraryView,
   mappingView,
+  memberView,
   panelView,
   peopleView,
   personView,
@@ -69,12 +71,13 @@ function _typesAgree(db: Parameters<typeof todayView>[0]) {
   const people: PensievePeople = peopleView(db, 0, null);
   const mapping: PensieveMapping = mappingView(db);
   const search: Promise<PensieveSearch> = searchView(db, 'x', null);
-  const person: Promise<PensievePersonPhotos> = personView(db, 'x', null);
+  const person: Promise<PensievePersonPhotos> = personView(db, 'primary', 'x', null);
+  const member: Promise<PensieveMemberPhotos> = memberView(db, 'x', null, null);
   // C42-C43: the library, a year page and a whole day.
   const library: PensieveLibrary = libraryView(db, 0);
   const year: Promise<PensieveYearPage> = yearView(db, '2009', null, null);
   const day: Promise<PensieveDay> = dayView(db, '2012', 0, null);
-  return [today, widget, panel, people, mapping, search, person, library, year, day];
+  return [today, widget, panel, people, mapping, search, person, member, library, year, day];
 }
 void _typesAgree;
 

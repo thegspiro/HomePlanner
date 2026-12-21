@@ -30,7 +30,7 @@ import { notFound } from '../../lib/http.ts';
 import { cacheForget, cacheKey, cacheRead, cacheWrite, imageType } from './cache.ts';
 import { assetImage, assetInfo, personFace, videoPlayback } from './immich.ts';
 import { itemRef, uuid, visible } from './items.ts';
-import { PRIMARY_SERVER, serverById, serverParam, type ImmichServer } from './servers.ts';
+import { serverById, serverParam, type ImmichServer } from './servers.ts';
 import { knownPerson } from './view.ts';
 
 export const VERDICT_MS = 5 * 60 * 1000;
@@ -150,12 +150,13 @@ export async function wallShowsPhoto(db: DB, server: string, id: string, signal?
 }
 
 /**
- * A named, unhidden person's face. People are `primary`'s alone until they
- * carry their server (Task 7), so another server's segment is a 404.
+ * A named, unhidden person's face, from the server the address names: only a
+ * person that server's own people list holds, so another server's id is a 404
+ * before any Immich is asked.
  */
 export async function faceResponse(db: DB, server: unknown, rawId: unknown, signal?: AbortSignal): Promise<Response> {
-  const person = serverParam(server) === PRIMARY_SERVER ? knownPerson(db, rawId, null) : null;
-  const cfg = person ? await serverById(db, PRIMARY_SERVER) : null;
+  const person = knownPerson(db, server, rawId, null);
+  const cfg = person ? await serverById(db, person.server) : null;
   if (!person || !cfg) throw notFound('no such person');
   const key = cacheKey('face', cfg.id, person.id);
   const hit = cacheRead(db, key);

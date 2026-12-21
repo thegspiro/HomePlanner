@@ -37,12 +37,12 @@ const SAME: true = true satisfies Exact<FacesPage, ServerFacesPage>;
 const PAGE: FacesPage = {
   library_connected: true,
   people: [
-    { id: 'u-hal', name: 'Hal', names: ['Hal'], first_name_only: true, photo: '11111111-1111-4111-8111-111111111111', face: '/api/m/pensieve/person/11111111-1111-4111-8111-111111111111/face' },
-    { id: 'u-cora', name: 'Cora', names: ['Cora', 'Corky'], first_name_only: false, photo: null, face: null },
+    { id: 'u-hal', name: 'Hal', names: ['Hal'], first_name_only: true, photo: '11111111-1111-4111-8111-111111111111', server: 'primary', face: '/api/m/pensieve/person/11111111-1111-4111-8111-111111111111/face' },
+    { id: 'u-cora', name: 'Cora', names: ['Cora', 'Corky'], first_name_only: false, photo: null, server: null, face: null },
   ],
   library: [
-    { id: '11111111-1111-4111-8111-111111111111', name: 'Hal', face: '/api/m/pensieve/person/11111111-1111-4111-8111-111111111111/face' },
-    { id: '22222222-2222-4222-8222-222222222222', name: 'Cora', face: '/api/m/pensieve/person/22222222-2222-4222-8222-222222222222/face' },
+    { id: '11111111-1111-4111-8111-111111111111', server: 'primary', serverName: 'Immich', name: 'Hal', face: '/api/m/pensieve/person/11111111-1111-4111-8111-111111111111/face' },
+    { id: '22222222-2222-4222-8222-222222222222', server: 'primary', serverName: 'Immich', name: 'Cora', face: '/api/m/pensieve/person/22222222-2222-4222-8222-222222222222/face' },
   ],
 };
 
@@ -50,7 +50,11 @@ function harness(answers: { page?: () => Promise<FacesPage> } = {}) {
   const sent: string[] = [];
   const real = { ...facesApi };
   facesApi.page = answers.page ?? (async () => { sent.push('page'); return PAGE; });
-  facesApi.choose = async (userId, personId) => { sent.push(`choose ${userId} ${personId}`); return { ...PAGE, people: PAGE.people.map((p) => p.id === userId ? { ...p, photo: personId, face: personId ? `/f/${personId}` : null } : p) }; };
+  facesApi.choose = async (userId, face) => {
+    const personId = face?.personId ?? null;
+    sent.push(`choose ${userId} ${face ? `${face.server}/${personId}` : null}`);
+    return { ...PAGE, people: PAGE.people.map((p) => p.id === userId ? { ...p, photo: personId, server: face?.server ?? null, face: personId ? `/f/${personId}` : null } : p) };
+  };
   facesApi.names = async (userId, names) => { sent.push(`names ${userId} ${names.join('|')}`); return { ...PAGE, people: PAGE.people.map((p) => p.id === userId ? { ...p, names, first_name_only: names.length === 0 } : p) }; };
   const went: string[] = [];
   const ui = mounted(() => FacesSection({ me: { id: 'u-hal', role: 'admin' } as never, go: (href) => { went.push(href); } }));
@@ -133,9 +137,9 @@ describe('the parents\' Faces page (ISC-11, ISC-12)', () => {
       expect(html).toContain('2 people');
       expect(html).toContain('aria-pressed="true"'); // the letter is what she shows now
       expect(html).toContain('Showing the letter');
-      chooser.props.onPick('22222222-2222-4222-8222-222222222222');
+      chooser.props.onPick({ server: 'primary', personId: '22222222-2222-4222-8222-222222222222' });
       await Bun.sleep(0);
-      expect(h.sent).toEqual(['page', 'choose u-cora 22222222-2222-4222-8222-222222222222']);
+      expect(h.sent).toEqual(['page', 'choose u-cora primary/22222222-2222-4222-8222-222222222222']);
       const picked = renderToStaticMarkup(element(h.ui.render(), (c) => c.type === Chooser)!);
       expect(picked).toMatch(/aria-pressed="true"[^>]*data-face-choice="22222222-[^"]+"[^>]*>.*<span class="wsf-chosen">chosen<\/span>/s);
       expect(picked).toContain('Use the letter');

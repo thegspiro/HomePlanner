@@ -56,7 +56,8 @@ async function liveLists(signal: AbortSignal): Promise<Lists | null> {
 }
 
 function people(db: DB, parent: string): { id: string; name: string }[] {
-  return peopleList(db, parent).map(p => ({ id: p.id, name: p.name }));
+  // The wall page picks `primary`'s people (its picks carry their server; one section per server is Task 8's).
+  return peopleList(db, parent, PRIMARY_SERVER).map(p => ({ id: p.id, name: p.name }));
 }
 
 async function page(db: DB, parent: string, signal: AbortSignal): Promise<WallSourcesPage> {

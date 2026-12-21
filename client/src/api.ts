@@ -2162,11 +2162,25 @@ export type PensieveYearPage = {
 /** "+N more": every photo and video of one year on the day the chapters show. */
 export type PensieveDay = { status: PensieveStatus; date: string; year: number; ago: string; items: PensieveItem[] };
 export type PensieveToday = { status: PensieveStatus; asOf: string | null; date: string; total: number; years: PensieveYear[] };
-export type PensievePerson = { id: string; name: string; immichName: string; userId: string | null; face: string };
+/** A person Immich named on one server (`server`, named `serverName`), by the family's name for them. */
+export type PensievePerson = { id: string; server: string; serverName: string; name: string; immichName: string; userId: string | null; face: string };
 export type PensieveSearch = { query: string; status: PensieveStatus; items: PensieveItem[] };
-export type PensievePeople = { status: PensieveStatus; people: PensievePerson[] };
+/** One family member on the People page, once however many servers link them; `href` opens their page. */
+export type PensieveFamilyRow = { userId: string; name: string; face: string | null; servers: { id: string; name: string }[]; href: string };
+/** One server's people that no family member is linked to yet. */
+export type PensieveUnlinked = { server: string; serverName: string; people: PensievePerson[] };
+/** `people` is every person on every server; `family` and `unlinked` are the People page's two lists. */
+export type PensievePeople = { status: PensieveStatus; people: PensievePerson[]; family: PensieveFamilyRow[]; unlinked: PensieveUnlinked[] };
 export type PensievePersonPhotos = { person: PensievePerson; status: PensieveStatus; items: PensieveItem[] };
-export type PensieveMapping = { people: PensievePerson[]; users: { id: string; name: string }[] };
+/** A family member's page: every linked person's photos on every server, newest first; `nextCursor` while there are more. */
+export type PensieveMemberPhotos = {
+  member: { userId: string; name: string; face: string | null };
+  status: PensieveStatus;
+  items: PensieveItem[];
+  nextCursor: string | null;
+};
+/** The Keeper's who-is-who: every server's people, grouped by server in `servers` order. */
+export type PensieveMapping = { people: PensievePerson[]; users: { id: string; name: string }[]; servers: { id: string; name: string }[] };
 /**
  * The home widget: one image per year, at most eight years. `dayYears` is
  * every year of today's set, newest first, so the home and the page count
@@ -3015,12 +3029,15 @@ export const api = {
     call<PensieveYearPage>(`/api/m/pensieve/year/${encodeURIComponent(String(year))}${cursor === null ? '' : `?cursor=${encodeURIComponent(cursor)}`}`, { signal }),
   pensieveDay: (year: number, signal?: AbortSignal) =>
     call<PensieveDay>(`/api/m/pensieve/today/${encodeURIComponent(String(year))}`, { signal }),
-  pensievePerson: (id: string, signal?: AbortSignal) =>
-    call<PensievePersonPhotos>(`/api/m/pensieve/person/${encodeURIComponent(id)}`, { signal }),
+  pensievePerson: (server: string, id: string, signal?: AbortSignal) =>
+    call<PensievePersonPhotos>(`/api/m/pensieve/person/${encodeURIComponent(server)}/${encodeURIComponent(id)}`, { signal }),
+  /** A family member's first page (`cursor` null), or the page a previous one's `nextCursor` names. */
+  pensieveMember: (userId: string, cursor: string | null, signal?: AbortSignal) =>
+    call<PensieveMemberPhotos>(`/api/m/pensieve/member/${encodeURIComponent(userId)}${cursor === null ? '' : `?cursor=${encodeURIComponent(cursor)}`}`, { signal }),
   /** The Keeper's side: which Burrow person each named face is. Admin only on the server. */
   pensieveMapping: () => call<PensieveMapping>('/api/m/pensieve/mapping'),
-  pensieveSetMapping: (personId: string, userId: string | null) =>
-    call<{ ok: true }>(`/api/m/pensieve/mapping/${encodeURIComponent(personId)}`, {
+  pensieveSetMapping: (server: string, personId: string, userId: string | null) =>
+    call<{ ok: true }>(`/api/m/pensieve/mapping/${encodeURIComponent(server)}/${encodeURIComponent(personId)}`, {
       method: 'PUT',
       body: JSON.stringify({ userId }),
     }),

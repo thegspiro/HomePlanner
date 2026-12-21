@@ -34,10 +34,10 @@ import * as motion from './motion.ts';
 import { assetImageResponse, faceResponse, videoResponse } from './bytes.ts';
 import { itemRef, uuid } from './items.ts';
 import { PRIMARY_SERVER, serverParam } from './servers.ts';
-import { exportMapping, familyPerson, mappingRows, requireParent, restoreMapping, setMapping } from './mapping.ts';
+import { exportMapping, familyPerson, mappingRows, MIGRATIONS as MAPPING_MIGRATIONS, requireParent, restoreMapping, setMapping } from './mapping.ts';
 import { MIGRATIONS as SYNC_MIGRATIONS, startPensieve } from './sync.ts';
 import {
-  dayView, libraryView, mappingView, memoriesView, panelView, peopleList, peopleView, personView, searchView, slidesView, todayView, wallDayHolds,
+  dayView, libraryView, mappingView, memberView, memoriesView, panelView, peopleList, peopleView, personView, searchView, slidesView, todayView, wallDayHolds,
   wallDayView, wallImageIds, widgetView, yearView,
 } from './view.ts';
 import { demoFacePath, demoImageResponse, demoPhotoPath, isPensieveDemo } from '../../demo/index.ts';
@@ -115,6 +115,32 @@ function faceRoute(ctx: Ctx, server: string | undefined): Promise<Response> | Re
   return faceResponse(ctx.db, server, ctx.params.id, ctx.req.signal);
 }
 
+type MappingChange = { server: string; personId: string; target: string | null; immichName: string };
+
+/**
+ * A parent's link of an Immich person on one server to someone in the family,
+ * or its clearing (`{ userId: null }`), checked: the person must be one that
+ * server names now, or one already linked there (so a link can be cleared
+ * while Immich is away). The handler writes it and audits it with the server.
+ */
+async function mappingChange(ctx: Ctx, rawServer: unknown): Promise<MappingChange> {
+  requireParent(ctx);
+  const server = serverParam(rawServer);
+  const personId = uuid(ctx.params.personId);
+  if (!server || !personId) throw notFound('no such person');
+  const body = await ctx.body<unknown>();
+  if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).join(',') !== 'userId') {
+    throw badRequest('Send { userId }: someone in the family, or null to clear.');
+  }
+  const wanted = (body as { userId: unknown }).userId;
+  const target = wanted === null ? null : familyPerson(ctx.db, wanted)?.id;
+  if (target === undefined) throw badRequest('Choose someone in the family.');
+  const immichName = peopleList(ctx.db, null, server).find(person => person.id === personId)?.immichName
+    ?? mappingRows(ctx.db).find(row => row.server === server && row.person_id === personId)?.immich_name;
+  if (!immichName) throw notFound('no such person');
+  return { server, personId, target, immichName };
+}
+
 /**
  * THE SEAMS (run ISA wall-kit, foundation A-R1). Faces
  * (`faces.ts`), the front page's settings (`front.ts`) and the moving half of
@@ -159,6 +185,7 @@ export const pensieve: BurrowModule = {
     ...wall.MIGRATIONS,
     ...servers.MIGRATIONS,
     ...SYNC_MIGRATIONS,
+    ...MAPPING_MIGRATIONS,
     ...laneList(motion, motion.MIGRATIONS),
   ],
   routes: [
@@ -184,18 +211,20 @@ export const pensieve: BurrowModule = {
     { method: 'GET', path: '/people', scope: 'pensieve:read', handler: ctx => {
       return peopleView(ctx.db, now(), familyViewer(ctx));
     } },
-    // A person and their face. The older addresses mean `primary`; people are primary's alone until Task 7.
+    // A person and their face, on the server the address names. The older addresses mean `primary`.
     { method: 'GET', path: '/person/:id', scope: 'pensieve:read', handler: ctx => {
-      return personView(ctx.db, ctx.params.id, familyViewer(ctx), ctx.req.signal);
+      return personView(ctx.db, PRIMARY_SERVER, ctx.params.id, familyViewer(ctx), ctx.req.signal);
     } },
     // Before `/person/:server/:id`, which has as many segments: first match wins.
     { method: 'GET', path: '/person/:id/face', scope: 'pensieve:read', handler: ctx => faceRoute(ctx, PRIMARY_SERVER) },
     { method: 'GET', path: '/person/:server/:id', scope: 'pensieve:read', handler: ctx => {
-      const viewer = familyViewer(ctx);
-      if (serverParam(ctx.params.server) !== PRIMARY_SERVER) throw notFound('no such person');
-      return personView(ctx.db, ctx.params.id, viewer, ctx.req.signal);
+      return personView(ctx.db, ctx.params.server, ctx.params.id, familyViewer(ctx), ctx.req.signal);
     } },
     { method: 'GET', path: '/person/:server/:id/face', scope: 'pensieve:read', handler: ctx => faceRoute(ctx, ctx.params.server) },
+    // A family member's page: every person linked to them on every server, newest first, a page at a time (`?cursor=`).
+    { method: 'GET', path: '/member/:userId', scope: 'pensieve:read', handler: ctx => {
+      return memberView(ctx.db, ctx.params.userId, ctx.url.searchParams.get('cursor'), familyViewer(ctx), ctx.req.signal);
+    } },
     // A photo's or video's bytes, from the server its address names; the older addresses mean `primary`.
     { method: 'GET', path: '/asset/:id/thumb', scope: 'pensieve:read', handler: ctx => imageRoute(ctx, PRIMARY_SERVER, 'thumbnail') },
     { method: 'GET', path: '/asset/:id/preview', scope: 'pensieve:read', handler: ctx => imageRoute(ctx, PRIMARY_SERVER, 'preview') },
@@ -213,23 +242,20 @@ export const pensieve: BurrowModule = {
       requireParent(ctx);
       return mappingView(ctx.db);
     } },
+    // The older address means `primary`, so a page open from before servers keeps working.
     { method: 'PUT', path: '/mapping/:personId', scope: 'pensieve:write', admin: true, handler: async ctx => {
-      requireParent(ctx);
-      const personId = uuid(ctx.params.personId);
-      if (!personId) throw notFound('no such person');
-      const body = await ctx.body<unknown>();
-      if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).join(',') !== 'userId') {
-        throw badRequest('Send { userId }: someone in the family, or null to clear.');
-      }
-      const wanted = (body as { userId: unknown }).userId;
-      const target = wanted === null ? null : familyPerson(ctx.db, wanted)?.id;
-      if (target === undefined) throw badRequest('Choose someone in the family.');
-      const immichName = peopleList(ctx.db, null).find(person => person.id === personId)?.immichName
-        ?? mappingRows(ctx.db).find(row => row.person_id === personId)?.immich_name;
-      if (!immichName) throw notFound('no such person');
+      const { server, personId, target, immichName } = await mappingChange(ctx, PRIMARY_SERVER);
       ctx.db.transaction(() => {
-        setMapping(ctx.db, personId, target, immichName);
-        audit(ctx.db, ctx.actor, 'pensieve.mapping.set', personId, { userId: target });
+        setMapping(ctx.db, server, personId, target, immichName);
+        audit(ctx.db, ctx.actor, 'pensieve.mapping.set', personId, { server, userId: target });
+      }).immediate();
+      return { ok: true };
+    } },
+    { method: 'PUT', path: '/mapping/:server/:personId', scope: 'pensieve:write', admin: true, handler: async ctx => {
+      const { server, personId, target, immichName } = await mappingChange(ctx, ctx.params.server);
+      ctx.db.transaction(() => {
+        setMapping(ctx.db, server, personId, target, immichName);
+        audit(ctx.db, ctx.actor, 'pensieve.mapping.set', personId, { server, userId: target });
       }).immediate();
       return { ok: true };
     } },

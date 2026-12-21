@@ -48,7 +48,7 @@ import { CalendarKeeper, canOpenCalendarKeeper } from './screens/CalendarKeeper.
 import { WallSettings } from './screens/wall-settings/WallSettings.tsx';
 import { wallSettingsPage } from './screens/wall-settings/sections.ts';
 import { Music } from './screens/Music.tsx';
-import { Pensieve } from './screens/Pensieve.tsx';
+import { Pensieve, PensieveMember } from './screens/Pensieve.tsx';
 import './grocery.css';
 import './calendar.css';
 import { BASE_SEASON, seasonFromTheme, type SeasonPayload } from '../../shared/christmas.ts';
@@ -87,7 +87,7 @@ export function navHrefIsActive(href: string, path: string): boolean {
       (path.startsWith('/decks/') ||
         path.startsWith('/remembrall/') ||
         path === '/illuminator')) ||
-    (['/calendar', '/tasks', '/wall-settings'].includes(href) && path.startsWith(`${href}/`))
+    (['/calendar', '/tasks', '/wall-settings', '/pensieve'].includes(href) && path.startsWith(`${href}/`))
   );
 }
 
@@ -406,6 +406,7 @@ export function App() {
 
   const deckSlug = path.startsWith('/decks/') ? path.slice('/decks/'.length) : null;
   const familySlug = path.startsWith('/family/') ? safeSegment(path.slice('/family/'.length)) : null;
+  const pensieveMember = path.startsWith('/pensieve/member/') ? safeSegment(path.slice('/pensieve/member/'.length)) : null;
 
   const active = (href: string) => navHrefIsActive(href, path);
   const wallSettings = wallSettingsPage(path, me.role);
@@ -426,7 +427,9 @@ export function App() {
     ) : path === '/music' && me.role !== 'guest' ? (
       <Music key={me.id} me={me} go={go} />
     ) : path === '/pensieve' && me.role !== 'guest' ? (
-      <Pensieve key={me.id} />
+      <Pensieve key={me.id} go={go} />
+    ) : pensieveMember && me.role !== 'guest' ? (
+      <PensieveMember key={`${me.id}:${pensieveMember}`} userId={pensieveMember} go={go} />
     ) : path === '/tasks/family' && me.role === 'admin' ? (
       <TasksFamily key={me.id} go={go} />
     ) : path === '/tasks/keeper' && me.role === 'admin' ? (

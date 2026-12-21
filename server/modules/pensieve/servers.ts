@@ -139,6 +139,15 @@ export async function serverById(db: DB, id: string): Promise<ImmichServer | nul
   return r ? pageServer(db, r) : null;
 }
 
+/** Each server's name by id, for the views that say which server a person is on: `.env`'s, then every page row's. */
+export function serverNames(db: DB): Map<string, string> {
+  const out = new Map<string, string>();
+  const env = envServer();
+  if (env) out.set(env.id, env.name);
+  for (const r of rows(db)) out.set(r.id, r.name);
+  return out;
+}
+
 /** Every page server's row for the page, with its key problem if any. Never the key. */
 export function serverRows(db: DB): ServerRow[] {
   return rows(db).map((r) => {
@@ -241,6 +250,12 @@ export function removeServer(db: DB, id: string): void {
     db.query('DELETE FROM pensieve_wall_sources WHERE server = ?').run(id);
     db.query('DELETE FROM pensieve_wall_mode WHERE server = ?').run(id);
     db.query('DELETE FROM pensieve_sync WHERE server = ?').run(id);
+    // Its face links go, and a face chosen on it goes back to the letter (a row that held nothing else goes too).
+    db.query('DELETE FROM pensieve_people WHERE server = ?').run(id);
+    if (db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'pensieve_faces'").get()) {
+      db.query("DELETE FROM pensieve_faces WHERE server = ? AND json_array_length(names) = 0").run(id);
+      db.query(`UPDATE pensieve_faces SET server = '${PRIMARY_SERVER}', person_id = NULL WHERE server = ?`).run(id);
+    }
     dropSecret(db, secretId(id));
     db.query('DELETE FROM pensieve_servers WHERE id = ?').run(id);
   }).immediate();

@@ -435,8 +435,8 @@ const CARRIED_COLUMNS: Record<string, readonly string[]> = {
   print_people: ['enabled', 'fallback_time', 'ha_entity', 'sections'],
   // Dinner, one line a day (wall beats Skylight F10): grocery/dinner.md carries every column, the setter by name.
   grocery_dinners: ['day', 'dish', 'via', 'set_by', 'set_at'],
-  // Faces (wall beats Skylight F1): pensieve/faces.json carries the chosen face id and the listed names.
-  pensieve_faces: ['person_id', 'names'],
+  // Faces (wall beats Skylight F1): pensieve/faces.json carries the chosen face's server and id and the listed names.
+  pensieve_faces: ['person_id', 'names', 'server'],
   // The night hours (wall beats Skylight F5): pensieve/front.json carries both times, the setter by username and when.
   pensieve_front: ['rest_from', 'wake_at', 'set_by', 'set_at'],
   // Wall photo sources: pensieve/wall.json carries, per server, the mode, the setter by username and when, and every pick.

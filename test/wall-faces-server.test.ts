@@ -115,7 +115,8 @@ describe('the lane is on, through the seams the foundation cut', () => {
     expect(pensieve.migrations.map((m) => m.name)).toContain('pensieve/002_faces.sql');
     const h = await house();
     const columns = h.db.query<{ name: string }, []>('SELECT name FROM pragma_table_info(\'pensieve_faces\')').all().map((c) => c.name);
-    expect(columns).toEqual(['user_id', 'person_id', 'names']);
+    // Task 7: `server` names the server the chosen face is on (pensieve/009_people_per_server.sql).
+    expect(columns).toEqual(['user_id', 'person_id', 'names', 'server']);
   });
 
   test('the table refuses a row that says nothing, a face that is no library id, and a names value that is no list', async () => {
@@ -140,7 +141,7 @@ describe('a parent chooses or clears a face on a phone (ISC-11)', () => {
     expect(body.people.map((p: { id: string }) => p.id)).toEqual(['Alex', 'Sam', 'Maya', 'Leo', 'Nora', 'Eli'].map(userId));
     expect(body.people.every((p: { photo: unknown; face: unknown }) => p.photo === null && p.face === null)).toBe(true);
     expect(body.people.find((p: { id: string }) => p.id === h.ids.guest)).toBeUndefined();
-    expect(body.people[4]).toEqual({ id: h.ids.Nora, name: 'Nora', names: ['Nora'], first_name_only: true, photo: null, face: null });
+    expect(body.people[4]).toEqual({ id: h.ids.Nora, name: 'Nora', names: ['Nora'], first_name_only: true, photo: null, server: null, face: null });
     // Named, unhidden people only: the hidden and the unnamed are not choices.
     expect(body.library.map((f: { id: string }) => f.id).sort()).toEqual([PEOPLE.nora.id, PEOPLE.maya.id].sort());
     expect(body.library_connected).toBe(true);
@@ -361,8 +362,8 @@ describe('the export holds ids and names only, and restores through Pensieve\'s 
     expect(files.map((f) => f.path)).toEqual(['pensieve/faces.json']);
     const text = files[0]!.content!;
     expect(JSON.parse(text)).toEqual([
-      { person: 'eli', photo: null, names: ['Eli', 'Gigi'] },
-      { person: 'nora', photo: PEOPLE.nora.id, names: ['Nora', 'Mils'] },
+      { person: 'eli', server: 'primary', photo: null, names: ['Eli', 'Gigi'] },
+      { person: 'nora', server: 'primary', photo: PEOPLE.nora.id, names: ['Nora', 'Mils'] },
     ]);
     expect(files.every((f) => f.bytes === undefined)).toBe(true);
     expect(text).not.toContain('Nora Reed');

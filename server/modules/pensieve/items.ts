@@ -215,14 +215,17 @@ export function facePath(mount: string, server: string, personId: string): strin
   return `${mount}/person/${server}/${personId}/face`;
 }
 
-/** A StoredItem as the contract's PensieveItem, people named by the mapping when there is one. */
+/**
+ * A StoredItem as the contract's PensieveItem, people named by the mapping when there is one. `names` is keyed
+ * `server:personId` (`mappedNames`); a person is looked up under the item's own server.
+ */
 export function renderItem(item: StoredItem, names: ReadonlyMap<string, string>): PensieveItem {
+  const server = serverOf(item);
   const people: string[] = [];
   for (const person of item.people) {
-    const name = names.get(person.id) ?? person.name;
+    const name = names.get(itemRef(server, person.id)) ?? person.name;
     if (!people.includes(name)) people.push(name);
   }
-  const server = serverOf(item);
   return {
     id: item.id,
     server,
