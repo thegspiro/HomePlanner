@@ -12,6 +12,10 @@ import { rid, sha256 } from '../server/lib/ids.ts';
 import { allMigrations } from '../server/modules/index.ts';
 import { seedUsers, userId } from '../server/seed.ts';
 import { ImmichError } from '../server/modules/pensieve/immich.ts';
+import { createUser } from '../server/auth.ts';
+import { handleAdmin } from '../server/admin.ts';
+import { addServer, MAX_SERVERS, serverRows } from '../server/modules/pensieve/servers.ts';
+import { fakeImmich, PEOPLE } from './fixtures/pensieve-immich.ts';
 import type { HASync } from '../server/ha.ts';
 import { enqueue, claimNext, lastPrinted, markPrinted, setPrintPerson, CLAIM_TIMEOUT_MS } from '../server/printer/store.ts';
 import {
@@ -29,6 +33,7 @@ const ENV_NAMES = [
   'BURROW_MUSIC_ASSISTANT_URL', 'BURROW_MUSIC_ASSISTANT_TOKEN', 'BURROW_MUSIC_ASSISTANT_ENTRY', 'BURROW_MUSIC_ASSISTANT_PROVIDER',
   'BURROW_SONOS_INDEPENDENT_VERIFIED', 'BURROW_CAL_CLIENT_ID', 'BURROW_CAL_CLIENT_SECRET', 'BURROW_CAL_FAMILY_REFRESH_TOKEN',
   'BURROW_CAL_FAMILY_CALENDAR_ID', 'BURROW_CAL_WORK_REFRESH_TOKEN', 'BURROW_CAL_WALL_REFRESH_TOKEN', 'BURROW_CAL_WALL_ACCOUNT',
+  'BURROW_SECRET_KEY', 'BURROW_IMMICH_NAME',
 ];
 const saved = new Map(ENV_NAMES.map((name) => [name, process.env[name]]));
 function setEnv(values: Record<string, string>) {
@@ -429,5 +434,260 @@ describe('the route', () => {
     expect(audits()).toBe(before);
     const member = await get(app, cookieFor(app, userId('Nora')));
     expect([401, 403]).toContain(member.status);
+  });
+});
+
+describe('Immich servers on the Connections tab', () => {
+  const MASTER = Buffer.alloc(32, 7).toString('base64');
+  const OTHER_MASTER = Buffer.alloc(32, 9).toString('base64');
+  const KEY = 'page-key-0123456789abcdef';
+  const NEW_KEY = 'page-key-fedcba9876543210';
+  let tmp: string;
+  beforeAll(() => { tmp = mkdtempSync(join(tmpdir(), 'connections-servers-')); });
+  afterAll(() => rmSync(tmp, { recursive: true, force: true }));
+
+  function cookieFor(app: ReturnType<typeof createApp>, id: string): string {
+    const raw = `${rid('testsid')}${crypto.randomUUID().replaceAll('-', '')}`;
+    app.db.query('INSERT INTO sessions (id, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)')
+      .run(sha256(raw), id, new Date().toISOString(), '2099-01-01T00:00:00Z');
+    return `${COOKIE}=${raw}`;
+  }
+  function freshApp() {
+    const app = createApp(join(tmp, `${rid('srv')}.sqlite`));
+    seedUsers(app.db);
+    return app;
+  }
+  async function call(app: ReturnType<typeof createApp>, cookie: string, method: string, path: string, body?: unknown, auth?: string) {
+    const headers: Record<string, string> = { origin: 'http://burrow.local', host: 'burrow.local' };
+    if (cookie) headers.cookie = cookie;
+    if (auth) headers.authorization = `Bearer ${auth}`;
+    if (body !== undefined) headers['content-type'] = 'application/json';
+    const res = await app.fetch(new Request(`http://burrow.local/api/admin${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }), '127.0.0.1');
+    const text = await res.text();
+    return { status: res.status, text, json: (text ? JSON.parse(text) : null) as any };
+  }
+  const audits = (app: ReturnType<typeof createApp>) =>
+    app.db.query<{ action: string; target: string | null; meta: string | null }, []>("SELECT action, target, meta FROM audit_log WHERE action LIKE 'pensieve.server.%' ORDER BY id").all();
+  const allAudit = (app: ReturnType<typeof createApp>) => JSON.stringify(app.db.query('SELECT * FROM audit_log').all());
+  const immichCards = (read: { connections: Connection[] }) => read.connections.filter((c) => c.id === 'immich');
+
+  test('a parent adds, tests, renames, replaces the key of and removes a server, each audited without the key', async () => {
+    setEnv({ BURROW_DEMO_MODE: 'off', BURROW_SECRET_KEY: MASTER });
+    const immich = fakeImmich({ key: KEY, assets: [], people: Object.values(PEOPLE),
+      albums: [{ id: crypto.randomUUID(), albumName: 'Holidays', assetIds: [] }], tags: [{ id: crypto.randomUUID(), name: 'Kids', value: 'Kids', assetIds: [] }] });
+    const next = fakeImmich({ key: NEW_KEY, assets: [] });
+    try {
+      const app = freshApp();
+      const alex = cookieFor(app, ALEX);
+      const answers: string[] = [];
+      const send = async (method: string, path: string, body?: unknown) => {
+        const r = await call(app, alex, method, path, body);
+        answers.push(r.text);
+        return r;
+      };
+      const tested = await send('POST', '/connections/immich/test', { url: immich.url, key: KEY });
+      expect(tested.status).toBe(200);
+      expect(tested.json).toEqual({ ok: true, version: '1.135.0', albums: 1, tags: 1, people: Object.values(PEOPLE).length });
+      expect(audits(app)).toEqual([]);
+
+      const added = await send('POST', '/connections/immich', { name: ' Downstairs ', url: `${immich.url}/`, key: KEY });
+      expect(added.status).toBe(200);
+      const id = added.json.id as string;
+      expect(id).toBe('s2');
+      const host = new URL(immich.url).host;
+      expect(audits(app)).toEqual([{ action: 'pensieve.server.add', target: id, meta: JSON.stringify({ id, name: 'Downstairs', host }) }]);
+
+      const read = await send('GET', '/connections?fresh=1');
+      const cards = immichCards(read.json);
+      expect(cards).toHaveLength(1);
+      expect(cards[0]!.server).toEqual({ id, name: 'Downstairs', source: 'page', problem: null });
+      expect(cards[0]!.state).toBe('live');
+      expect(cards[0]!.address).toBe(immich.url);
+      expect(read.json.immichSetup).toEqual({ secretsReady: true, secretKeySet: true, canAdd: true, max: MAX_SERVERS });
+
+      // Test again with the stored key: no key sent.
+      const stored = await send('POST', '/connections/immich/test', { url: immich.url, server: id });
+      expect(stored.json.ok).toBe(true);
+
+      const renamed = await send('PATCH', `/connections/immich/${id}`, { name: 'Den' });
+      expect(renamed.status).toBe(200);
+      const keyed = await send('PUT', `/connections/immich/${id}/key`, { key: NEW_KEY });
+      expect(keyed.status).toBe(200);
+      const moved = await send('PATCH', `/connections/immich/${id}`, { url: next.url });
+      expect(moved.status).toBe(200);
+      expect(serverRows(app.db)).toEqual([{ id, name: 'Den', url: next.url, position: 1, problem: null }]);
+
+      const removed = await send('DELETE', `/connections/immich/${id}`);
+      expect(removed.status).toBe(200);
+      expect(serverRows(app.db)).toEqual([]);
+      expect(audits(app).map((a) => [a.action, JSON.parse(a.meta!)])).toEqual([
+        ['pensieve.server.add', { id, name: 'Downstairs', host }],
+        ['pensieve.server.edit', { id, name: 'Den', host }],
+        ['pensieve.server.key', { id }],
+        ['pensieve.server.edit', { id, name: 'Den', host: new URL(next.url).host }],
+        ['pensieve.server.remove', { id, name: 'Den', host: new URL(next.url).host }],
+      ]);
+      for (const text of [...answers, allAudit(app)]) {
+        expect(text).not.toContain(KEY);
+        expect(text).not.toContain(NEW_KEY);
+      }
+    } finally {
+      immich.stop();
+      next.stop();
+    }
+  });
+
+  test('a child and a guest get 403, and an agent key cannot set a server up', async () => {
+    setEnv({ BURROW_DEMO_MODE: 'off', BURROW_SECRET_KEY: MASTER });
+    const app = freshApp();
+    const guest = createUser(app.db, { name: 'Nana', username: 'nana.guest', role: 'guest', auth_kind: 'password', glyph: '🕯' });
+    const routes: [string, string, unknown?][] = [
+      ['POST', '/connections/immich/test', { url: 'http://immich.lan:2283', key: KEY }],
+      ['POST', '/connections/immich', { name: 'Den', url: 'http://immich.lan:2283', key: KEY }],
+      ['PATCH', '/connections/immich/s2', { name: 'Den' }],
+      ['PUT', '/connections/immich/s2/key', { key: KEY }],
+      ['DELETE', '/connections/immich/s2'],
+    ];
+    for (const who of [cookieFor(app, userId('Nora')), cookieFor(app, guest.id)]) {
+      for (const [method, path, body] of routes) expect((await call(app, who, method, path, body)).status).toBe(403);
+    }
+    // An agent key with the admin scope reads the tab, but a server is a parent's own act.
+    for (const [method, path, body] of routes) {
+      const url = new URL(`http://burrow.local/api/admin${path}`);
+      const refused = await handleAdmin(app.db, agentActor, new Request(url, { method }), url, async () => body as never).then(() => null, (e: { status?: number }) => e.status);
+      expect(refused).toBe(403);
+    }
+    expect(serverRows(app.db)).toEqual([]);
+    expect(audits(app)).toEqual([]);
+  });
+
+  test('test with a wrong key reports the refusal and saves nothing', async () => {
+    setEnv({ BURROW_DEMO_MODE: 'off', BURROW_SECRET_KEY: MASTER });
+    const immich = fakeImmich({ key: KEY, assets: [] });
+    try {
+      const app = freshApp();
+      const r = await call(app, cookieFor(app, ALEX), 'POST', '/connections/immich/test', { url: immich.url, key: 'not-the-key' });
+      expect(r.status).toBe(200);
+      expect(r.json.ok).toBe(false);
+      expect(r.json.problem).toContain('API key was refused');
+      expect(r.text).not.toContain('not-the-key');
+      expect(serverRows(app.db)).toEqual([]);
+      expect(audits(app)).toEqual([]);
+      expect(app.db.query('SELECT COUNT(*) AS n FROM connection_secrets').get()).toEqual({ n: 0 });
+    } finally {
+      immich.stop();
+    }
+  });
+
+  test('a stored key is tested only at its own host', async () => {
+    setEnv({ BURROW_DEMO_MODE: 'off', BURROW_SECRET_KEY: MASTER });
+    const immich = fakeImmich({ key: KEY, assets: [] });
+    try {
+      const app = freshApp();
+      const id = await addServer(app.db, { name: 'Den', url: immich.url, key: KEY }, ALEX);
+      const r = await call(app, cookieFor(app, ALEX), 'POST', '/connections/immich/test', { url: 'http://elsewhere.example:2283', server: id });
+      expect(r.status).toBe(400);
+      expect(r.json.message).toBe('Enter the key again to test a new address.');
+    } finally {
+      immich.stop();
+    }
+  });
+
+  test('the .env server cannot be edited here', async () => {
+    setEnv({ BURROW_DEMO_MODE: 'off', BURROW_SECRET_KEY: MASTER, BURROW_IMMICH_URL: 'http://immich.lan:2283', BURROW_IMMICH_KEY: 'env-key-abcdef' });
+    const app = freshApp();
+    const alex = cookieFor(app, ALEX);
+    for (const [method, path, body] of [
+      ['PATCH', '/connections/immich/primary', { name: 'Den' }],
+      ['PUT', '/connections/immich/primary/key', { key: KEY }],
+      ['DELETE', '/connections/immich/primary', undefined],
+    ] as const) {
+      const r = await call(app, alex, method, path, body);
+      expect(r.status).toBe(400);
+      expect(r.json.message).toBe('This server is set in .env.');
+    }
+    expect(audits(app)).toEqual([]);
+  });
+
+  test('an empty or unknown change is refused and nothing is audited', async () => {
+    setEnv({ BURROW_DEMO_MODE: 'off', BURROW_SECRET_KEY: MASTER });
+    const app = freshApp();
+    const id = await addServer(app.db, { name: 'Den', url: 'http://immich.lan:2283', key: KEY }, ALEX);
+    const alex = cookieFor(app, ALEX);
+    for (const body of [{}, { key: KEY }, { name: 'Den', colour: 'red' }]) expect((await call(app, alex, 'PATCH', `/connections/immich/${id}`, body)).status).toBe(400);
+    for (const body of [{ name: '' }, { name: 'x'.repeat(41) }, { url: 'ftp://immich.lan' }, { url: 'http://a:b@immich.lan' }]) {
+      expect((await call(app, alex, 'PATCH', `/connections/immich/${id}`, body)).status).toBe(400);
+    }
+    expect((await call(app, alex, 'PUT', `/connections/immich/${id}/key`, { key: 'has space' })).status).toBe(400);
+    expect((await call(app, alex, 'PUT', `/connections/immich/${id}/key`, { key: 'k'.repeat(513) })).status).toBe(400);
+    expect((await call(app, alex, 'POST', '/connections/immich', { name: 'Den', url: 'javascript:alert(1)', key: KEY })).status).toBe(400);
+    expect((await call(app, alex, 'PATCH', '/connections/immich/s99', { name: 'Den' })).status).toBe(404);
+    expect((await call(app, alex, 'DELETE', '/connections/immich/nope')).status).toBe(404);
+    expect(audits(app)).toEqual([]);
+    expect(serverRows(app.db).map((r) => r.name)).toEqual(['Den']);
+  });
+
+  test('without BURROW_SECRET_KEY add is refused with the copy above, and a key that is set but not valid says so', async () => {
+    setEnv({ BURROW_DEMO_MODE: 'off' });
+    const app = freshApp();
+    const alex = cookieFor(app, ALEX);
+    const r = await call(app, alex, 'POST', '/connections/immich', { name: 'Den', url: 'http://immich.lan:2283', key: KEY });
+    expect(r.status).toBe(400);
+    expect(r.json.message).toBe('Set BURROW_SECRET_KEY in .env to add servers here.');
+    expect(serverRows(app.db)).toEqual([]);
+    expect(audits(app)).toEqual([]);
+    expect((await call(app, alex, 'GET', '/connections')).json.immichSetup).toEqual({ secretsReady: false, secretKeySet: false, canAdd: false, max: MAX_SERVERS });
+    process.env.BURROW_SECRET_KEY = 'too-short';
+    expect((await call(app, alex, 'GET', '/connections')).json.immichSetup).toEqual({ secretsReady: false, secretKeySet: true, canAdd: false, max: MAX_SERVERS });
+  });
+
+  test('four servers is the most: Add is off and a fifth is refused', async () => {
+    setEnv({ BURROW_DEMO_MODE: 'off', BURROW_SECRET_KEY: MASTER, BURROW_IMMICH_URL: 'http://immich.lan:2283', BURROW_IMMICH_KEY: 'env-key-abcdef' });
+    const app = freshApp();
+    for (const name of ['A', 'B', 'C']) await addServer(app.db, { name, url: `http://${name.toLowerCase()}.lan:2283`, key: KEY }, ALEX);
+    const alex = cookieFor(app, ALEX);
+    const read = await connectionsOverview(app.db, userActor(app.db as never, ALEX), deps(), { at: AT });
+    expect(read.immichSetup.canAdd).toBe(false);
+    expect(immichCards(read).map((c) => c.server?.id)).toEqual(['primary', 's2', 's3', 's4']);
+    expect(immichCards(read)[0]!.server).toEqual({ id: 'primary', name: 'Immich', source: 'env', problem: null, settings: ['BURROW_IMMICH_NAME', 'BURROW_IMMICH_URL', 'BURROW_IMMICH_KEY'] });
+    const r = await call(app, alex, 'POST', '/connections/immich', { name: 'D', url: 'http://d.lan:2283', key: KEY });
+    expect(r.status).toBe(400);
+    expect(r.json.message).toBe('The Burrow reads up to 4 Immich servers.');
+    expect(audits(app)).toEqual([]);
+  });
+
+  test('a key that cannot be read shows as unreadable from its row; the other servers keep their cards', async () => {
+    setEnv({ BURROW_DEMO_MODE: 'off', BURROW_SECRET_KEY: MASTER, BURROW_IMMICH_URL: 'http://immich.lan:2283', BURROW_IMMICH_KEY: 'env-key-abcdef', BURROW_IMMICH_NAME: 'Upstairs' });
+    const db = freshDb();
+    const s2 = await addServer(db, { name: 'Downstairs', url: 'http://down.lan:2283', key: KEY }, ALEX);
+    const s3 = await addServer(db, { name: 'Attic', url: 'http://attic.lan:2283', key: KEY }, ALEX);
+    // s3's ciphertext is damaged under a key check that still matches: only opening it can tell.
+    db.query("UPDATE connection_secrets SET ciphertext = X'00' WHERE id = ?").run(`immich:${s3}`);
+    let cards = immichCards(await connectionsOverview(db, userActor(db, ALEX), deps(), { at: AT }));
+    expect(cards.map((c) => [c.server?.name, c.state, c.server?.problem])).toEqual([['Upstairs', 'live', null], ['Downstairs', 'live', null], ['Attic', 'problem', 'unreadable']]);
+    expect(cards[2]!.problem).toBe('Key can\'t be read, enter it again.');
+    resetConnectionsCache();
+    process.env.BURROW_SECRET_KEY = OTHER_MASTER;
+    cards = immichCards(await connectionsOverview(db, userActor(db, ALEX), deps(), { at: AT }));
+    expect(cards.map((c) => [c.server?.id, c.server?.problem])).toEqual([['primary', null], [s2, 'unreadable'], [s3, 'unreadable']]);
+    expect(cards[1]!.facts).toContainEqual({ label: 'Last sync', value: 'Not since the key changed' });
+  });
+
+  test('a server that is not answering is offline with when it last sent photos; a people-sync error is a problem too', async () => {
+    setEnv({ BURROW_DEMO_MODE: 'off', BURROW_SECRET_KEY: MASTER });
+    const db = freshDb();
+    const s2 = await addServer(db, { name: 'Attic', url: 'http://attic.lan:2283', key: KEY }, ALEX);
+    const s3 = await addServer(db, { name: 'Den', url: 'http://den.lan:2283', key: KEY }, ALEX);
+    const threeHours = new Date(AT.getTime() - 3 * 3_600_000).toISOString();
+    db.query("INSERT INTO pensieve_sync (server, kind, day, as_of, attempted_at, error, payload) VALUES (?, 'today', NULL, ?, ?, 'timed out', '{}')").run(s2, threeHours, threeHours);
+    db.query("INSERT INTO pensieve_sync (server, kind, day, as_of, attempted_at, error, payload) VALUES (?, 'people', NULL, ?, ?, 'Immich answered 500 for /people', '{}')").run(s3, threeHours, threeHours);
+    const d = deps({ probeImmich: async (cfg) => { if (cfg.base.includes('attic')) throw new ImmichError(null, 'x'); } });
+    const cards = immichCards(await connectionsOverview(db, userActor(db, ALEX), d, { at: AT }));
+    expect(cards[0]!.state).toBe('problem');
+    expect(cards[0]!.problem).toBe('Immich isn\'t answering. Showing the last photos it sent, from 3 h ago.');
+    expect(cards[0]!.facts).toContainEqual({ label: 'Last sync', value: '3 h ago' });
+    expect(cards[1]!.state).toBe('problem');
+    expect(cards[1]!.problem).toContain('Immich answered 500 for /people');
+    expect(JSON.stringify(cards)).not.toContain(KEY);
   });
 });

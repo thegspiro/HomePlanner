@@ -75,8 +75,26 @@ export type AdminConnection = {
   facts: { label: string; value: string }[];
   problem: string | null;
   vars: { name: string; set: boolean }[];
+  /** On an Immich card, which server it is (one card per server). */
+  server?: AdminImmichServer;
 };
-export type AdminConnections = { checked_at: string; me: { user_id: string; name: string } | null; connections: AdminConnection[] };
+export type AdminImmichServer = {
+  id: string; name: string; source: 'env' | 'page'; problem: 'unreadable' | 'no_key' | null;
+  /** The `.env` server only: the names that set it. */
+  settings?: string[];
+};
+/** Whether a parent can add an Immich server: BURROW_SECRET_KEY valid (and set at all), and room under `max`. */
+export type AdminImmichSetup = { secretsReady: boolean; secretKeySet: boolean; canAdd: boolean; max: number };
+export type AdminConnections = {
+  checked_at: string;
+  me: { user_id: string; name: string } | null;
+  connections: AdminConnection[];
+  immichSetup: AdminImmichSetup;
+};
+/** Test's answer: what the server can reach with the values entered, or why not. Never the key. */
+export type AdminImmichTest =
+  | { ok: true; version: string; albums: number; tags: number | null; people: number }
+  | { ok: false; problem: string };
 /** A print job as the server keeps it (server/printer/store.ts PrintJob). */
 export type PrintJob = { id: string; user_id: string; reason: 'daily' | 'button' | 'test'; day: string; requested_at: string; claimed_at: string | null; printed_at: string | null };
 export type { GuidedView, TaskView as GuidedTask } from '../../server/modules/scriptorium/guided/store.ts';
@@ -4059,6 +4077,16 @@ export const api = {
     call<HouseSettings>('/api/admin/house', { method: 'PATCH', body: JSON.stringify(patch) }),
   adminPrinter: () => call<AdminPrinter>('/api/admin/printer'),
   adminConnections: (fresh = false) => call<AdminConnections>(`/api/admin/connections${fresh ? '?fresh=1' : ''}`),
+  adminImmichTest: (input: { url: string; key?: string; server?: string }) =>
+    call<AdminImmichTest>('/api/admin/connections/immich/test', { method: 'POST', body: JSON.stringify(input) }),
+  adminImmichAdd: (input: { name: string; url: string; key: string }) =>
+    call<{ id: string }>('/api/admin/connections/immich', { method: 'POST', body: JSON.stringify(input) }),
+  adminImmichEdit: (id: string, patch: { name?: string; url?: string }) =>
+    call<{ ok: true }>(`/api/admin/connections/immich/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+  adminImmichKey: (id: string, key: string) =>
+    call<{ ok: true }>(`/api/admin/connections/immich/${encodeURIComponent(id)}/key`, { method: 'PUT', body: JSON.stringify({ key }) }),
+  adminImmichRemove: (id: string) =>
+    call<{ ok: true }>(`/api/admin/connections/immich/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   adminPrinterPatch: (id: string, patch: AdminPrinterPatch) =>
     call<Omit<AdminPrinterPerson, 'name' | 'glyph' | 'effective'>>(`/api/admin/printer/people/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(patch) }),
   adminPrinterTest: (id: string) =>

@@ -6,9 +6,15 @@
  * house knows about it, and links to the screens that already change it. Keys and tokens are only ever named with
  * set or not set; the server never sends a value. Check again reads the tab afresh and asks Immich again. Print my
  * day queues the signed-in person's own slip through the existing test print.
+ *
+ * Immich has one card per server (approved mockup var/mockup-multi-server.html, Connections frames A to F): the
+ * `.env` one, named and changed in `.env`, and up to three a parent adds here with a key that is sealed on the server
+ * and never sent back. Add, Edit, Test, Replace and Remove all live on the cards.
  */
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
-import { api, isRefusal, type AdminConnection, type AdminConnectionId, type AdminConnections } from '../api.ts';
+import { Fragment, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import {
+  api, isRefusal, type AdminConnection, type AdminConnectionId, type AdminConnections, type AdminImmichSetup, type AdminImmichTest,
+} from '../api.ts';
 import { kept } from '../kept.ts';
 import './connections-keeper.css';
 
@@ -101,7 +107,119 @@ const PILL: Record<AdminConnection['state'], string> = {
   live: 'Live', demo: 'Demo', off: 'Not set up', problem: 'Problem', waiting: 'Slip waiting', house: 'In the app',
 };
 function pillWords(connection: AdminConnection): string {
+  if (connection.server?.problem) return 'Needs a key';
+  if (connection.server && connection.state === 'problem') return 'Offline';
   return connection.id === 'printer' && connection.state === 'live' ? 'Printing' : PILL[connection.state];
+}
+
+/** What a page server's card can ask for. */
+export type ServerAction = 'edit' | 'key' | 'remove' | 'test';
+
+/** Test's answer, as the form and the card say it. */
+export function testWords(result: AdminImmichTest): string {
+  if (!result.ok) return result.problem;
+  const n = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+  const albums = n(result.albums, 'album', 'albums');
+  const people = n(result.people, 'person', 'people');
+  const reach = result.tags === null ? `${albums} and ${people} (this Immich has no tags)` : `${albums}, ${n(result.tags, 'tag', 'tags')} and ${people}`;
+  return `Immich ${result.version} answered with this key and can see ${reach}.`;
+}
+
+export function TestResultView({ result }: { result: AdminImmichTest | string }) {
+  if (typeof result === 'string') return <p className="cn-problem" role="status"><b>What&apos;s wrong</b><br />{result}</p>;
+  return result.ok
+    ? <p className="cn-sent" role="status"><b>Test passed.</b> {testWords(result)}</p>
+    : <p className="cn-problem" role="status"><b>Test failed.</b><br />{result.problem}</p>;
+}
+
+export function RemoveConfirmView({ name, busy, onRemove, onKeep }: { name: string; busy: boolean; onRemove: () => void; onKeep: () => void }) {
+  return (
+    <div className="cn-confirm" role="alertdialog" aria-label={`Remove ${name}?`}>
+      <span>
+        <b>Remove {name}?</b><br />
+        Its photos leave the house&apos;s screens at the next sync. Its face links and wall picks are deleted. The photos in Immich itself are not touched.
+      </span>
+      <div className="cn-actions">
+        <button className="btn btn-danger" type="button" disabled={busy} onClick={() => onRemove()}>Remove {name}</button>
+        <button className="btn btn-quiet" type="button" disabled={busy} onClick={() => onKeep()}>Keep it</button>
+      </div>
+    </div>
+  );
+}
+
+/** The line beside Add an Immich server when it is off, or null when a server can be added. */
+export function addWhy(setup: AdminImmichSetup): string | null {
+  if (!setup.secretsReady) {
+    return setup.secretKeySet
+      ? 'BURROW_SECRET_KEY is set but not valid: it must be at least 32 bytes, base64 or hex.'
+      : 'Set BURROW_SECRET_KEY in .env to add servers here.';
+  }
+  return setup.canAdd ? null : 'Four servers is the most; remove one to add another.';
+}
+
+export type ImmichFormViewProps = {
+  /** Null to add a server; the card's server to edit it. */
+  editing: { id: string; name: string } | null;
+  name: string;
+  url: string;
+  /** The key typed so far (`key` is React's own prop name). */
+  keyValue: string;
+  /** Editing: the key field is open to a new key (Replace, or Enter the key again). */
+  replacing: boolean;
+  result: AdminImmichTest | string | null;
+  busy: boolean;
+  confirming: boolean;
+  onField: (field: 'name' | 'url' | 'key', value: string) => void;
+  onReplace: () => void;
+  onTest: () => void;
+  onSave: () => void;
+  onCancel: () => void;
+  onRemove: () => void;
+  onConfirmRemove: () => void;
+  onKeep: () => void;
+};
+
+/** The Add / Edit form inside a card: Name, Address, Key (never filled in; editing says Key is set, with Replace). */
+export function ImmichFormView(p: ImmichFormViewProps) {
+  const prefix = `cn-f-${p.editing?.id ?? 'new'}`;
+  const keyOpen = !p.editing || p.replacing;
+  return (
+    <form className="cn-form" onSubmit={(event) => { event.preventDefault(); p.onSave(); }}>
+      <div className="cn-field">
+        <label htmlFor={`${prefix}-name`}>Name</label>
+        <input id={`${prefix}-name`} className="cn-in" type="text" maxLength={40} autoComplete="off" value={p.name}
+          onChange={(event) => { const value = event.target.value; p.onField('name', value); }} />
+      </div>
+      <div className="cn-field">
+        <label htmlFor={`${prefix}-url`}>Address</label>
+        <input id={`${prefix}-url`} className="cn-in" type="url" inputMode="url" autoComplete="off" spellCheck={false} placeholder="http://host:port" value={p.url}
+          onChange={(event) => { const value = event.target.value; p.onField('url', value); }} />
+      </div>
+      <div className="cn-field">
+        <label htmlFor={`${prefix}-key`}>Key</label>
+        {keyOpen ? (
+          <>
+            <input id={`${prefix}-key`} className="cn-in cn-dots" type="password" autoComplete="new-password" spellCheck={false} value={p.keyValue}
+              onChange={(event) => { const value = event.target.value; p.onField('key', value); }} />
+            <span className="cn-help">Never shown again after you save.</span>
+          </>
+        ) : (
+          <div className="cn-in" id={`${prefix}-key`}>
+            <span className="cn-keyset">Key is set</span>
+            <button className="cn-replace" type="button" onClick={() => p.onReplace()}>Replace</button>
+          </div>
+        )}
+      </div>
+      {p.result ? <TestResultView result={p.result} /> : null}
+      <div className="cn-actions">
+        <button className="btn btn-secondary" type="button" disabled={p.busy} onClick={() => p.onTest()}>Test</button>
+        <button className="btn btn-quiet" type="submit" disabled={p.busy}>Save</button>
+        <button className="btn btn-quiet" type="button" disabled={p.busy} onClick={() => p.onCancel()}>Cancel</button>
+        {p.editing ? <button className="btn btn-quiet btn-danger" type="button" disabled={p.busy} onClick={() => p.onRemove()}>Remove</button> : null}
+      </div>
+      {p.editing && p.confirming ? <RemoveConfirmView name={p.editing.name} busy={p.busy} onRemove={p.onConfirmRemove} onKeep={p.onKeep} /> : null}
+    </form>
+  );
 }
 
 /** The line above the cards: how many are live, in demo mode, need attention and are not set up. */
@@ -126,14 +244,35 @@ export type ConnectionCardViewProps = {
   note: string | null;
   onOpenArea: (area: DeskArea) => void;
   onPrintMine: () => void;
+  /** A page server's Edit, Enter the key again, Remove and Test. */
+  onServer?: (action: ServerAction) => void;
+  /** In place of the card's buttons: the open form. */
+  form?: ReactNode;
+  /** Under the facts: a Test answer or the Remove confirm. */
+  aside?: ReactNode;
+  /** The pill's words, for a card that is not saved yet. */
+  pill?: string;
 };
 
-export function ConnectionCardView({ connection, me, busy, note, onOpenArea, onPrintMine }: ConnectionCardViewProps) {
+function serverButtons(connection: AdminConnection, onServer: (action: ServerAction) => void): ReactNode[] {
+  const button = (action: ServerAction, label: string, className: string) => (
+    <button key={action} className={className} type="button" data-server-action={action} onClick={() => onServer(action)}>{label}</button>
+  );
+  const remove = button('remove', 'Remove', 'btn btn-quiet btn-danger');
+  if (connection.server?.problem) return [button('key', 'Enter the key again', 'btn'), remove];
+  if (connection.state === 'problem') return [button('test', 'Test', 'btn btn-secondary'), button('edit', 'Edit', 'btn btn-quiet'), remove];
+  return [button('edit', 'Edit', 'btn btn-quiet'), remove];
+}
+
+export function ConnectionCardView({ connection, me, busy, note, onOpenArea, onPrintMine, onServer, form, aside, pill }: ConnectionCardViewProps) {
   const copy = COPY[connection.id];
-  const how = copy.how[connection.state];
+  const server = connection.server;
+  const page = server?.source === 'page';
+  // A page server's card never points at .env: it is set up here.
+  const how = page ? undefined : copy.how[connection.state];
   const printer = connection.id === 'printer';
-  const headingId = `cn-${connection.id}`;
-  const links = copy.links.map((link) => (
+  const headingId = server ? `cn-immich-${server.id}` : `cn-${connection.id}`;
+  const links = page ? [] : copy.links.map((link) => (
     <a
       key={link.label}
       className={link.main ? 'btn' : 'btn btn-quiet'}
@@ -157,18 +296,18 @@ export function ConnectionCardView({ connection, me, busy, note, onOpenArea, onP
     ));
   }
   return (
-    <section className="card cn-card" data-connection={connection.id} data-state={connection.state} aria-labelledby={headingId}>
+    <section className="card cn-card" data-connection={connection.id} data-server={server?.id} data-state={connection.state} aria-labelledby={headingId}>
       <div className="cn-top">
         <span className="cn-icon" aria-hidden="true">
           <svg viewBox="0 0 24 24" focusable="false">{ICON[connection.id]}</svg>
         </span>
         <div className="cn-title">
-          <h2 id={headingId}>{copy.name}</h2>
-          <p>{copy.powers}</p>
+          <h2 id={headingId}>{server ? `Immich \u00b7 ${server.name}` : copy.name}</h2>
+          <p>{server ? 'Photos and faces' : copy.powers}</p>
         </div>
-        <span className="cn-pill" data-state={connection.state}>{pillWords(connection)}</span>
+        <span className="cn-pill" data-state={connection.state}>{pill ?? pillWords(connection)}</span>
       </div>
-      {connection.facts.length ? (
+      {connection.facts.length || server?.source === 'env' ? (
         <dl className="cn-facts">
           {connection.facts.map((fact) => (
             <div key={fact.label}>
@@ -176,6 +315,12 @@ export function ConnectionCardView({ connection, me, busy, note, onOpenArea, onP
               <dd>{fact.value}</dd>
             </div>
           ))}
+          {server?.source === 'env' ? (
+            <div>
+              <dt>Source</dt>
+              <dd><span className="cn-pill" data-state="env">Set in .env</span></dd>
+            </div>
+          ) : null}
         </dl>
       ) : null}
       {connection.problem ? <p className="cn-problem"><b>What&apos;s wrong</b><br />{connection.problem}</p> : null}
@@ -194,7 +339,13 @@ export function ConnectionCardView({ connection, me, busy, note, onOpenArea, onP
       {printer && connection.state === 'waiting' ? (
         <p className="cn-aside">The server can&apos;t see the printer itself. Check again only re-reads the queue.</p>
       ) : null}
-      <div className="cn-links">{links}</div>
+      {server?.settings?.length ? (
+        <p className="cn-aside">
+          Set in .env. Rename or remove it there ({server.settings.map((name, i) => <Fragment key={name}>{i ? ', ' : ''}<code>{name}</code></Fragment>)}).
+        </p>
+      ) : null}
+      {aside}
+      {form ?? (page && onServer ? <div className="cn-links">{serverButtons(connection, onServer)}</div> : links.length ? <div className="cn-links">{links}</div> : null)}
     </section>
   );
 }
@@ -207,6 +358,96 @@ function checkedWords(iso: string): string {
   const at = new Date(iso);
   return Number.isNaN(at.getTime()) ? '' : `Checked at ${at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
 }
+
+/** Add an Immich server, off with its reason when keys cannot be sealed here or the house has its four (frames D, F). */
+export function AddServerRow({ setup, adding, onAdd }: { setup: AdminImmichSetup; adding: boolean; onAdd: () => void }) {
+  const why = addWhy(setup);
+  return (
+    <div className="cn-addrow">
+      <button className="btn btn-add" type="button" disabled={why !== null || adding} onClick={() => onAdd()}>Add an Immich server</button>
+      {why ? <span className="cn-why">{why}</span> : null}
+    </div>
+  );
+}
+
+/** A card's open form: `null` id adds a server. */
+type Open = { id: string | null; replacing: boolean; confirming: boolean };
+
+/**
+ * The form's state and its calls. Save sends only what changed (a new name or address, and a key only when one was
+ * entered); Test sends the values entered, and the stored key when none was.
+ */
+function ImmichEditor({ connection, open, onDone, onCancel }: {
+  connection: AdminConnection | null;
+  open: Open;
+  onDone: () => void;
+  onCancel: () => void;
+}) {
+  const server = connection?.server ?? null;
+  const [name, setName] = useState(server?.name ?? '');
+  const [url, setUrl] = useState(connection?.address ?? '');
+  const [key, setKey] = useState('');
+  const [replacing, setReplacing] = useState(open.replacing);
+  const [confirming, setConfirming] = useState(open.confirming);
+  const [result, setResult] = useState<AdminImmichTest | string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const sending = useRef(false);
+
+  async function run(work: () => Promise<void>) {
+    if (sending.current) return;
+    sending.current = true;
+    setBusy(true);
+    try {
+      await work();
+    } catch (error) {
+      setResult(message(error));
+    } finally {
+      sending.current = false;
+      setBusy(false);
+    }
+  }
+  const keyEntered = (!server || replacing) && key.trim() !== '';
+  const editing = server ? { id: server.id, name: server.name } : null;
+
+  return (
+    <ImmichFormView
+      editing={editing} name={name} url={url} keyValue={key} replacing={replacing} result={result} busy={busy} confirming={confirming}
+      onField={(field, value) => { if (field === 'name') setName(value); else if (field === 'url') setUrl(value); else setKey(value); setResult(null); }}
+      onReplace={() => setReplacing(true)}
+      onTest={() => void run(async () => {
+        const answer = await api.adminImmichTest(keyEntered ? { url: url.trim(), key: key.trim() } : { url: url.trim(), ...(server ? { server: server.id } : { key: key.trim() }) });
+        setResult(answer);
+      })}
+      onSave={() => void run(async () => {
+        if (!server) {
+          await api.adminImmichAdd({ name: name.trim(), url: url.trim(), key: key.trim() });
+        } else {
+          const patch: { name?: string; url?: string } = {};
+          if (name.trim() !== server.name) patch.name = name.trim();
+          if (url.trim() !== (connection?.address ?? '')) patch.url = url.trim();
+          if (patch.name !== undefined || patch.url !== undefined) await api.adminImmichEdit(server.id, patch);
+          if (keyEntered) await api.adminImmichKey(server.id, key.trim());
+        }
+        onDone();
+      })}
+      onCancel={() => onCancel()}
+      onRemove={() => setConfirming(true)}
+      onConfirmRemove={() => void run(async () => {
+        if (!server) return;
+        await api.adminImmichRemove(server.id);
+        onDone();
+      })}
+      onKeep={() => setConfirming(false)}
+    />
+  );
+}
+
+/** The card a new server is set up in, before it is saved (frame B). */
+const NEW_SERVER: AdminConnection = {
+  id: 'immich', state: 'waiting', address: null, problem: null, vars: [],
+  facts: [{ label: 'Address', value: '\u2014' }, { label: 'Last sync', value: 'Never' }],
+  server: { id: 'new', name: 'New server', source: 'page', problem: null },
+};
 
 /**
  * The tab itself: reads the desk the first time the tab is shown (the desk keeps every tab mounted, so this waits for
@@ -222,6 +463,45 @@ export function ConnectionsKeeperArea({ active, onOpenArea }: { active: boolean;
   // Set at the tap, so a second tap before the next draw sends nothing.
   const sending = useRef(false);
   const loaded = useRef(false);
+  // Immich servers: the open form (a null id adds one), a card's Remove confirm, and a card's Test answer.
+  const [open, setOpen] = useState<Open | null>(null);
+  const [removing, setRemoving] = useState<string | null>(null);
+  const [checked, setChecked] = useState<{ id: string; result: AdminImmichTest | string } | null>(null);
+  const [serverBusy, setServerBusy] = useState(false);
+  const serverSending = useRef(false);
+
+  async function serverCall(work: () => Promise<void>, id: string) {
+    if (serverSending.current) return;
+    serverSending.current = true;
+    setServerBusy(true);
+    try {
+      await work();
+    } catch (error) {
+      setChecked({ id, result: message(error) });
+    } finally {
+      serverSending.current = false;
+      setServerBusy(false);
+    }
+  }
+
+  function serverAction(connection: AdminConnection, action: ServerAction) {
+    const id = connection.server!.id;
+    setChecked(null);
+    setRemoving(null);
+    if (action === 'edit' || action === 'key') { setOpen({ id, replacing: action === 'key', confirming: false }); return; }
+    if (action === 'remove') { setOpen(null); setRemoving(id); return; }
+    void serverCall(async () => {
+      const result = await api.adminImmichTest({ url: connection.address ?? '', server: id });
+      setChecked({ id, result });
+    }, id);
+  }
+
+  function serverSaved() {
+    setOpen(null);
+    setRemoving(null);
+    setChecked(null);
+    load(false);
+  }
 
   function load(fresh: boolean) {
     setChecking(true);
@@ -263,6 +543,7 @@ export function ConnectionsKeeperArea({ active, onOpenArea }: { active: boolean;
         <div>
           <p className="label">Connections</p>
           <h1 id="cn-heading">What the house is connected to</h1>
+          <p className="cn-lede">Keys set here are stored sealed; the page never shows one back.</p>
         </div>
       </div>
       <div className="cn-summary">
@@ -275,20 +556,45 @@ export function ConnectionsKeeperArea({ active, onOpenArea }: { active: boolean;
       {notice ? <p className="ad-notice" role="status">{notice}</p> : null}
       {read ? (
         <div className="cn-grid">
-          {read.connections.map((connection) => (
-            <ConnectionCardView
-              key={connection.id}
-              connection={connection}
-              me={read.me}
-              busy={printing}
-              note={note}
-              onOpenArea={onOpenArea}
-              onPrintMine={() => void printMine()}
-            />
-          ))}
+          {read.connections.flatMap((connection, i) => {
+            const server = connection.server;
+            const id = server?.id;
+            const cards = [(
+              <ConnectionCardView
+                key={id ? `immich-${id}` : connection.id}
+                connection={connection}
+                me={read.me}
+                busy={printing}
+                note={note}
+                onOpenArea={onOpenArea}
+                onPrintMine={() => void printMine()}
+                onServer={server?.source === 'page' ? (action) => serverAction(connection, action) : undefined}
+                form={id && open?.id === id ? (
+                  <ImmichEditor key={`edit-${id}`} connection={connection} open={open} onDone={serverSaved} onCancel={() => setOpen(null)} />
+                ) : undefined}
+                aside={id && removing === id ? (
+                  <RemoveConfirmView name={server!.name} busy={serverBusy}
+                    onRemove={() => void serverCall(async () => { await api.adminImmichRemove(id); serverSaved(); }, id)}
+                    onKeep={() => setRemoving(null)} />
+                ) : id && checked?.id === id ? <TestResultView result={checked.result} /> : undefined}
+              />
+            )];
+            // The new server's card follows the last Immich card.
+            const lastImmich = connection.id === 'immich' && read.connections[i + 1]?.id !== 'immich';
+            if (lastImmich && open && open.id === null) {
+              cards.push(
+                <ConnectionCardView key="immich-new" connection={NEW_SERVER} me={read.me} busy={false} note={null} pill="Not saved"
+                  onOpenArea={onOpenArea} onPrintMine={() => {}}
+                  form={<ImmichEditor key="edit-new" connection={null} open={open} onDone={serverSaved} onCancel={() => setOpen(null)} />} />,
+              );
+            }
+            return cards;
+          })}
         </div>
       ) : null}
-      <p className="cn-foot">Keys and tokens live only in the server&apos;s .env. This page shows whether each one is set, never what it is.</p>
+      {read?.immichSetup ? <AddServerRow setup={read.immichSetup} adding={open?.id === null}
+        onAdd={() => { setRemoving(null); setChecked(null); setOpen({ id: null, replacing: false, confirming: false }); }} /> : null}
+      <p className="cn-foot">Keys in .env stay in .env. Keys added on this page are sealed under BURROW_SECRET_KEY and never shown again.</p>
     </section>
   );
 }

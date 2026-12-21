@@ -159,7 +159,7 @@ export function serverRows(db: DB): ServerRow[] {
 
 // ── the shape rules ─────────────────────────────────────────────────────────
 
-function cleanName(name: unknown): string {
+export function cleanName(name: unknown): string {
   const n = typeof name === 'string' ? name.trim() : '';
   const length = [...n].length;
   if (length < 1 || length > MAX_NAME) throw badRequest(`a server's name is 1 to ${MAX_NAME} characters`);
@@ -167,7 +167,7 @@ function cleanName(name: unknown): string {
 }
 
 /** `http(s)://host[:port][/path]`, no credentials, no query or fragment; trailing slashes trimmed. */
-function cleanUrl(url: unknown): string {
+export function cleanUrl(url: unknown): string {
   const raw = typeof url === 'string' ? url.trim() : '';
   const refuse = () => badRequest('the address is http:// or https://, a host, an optional port and path, with no user, password, query or fragment');
   if (!/^https?:\/\//i.test(raw) || /[?#\s]/.test(raw)) throw refuse();
@@ -185,7 +185,7 @@ function cleanUrl(url: unknown): string {
   return trimmed;
 }
 
-function cleanKey(key: unknown): string {
+export function cleanKey(key: unknown): string {
   const k = typeof key === 'string' ? key.trim() : '';
   if (!k || k.length > 512 || /\s/.test(k)) throw badRequest('enter the Immich API key');
   return k;

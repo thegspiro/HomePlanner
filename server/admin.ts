@@ -38,9 +38,41 @@ import { dailySheet, gatherSheet } from './printer/sheet.ts';
 import { receiptText } from './printer/receipt.ts';
 import { dayOf, tz } from './modules/calendar/time.ts';
 import { homeAssistantHelper, printTimes, type HelperReader } from './printer/schedule.ts';
-import { connectionsOverview } from './connections.ts';
+import { connectionsOverview, immichSetup, testImmich } from './connections.ts';
+import { exactKeys } from './lib/restore.ts';
+import { secretsReady } from './secrets.ts';
+import {
+  addServer, editServer, MAX_SERVERS, PRIMARY_SERVER, removeServer, replaceKey, serverParam, serverRows,
+} from './modules/pensieve/servers.ts';
 
 type BodyReader = <T>() => Promise<T>;
+
+const SECRET_KEY_NEEDED = 'Set BURROW_SECRET_KEY in .env to add servers here.';
+
+const plainObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+
+/** Setting up a server is a parent's own act (the row names who set it): an agent key may read the tab, not change it. */
+function personOnly(actor: Actor): User {
+  if (actor.kind !== 'user') throw forbidden('a parent sets up Immich servers');
+  return actor.user;
+}
+
+/** A page server's id from the URL; the `.env` server is changed in `.env`. */
+function pageServerId(raw: string | undefined): string {
+  const id = serverParam(raw);
+  if (!id) throw notFound('no such server');
+  if (id === PRIMARY_SERVER) throw badRequest('This server is set in .env.');
+  return id;
+}
+
+/** An address's host (and port) alone, for an audit row. */
+function hostOf(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return '';
+  }
+}
 
 export type ActivityWeek = {
   start: string;
@@ -545,6 +577,64 @@ export async function handleAdmin(
   // ── Connections (server/connections.ts): a read, so no audit row; ?fresh=1 (Check again) asks Immich again ──
   if (sub === '/connections' && req.method === 'GET') {
     return await connectionsOverview(db, actor, undefined, { fresh: url.searchParams.get('fresh') === '1' });
+  }
+
+  // ── Immich servers on the Connections tab (server/modules/pensieve/servers.ts): a parent's, every write audited
+  //    with the server's id, name and address host, never its key ──
+  if (sub === '/connections/immich/test' && req.method === 'POST') {
+    personOnly(actor);
+    const sent = await body<unknown>();
+    const shaped = plainObject(sent)
+      && (exactKeys(sent, ['url', 'key']) || exactKeys(sent, ['url', 'server']) || exactKeys(sent, ['url', 'key', 'server']));
+    if (!shaped) throw badRequest('send url, and key or server');
+    // A read of Immich: nothing is saved, so nothing is audited.
+    return await testImmich(db, { url: sent.url, key: sent.key, server: sent.server });
+  }
+
+  if (sub === '/connections/immich' && req.method === 'POST') {
+    const user = personOnly(actor);
+    const sent = await body<unknown>();
+    if (!plainObject(sent) || !exactKeys(sent, ['name', 'url', 'key'])) throw badRequest('send name, url and key');
+    if (!secretsReady()) throw badRequest(SECRET_KEY_NEEDED);
+    if (!immichSetup(db).canAdd) throw badRequest(`The Burrow reads up to ${MAX_SERVERS} Immich servers.`);
+    const id = await addServer(db, { name: sent.name as string, url: sent.url as string, key: sent.key as string }, user.id);
+    const added = serverRows(db).find((r) => r.id === id)!;
+    audit(db, actor, 'pensieve.server.add', id, { id, name: added.name, host: hostOf(added.url) });
+    return { id };
+  }
+
+  const immichKeyRoute = matchPath('/connections/immich/:id/key', sub);
+  if (immichKeyRoute && req.method === 'PUT') {
+    const user = personOnly(actor);
+    const id = pageServerId(immichKeyRoute.id);
+    const sent = await body<unknown>();
+    if (!plainObject(sent) || !exactKeys(sent, ['key'])) throw badRequest('send key');
+    if (!secretsReady()) throw badRequest(SECRET_KEY_NEEDED);
+    await replaceKey(db, id, sent.key as string, user.id);
+    audit(db, actor, 'pensieve.server.key', id, { id });
+    return { ok: true };
+  }
+
+  const immichServerRoute = matchPath('/connections/immich/:id', sub);
+  if (immichServerRoute && req.method === 'PATCH') {
+    const user = personOnly(actor);
+    const id = pageServerId(immichServerRoute.id);
+    const sent = await body<unknown>();
+    const keys = plainObject(sent) ? Object.keys(sent) : [];
+    if (!plainObject(sent) || keys.length === 0 || !keys.every((k) => k === 'name' || k === 'url')) throw badRequest('send a name or a url');
+    editServer(db, id, { name: sent.name as string | undefined, url: sent.url as string | undefined }, user.id);
+    const edited = serverRows(db).find((r) => r.id === id)!;
+    audit(db, actor, 'pensieve.server.edit', id, { id, name: edited.name, host: hostOf(edited.url) });
+    return { ok: true };
+  }
+  if (immichServerRoute && req.method === 'DELETE') {
+    personOnly(actor);
+    const id = pageServerId(immichServerRoute.id);
+    const gone = serverRows(db).find((r) => r.id === id);
+    if (!gone) throw notFound('no such server');
+    removeServer(db, id);
+    audit(db, actor, 'pensieve.server.remove', id, { id, name: gone.name, host: hostOf(gone.url) });
+    return { ok: true };
   }
 
   // ── the daily printout (server/printer) ──

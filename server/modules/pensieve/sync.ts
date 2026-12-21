@@ -163,6 +163,11 @@ export function serverSyncState(db: DB): { server: string; asOf: string | null; 
   });
 }
 
+/** Each registered server's people-sync error, by server id (a server whose people lane last worked is left out). */
+export function serverPeopleErrors(db: DB): Map<string, string> {
+  return new Map(rowsOf(db, 'people').filter((r) => r.error).map((r) => [r.server, r.error!]));
+}
+
 /**
  * The contract's status in one place, so every surface answers the same.
  * `asOf` is the newest of the merged servers' sets, so the status is the best
