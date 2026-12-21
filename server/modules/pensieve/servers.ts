@@ -233,8 +233,11 @@ export async function addServer(db: DB, input: { name: string; url: string; key:
     db.query('DELETE FROM pensieve_servers WHERE id = ?').run(id);
     throw err;
   }
-  // Removed while the key was encrypted: storeKey answers not found and stores nothing, so no key outlives its server.
-  storeKey(db, id, sealed, setBy, at, () => {});
+  // Removed while the key was encrypted: storeKey answers not found and stores nothing, so no key outlives its
+  // server. Moved to another origin meanwhile (a keyed edit on the new id): the key is refused, never stored there.
+  storeKey(db, id, sealed, setBy, at, (now) => {
+    if (new URL(now.url).origin !== new URL(url).origin) throw badRequest(MOVED_WHILE_SAVING);
+  });
   changed(db);
   return id;
 }

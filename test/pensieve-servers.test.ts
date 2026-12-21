@@ -8,7 +8,7 @@ import { isPensieveDemo } from '../server/demo/index.ts';
 import { peopleInDb } from '../server/lib/restore.ts';
 import { allMigrations, MODULES } from '../server/modules/index.ts';
 import {
-  addServer, editServer, editServerWithKey, exportServers, FILES, immichServers, MAX_SERVERS, onServersChanged, PRIMARY_SERVER, removeServer,
+  addServer, editServer, editServerWithKey, exportServers, FILES, immichServers, MAX_SERVERS, MOVED_WHILE_SAVING, onServersChanged, PRIMARY_SERVER, removeServer,
   replaceKey, restoreServers, serverById, serverParam, serverRows,
 } from '../server/modules/pensieve/servers.ts';
 import { isServerId } from '../server/modules/pensieve/server-id.ts';
@@ -311,6 +311,59 @@ describe("a server's key and address always travel together", () => {
     await editServerWithKey(db, id, { url: NEW, key: KEY2 }, ALEX);
     const s = await reading;
     expect(s === null || `${s.base}|${s.key}` === `${OLD}/api|${KEY}` || `${s.base}|${s.key}` === `${NEW}/api|${KEY2}`).toBe(true);
+  });
+
+  /** Holds the next `crypto.subtle.encrypt` until `release()`: a write mid-encrypt, made to last. */
+  function holdNextEncrypt(): { release: () => void; restore: () => void } {
+    const subtle = crypto.subtle as unknown as { encrypt: (...args: unknown[]) => Promise<ArrayBuffer> };
+    const original = subtle.encrypt;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let first = true;
+    const spy = spyOn(subtle, 'encrypt').mockImplementation(async (...args: unknown[]) => {
+      if (first) {
+        first = false;
+        await gate;
+      }
+      return original.apply(crypto.subtle, args);
+    });
+    return { release, restore: () => spy.mockRestore() };
+  }
+
+  test('a server moved to a new origin while addServer encrypts never gets the added key beside the new address', async () => {
+    await add('Warm', 'http://warm.lan:2283', KEY); // the derived keys are cached, so the held encrypt is addServer's own
+    const hold = holdNextEncrypt();
+    try {
+      const adding = refusal(add('Family', 'http://family.lan:2283', 'FAMILY-KEY-xxxxxxxx'));
+      await Promise.resolve();
+      const id = serverRows(db).find((r) => r.name === 'Family')!.id;
+      const moving = editServerWithKey(db, id, { url: 'http://elsewhere.lan:2283', key: KEY2 }, ALEX);
+      hold.release();
+      await moving;
+      expect((await adding)?.message).toBe(MOVED_WHILE_SAVING);
+      const s = (await immichServers(db)).find((x) => x.id === id);
+      expect(s && `${s.base}|${s.key}`).toBe(`http://elsewhere.lan:2283/api|${KEY2}`);
+    } finally {
+      hold.restore();
+    }
+  });
+
+  test('replaceKey refuses when its server moves to a new origin while the key is encrypted', async () => {
+    const id = await add('Mum', OLD, KEY);
+    const hold = holdNextEncrypt();
+    try {
+      const replacing = refusal(replaceKey(db, id, 'REPLACED-KEY-zzzzzzzz', ALEX));
+      await Promise.resolve();
+      const moving = editServerWithKey(db, id, { url: NEW, key: KEY2 }, ALEX);
+      hold.release();
+      await moving;
+      const refused = await replacing;
+      expect(refused?.status).toBe(400);
+      expect(refused?.message).toBe(MOVED_WHILE_SAVING);
+      expect(await serverById(db, id)).toEqual({ id, name: 'Mum', source: 'page', base: `${NEW}/api`, key: KEY2 });
+    } finally {
+      hold.restore();
+    }
   });
 
   const secretRow = (id: string) => db.query('SELECT id FROM connection_secrets WHERE id = ?').get(`immich:${id}`);
