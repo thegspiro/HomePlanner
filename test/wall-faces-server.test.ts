@@ -166,7 +166,7 @@ describe('a parent chooses or clears a face on a phone (ISC-11)', () => {
     const first = await choose(h, 'Nora', PEOPLE.nora.id);
     expect(first.status).toBe(200);
     const nora = () => first.body.people.find((p: { id: string }) => p.id === h.ids.Nora);
-    expect(nora()).toMatchObject({ photo: PEOPLE.nora.id, face: `${P}/person/${PEOPLE.nora.id}/face` });
+    expect(nora()).toMatchObject({ photo: PEOPLE.nora.id, face: `${P}/person/primary/${PEOPLE.nora.id}/face` });
     const changed = await choose(h, 'Nora', PEOPLE.maya.id, 'Alex');
     expect(changed.body.people.find((p: { id: string }) => p.id === h.ids.Nora).photo).toBe(PEOPLE.maya.id);
     const cleared = await choose(h, 'Nora', null);
@@ -291,7 +291,7 @@ describe('the wall\'s panel carries the family (ISC-10, ISC-12)', () => {
     expect(before.people[0]).toEqual({ id: h.ids.Alex, name: 'Alex', names: ['Alex'], face: null });
     await choose(h, 'Nora', PEOPLE.nora.id);
     const after = (await h.panel()).people.find((p: { id: string }) => p.id === h.ids.Nora);
-    expect(after.face).toBe(`${WALL}/face/${h.ids.Nora}?v=${PEOPLE.nora.id.slice(0, 8)}`);
+    expect(after.face).toBe(`${WALL}/face/primary/${h.ids.Nora}?v=${PEOPLE.nora.id.slice(0, 8)}`);
     // A face the library has since stopped knowing is no face: the wall shows her letter.
     h.db.query("UPDATE pensieve_sync SET payload = '[]' WHERE kind = 'people'").run();
     expect((await h.panel()).people.find((p: { id: string }) => p.id === h.ids.Nora).face).toBeNull();
@@ -325,6 +325,9 @@ describe('the face\'s picture is served only to the wall at home and to the fami
     expect((await h.wall(`${WALL}/face/${h.ids.Maya}`, HOUSE)).status).toBe(404);
     expect((await h.wall(`${WALL}/face/${h.ids.guest}`, HOUSE)).status).toBe(404);
     expect((await h.wall(`${WALL}/face/${h.ids.Nora}/x`, HOUSE)).status).toBe(404);
+    // The older address, with no server, still means primary; an unknown or other server has no face.
+    expect((await h.wall(`${WALL}/face/${h.ids.Nora}`, HOUSE)).status).toBe(200);
+    for (const server of ['s2', 'bogus', 'S2']) expect((await h.wall(`${WALL}/face/${server}/${h.ids.Nora}`, HOUSE)).status, server).toBe(404);
     const post = await h.app.fetch(new Request(`http://burrow.local${WALL}/face/${h.ids.Nora}`, { method: 'POST', headers: { host: 'burrow.local' } }), HOUSE);
     expect(post.status).toBe(404);
   });

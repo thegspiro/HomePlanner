@@ -31,10 +31,10 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { faceResponse } from './bytes.ts';
 import { immichConfig } from './immich.ts';
-import { uuid } from './items.ts';
+import { facePath, uuid } from './items.ts';
 import { familyPerson, requireParent } from './mapping.ts';
 import { storedPeople } from './sync.ts';
-import { PRIMARY_SERVER } from './wall-sources.ts';
+import { PRIMARY_SERVER, serverParam } from './servers.ts';
 import { knownPerson, peopleList } from './view.ts';
 
 export const READY: boolean = true;
@@ -165,9 +165,12 @@ function knownFace(db: DB, personId: string | null): string | null {
   return personId && knownPerson(db, personId, null) ? personId : null;
 }
 
-/** The wall's own address for a person's face. `v` names the chosen face, so a new pick is never an old cached picture. */
-export function wallFaceSrc(userId: string, personId: string): string {
-  return `/api/panel/m/pensieve/face/${encodeURIComponent(userId)}?v=${personId.slice(0, 8)}`;
+/**
+ * The wall's own address for a person's face, naming the server the face is
+ * on. `v` names the chosen face, so a new pick is never an old cached picture.
+ */
+export function wallFaceSrc(server: string, userId: string, personId: string): string {
+  return `/api/panel/m/pensieve/face/${server}/${encodeURIComponent(userId)}?v=${personId.slice(0, 8)}`;
 }
 
 // ── the wall ─────────────────────────────────────────────────────────────────
@@ -183,25 +186,29 @@ export function panelPeople(ctx: ViewCtx): WallPersonView[] | undefined {
       id: member.id,
       name: nameFor(ctx.db, member.id, member.name, null),
       names: namesOf(member, row?.names),
-      face: face ? wallFaceSrc(member.id, face) : demo ? wallFaceSrc(member.id, '00000000') : null,
+      // A chosen face is primary's until faces carry their server (Task 7).
+      face: face ? wallFaceSrc(PRIMARY_SERVER, member.id, face) : demo ? wallFaceSrc(PRIMARY_SERVER, member.id, '00000000') : null,
     };
   });
 }
 
-const WALL_FACE = /^\/face\/([A-Za-z0-9_-]{1,64})$/;
+/** `/face/<server>/<user>`, or the older `/face/<user>`, which means `primary`. */
+const WALL_FACE = /^\/face\/(?:([^/]+)\/)?([A-Za-z0-9_-]{1,64})$/;
 
 export function facesPanelApi({ db, req, ip, method, subPath }: PanelApiCtx): PanelAnswer {
   const match = WALL_FACE.exec(subPath);
   if (method !== 'GET' || !match) return null;
-  if (isPensieveDemo(db)) {
-    const p = demoFacePath(match[1]!);
+  const server = match[1] === undefined ? PRIMARY_SERVER : serverParam(match[1]);
+  if (isPensieveDemo(db) && server === PRIMARY_SERVER) {
+    const p = demoFacePath(match[2]!);
     if (p) return demoImageResponse(p);
   }
   if (!inNets(ip, process.env.BURROW_WALL_NETS)) return null;
-  const member = familyPerson(db, match[1]);
+  // A chosen face is primary's until faces carry their server (Task 7): any other server has none.
+  const member = server === PRIMARY_SERVER ? familyPerson(db, match[2]) : null;
   const face = member ? knownFace(db, faceRows(db).get(member.id)?.personId ?? null) : null;
   if (!face) throw notFound('no such face');
-  return faceResponse(db, face, req.signal);
+  return faceResponse(db, PRIMARY_SERVER, face, req.signal);
 }
 
 // ── the parents' page ───────────────────────────────────────────────────────
@@ -240,7 +247,7 @@ function facesPage(db: DB, viewerId: string): FacesPage {
         names: namesOf(member, row?.names),
         first_name_only: firstNameOnly(member, row?.names),
         photo,
-        face: photo ? `/api/m/pensieve/person/${photo}/face` : null,
+        face: photo ? facePath('/api/m/pensieve', PRIMARY_SERVER, photo) : null,
       };
     }),
     library: library.map((person) => ({ id: person.id, name: person.name, face: person.face })),

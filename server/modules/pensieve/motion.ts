@@ -28,14 +28,17 @@
  * appears by rename only once ffmpeg exited cleanly and the result begins as
  * an MP4 does.
  *
- * Clips live in `<BURROW_PENSIEVE_CACHE>/motion-loop/<asset uuid>.mp4`, beside the
- * picture cache (whose start-up sweep deletes only its own names). They are a
- * cache: no table, no export; a clip whose photo is no longer in today's
- * slides is deleted by the worker's next prune, at most every ten minutes.
+ * Clips live in `<BURROW_PENSIEVE_CACHE>/motion-loop/<asset uuid>.mp4` for the
+ * `.env` server (`primary`) and `motion-loop/<server>-<asset uuid>.mp4` for a
+ * page server, each made from its own server alone, beside the picture cache
+ * (whose start-up sweep deletes only its own names). They are a cache: no
+ * table, no export; a clip whose photo is no longer in today's slides is
+ * deleted by the worker's next prune, at most every ten minutes.
  * The forward-only clips of 2026-11-23 sat in `motion/`; the prune deletes
  * that folder's clip and temp names (and only those), so each is made again.
  *
- * The wall's read (ISC-113, ISC-51): GET `/motion/<uuid>` under the panel,
+ * The wall's read (ISC-113, ISC-51): GET `/motion/<uuid>` (primary's) or
+ * `/motion/<server>/<uuid>` under the panel,
  * answered only to a source address inside `BURROW_WALL_NETS` (unset =
  * closed), never to a request carrying `cf-connecting-ip`, only for an id in
  * today's slides with a ready clip that the wall may still show as a photo
@@ -53,7 +56,8 @@ import { dayOf, tz } from '../calendar/time.ts';
 import { wallShowsPhoto } from './bytes.ts';
 import { cacheDir } from './cache.ts';
 import { assetInfo, immichConfig, videoPlayback } from './immich.ts';
-import { uuid, visible } from './items.ts';
+import { itemRef, uuid, visible } from './items.ts';
+import { PRIMARY_SERVER, serverById, serverParam } from './servers.ts';
 import { onPensieveSynced } from './sync.ts';
 import { bothSlidesView, MAX_SLIDES, type PensieveSlide } from './view.ts';
 import { demoMotionPath, isPensieveDemo } from '../../demo/index.ts';
@@ -82,10 +86,10 @@ const PRUNE_MS = 10 * 60_000;
 /** How long a browser may keep a clip: the wall's photo rule, five minutes at most. */
 const BROWSER_MAX_AGE_S = 300;
 
-/** The library calls the maker needs: an asset's info, and a video's bytes. */
+/** The library calls the maker needs: an asset's info, and a video's bytes, each of the server the photo is on. */
 export type MotionLibrary = {
-  info(id: string, signal: AbortSignal): Promise<unknown | null>;
-  playback(videoId: string, signal: AbortSignal): Promise<Response>;
+  info(id: string, signal: AbortSignal, server: string): Promise<unknown | null>;
+  playback(videoId: string, signal: AbortSignal, server: string): Promise<Response>;
 };
 
 /** One ffmpeg run: argv[0] is the binary; no shell. `exit` is null when it was killed. */
@@ -99,18 +103,22 @@ export function setMotionDepsForTests(next?: Deps): void {
   deps = next ?? {};
 }
 
-const immichLibrary: MotionLibrary = {
-  info(id, signal) {
-    const cfg = immichConfig();
-    if (!cfg) return Promise.reject(new MotionError('the library is not configured'));
-    return assetInfo(cfg, id, signal);
-  },
-  playback(videoId, signal) {
-    const cfg = immichConfig();
-    if (!cfg) return Promise.reject(new MotionError('the library is not configured'));
-    return videoPlayback(cfg, videoId, null, signal);
-  },
-};
+/** The real library: each call asks the server the photo is on, while it is registered, and no other. */
+function immichLibrary(db: DB): MotionLibrary {
+  const server = async (id: string) => {
+    const cfg = await serverById(db, id);
+    if (!cfg) throw new MotionError('the library is not configured');
+    return cfg;
+  };
+  return {
+    async info(id, signal, from) {
+      return assetInfo(await server(from), id, signal);
+    },
+    async playback(videoId, signal, from) {
+      return videoPlayback(await server(from), videoId, null, signal);
+    },
+  };
+}
 
 /** The real run: `Bun.spawn` of an argument array, killed at its deadline. */
 export const spawnRun: FfmpegRun = async (argv, timeoutMs) => {
@@ -173,14 +181,51 @@ export function oldClipDir(): string {
   return join(cacheDir(), 'motion');
 }
 
-function clipPath(id: string): string {
-  return join(clipDir(), `${id}.mp4`);
+/** One photo on one server: `ref` is `server:uuid` (`itemRef`), the key every set and map here uses. */
+type Clip = { server: string; id: string; ref: string };
+
+function clipOf(server: string, id: string): Clip {
+  return { server, id, ref: itemRef(server, id) };
 }
 
-const CLIP = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.mp4$/;
-const TEMP = /^\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.\d+\.\d+\.(in|out)\.tmp$/;
-const SLIDE_SRC = /^\/api\/panel\/m\/pensieve\/asset\/([0-9a-f-]{36})\/preview$/;
+/** A clip's file name without `.mp4`: primary keeps the bare uuid it always had; another server's is `<server>-<uuid>`. */
+function clipStem(clip: Clip): string {
+  return clip.server === PRIMARY_SERVER ? clip.id : `${clip.server}-${clip.id}`;
+}
 
+function clipPath(clip: Clip): string {
+  return join(clipDir(), `${clipStem(clip)}.mp4`);
+}
+
+/** The wall's address for a clip: `/motion/<uuid>` for primary, as it always was; `/motion/<server>/<uuid>` for another. */
+function motionSrc(clip: Clip): string {
+  return clip.server === PRIMARY_SERVER ? `${WALL_MOUNT}/motion/${clip.id}` : `${WALL_MOUNT}/motion/${clip.server}/${clip.id}`;
+}
+
+const CLIP = /^(?:(s[0-9]+)-)?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.mp4$/;
+const TEMP = /^\.(?:s[0-9]+-)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.\d+\.\d+\.(in|out)\.tmp$/;
+/** A slide's preview address, either form: `/asset/<uuid>/preview` (primary) or `/asset/<server>/<uuid>/preview`. */
+const SLIDE_SRC = /^\/api\/panel\/m\/pensieve\/asset\/(?:(primary|s[0-9]+)\/)?([0-9a-f-]{36})\/preview$/;
+
+/** The photo a slide shows, or null. */
+function slideClip(src: string): Clip | null {
+  const match = SLIDE_SRC.exec(src);
+  const id = uuid(match?.[2]);
+  return match && id ? clipOf(match[1] ?? PRIMARY_SERVER, id) : null;
+}
+
+/** The photo a clip file holds, or null for a name this file does not write. */
+function fileClip(name: string): Clip | null {
+  const match = CLIP.exec(name);
+  return match ? clipOf(match[1] ?? PRIMARY_SERVER, match[2]!) : null;
+}
+
+function clipOfRef(ref: string): Clip {
+  const at = ref.indexOf(':');
+  return clipOf(ref.slice(0, at), ref.slice(at + 1));
+}
+
+/** Every key below is a `server:uuid` ref. */
 type State = {
   queue: Set<string>;
   /** No moving half: the house day it was learned. */
@@ -218,6 +263,7 @@ type MotionCandidates = {
   asOf: string | null;
   budgetKey: string;
   slides: PensieveSlide[];
+  /** `server:uuid` refs. */
   ids: Set<string>;
   baseIds: Set<string>;
 };
@@ -228,11 +274,11 @@ function motionCandidates(db: DB): MotionCandidates {
   const slides: PensieveSlide[] = [...live.slides];
   const ids = new Set<string>(live.ids);
   for (const slide of base.slides) {
-    const id = uuid(SLIDE_SRC.exec(slide.src)?.[1]);
-    if (!id || ids.has(id)) continue;
+    const clip = slideClip(slide.src);
+    if (!clip || ids.has(clip.ref)) continue;
     if (hasNamedLive && slide.people.length === 0) continue;
     slides.push(slide);
-    ids.add(id);
+    ids.add(clip.ref);
   }
   const budgetKey = asOf === null ? '' : `${houseDay()}:${slides.map((slide) => slide.src).join('|')}`;
   return { asOf, budgetKey, slides, ids, baseIds: base.ids };
@@ -247,11 +293,11 @@ export function motionLive(db: DB): MotionLiveEntry[] {
     const view = motionCandidates(db);
     const live: MotionLiveEntry[] = [];
     for (const slide of view.slides) {
-      const id = uuid(SLIDE_SRC.exec(slide.src)?.[1]);
-      if (!id || !demoMotionPath(id)) continue;
-      live.push(view.baseIds.has(id)
-        ? { src: slide.src, motion: `${WALL_MOUNT}/motion/${id}` }
-        : { src: slide.src, motion: `${WALL_MOUNT}/motion/${id}`, slide });
+      const clip = slideClip(slide.src);
+      if (!clip || !demoMotionPath(clip.id)) continue;
+      live.push(view.baseIds.has(clip.ref)
+        ? { src: slide.src, motion: motionSrc(clip) }
+        : { src: slide.src, motion: motionSrc(clip), slide });
     }
     return live;
   }
@@ -272,13 +318,14 @@ export function motionLive(db: DB): MotionLiveEntry[] {
   }
   const live: MotionLiveEntry[] = [];
   for (const slide of view.slides) {
-    const id = uuid(SLIDE_SRC.exec(slide.src)?.[1]);
-    if (!id) continue;
-    if (existsSync(clipPath(id))) {
+    const clip = slideClip(slide.src);
+    if (!clip) continue;
+    const id = clip.ref;
+    if (existsSync(clipPath(clip))) {
       if (live.length < MAX_SLIDES) {
         live.push(view.baseIds.has(id)
-          ? { src: slide.src, motion: `${WALL_MOUNT}/motion/${id}` }
-          : { src: slide.src, motion: `${WALL_MOUNT}/motion/${id}`, slide });
+          ? { src: slide.src, motion: motionSrc(clip) }
+          : { src: slide.src, motion: motionSrc(clip), slide });
       }
       continue;
     }
@@ -325,8 +372,8 @@ function enforceBudget(dir: string, view: MotionCandidates, state: State): void 
   const maxBytes = deps.maxCacheBytes ?? MAX_CACHE_BYTES;
   const slideRank = new Map<string, number>();
   view.slides.forEach((slide, index) => {
-    const id = uuid(SLIDE_SRC.exec(slide.src)?.[1]);
-    if (id && !slideRank.has(id)) slideRank.set(id, index);
+    const ref = slideClip(slide.src)?.ref;
+    if (ref && !slideRank.has(ref)) slideRank.set(ref, index);
   });
   if (state.budgetDroppedFor !== view.budgetKey) {
     state.budgetDropped.clear();
@@ -334,18 +381,18 @@ function enforceBudget(dir: string, view: MotionCandidates, state: State): void 
   }
   const entries: Array<{ id: string; name: string; path: string; size: number; mtimeMs: number; rank: number }> = [];
   for (const name of readdirSync(dir)) {
-    const clip = CLIP.exec(name);
+    const clip = fileClip(name);
     if (!clip) continue;
     const path = join(dir, name);
     try {
       const info = statSync(path);
       entries.push({
-        id: clip[1]!,
+        id: clip.ref,
         name,
         path,
         size: info.size,
         mtimeMs: info.mtimeMs,
-        rank: slideRank.get(clip[1]!) ?? Number.MAX_SAFE_INTEGER,
+        rank: slideRank.get(clip.ref) ?? Number.MAX_SAFE_INTEGER,
       });
     } catch {
       // Disappeared concurrently: ignore.
@@ -383,8 +430,8 @@ function prune(db: DB, state: State): void {
   }
   if (!existsSync(dir)) return;
   for (const name of readdirSync(dir)) {
-    const clip = CLIP.exec(name);
-    if ((clip && !ids.has(clip[1]!)) || TEMP.test(name)) rmSync(join(dir, name), { force: true });
+    const clip = fileClip(name);
+    if ((clip && !ids.has(clip.ref)) || TEMP.test(name)) rmSync(join(dir, name), { force: true });
   }
   for (const id of state.still.keys()) if (!ids.has(id)) state.still.delete(id);
   for (const id of state.failed.keys()) if (!ids.has(id)) state.failed.delete(id);
@@ -399,42 +446,45 @@ function movingHalfOf(info: unknown, id: string): string | null {
   return uuid(asset.livePhotoVideoId);
 }
 
-async function makeOne(db: DB, state: State, id: string): Promise<void> {
+/** `ref` is `server:uuid`: the photo is asked of its own server, and its clip is named for it. */
+async function makeOne(db: DB, state: State, ref: string): Promise<void> {
+  const clip = clipOfRef(ref);
+  const { server, id } = clip;
   const bin = ffmpegBin();
-  if (!bin || existsSync(clipPath(id)) || !motionCandidates(db).ids.has(id)) return;
+  if (!bin || existsSync(clipPath(clip)) || !motionCandidates(db).ids.has(ref)) return;
   // A panel read during an earlier make may have queued it again: that make's answer still stands.
-  if (state.still.get(id) === houseDay()) return;
-  const failedAt = state.failed.get(id);
+  if (state.still.get(ref) === houseDay()) return;
+  const failedAt = state.failed.get(ref);
   if (failedAt !== undefined && clock() - failedAt < RETRY_MS) return;
   const dir = clipDir();
-  const stem = join(dir, `.${id}.${process.pid}.${clock()}`);
+  const stem = join(dir, `.${clipStem(clip)}.${process.pid}.${clock()}`);
   const input = `${stem}.in.tmp`;
   const output = `${stem}.out.tmp`;
   try {
     mkdirSync(dir, { recursive: true });
-    const library = deps.library ?? immichLibrary;
+    const library = deps.library ?? immichLibrary(db);
     const signal = AbortSignal.timeout(FETCH_MS);
     let info: unknown;
     try {
-      info = await library.info(id, signal);
+      info = await library.info(id, signal, server);
     } catch {
       throw new MotionError('the library could not be asked for the photo');
     }
     const videoId = movingHalfOf(info, id);
     if (!videoId) {
-      state.still.set(id, houseDay());
+      state.still.set(ref, houseDay());
       return;
     }
-    await download(library, videoId, input, signal);
+    await download(library, server, videoId, input, signal);
     const result = await (deps.run ?? spawnRun)(ffmpegArgs(bin, input, output), FFMPEG_MS);
     if (result.timedOut) throw new MotionError('ffmpeg ran out of time');
     if (result.exit !== 0) throw new MotionError(`ffmpeg exited ${result.exit}`);
     if (!beginsAsMp4(output)) throw new MotionError('ffmpeg wrote something that is not an MP4');
-    renameSync(output, clipPath(id));
-    state.failed.delete(id);
+    renameSync(output, clipPath(clip));
+    state.failed.delete(ref);
     enforceBudget(dir, motionCandidates(db), state);
   } catch (error) {
-    state.failed.set(id, clock());
+    state.failed.set(ref, clock());
     // No id and no path: what failed, in words, and nothing of the photo.
     const reason = error instanceof MotionError ? error.message : 'the clip could not be written';
     console.warn(`[pensieve] a Live Photo's motion could not be made: ${reason}; trying again in ten minutes`);
@@ -445,10 +495,10 @@ async function makeOne(db: DB, state: State, id: string): Promise<void> {
 }
 
 /** The moving half onto disk, refused over MAX_INPUT_BYTES whether declared or streamed. */
-async function download(library: MotionLibrary, videoId: string, path: string, signal: AbortSignal): Promise<void> {
+async function download(library: MotionLibrary, server: string, videoId: string, path: string, signal: AbortSignal): Promise<void> {
   let response: Response;
   try {
-    response = await library.playback(videoId, signal);
+    response = await library.playback(videoId, signal, server);
   } catch {
     throw new MotionError('the library could not be asked for the moving half');
   }
@@ -538,28 +588,31 @@ function clipResponse(path: string, range: string | null): Response {
   });
 }
 
-const MOTION = /^\/motion\/([^/]+)$/;
+/** `/motion/<uuid>` (primary's) or `/motion/<server>/<uuid>`. */
+const MOTION = /^\/motion\/(?:([^/]+)\/)?([^/]+)$/;
 
 /** The wall's motion read; null passes the request on, so every refusal ends in the wall's usual 404. */
 export async function motionPanelApi({ db, req, ip, method, subPath }: PanelApiCtx): Promise<Response | null> {
   const match = MOTION.exec(subPath);
   if (method !== 'GET' || !match) return null;
   if (req.headers.has('cf-connecting-ip')) return null;
-  if (isPensieveDemo(db)) {
-    const p = demoMotionPath(match[1]!);
+  const server = match[1] === undefined ? PRIMARY_SERVER : serverParam(match[1]);
+  if (isPensieveDemo(db) && server === PRIMARY_SERVER) {
+    const p = demoMotionPath(match[2]!);
     if (p) return clipResponse(p, req.headers.get('range'));
   }
   if (!inNets(ip, process.env.BURROW_WALL_NETS)) return null;
-  const id = uuid(match[1]);
-  if (!id || !enabled()) return null;
+  const id = uuid(match[2]);
+  if (!server || !id || !enabled()) return null;
+  const clip = clipOf(server, id);
   const before = motionCandidates(db);
-  if (!before.ids.has(id)) return null;
-  const path = clipPath(id);
+  if (!before.ids.has(clip.ref)) return null;
+  const path = clipPath(clip);
   if (!existsSync(path)) return null;
-  if (!(await wallShowsPhoto(db, id, req.signal))) return null;
+  if (!(await wallShowsPhoto(db, server, id, req.signal))) return null;
   if (!existsSync(path)) return null;
   const currentAsOf = db.query<{ as_of: string | null }, []>("SELECT as_of FROM pensieve_sync WHERE server = 'primary' AND kind = 'today'").get()?.as_of ?? null;
-  if (currentAsOf !== before.asOf && !motionCandidates(db).ids.has(id)) return null;
+  if (currentAsOf !== before.asOf && !motionCandidates(db).ids.has(clip.ref)) return null;
   return clipResponse(path, req.headers.get('range'));
 }
 

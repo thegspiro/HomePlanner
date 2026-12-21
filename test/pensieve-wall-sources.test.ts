@@ -592,7 +592,7 @@ describe('wall photo sources: every wall surface reads the wall pool', () => {
   const matching = (h: ReturnType<typeof wallHouse>): WallSettings => ({
     mode: 'matching', picks: [pick(h.wall.id, { name: 'Wall' }), pick(h.family.id, { kind: 'tag', name: 'Family' }), h.mayaPick],
   });
-  const srcId = (src: string) => /asset\/([^/]+)\//.exec(src)![1]!;
+  const srcId = (src: string) => /asset\/(?:primary\/)?([^/]+)\//.exec(src)![1]!;
 
   test('the wall\'s slides, memories and live pool hold only eligible photos', async () => {
     const h = await wallApp(matching);
@@ -609,7 +609,7 @@ describe('wall photo sources: every wall surface reads the wall pool', () => {
     expect(memories.years.find((y: { year: number }) => y.year === 2012)).toBeUndefined();
     expect(memories.years.find((y: { year: number }) => y.year === 2024).photos).toBe(3);
     const live = bothSlidesView(h.db).live;
-    expect([...live.ids]).toEqual([h.ids.inAlbum.id]);
+    expect([...live.ids]).toEqual([`primary:${h.ids.inAlbum.id}`]);
   });
 
   test('the portal still shows the whole day', async () => {

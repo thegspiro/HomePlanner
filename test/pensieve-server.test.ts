@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, spyOn, test } from 'bun:test';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createApp } from '../server/app.ts';
@@ -15,7 +15,8 @@ import { allMigrations, MODULES, navigation } from '../server/modules/index.ts';
 import { shiftDay, startOfDay } from '../server/modules/calendar/time.ts';
 import { forgetVerdicts, VERDICT_MS, WALL_VERDICT_GRACE_MS } from '../server/modules/pensieve/bytes.ts';
 import { wallFirstName } from '../server/modules/pensieve/view.ts';
-import { cacheDir } from '../server/modules/pensieve/cache.ts';
+import { cacheDir, cacheKey, sweepOrphans } from '../server/modules/pensieve/cache.ts';
+import { clipDir, drainMotionForTests, setMotionDepsForTests } from '../server/modules/pensieve/motion.ts';
 import { pensieve } from '../server/modules/pensieve/index.ts';
 import { forgetWallDays, WALL_DAY_MS, WALL_DAY_RETRY_MS, wallDayView } from '../server/modules/pensieve/view.ts';
 import { agoWords, rankYear, storedItem } from '../server/modules/pensieve/items.ts';
@@ -154,9 +155,9 @@ describe('F0 · registry and family-only (C1, C2, C3)', () => {
     const home = await h.json('/api/home', 'guest');
     expect('pensieve' in home.body.widgets).toBe(false);
     const routes = pensieve.routes;
-    expect(routes.length).toBe(20); // Wall photo sources: GET and PUT /wall-sources; C42-C43: /years, /year/:year and /today/:year joined the ten; Phase 56 C1: GET /faces and its two PUTs; lane F: GET and PUT /front
+    expect(routes.length).toBe(25); // Wall photo sources: GET and PUT /wall-sources; C42-C43: /years, /year/:year and /today/:year joined the ten; Phase 56 C1: GET /faces and its two PUTs; lane F: GET and PUT /front; Task 5: /asset/:server/:id/thumb|preview|video, /person/:server/:id and its face
     for (const route of routes) {
-      const path = P + route.path.replace(':id', h.lib.y24[0]!.id).replace(':personId', PEOPLE.nora.id);
+      const path = P + route.path.replace(':server', 'primary').replace(':id', h.lib.y24[0]!.id).replace(':personId', PEOPLE.nora.id);
       const r = await h.json(path, 'guest', route.method === 'GET' ? {} : { method: route.method, body: { userId: null } });
       expect(r.status, `${route.method} ${path}`).toBe(403);
     }
@@ -298,15 +299,15 @@ describe('F1 · on this day (C12, C13, C14, C15)', () => {
     const y24 = years[0]!.items;
     expect(y24.map((i) => i.id)).toEqual([lib.y24[1]!.id, lib.y24[2]!.id, lib.y24[0]!.id, lib.y24[3]!.id, lib.y24[4]!.id]);
     expect(y24[0]).toEqual({
-      id: lib.y24[1]!.id, kind: 'image', year: 2024, takenAt: lib.y24[1]!.localDateTime, people: ['Nora Reed'], place: 'Oak Valley',
+      id: lib.y24[1]!.id, server: 'primary', kind: 'image', year: 2024, takenAt: lib.y24[1]!.localDateTime, people: ['Nora Reed'], place: 'Oak Valley',
       durationSec: null, w: 4000, h: 3000,
-      thumb: `${P}/asset/${lib.y24[1]!.id}/thumb`, preview: `${P}/asset/${lib.y24[1]!.id}/preview`, video: null,
+      thumb: `${P}/asset/primary/${lib.y24[1]!.id}/thumb`, preview: `${P}/asset/primary/${lib.y24[1]!.id}/preview`, video: null,
     });
     expect(y24[1]!.people).toEqual(['Maya Reed']); // hidden and unnamed faces are omitted
     expect(y24[2]!.place).toBe('Pine Ridge'); // city only, never ", state"
     expect([y24[3]!.w, y24[3]!.h]).toEqual([3000, 4000]); // EXIF orientation 6 is a quarter turn
     expect([y24[4]!.w, y24[4]!.h]).toEqual([0, 0]);
-    expect(years[2]!.items).toEqual([expect.objectContaining({ id: lib.video16.id, kind: 'video', durationSec: 43, video: `${P}/asset/${lib.video16.id}/video` })]);
+    expect(years[2]!.items).toEqual([expect.objectContaining({ id: lib.video16.id, kind: 'video', durationSec: 43, video: `${P}/asset/primary/${lib.video16.id}/video` })]);
     expect(years[3]!.items.map((i) => [i.id, i.kind, i.durationSec, i.people, i.place])).toEqual([
       [lib.y12.id, 'image', null, [], 'Tyler'],
       [lib.crocodile.id, 'video', 12, ['Maya Reed'], 'Tyler'],
@@ -421,7 +422,7 @@ describe('F2 · find a photo (C16, C19)', () => {
     expect(r.status).toBe('ok');
     expect(r.query).toBe('crocodile');
     expect(r.items.map((i: { id: string }) => i.id)).toEqual([h.lib.crocodile.id, h.lib.y12.id]);
-    expect(r.items[0]).toMatchObject({ kind: 'video', year: 2012, video: `${P}/asset/${h.lib.crocodile.id}/video` });
+    expect(r.items[0]).toMatchObject({ kind: 'video', year: 2012, video: `${P}/asset/primary/${h.lib.crocodile.id}/video` });
     const smart = h.fake.seen.filter((s) => s.path === '/api/search/smart').at(-1)!;
     expect(smart.body).toEqual({ query: 'crocodile', size: 48, withExif: true });
     expect((await h.json(`${P}/search?q=`)).body).toEqual({ query: '', status: 'ok', items: [] });
@@ -442,7 +443,7 @@ describe('F2 · find a photo (C16, C19)', () => {
     const h = await synced();
     expect((await h.json(`${P}/people`)).body).toEqual({
       status: 'ok',
-      people: [PEOPLE.nora, PEOPLE.maya].map((p) => ({ id: p.id, name: p.name, immichName: p.name, userId: null, face: `${P}/person/${p.id}/face` })),
+      people: [PEOPLE.nora, PEOPLE.maya].map((p) => ({ id: p.id, name: p.name, immichName: p.name, userId: null, face: `${P}/person/primary/${p.id}/face` })),
     });
     const person = (await h.json(`${P}/person/${PEOPLE.maya.id}`)).body;
     expect(person.person.name).toBe('Maya Reed');
@@ -494,8 +495,8 @@ describe('F3 · nothing leaves the house (C20-C24)', () => {
     const block = (await h.json('/api/panel', null)).body.blocks.pensieve;
     const ids = [h.lib.y24[1]!.id, h.lib.y20[0]!.id, h.lib.y24[2]!.id]; // C41: only photos with a named person
     expect(block.status).toBe('ok');
-    expect(block.slides.map((s: { src: string }) => s.src)).toEqual(ids.map((id) => `/api/panel/m/pensieve/asset/${id}/preview`));
-    expect(block.slides[0]).toEqual({ year: 2024, ago: agoWords(thisYear(h.today) - 2024), people: ['Nora'], place: 'Oak Valley', src: `/api/panel/m/pensieve/asset/${ids[0]}/preview` });
+    expect(block.slides.map((s: { src: string }) => s.src)).toEqual(ids.map((id) => `/api/panel/m/pensieve/asset/primary/${id}/preview`));
+    expect(block.slides[0]).toEqual({ year: 2024, ago: agoWords(thisYear(h.today) - 2024), people: ['Nora'], place: 'Oak Valley', src: `/api/panel/m/pensieve/asset/primary/${ids[0]}/preview` });
     const ok = await h.call(block.slides[0].src, null);
     expect(ok.status).toBe(200);
     expect(ok.headers.get('content-type')).toBe('image/webp');
@@ -755,7 +756,7 @@ describe('C42 · the year rail spans the library; a year opens its photos', () =
     expect(first.page).toBe(1);
     expect(first.items).toHaveLength(96);
     expect(first.nextPage).toBe(2);
-    expect(first.items[0]).toMatchObject({ id: rest.video09.id, kind: 'video', durationSec: 7, video: `${P}/asset/${rest.video09.id}/video` });
+    expect(first.items[0]).toMatchObject({ id: rest.video09.id, kind: 'video', durationSec: 7, video: `${P}/asset/primary/${rest.video09.id}/video` });
     const asked = h.fake.seen.filter((s) => s.path === '/api/search/metadata').at(-1)!;
     expect(asked.body).toEqual({ ...yearWindow(2009, ZONE), page: 1, size: 96, withExif: true, withPeople: true, order: 'desc' });
     const second = (await h.json(`${P}/year/2009?page=2`)).body;
@@ -986,7 +987,7 @@ describe('wall memories · the login-free read (ISC-20 to ISC-24, ISC-30, ISC-37
     return { status: response.status, text, body: response.status === 200 ? JSON.parse(text) : null };
   }
   const photo = (id: string, people: string[], place: string | null) => ({
-    id, people, place, src: `${WALL}/asset/${id}/preview`, thumb: `${WALL}/asset/${id}/thumb`,
+    id, server: 'primary', people, place, src: `${WALL}/asset/primary/${id}/preview`, thumb: `${WALL}/asset/primary/${id}/thumb`,
   });
 
   test('memories read: the stored set\'s photos by year, newest first, images only, on the wall\'s own routes', async () => {
@@ -1021,7 +1022,7 @@ describe('wall memories · the login-free read (ISC-20 to ISC-24, ISC-30, ISC-37
     expect(wall).toEqual(page);
     const slides = (await h.json('/api/panel', null)).body.blocks.pensieve.slides.map((slide: { src: string }) => slide.src);
     expect(slides.length).toBeGreaterThan(0);
-    for (const src of slides) expect(wall.map((id: string) => `${WALL}/asset/${id}/preview`)).toContain(src);
+    for (const src of slides) expect(wall.map((id: string) => `${WALL}/asset/primary/${id}/preview`)).toContain(src);
   });
 
   test('byte door: a preview and a thumbnail for any stored photo, and nothing for a video, an archived photo or any other id', async () => {
@@ -1108,7 +1109,7 @@ describe('wall memories · the login-free read (ISC-20 to ISC-24, ISC-30, ISC-37
       else if (value && typeof value === 'object') for (const [key, inner] of Object.entries(value)) { keys.add(key); walk(inner); }
     };
     walk(body);
-    expect([...keys].sort()).toEqual(['ago', 'asOf', 'date', 'id', 'items', 'people', 'photos', 'place', 'src', 'status', 'thumb', 'year', 'years']);
+    expect([...keys].sort()).toEqual(['ago', 'asOf', 'date', 'id', 'items', 'people', 'photos', 'place', 'server', 'src', 'status', 'thumb', 'year', 'years']);
   });
 
   test('asks Immich nothing: the memories read is built from the stored set alone', async () => {
@@ -1132,7 +1133,7 @@ describe('wall memories · the login-free read (ISC-20 to ISC-24, ISC-30, ISC-37
     const portrait: FakeAsset = { id: uid(), type: 'IMAGE', ...atLocal(`2020${today.slice(4)}`, 12), people: [titled] };
     const h = await synced({ noPeople: true, extra: [portrait] });
     const block = (await h.json('/api/panel', null)).body.blocks.pensieve as { slides: { src: string; people: string[] }[] };
-    expect(block.slides.map((slide) => slide.src)).toEqual([`${WALL}/asset/${portrait.id}/preview`]);
+    expect(block.slides.map((slide) => slide.src)).toEqual([`${WALL}/asset/primary/${portrait.id}/preview`]);
     expect(block.slides[0]!.people).toEqual([]);
     expect(JSON.stringify(block)).not.toContain('Outsider-Surname');
     const unnamed = ((await h.json(`${P}/today`)).body.years as { items: { id: string; kind: string }[] }[])
@@ -1359,7 +1360,7 @@ describe('wall memories · the whole day of one year (ISC-31, ISC-36)', () => {
     expect(new Set(ids(day.body.items))).toEqual(new Set([h.lib.y20[0]!.id, ...ids(extra.photos)]));
     expect(day.text).not.toContain(extra.video.id);
     for (const item of day.body.items) {
-      expect(item).toEqual({ id: item.id, people: expect.any(Array), place: null, src: `${WALL}/asset/${item.id}/preview`, thumb: `${WALL}/asset/${item.id}/thumb` });
+      expect(item).toEqual({ id: item.id, server: 'primary', people: expect.any(Array), place: null, src: `${WALL}/asset/primary/${item.id}/preview`, thumb: `${WALL}/asset/primary/${item.id}/thumb` });
     }
     // People first, as in the stored set; a friend by first name only.
     expect(day.body.items[0]).toMatchObject({ id: h.lib.y20[0]!.id, people: ['Nora', 'Maya'] });
@@ -1772,5 +1773,168 @@ describe('Task 4 · the sync, per server', () => {
     }
     expect(storedToday(h.db, 's2')).not.toBeNull();
     expect(h.fake.seen).toEqual([]);
+  });
+});
+
+describe('Task 5 · photos carry their server', () => {
+  const KEY2 = 'SECOND-SENTINEL';
+  const MASTER = Buffer.alloc(32, 7).toString('base64');
+  const WALL = '/api/panel/m/pensieve';
+  const HOUSE = '192.0.2.150';
+
+  /** The `.env` house plus page server `s2` on a second fake Immich, both synced, the wall's networks open to HOUSE. */
+  async function twoServers(opts: { env?: Record<string, string>; live?: boolean } = {}) {
+    const h = house({ env: { BURROW_SECRET_KEY: MASTER, BURROW_WALL_NETS: '192.0.2.0/24', ...opts.env } });
+    const lib2 = library(h.today);
+    let half: FakeAsset | null = null;
+    if (opts.live) {
+      half = { id: uid(), type: 'VIDEO', ...atLocal(shiftDay(`2019${h.today.slice(4)}`, 40)), visibility: 'hidden', duration: '0:00:02.00000' };
+      Object.assign(lib2.y24[1]!, { livePhotoVideoId: half.id });
+      lib2.assets.push(half);
+    }
+    const fake2 = fakeImmich({ key: KEY2, assets: lib2.assets });
+    cleanups.push(fake2.stop);
+    expect(await addServer(h.db, { name: 'Grandma', url: fake2.url, key: KEY2 }, h.ids.Alex!)).toBe('s2');
+    expect((await syncPensieve(h.db)).servers).toEqual([{ id: 'primary', result: 'synced' }, { id: 's2', result: 'synced' }]);
+    const wall = (path: string, ip = HOUSE) => h.app.fetch(new Request(`http://burrow.local${path}`, { headers: { host: 'burrow.local' } }), ip);
+    return { ...h, lib2, fake2, half, wall };
+  }
+
+  test("server B's URL with server A's photo id is 404 and calls neither server", async () => {
+    const h = await twoServers();
+    const mine = h.lib2.y24[0]!.id; // s2's, in s2's stored set
+    const theirs = h.lib.y24[0]!.id; // primary's, in primary's stored set
+    const seen = () => [h.fake.seen.length, h.fake2.seen.length];
+    // The wall: the stored-set check names the server, so neither Immich is asked.
+    let before = seen();
+    for (const path of [`${WALL}/asset/s2/${theirs}/preview`, `${WALL}/asset/s2/${theirs}/thumb`, `${WALL}/asset/primary/${mine}/preview`, `${WALL}/asset/${mine}/preview`]) {
+      expect((await h.wall(path)).status, path).toBe(404);
+    }
+    expect(seen()).toEqual(before);
+    // Unknown or malformed server segments are refused before any Immich call, on the wall and the portal.
+    for (const server of ['s9', 's3', 'bogus', 'S2', 's', 'primary2', '..']) {
+      expect((await h.wall(`${WALL}/asset/${server}/${mine}/preview`)).status, server).toBe(404);
+      for (const part of ['thumb', 'preview', 'video']) expect((await h.call(`${P}/asset/${server}/${mine}/${part}`)).status, `${server} ${part}`).toBe(404);
+      expect((await h.call(`${P}/person/${server}/${PEOPLE.nora.id}/face`)).status, server).toBe(404);
+      expect((await h.call(`${P}/person/${server}/${PEOPLE.nora.id}`)).status, server).toBe(404);
+    }
+    expect(seen()).toEqual(before);
+    // The portal: primary is never asked about s2's URL, and s2 gives no bytes for an id it does not hold.
+    before = seen();
+    for (const part of ['thumb', 'preview', 'video']) expect((await h.call(`${P}/asset/s2/${theirs}/${part}`)).status, part).toBe(404);
+    expect(h.fake.seen.length).toBe(before[0]);
+    expect(h.fake2.seen.slice(before[1]).filter((s) => s.path !== `/api/assets/${theirs}`)).toEqual([]);
+    // The right server's URL serves, fetched from that server alone.
+    before = seen();
+    const ok = await h.wall(`${WALL}/asset/s2/${mine}/preview`);
+    expect(ok.status).toBe(200);
+    expect(new Uint8Array(await ok.arrayBuffer())).toEqual(WEBP);
+    expect((await h.call(`${P}/asset/s2/${mine}/thumb`)).status).toBe(200);
+    expect(h.fake.seen.length).toBe(before[0]);
+    expect(h.fake2.seen.slice(before[1]).some((s) => s.path === `/api/assets/${mine}/thumbnail`)).toBe(true);
+  });
+
+  test('the old /asset/:id/preview URL still serves primary\'s photo', async () => {
+    const h = await twoServers();
+    const id = h.lib.y24[1]!.id; // a slide: Nora is in it
+    const block = (await h.json('/api/panel', null)).body.blocks.pensieve;
+    expect(block.slides[0].src).toBe(`${WALL}/asset/primary/${id}/preview`);
+    for (const path of [`${WALL}/asset/${id}/preview`, `${WALL}/asset/primary/${id}/preview`]) {
+      const r = await h.app.fetch(new Request(`http://burrow.local${path}`, { headers: { host: 'burrow.local' } }), '203.0.113.9');
+      expect(r.status, path).toBe(200);
+    }
+    for (const part of ['thumb', 'preview']) {
+      expect((await h.call(`${P}/asset/${id}/${part}`)).status, part).toBe(200);
+      expect((await h.call(`${P}/asset/primary/${id}/${part}`)).status, part).toBe(200);
+    }
+    expect((await h.call(`${P}/asset/${h.lib.crocodile.id}/video`)).status).toBe(200);
+    expect((await h.call(`${P}/person/${PEOPLE.nora.id}/face`)).status).toBe(200);
+    expect((await h.call(`${P}/person/primary/${PEOPLE.nora.id}/face`)).status).toBe(200);
+    expect((await h.json(`${P}/person/${PEOPLE.nora.id}`)).status).toBe(200);
+    expect((await h.json(`${P}/person/primary/${PEOPLE.nora.id}`)).status).toBe(200);
+    // Nothing of it reached s2.
+    expect(h.fake2.seen.filter((s) => s.path.includes(id))).toEqual([]);
+    // Every URL the views emit is the new form, primary included.
+    const today = (await h.json(`${P}/today`)).body;
+    const item = today.years[0].items[0];
+    expect(item.server).toBe('primary');
+    expect(item.thumb).toBe(`${P}/asset/primary/${item.id}/thumb`);
+    expect(item.preview).toBe(`${P}/asset/primary/${item.id}/preview`);
+    const people = (await h.json(`${P}/people`)).body.people;
+    expect(people.find((p: { id: string }) => p.id === PEOPLE.nora.id).face).toBe(`${P}/person/primary/${PEOPLE.nora.id}/face`);
+  });
+
+  test('removing s2 makes its photo URLs 404 at once', async () => {
+    const h = await twoServers();
+    const id = h.lib2.y24[0]!.id;
+    expect((await h.call(`${P}/asset/s2/${id}/thumb`)).status).toBe(200);
+    expect((await h.wall(`${WALL}/asset/s2/${id}/preview`)).status).toBe(200);
+    expect((await h.wall(`${WALL}/asset/s2/${id}/thumb`)).status).toBe(200);
+    removeServer(h.db, 's2');
+    const before = h.fake2.seen.length;
+    // Cached bytes and a remembered answer do not outlive the server.
+    expect((await h.call(`${P}/asset/s2/${id}/thumb`)).status).toBe(404);
+    expect((await h.call(`${P}/asset/s2/${id}/preview`)).status).toBe(404);
+    expect((await h.wall(`${WALL}/asset/s2/${id}/preview`)).status).toBe(404);
+    expect((await h.wall(`${WALL}/asset/s2/${id}/thumb`)).status).toBe(404);
+    expect(h.fake2.seen.length).toBe(before);
+    // primary is untouched.
+    expect((await h.call(`${P}/asset/primary/${h.lib.y24[0]!.id}/thumb`)).status).toBe(200);
+  });
+
+  test("s2's thumb is cached under its own key", async () => {
+    const h = await twoServers();
+    const id = h.lib2.y24[0]!.id;
+    const primaryId = h.lib.y24[0]!.id;
+    expect(cacheKey('thumb', PRIMARY_SERVER, primaryId)).toBe(`thumb-${primaryId}`);
+    expect(cacheKey('thumb', 's2', id)).toBe(`thumb-s2-${id}`);
+    const thumbs = () => h.fake2.seen.filter((s) => s.path === `/api/assets/${id}/thumbnail`).length;
+    expect((await h.call(`${P}/asset/s2/${id}/thumb`)).status).toBe(200);
+    expect((await h.call(`${P}/asset/s2/${id}/thumb`)).status).toBe(200);
+    expect(thumbs()).toBe(1);
+    expect((await h.call(`${P}/asset/${primaryId}/thumb`)).status).toBe(200);
+    expect(readdirSync(h.cache).sort()).toEqual([`thumb-${primaryId}`, `thumb-s2-${id}`].sort());
+    // The start-up sweep keeps both kinds of indexed file and removes unindexed ones of both kinds.
+    const stray = uid();
+    writeFileSync(join(h.cache, `thumb-${stray}`), JPEG);
+    writeFileSync(join(h.cache, `preview-s2-${stray}`), JPEG);
+    writeFileSync(join(h.cache, `.thumb-s3-${stray}.123.tmp`), JPEG);
+    writeFileSync(join(h.cache, 'notes.txt'), 'keep me');
+    sweepOrphans(h.db);
+    expect(readdirSync(h.cache).sort()).toEqual([`thumb-${primaryId}`, `thumb-s2-${id}`, 'notes.txt'].sort());
+    // Hidden on s2: s2's cached files go, primary's stay.
+    h.lib2.y24[0]!.isArchived = true;
+    forgetVerdicts(h.db);
+    expect((await h.call(`${P}/asset/s2/${id}/thumb`)).status).toBe(404);
+    expect(readdirSync(h.cache).sort()).toEqual([`thumb-${primaryId}`, 'notes.txt'].sort());
+  });
+
+  test("a non-primary Live Photo's clip is named with its server and served", async () => {
+    const h = await twoServers({ env: { BURROW_FFMPEG: '/fake/bin/ffmpeg' }, live: true });
+    const live = h.lib2.y24[1]!;
+    // Until the merge (Task 6) the views read primary's row: put s2's set there, each item carrying its server, as the merge will.
+    const s2 = storedToday(h.db, 's2')!;
+    const tagged = { ...s2.payload, years: s2.payload.years.map((y) => ({ ...y, items: y.items.map((i) => ({ ...i, server: 's2' })), ...(y.live ? { live: y.live.map((i) => ({ ...i, server: 's2' })) } : {}) })) };
+    h.db.query("UPDATE pensieve_sync SET payload = ? WHERE server = 'primary' AND kind = 'today'").run(JSON.stringify(tagged));
+    const MP4 = new Uint8Array([0, 0, 0, 0x18, ...new TextEncoder().encode('ftypisom'), 0, 0, 2, 0, ...new TextEncoder().encode('isomavc1'), ...new Array(64).fill(3)]);
+    setMotionDepsForTests({ run: async (argv) => { writeFileSync(argv[argv.length - 1]!, MP4); return { exit: 0, timedOut: false }; } });
+    cleanups.push(() => setMotionDepsForTests());
+    const block = async () => (await (await h.wall('/api/panel')).json()).blocks.pensieve;
+    const src = `${WALL}/asset/s2/${live.id}/preview`;
+    expect((await block()).slides.map((s: { src: string }) => s.src)).toContain(src);
+    await drainMotionForTests(h.db);
+    expect(readdirSync(clipDir())).toEqual([`s2-${live.id}.mp4`]);
+    const entry = (await block()).front.live.find((e: { src: string }) => e.src === src);
+    expect(entry.motion).toBe(`${WALL}/motion/s2/${live.id}`);
+    const clip = await h.wall(entry.motion);
+    expect(clip.status).toBe(200);
+    expect(clip.headers.get('content-type')).toBe('video/mp4');
+    expect(new Uint8Array(await clip.arrayBuffer())).toEqual(MP4);
+    // The primary form names primary's clip, which this is not; and primary was never asked about it.
+    expect((await h.wall(`${WALL}/motion/${live.id}`)).status).toBe(404);
+    expect((await h.wall(`${WALL}/motion/primary/${live.id}`)).status).toBe(404);
+    expect((await h.wall(`${WALL}/motion/s9/${live.id}`)).status).toBe(404);
+    expect(h.fake.seen.filter((s) => s.path.includes(live.id) || s.path.includes(h.half!.id))).toEqual([]);
+    expect(h.fake2.seen.some((s) => s.path === `/api/assets/${h.half!.id}/video/playback`)).toBe(true);
   });
 });

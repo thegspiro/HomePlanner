@@ -113,6 +113,11 @@ export async function immichServers(db: DB): Promise<ImmichServer[]> {
   return out;
 }
 
+/** A server id as a URL names it: `primary`, or `s` and digits. Null for anything else, before the registry is asked. */
+export function serverParam(raw: unknown): string | null {
+  return typeof raw === 'string' && (raw === PRIMARY_SERVER || /^s[0-9]{1,9}$/.test(raw)) ? raw : null;
+}
+
 /** One server by id, or null when there is none or its key cannot be used. */
 export async function serverById(db: DB, id: string): Promise<ImmichServer | null> {
   if (id === PRIMARY_SERVER) return envServer();

@@ -107,7 +107,7 @@ async function house(opts: { ffmpeg?: string | null; nets?: string | null; immic
   const wall = (path: string, ip = HOUSE, init: { method?: string; headers?: Record<string, string> } = {}) =>
     app.fetch(new Request(`http://burrow.local${path}`, { method: init.method ?? 'GET', headers: { host: 'burrow.local', ...(init.headers ?? {}) } }), ip);
   const block = async () => (await (await wall('/api/panel')).json()).blocks.pensieve;
-  const src = (id: string) => `${WALL}/asset/${id}/preview`;
+  const src = (id: string) => `${WALL}/asset/primary/${id}/preview`;
   const seenPlayback = (id: string) => fake.seen.filter((s) => s.path === `/api/assets/${id}/video/playback`).length;
   const seenInfo = (id: string) => fake.seen.filter((s) => s.path === `/api/assets/${id}`).length;
   const files = () => (existsSync(motion.clipDir()) ? readdirSync(motion.clipDir()).sort() : []);
@@ -146,7 +146,7 @@ describe('ISC-162: a Live Photo in today\'s slides is made once, in the backgrou
     const second = (await h.block()).front.live;
     const expected = slideSrcs
       .filter((s: string) => s === h.src(h.liveA.id) || s === h.src(h.liveB.id))
-      .map((s: string) => ({ src: s, motion: `${WALL}/motion/${s.split('/')[6]}` }));
+      .map((s: string) => ({ src: s, motion: `${WALL}/motion/${s.split('/').at(-2)}` }));
     expect(second).toEqual(expected);
     expect(ff.runs).toHaveLength(2);
     expect(h.seenPlayback(h.halfA.id)).toBe(1);
@@ -353,7 +353,7 @@ describe('ISC-162: a Live Photo in today\'s slides is made once, in the backgrou
     motion.setMotionDepsForTests({ run: fakeFfmpeg().run, now: () => clock });
     const firstPanel = await (await app.fetch(new Request('http://burrow.local/api/panel', { headers: { host: 'burrow.local' } }), HOUSE)).json();
     const orderedIds = (firstPanel.blocks.pensieve.slides as Array<{ src: string }>)
-      .map((s) => /asset\/([0-9a-f-]+)\/preview/.exec(s.src)![1]!);
+      .map((s) => /asset\/primary\/([0-9a-f-]+)\/preview/.exec(s.src)![1]!);
     expect(orderedIds).toHaveLength(4);
     await motion.drainMotionForTests(app.db);
     expect(readdirSync(motion.clipDir()).filter((n) => n.endsWith('.mp4'))).toHaveLength(4);
@@ -618,7 +618,7 @@ describe('Daily Burrow Live-Photo pool and pre-warm (ISC-1, ISC-2, ISC-3, ISC-4,
     const wall = (path: string, ip = HOUSE, init: { method?: string; headers?: Record<string, string> } = {}) =>
       app.fetch(new Request(`http://burrow.local${path}`, { method: init.method ?? 'GET', headers: { host: 'burrow.local', ...(init.headers ?? {}) } }), ip);
     const block = async () => (await (await wall('/api/panel')).json()).blocks.pensieve;
-    const src = (id: string) => `${WALL}/asset/${id}/preview`;
+    const src = (id: string) => `${WALL}/asset/primary/${id}/preview`;
     return { app, db: app.db, wall, block, src, fake, cache };
   }
 
@@ -650,8 +650,8 @@ describe('Daily Burrow Live-Photo pool and pre-warm (ISC-1, ISC-2, ISC-3, ISC-4,
     // slidesView holds the 3 top stills, never the lower-ranked Live Photos.
     const base = slidesView(h.db);
     expect(base.slides).toHaveLength(3);
-    expect(base.ids.has(live1.id)).toBe(false);
-    expect(base.ids.has(live2.id)).toBe(false);
+    expect(base.ids.has(`primary:${live1.id}`)).toBe(false);
+    expect(base.ids.has(`primary:${live2.id}`)).toBe(false);
 
     // liveSlidesView finds both Live Photos.
     const liveView = liveSlidesView(h.db);

@@ -32,7 +32,8 @@ import * as servers from './servers.ts';
 import * as wallRoutes from './wall-routes.ts';
 import * as motion from './motion.ts';
 import { assetImageResponse, faceResponse, videoResponse } from './bytes.ts';
-import { uuid } from './items.ts';
+import { itemRef, uuid } from './items.ts';
+import { PRIMARY_SERVER, serverParam } from './servers.ts';
 import { exportMapping, familyPerson, mappingRows, requireParent, restoreMapping, setMapping } from './mapping.ts';
 import { MIGRATIONS as SYNC_MIGRATIONS, startPensieve } from './sync.ts';
 import {
@@ -67,6 +68,10 @@ const now = () => Date.now();
  * address, those answer 404 and the viewer works on the slides. Every picture is still
  * visibility-checked, so a photo archived since the last poll stays hidden,
  * and a video's poster is never served as a photo.
+ *
+ * A photo's address names its server (`/asset/<server>/<id>/…`; the older
+ * `/asset/<id>/…` means `primary`). It answers only when that server's own
+ * set holds the id, so another server's id is a 404 before any Immich is asked.
  */
 async function wallPhotosApi({ db, req, ip, method, subPath }: PanelApiCtx): Promise<Response | null> {
   if (method !== 'GET') return null;
@@ -75,17 +80,39 @@ async function wallPhotosApi({ db, req, ip, method, subPath }: PanelApiCtx): Pro
   if (subPath === '/memories') return wide ? json(memoriesView(db, now())) : null;
   const wholeDay = /^\/memories\/(\d{4})$/.exec(subPath);
   if (wholeDay) return wide ? json(await wallDayView(db, wholeDay[1], now())) : null;
-  const match = /^\/asset\/([^/]+)\/(preview|thumb)$/.exec(subPath);
+  const match = /^\/asset\/(?:([^/]+)\/)?([^/]+)\/(preview|thumb)$/.exec(subPath);
   if (!match) return null;
-  if (demo) {
-    const p = demoPhotoPath(match[1]!);
+  const server = match[1] === undefined ? PRIMARY_SERVER : serverParam(match[1]);
+  if (demo && server === PRIMARY_SERVER) {
+    const p = demoPhotoPath(match[2]!);
     if (p) return demoImageResponse(p);
   }
-  const id = uuid(match[1]);
-  const size = match[2] === 'thumb' ? 'thumbnail' : 'preview';
-  const slide = size === 'preview' && !!id && slidesView(db).ids.has(id);
-  if (!id || !(slide || (wide && (wallImageIds(db).has(id) || await wallDayHolds(db, id, now()))))) throw notFound('no such photo');
-  return assetImageResponse(db, id, size, req.signal, { wall: true });
+  const id = uuid(match[2]);
+  if (!server || !id) throw notFound('no such photo');
+  const size = match[3] === 'thumb' ? 'thumbnail' : 'preview';
+  const slide = size === 'preview' && slidesView(db).ids.has(itemRef(server, id));
+  if (!(slide || (wide && (wallImageIds(db, server).has(id) || await wallDayHolds(db, server, id, now()))))) throw notFound('no such photo');
+  return assetImageResponse(db, server, id, size, req.signal, { wall: true });
+}
+
+/** A family read of a photo's thumbnail or preview; demo photos stand in for `primary`'s. */
+function imageRoute(ctx: Ctx, server: string | undefined, size: 'thumbnail' | 'preview'): Promise<Response> | Response {
+  familyViewer(ctx);
+  if (isPensieveDemo(ctx.db) && serverParam(server) === PRIMARY_SERVER) {
+    const p = demoPhotoPath(ctx.params.id ?? '');
+    if (p) return demoImageResponse(p);
+  }
+  return assetImageResponse(ctx.db, server, ctx.params.id, size, ctx.req.signal);
+}
+
+/** A family read of a person's face; demo faces stand in for `primary`'s. */
+function faceRoute(ctx: Ctx, server: string | undefined): Promise<Response> | Response {
+  familyViewer(ctx);
+  if (isPensieveDemo(ctx.db) && serverParam(server) === PRIMARY_SERVER) {
+    const p = demoFacePath(ctx.params.id ?? '');
+    if (p) return demoImageResponse(p);
+  }
+  return faceResponse(ctx.db, server, ctx.params.id, ctx.req.signal);
 }
 
 /**
@@ -157,36 +184,30 @@ export const pensieve: BurrowModule = {
     { method: 'GET', path: '/people', scope: 'pensieve:read', handler: ctx => {
       return peopleView(ctx.db, now(), familyViewer(ctx));
     } },
+    // A person and their face. The older addresses mean `primary`; people are primary's alone until Task 7.
     { method: 'GET', path: '/person/:id', scope: 'pensieve:read', handler: ctx => {
       return personView(ctx.db, ctx.params.id, familyViewer(ctx), ctx.req.signal);
     } },
-    { method: 'GET', path: '/person/:id/face', scope: 'pensieve:read', handler: ctx => {
-      familyViewer(ctx);
-      if (isPensieveDemo(ctx.db)) {
-        const p = demoFacePath(ctx.params.id ?? '');
-        if (p) return demoImageResponse(p);
-      }
-      return faceResponse(ctx.db, ctx.params.id, ctx.req.signal);
+    // Before `/person/:server/:id`, which has as many segments: first match wins.
+    { method: 'GET', path: '/person/:id/face', scope: 'pensieve:read', handler: ctx => faceRoute(ctx, PRIMARY_SERVER) },
+    { method: 'GET', path: '/person/:server/:id', scope: 'pensieve:read', handler: ctx => {
+      const viewer = familyViewer(ctx);
+      if (serverParam(ctx.params.server) !== PRIMARY_SERVER) throw notFound('no such person');
+      return personView(ctx.db, ctx.params.id, viewer, ctx.req.signal);
     } },
-    { method: 'GET', path: '/asset/:id/thumb', scope: 'pensieve:read', handler: ctx => {
-      familyViewer(ctx);
-      if (isPensieveDemo(ctx.db)) {
-        const p = demoPhotoPath(ctx.params.id ?? '');
-        if (p) return demoImageResponse(p);
-      }
-      return assetImageResponse(ctx.db, ctx.params.id, 'thumbnail', ctx.req.signal);
-    } },
-    { method: 'GET', path: '/asset/:id/preview', scope: 'pensieve:read', handler: ctx => {
-      familyViewer(ctx);
-      if (isPensieveDemo(ctx.db)) {
-        const p = demoPhotoPath(ctx.params.id ?? '');
-        if (p) return demoImageResponse(p);
-      }
-      return assetImageResponse(ctx.db, ctx.params.id, 'preview', ctx.req.signal);
-    } },
+    { method: 'GET', path: '/person/:server/:id/face', scope: 'pensieve:read', handler: ctx => faceRoute(ctx, ctx.params.server) },
+    // A photo's or video's bytes, from the server its address names; the older addresses mean `primary`.
+    { method: 'GET', path: '/asset/:id/thumb', scope: 'pensieve:read', handler: ctx => imageRoute(ctx, PRIMARY_SERVER, 'thumbnail') },
+    { method: 'GET', path: '/asset/:id/preview', scope: 'pensieve:read', handler: ctx => imageRoute(ctx, PRIMARY_SERVER, 'preview') },
     { method: 'GET', path: '/asset/:id/video', scope: 'pensieve:read', handler: ctx => {
       familyViewer(ctx);
-      return videoResponse(ctx.db, ctx.params.id, ctx.req);
+      return videoResponse(ctx.db, PRIMARY_SERVER, ctx.params.id, ctx.req);
+    } },
+    { method: 'GET', path: '/asset/:server/:id/thumb', scope: 'pensieve:read', handler: ctx => imageRoute(ctx, ctx.params.server, 'thumbnail') },
+    { method: 'GET', path: '/asset/:server/:id/preview', scope: 'pensieve:read', handler: ctx => imageRoute(ctx, ctx.params.server, 'preview') },
+    { method: 'GET', path: '/asset/:server/:id/video', scope: 'pensieve:read', handler: ctx => {
+      familyViewer(ctx);
+      return videoResponse(ctx.db, ctx.params.server, ctx.params.id, ctx.req);
     } },
     { method: 'GET', path: '/mapping', scope: 'pensieve:read', admin: true, handler: ctx => {
       requireParent(ctx);

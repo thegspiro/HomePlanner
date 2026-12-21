@@ -11,7 +11,9 @@ import { notFound } from '../../lib/http.ts';
 import type { DB } from '../../db.ts';
 import { dayOf, tz } from '../calendar/time.ts';
 import { immichConfig, searchMetadata, searchMetadataPage, searchSmart, type ImmichConfig } from './immich.ts';
-import { agoWords, rankImages, renderItem, storedItems, uuid, type PensieveItem, type PensieveStatus, type StoredItem } from './items.ts';
+import {
+  agoWords, assetPath, facePath, itemRef, rankImages, renderItem, serverOf, storedItems, uuid, type PensieveItem, type PensieveStatus, type StoredItem,
+} from './items.ts';
 import { familyPerson, mappedNames, mappedUsers, mappingRows } from './mapping.ts';
 import { PRIMARY_SERVER, wallFingerprint, wallSettings } from './wall-sources.ts';
 import { pullDay, statusOf, storedPeople, storedToday, yearWindow, type LibraryYear, type TodayPayload } from './sync.ts';
@@ -47,12 +49,16 @@ type StoredView = {
   payload?: TodayPayload;
 };
 
-/** The stored set, or null when there is none to show (unconfigured counts as none unless demo mode is active). */
-function storedView(db: DB): StoredView | null {
-  if (!immichConfig()) {
+/**
+ * One server's stored set, or null when there is none to show (an unconfigured
+ * `.env` server counts as none unless demo mode is active). The views read
+ * `primary`'s; the wall's byte checks read the server a URL names.
+ */
+function storedView(db: DB, server: string): StoredView | null {
+  if (server === PRIMARY_SERVER && !immichConfig()) {
     return isPensieveDemo(db) ? demoPensieveStoredView() : null;
   }
-  const stored = storedToday(db, PRIMARY_SERVER);
+  const stored = storedToday(db, server);
   if (!stored) return null;
   const thisYear = Number(stored.day.slice(0, 4));
   return {
@@ -79,15 +85,16 @@ function storedView(db: DB): StoredView | null {
  * set are `storedView` itself. The stored payload is parsed once, by
  * `storedView`, and rides on the view (`payload`) for the wall's other reads.
  */
-function wallView(db: DB): StoredView | null {
-  const stored = storedView(db);
-  if (!stored || !immichConfig()) return stored;
+function wallView(db: DB, server: string): StoredView | null {
+  const stored = storedView(db, server);
+  // Demo carries no payload: it is shown as it is.
+  if (!stored?.payload) return stored;
   const payload = stored.payload;
-  const was = payload?.wallFingerprint ?? 'all|';
-  const now = wallFingerprint(wallSettings(db, PRIMARY_SERVER));
+  const was = payload.wallFingerprint ?? 'all|';
+  const now = wallFingerprint(wallSettings(db, server));
   if (was === 'all|' && now === 'all|') return stored;
   if (was !== now) return { ...stored, years: [] };
-  const pool = new Map((payload?.years ?? []).map((year) => [year.year, year] as const));
+  const pool = new Map(payload.years.map((year) => [year.year, year] as const));
   const years: StoredView['years'] = [];
   for (const year of stored.years) {
     const mine = pool.get(year.year);
@@ -98,7 +105,7 @@ function wallView(db: DB): StoredView | null {
 }
 
 export function todayView(db: DB, at: number, viewerId: string | null): PensieveToday {
-  const stored = storedView(db);
+  const stored = storedView(db, PRIMARY_SERVER);
   if (!stored) return { status: statusOf(null, at), asOf: null, date: dayOf(at, tz()), total: 0, years: [] };
   const names = mappedNames(db, viewerId);
   return {
@@ -136,7 +143,7 @@ export function widgetView(db: DB, at: number, viewerId: string | null) {
 
 /** The library's year list (C42), from the last good sync: no Immich call on a read. */
 export function libraryView(db: DB, at: number): PensieveLibrary {
-  const stored = storedView(db);
+  const stored = storedView(db, PRIMARY_SERVER);
   const years = stored?.library ?? [];
   return {
     status: statusOf(stored?.asOf ?? null, at),
@@ -183,7 +190,7 @@ function libraryYear(stored: StoredView | null, raw: unknown): { year: number; k
  * `nextPage` still says there is more.
  */
 export async function yearView(db: DB, rawYear: unknown, rawPage: string | null, viewerId: string | null, signal?: AbortSignal): Promise<PensieveYearPage> {
-  const stored = storedView(db);
+  const stored = storedView(db, PRIMARY_SERVER);
   const { year, known } = libraryYear(stored, rawYear);
   const page = pageParam(rawPage);
   if (page === null) throw notFound('no such page');
@@ -207,7 +214,7 @@ export async function yearView(db: DB, rawYear: unknown, rawPage: string | null,
  * chapter holds. Only earlier years: the current year is not a memory (D7).
  */
 export async function dayView(db: DB, rawYear: unknown, at: number, viewerId: string | null, signal?: AbortSignal): Promise<PensieveDay> {
-  const stored = storedView(db);
+  const stored = storedView(db, PRIMARY_SERVER);
   const { year, known } = libraryYear(stored, rawYear);
   const date = stored?.day ?? dayOf(at, tz());
   const thisYear = Number(date.slice(0, 4));
@@ -246,8 +253,8 @@ function slidesFromStored(stored: StoredView, names: ReadonlyMap<string, string>
     for (const { year, images } of perYear) {
       const image = images[round];
       if (!image || slides.length >= MAX_SLIDES) continue;
-      slides.push({ year: year.year, ago: year.ago, people: wallPeople(image, names), place: image.place, src: `${WALL_MOUNT}/asset/${image.id}/preview` });
-      ids.add(image.id);
+      slides.push({ year: year.year, ago: year.ago, people: wallPeople(image, names), place: image.place, src: assetPath(WALL_MOUNT, serverOf(image), image.id, 'preview') });
+      ids.add(itemRef(serverOf(image), image.id));
     }
   }
   return { slides, ids };
@@ -273,9 +280,10 @@ function liveSlidesFromStored(stored: StoredView, names: ReadonlyMap<string, str
       const image = images[round];
       if (!image) continue;
       progressed = true;
-      if (ids.has(image.id) || slides.length >= MAX_SLIDES) continue;
-      slides.push({ year: year.year, ago: year.ago, people: wallPeople(image, names), place: image.place, src: `${WALL_MOUNT}/asset/${image.id}/preview` });
-      ids.add(image.id);
+      const ref = itemRef(serverOf(image), image.id);
+      if (ids.has(ref) || slides.length >= MAX_SLIDES) continue;
+      slides.push({ year: year.year, ago: year.ago, people: wallPeople(image, names), place: image.place, src: assetPath(WALL_MOUNT, serverOf(image), image.id, 'preview') });
+      ids.add(ref);
     }
     if (!progressed) break;
   }
@@ -285,9 +293,10 @@ function liveSlidesFromStored(stored: StoredView, names: ReadonlyMap<string, str
 /**
  * The kitchen wall's slides: photos only (D3), up to three a year, dealt one
  * year at a time newest first so the wall moves across the years quickly.
+ * `ids` holds each slide as `server:uuid` (`itemRef`).
  */
 export function slidesView(db: DB): { asOf: string | null; slides: PensieveSlide[]; ids: Set<string> } {
-  const stored = wallView(db);
+  const stored = wallView(db, PRIMARY_SERVER);
   if (!stored) return { asOf: null, slides: [], ids: new Set() };
   return { asOf: stored.asOf, ...slidesFromStored(stored, mappedNames(db, null)) };
 }
@@ -297,7 +306,7 @@ export function slidesView(db: DB): { asOf: string | null; slides: PensieveSlide
  * today's stored set, dealt round-robin newest year first up to MAX_SLIDES.
  */
 export function liveSlidesView(db: DB): { asOf: string | null; slides: PensieveSlide[]; ids: Set<string> } {
-  const stored = wallView(db);
+  const stored = wallView(db, PRIMARY_SERVER);
   if (!stored) return { asOf: null, slides: [], ids: new Set() };
   return { asOf: stored.asOf, ...liveSlidesFromStored(stored, mappedNames(db, null)) };
 }
@@ -308,7 +317,7 @@ export function bothSlidesView(db: DB): {
   live: { slides: PensieveSlide[]; ids: Set<string> };
   base: { slides: PensieveSlide[]; ids: Set<string> };
 } {
-  const stored = wallView(db);
+  const stored = wallView(db, PRIMARY_SERVER);
   if (!stored) {
     return {
       asOf: null,
@@ -372,19 +381,21 @@ export function wallFirstName(label: string): string {
   return first.replace(/[.,;:]+$/, '');
 }
 
-/** One photo in the wall's memories viewer: who and where, and the wall's own routes to its bytes. */
-export type PensieveWallPhoto = { id: string; people: string[]; place: string | null; src: string; thumb: string };
+/** One photo in the wall's memories viewer: who and where, its server, and the wall's own routes to its bytes. */
+export type PensieveWallPhoto = { id: string; server: string; people: string[]; place: string | null; src: string; thumb: string };
 /** One year of this day on the wall. `photos` counts every photo of the year's day, which may be more than `items` holds. */
 export type PensieveWallYear = { year: number; ago: string; photos: number; items: PensieveWallPhoto[] };
 export type PensieveWallDay = { status: PensieveStatus; asOf: string | null; date: string; years: PensieveWallYear[] };
 
 function wallPhoto(item: StoredItem, names: ReadonlyMap<string, string>): PensieveWallPhoto {
+  const server = serverOf(item);
   return {
     id: item.id,
+    server,
     people: wallPeople(item, names),
     place: item.place,
-    src: `${WALL_MOUNT}/asset/${item.id}/preview`,
-    thumb: `${WALL_MOUNT}/asset/${item.id}/thumb`,
+    src: assetPath(WALL_MOUNT, server, item.id, 'preview'),
+    thumb: assetPath(WALL_MOUNT, server, item.id, 'thumb'),
   };
 }
 
@@ -395,7 +406,7 @@ function wallPhoto(item: StoredItem, names: ReadonlyMap<string, string>): Pensie
  * a video is left out. Built from the stored set alone: it asks Immich nothing.
  */
 export function memoriesView(db: DB, at: number): PensieveWallDay {
-  const stored = wallView(db);
+  const stored = wallView(db, PRIMARY_SERVER);
   if (!stored) return { status: statusOf(null, at), asOf: null, date: dayOf(at, tz()), years: [] };
   const names = mappedNames(db, null);
   const years: PensieveWallYear[] = [];
@@ -403,8 +414,9 @@ export function memoriesView(db: DB, at: number): PensieveWallDay {
     const seen = new Set<string>();
     const images: StoredItem[] = [];
     for (const item of [...year.items, ...(year.live ?? [])]) {
-      if (item.kind !== 'image' || seen.has(item.id)) continue;
-      seen.add(item.id);
+      const ref = itemRef(serverOf(item), item.id);
+      if (item.kind !== 'image' || seen.has(ref)) continue;
+      seen.add(ref);
       images.push(item);
     }
     if (images.length === 0) continue;
@@ -489,7 +501,7 @@ export function forgetWallDays(db: DB): void {
  * deadline, never one caller's, because others may be waiting on it.
  */
 export async function wallDayView(db: DB, rawYear: unknown, at: number): Promise<PensieveWallYearDay> {
-  const stored = wallView(db);
+  const stored = wallView(db, PRIMARY_SERVER);
   const cfg = immichConfig();
   const year = yearParam(rawYear);
   const held = year === null ? undefined : stored?.years.find((one) => one.year === year && one.items.some((item) => item.kind === 'image'));
@@ -530,7 +542,7 @@ export async function wallDayView(db: DB, rawYear: unknown, at: number): Promise
   // The stored set may turn to another day, or drop this year, while Immich is being asked. Then the read is for
   // a set the wall no longer shows: nothing is kept and nothing is handed out, a fresh list or an older one.
   const stillShown = () => {
-    const current = wallView(db);
+    const current = wallView(db, PRIMARY_SERVER);
     return !!current && current.day === stored.day && wallDayKey(current) === key && current.years.some((one) => one.year === year && one.items.some((item) => item.kind === 'image'));
   };
   let items: StoredItem[];
@@ -557,8 +569,10 @@ export async function wallDayView(db: DB, rawYear: unknown, at: number): Promise
  * stops within ten minutes. When Immich cannot be asked the older list stands,
  * as it does for the list read, and each photo's own answer bounds its bytes.
  */
-export async function wallDayHolds(db: DB, id: string, at: number): Promise<boolean> {
-  const stored = wallView(db);
+export async function wallDayHolds(db: DB, server: string, id: string, at: number): Promise<boolean> {
+  // Whole days are asked of primary alone until the views merge (Task 6).
+  if (server !== PRIMARY_SERVER) return false;
+  const stored = wallView(db, PRIMARY_SERVER);
   const held = wallDays.get(db);
   if (!stored || !held || held.day !== wallDayKey(stored)) return false;
   for (const [year, kept] of held.years) {
@@ -576,13 +590,17 @@ export async function wallDayHolds(db: DB, id: string, at: number): Promise<bool
   return false;
 }
 
-/** Every photo id of the stored set: what the wall's own networks may ask bytes for (ISC-21). Never a video's id. */
-export function wallImageIds(db: DB): Set<string> {
-  const stored = wallView(db);
+/**
+ * Every photo id of one server's stored set, as the wall shows it: what the
+ * wall's own networks may ask that server's bytes for (ISC-21). Never a
+ * video's id, and never an id another server's set holds.
+ */
+export function wallImageIds(db: DB, server: string): Set<string> {
+  const stored = wallView(db, server);
   const ids = new Set<string>();
   for (const year of stored?.years ?? []) {
     for (const item of [...year.items, ...(year.live ?? [])]) {
-      if (item.kind === 'image') ids.add(item.id);
+      if (item.kind === 'image' && (item.server ?? server) === server) ids.add(item.id);
     }
   }
   return ids;
@@ -605,7 +623,7 @@ export function peopleList(db: DB, viewerId: string | null): PensievePerson[] {
     name: names.get(person.id) ?? person.name,
     immichName: person.name,
     userId: users.get(person.id) ?? null,
-    face: `/api/m/pensieve/person/${person.id}/face`,
+    face: facePath('/api/m/pensieve', PRIMARY_SERVER, person.id),
   }));
 }
 
@@ -682,7 +700,7 @@ export function mappingView(db: DB) {
       name: names.get(row.person_id) ?? row.immich_name,
       immichName: row.immich_name,
       userId: familyPerson(db, row.user_id) ? row.user_id : null,
-      face: `/api/m/pensieve/person/${row.person_id}/face`,
+      face: facePath('/api/m/pensieve', PRIMARY_SERVER, row.person_id),
     });
   }
   const users = db.query<{ id: string; name: string }, []>(
