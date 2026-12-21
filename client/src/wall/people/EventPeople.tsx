@@ -21,22 +21,23 @@ export const READY: boolean = true;
 /**
  * `past` is a struck-through row, drawn in the smaller ring. `work` is the
  * person whose work calendar the event came from (`workOf` in match.ts), or
- * null for a family event.
+ * null for a family event; `owners` the people whose own calendar it came from
+ * (`ownersOf`).
  */
-export type EventPeopleProps = { title: string; past: boolean; work?: string | null };
+export type EventPeopleProps = { title: string; past: boolean; work?: string | null; owners?: readonly string[] };
 
 /** The most rings the place holds. */
 export const MOST_RINGS = 3;
 
 /** Who an event's rings show, and at what size: the pure half of EventPeople, for its fit claim. */
-export function eventRings(title: string, past: boolean, people: readonly WallPerson[], work: string | null = null): {
+export function eventRings(title: string, past: boolean, people: readonly WallPerson[], work: string | null = null, owners: readonly string[] = []): {
   size: FaceRingSize;
   family: boolean;
   shown: WallPerson[];
   more: number;
   named: WallPerson[];
 } {
-  const faces = eventFaces(title, people, work);
+  const faces = eventFaces(title, people, work, owners);
   const named = faces.kind === 'family' ? [] : faces.ids
     .map((id) => people.find((person) => person.id === id))
     .filter((person): person is WallPerson => !!person);
@@ -53,9 +54,9 @@ function inWords(names: readonly string[]): string {
   return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
 
-export function EventPeople({ title, past, work = null }: EventPeopleProps) {
+export function EventPeople({ title, past, work = null, owners = [] }: EventPeopleProps) {
   const people = useWallPeople();
-  const rings = eventRings(title, past, people, work);
+  const rings = eventRings(title, past, people, work, owners);
   if (rings.family) {
     return <span className="wall-faces" data-event-faces="family"><FamilyRing size={rings.size} /></span>;
   }

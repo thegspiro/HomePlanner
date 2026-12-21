@@ -90,7 +90,7 @@ export function FeedRow({
 }) {
   const fallback = id === 'family' ? 'Family' : 'Work';
   return (
-    <li className="card cal-keeper-feed" data-feed={id}>
+    <li className="card cal-keeper-feed" data-feed={id} data-cal-color={feed?.color ?? undefined}>
       <div className="cal-keeper-feed-head">
         <h3>{feed?.label ?? fallback}</h3>
         <span className="cal-keeper-state" data-state={feed?.state ?? 'not_connected'}>

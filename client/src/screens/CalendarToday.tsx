@@ -4,6 +4,7 @@ import {
   type CalendarFeed,
   type CalendarPill,
 } from '../api.ts';
+import { feedColor } from '../calendar-feed.ts';
 import '../calendar-today.css';
 
 /**
@@ -119,6 +120,7 @@ function CalendarEventLine({
     <span
       className={`cal-event cal-event-${surface}`}
       data-cal-feed={event.feed}
+      data-cal-color={feedColor(feeds, event.feed)}
       data-cal-event={event.id}
     >
       {when ? <span className="cal-when">{when}</span> : null}
