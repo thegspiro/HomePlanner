@@ -292,6 +292,7 @@
 .wall-week-shead > div { min-width: 0; }
 .wall-week-over { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; color: var(--gold-ink); font-size: 24px; font-weight: 700; letter-spacing: .18em; text-transform: uppercase; }
 .wall-week-tag { padding: 1px 8px 0; border: 2px solid var(--accent-ink); border-radius: 4px; color: var(--accent-ink); font-size: 21px; letter-spacing: .1em; line-height: 1.2; white-space: nowrap; }
+.wall-week-tag[data-cal-color] { max-width: 640px; overflow: clip; border-color: var(--cal-family); color: var(--cal-family); letter-spacing: .04em; text-overflow: ellipsis; }
 .wall-week-tag.is-work { border-color: var(--cal-work); color: var(--cal-work); }
 .wall-week-shead h2 { margin: 10px 0 0; font-family: var(--display); font-size: 66px; font-weight: 600; line-height: 1.12; overflow-wrap: anywhere; }
 .wall-week-shead h2.is-long { font-size: 52px; }

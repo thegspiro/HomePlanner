@@ -1177,7 +1177,7 @@ function SecretPanel({
         <p className="label">Shown this once</p>
         <h2>{flow.name}'s new password — shown this once</h2>
         <output className="kd-secret">{flow.secret}</output>
-        <p className="meta">Once this panel closes, The Burrow cannot show it again.</p>
+        <p className="meta">Once this panel closes, {houseWords().house.name} cannot show it again.</p>
         <button className="kd-button kd-button-primary btn" type="button" onClick={onDismiss}>
           I have it · dismiss
         </button>

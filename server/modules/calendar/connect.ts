@@ -19,6 +19,7 @@ import { randomBytes } from 'node:crypto';
 import type { Actor, User } from '../../auth.ts';
 import { audit } from '../../audit.ts';
 import type { DB } from '../../db.ts';
+import { houseWords } from '../../lib/house-words.ts';
 import { HttpError, badRequest } from '../../lib/http.ts';
 import { dropSecret, encryptSecret, openSecret, secretsReady, secretState, writeSealed } from '../../secrets.ts';
 import { family } from '../tasks/model.ts';
@@ -208,7 +209,7 @@ export async function finishSignIn(db: DB, actor: Actor, user: User, raw: unknow
   } catch (error) {
     if (!(error instanceof GoogleError)) throw error;
     return error.kind === 'retry' ? again('Google did not answer', 'Check the server\'s internet connection, then start again.')
-      : error.kind === 'scope' ? again('That is not the permission The Burrow asked for', 'It asks only to see calendars. Start again, and leave that one box ticked.')
+      : error.kind === 'scope' ? again(`That is not the permission ${houseWords(db).house.name} asked for`, 'It asks only to see calendars. Start again, and leave that one box ticked.')
       : error.kind === 'auth' ? again('Google refused the sign-in', 'Start again. If it happens twice, check the client ID and secret in .env.')
       : again('Google did not finish the sign-in', 'Start again to get a new link.');
   }
@@ -318,7 +319,7 @@ function readPicks(db: DB, raw: unknown): { house: string; picks: CalendarPick[]
     throw badRequest('send house and calendars');
   }
   if (raw.calendars.length < 1) throw badRequest('Tick at least one calendar.');
-  if (raw.calendars.length > MAX_CALENDARS) throw badRequest(`The Burrow shows up to ${MAX_CALENDARS} calendars.`);
+  if (raw.calendars.length > MAX_CALENDARS) throw badRequest(`${houseWords(db).house.name} shows up to ${MAX_CALENDARS} calendars.`);
   const known = new Set(family(db).map(({ id }) => id));
   const picks = raw.calendars.map((item): CalendarPick => {
     if (!hasExactly(item, ['google_id', 'name', 'color', 'people']) || typeof item.google_id !== 'string' || !Array.isArray(item.people)) {

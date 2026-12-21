@@ -134,7 +134,7 @@ describe('App wiring', () => {
   test('the refusal says so in words on the shell, and asks the server who this is', () => {
     const signOut = body('  function signOut() {', '\n  }\n');
     expect(signOut).toMatch(/\(\) => \{ setSignOutFailed\(true\); void loadSession\(\); \}/);
-    expect(app).toContain("{signOutFailed ? <p className=\"signout-failed\" role=\"alert\">The Burrow couldn't sign you out. You're still signed in.</p> : null}");
+    expect(app).toContain("{signOutFailed ? <p className=\"signout-failed\" role=\"alert\">{houseWords().house.name} couldn't sign you out. You're still signed in.</p> : null}");
     expect(app).toContain('useEffect(() => setSignOutFailed(false), [path]);');
   });
 });

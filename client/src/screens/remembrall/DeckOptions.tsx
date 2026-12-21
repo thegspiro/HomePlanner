@@ -217,7 +217,7 @@ export function DeckOptionsView(p: DeckOptionsViewProps) {
           {field('new_per_day', 'New cards/day')}
           {field('reviews_per_day', 'Maximum reviews/day')}
           <div className="do-people-head">
-            <p className="do-people-title">This person's new cards/day <span className="ak-tag">Burrow</span></p>
+            <p className="do-people-title">This person's new cards/day <span className="ak-tag">{houseWords().house.bare}</span></p>
             <p className="meta">A number here is for that person on {deck} only. Left blank, they get the deck's <b>{deckNew}</b>.</p>
           </div>
           {reply.people.map((person) => {

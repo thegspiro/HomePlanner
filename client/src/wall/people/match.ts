@@ -16,6 +16,8 @@
  * that names no one is the whole family's.
  */
 
+import { feedOf } from '../../calendar-feed.ts';
+
 /** A family member as the reader needs them: their id and the names a title may call them. */
 export type NamedPerson = { id: string; names: readonly string[] };
 
@@ -73,16 +75,19 @@ export type EventFaces = { kind: 'people'; ids: string[] } | { kind: 'family' };
 /**
  * The faces one event wears. `work` is the person whose work calendar the
  * event came from: a work event wears their face first, then anyone else its
- * title names (ISC-16), and never the whole family's mark.
+ * title names (ISC-16), and never the whole family's mark. `owners` are the
+ * people whose own calendar it came from (`ownersOf`): they lead in the same
+ * way, unless the title already says which of them it is for.
  */
-export function eventFaces(title: string, people: readonly NamedPerson[], work: string | null = null): EventFaces {
+export function eventFaces(title: string, people: readonly NamedPerson[], work: string | null = null, owners: readonly string[] = []): EventFaces {
   const named = peopleInTitle(title, people);
-  const ids = work ? [work, ...named.filter((id) => id !== work)] : named;
+  const first = work ? [work] : named.some((id) => owners.includes(id)) ? [] : owners;
+  const ids = [...first, ...named.filter((id) => !first.includes(id))];
   return ids.length ? { kind: 'people', ids } : { kind: 'family' };
 }
 
 /** The calendar's shapes this reader needs, so the reader never imports the calendar's own files. */
-type FeedLike = { id: string; person: { id: string } | null };
+type FeedLike = { id: string; person: { id: string } | null; kind?: string; people?: readonly { name: string }[] };
 type DayLike = { feeds?: readonly FeedLike[] | null };
 
 /**
@@ -93,4 +98,18 @@ type DayLike = { feeds?: readonly FeedLike[] | null };
 export function workOf(calendar: DayLike | null | undefined, eventId: string): string | null {
   if (!eventId.startsWith('work:')) return null;
   return calendar?.feeds?.find((feed) => feed.id === 'work')?.person?.id || null;
+}
+
+/**
+ * The people whose own calendar an event came from, as a parent set on the
+ * Connections page. The wall is told their names and never their ids, by the
+ * same names the wall's people carry; a name two people share picks nobody.
+ */
+export function ownersOf(calendar: DayLike | null | undefined, eventId: string, people: readonly { id: string; name: string }[]): string[] {
+  const feed = calendar?.feeds?.find((one) => one.id === feedOf(eventId));
+  if (!feed || feed.kind === 'work') return [];
+  return (feed.people ?? []).flatMap(({ name }) => {
+    const same = people.filter((person) => person.name === name);
+    return same.length === 1 ? [same[0]!.id] : [];
+  });
 }

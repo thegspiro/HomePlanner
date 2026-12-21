@@ -335,6 +335,8 @@ export type MonthModel = {
    * wall-kit ISC-16, match.ts `workOf`); null when it names nobody.
    */
   workPerson: string | null;
+  /** The calendars these events came from: their colors, names and people. */
+  feeds: readonly CalendarFeed[];
   /** The words a quiet week says: a quiet week is only quiet when the newest read succeeded and the calendar is fresh. */
   quietWords: string;
   /** The newest read failed or the calendar is not fresh: a day with nothing drawn is not known to be empty. */
@@ -505,6 +507,7 @@ export function buildMonth({ cursor, data, kept, now, failed }: MonthInput): Mon
     status: monthStatus({ key: MONTHS[cursor.month]!, data: data && data.month === key ? data : null, failed, ownDays, window, health }),
     work: (data?.work_label ?? '').trim() || 'Work',
     workPerson: data && data.month === key ? workOf(data, 'work:') : null,
+    feeds: data?.feeds ?? [],
     quietWords: health?.fresh && !failed ? 'A quiet week: nothing on the calendar' : 'Not sure about this week: the wall cannot tell what is on',
     unsure: !(health?.fresh && !failed),
   };
@@ -542,7 +545,7 @@ function monthStatus(input: {
       : { warn: true, text: `After ${shortDay(window.to)} is not on the wall yet` };
   }
   const at = houseClock(data.synced_at, data.tz);
-  const which = health && health.wired > 1 ? 'Both calendars' : 'The calendar';
+  const which = health && health.wired > 2 ? 'All calendars' : health && health.wired > 1 ? 'Both calendars' : 'The calendar';
   return { warn: false, text: `${which} up to date${at ? ` · ${at}` : ''}` };
 }
 
@@ -715,6 +718,8 @@ export type DayCard = {
    * (run ISA wall-kit ISC-16); null or absent when the calendar names nobody.
    */
   workPerson?: string | null;
+  /** The calendars these rows came from: their colors, names and people. */
+  feeds?: readonly CalendarFeed[];
 };
 
 /**
@@ -781,7 +786,7 @@ export function dayCard(day: string, data: WallCalendarMonth | null, kept: KeptW
   const none = rows.length > 0 ? null
     : unsure.length === 0 ? 'Nothing on the calendar this day.'
     : `Not sure what is on: ${unsure.join(' · ').replace(/^./, (c) => c.toLowerCase())}.`;
-  return { day, title, today: isToday, sub, rows, none, workPerson: workOf(data, 'work:') };
+  return { day, title, today: isToday, sub, rows, none, workPerson: workOf(data, 'work:'), feeds: data.feeds };
 }
 
 /**

@@ -92,6 +92,8 @@ html.wall-doc #root { height: 100%; overflow: hidden; }
   background: linear-gradient(180deg, var(--wall-foil), var(--line) 55%, var(--gold));
   -webkit-background-clip: text; background-clip: text; color: transparent;
 }
+/* A house name longer than THE BURROW: set smaller (WallHeader.tsx), and past that cut short, in the same 481px. */
+.wall-word-long { display: block; letter-spacing: .34em; max-width: 481px; white-space: nowrap; overflow: clip; text-overflow: ellipsis; }
 .wall-word small {
   display: block; margin-top: 6px; font-size: 20px; font-weight: 400; letter-spacing: .3em;
   color: var(--on-bg-2); -webkit-text-fill-color: var(--on-bg-2);
@@ -137,6 +139,8 @@ html.wall-doc #root { height: 100%; overflow: hidden; }
 .wall-ev time {
   flex: none; width: 176px; white-space: nowrap; font-size: 36px; font-variant-numeric: tabular-nums; color: var(--gold-ink);
 }
+/* A calendar with a color of its own prints its times in it; the row keeps its size. */
+.wall-ev[data-cal-color]:not(.wall-ev-past) time { color: var(--cal-family); }
 .wall-ev b { flex: 1; min-width: 0; font-size: 46px; font-weight: 500; line-height: 1.12; }
 .wall-ev [data-today-title] { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wall-ev-past time, .wall-ev-past b { color: color-mix(in srgb, var(--ink-2) 70%, var(--surface)); }

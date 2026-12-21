@@ -8,9 +8,7 @@
  */
 import type { DB } from '../db.ts';
 import { getUser } from '../actor.ts';
-import { readBranding } from '../seed.ts';
-import { houseSettings } from '../house-settings.ts';
-import { lexicon } from '../../shared/lexicon.ts';
+import { houseWords } from '../lib/house-words.ts';
 import { dayView } from '../modules/calendar/view.ts';
 import { listFor } from '../modules/tasks/model.ts';
 import { MODULES } from '../modules/index.ts';
@@ -141,7 +139,7 @@ function weekdayShort(day: string): string {
 export function gatherSheet(db: DB, userId: string, day: string, at: Date): SheetData {
   const user = getUser(db, userId);
   if (!user) throw new Error(`no such person: ${userId}`);
-  const words = lexicon({ theme: houseSettings(db).theme, branding: readBranding() });
+  const words = houseWords(db);
   const map = MODULES.find((m) => m.id === 'map');
   const weather = (map?.panel?.({ db, userId: '', today: at }) as { weather?: WeatherView } | undefined)?.weather;
   const unit = (weather?.now?.unit ?? '').replace(/[^A-Za-z]/g, '').slice(0, 1).toUpperCase();

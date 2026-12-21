@@ -28,6 +28,7 @@ import { TasksTodayCard } from './Tasks.tsx';
 import { PensieveHomeRow } from './PensieveHome.tsx';
 import { ZoneHome } from './ZoneMode.tsx';
 import { footprint, kept, keptPage, recordFootprint } from '../kept.ts';
+import { words as houseWords } from '../words.ts';
 
 type Props = { me: Person; go: (href: string) => void };
 
@@ -60,6 +61,7 @@ export function Home({ me, go }: Props) {
   const held = { calendar: withheld.has('widgets.calendar'), failed: homeFailed };
 
   const mine = people.find((person) => person.id === me.id);
+  const { house } = houseWords();
   const young = !kidsOff() && isYoungReader({ role: me.role, birthday: mine?.birthday }, now);
   const birthday = birthdayLine(people, me.id, now);
   const plan = widgets
@@ -69,7 +71,7 @@ export function Home({ me, go }: Props) {
   return (
     <div className={`home${young ? ' home-young' : ''}`} data-home-young={young ? 'true' : 'false'}>
       <div className="home-top touch-only">
-        <p className="home-wordmark">The <b>Burrow</b></p>
+        <p className="home-wordmark">{house.article ? <>{house.article} </> : null}<b>{house.bare}</b></p>
       </div>
 
       <header className="home-greet">

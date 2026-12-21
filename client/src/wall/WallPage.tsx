@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { api, call, type MapCommandResult, type MapDevice, type PensievePanelBlock, type PensieveSlide } from '../api.ts';
-import { setKids } from '../words.ts';
+import { api, call, withHouseWords, type MapCommandResult, type MapDevice, type PensievePanelBlock, type PensieveSlide } from '../api.ts';
 import { pensieveSrc } from '../pensieve.ts';
 import { wallSlides } from '../screens/PensieveWall.tsx';
 import { WallMemories } from './memories/Memories.tsx';
@@ -192,9 +191,8 @@ function WallStage() {
   const reader = useMemo(() => createPanelReader({
     // The reader hands each read a signal it aborts at the read's deadline, so a read nobody is waiting for
     // closes its request instead of holding a connection open (the same path and answer as api.panel).
-    load: (signal) => call<WallPanel>('/api/panel', { signal }),
+    load: (signal) => call<WallPanel>('/api/panel', { signal }).then(withHouseWords),
     apply: (next, asked) => {
-      if (next.house) setKids(next.house.kids);
       setBoard({ panel: next, asked });
       setSeason(next.season ?? BASE_SEASON);
     },

@@ -230,7 +230,7 @@ describe('the Today card with the faces place on', () => {
     } as unknown as CalendarDayView;
     const html = withFaces(PEOPLE, createElement(TodayCard, { calendar: work, now: AT, places: ['people'] }));
     expect([...html.matchAll(/data-event-faces="([^"]+)"/g)].map((m) => m[1])).toEqual(['u-hal']);
-    expect(source('client/src/wall/home/TodayCard.tsx')).toContain("<EventPeople title={row.title} past={row.kind === 'past'} work={workOf(calendar, row.id)} />");
+    expect(source('client/src/wall/home/TodayCard.tsx')).toContain("<EventPeople title={row.title} past={row.kind === 'past'} work={workOf(calendar, row.id)} owners={ownersOf(calendar, row.id, family)} />");
   });
 });
 

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api, type StudyBrowse, type StudyBrowseDeck } from '../../api.ts';
 import { kept } from '../../kept.ts';
 import { goTo, REMEMBRALL_PATHS } from './paths.ts';
+import { words as houseWords } from '../../words.ts';
 
 /**
  * Browse (P8b): every deck in the house, and the one control that starts or stops a
@@ -45,7 +46,7 @@ export function BrowseView(p: BrowseViewProps) {
         <p className="ak-ground-meta">Every deck in the house. Start one to put it on the deck list.</p>
       </div>
       {p.failed && (
-        <p className="ak-failed" role="alert">Not saved: that did not reach the Burrow. Press it again.</p>
+        <p className="ak-failed" role="alert">Not saved: that did not reach {houseWords().house.mid}. Press it again.</p>
       )}
       <section className="card ak-browse" aria-label="Decks in the house">
         {browse.decks.length === 0 ? (

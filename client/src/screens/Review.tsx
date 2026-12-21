@@ -413,7 +413,7 @@ export function Review({ onLeave }: { onLeave: () => void }) {
                 <div style={{ height: 10 }} />
               </>
             ) : null}
-            <button className="cta" onClick={onLeave}>Back to the Burrow</button>
+            <button className="cta" onClick={onLeave}>Back to {houseWords().house.mid}</button>
           </div>
         </div>
       </div>
