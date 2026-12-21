@@ -17,6 +17,7 @@ import { isCalendarDemo, isMapDemo, isMusicDemo, isPensieveDemo } from './demo/i
 import { sharedHomeAssistant, type HASync } from './ha.ts';
 import { feedConfig, viewFeeds, wallConfig } from './modules/calendar/feeds.ts';
 import { addsAllowed } from './modules/calendar/write/store.ts';
+import type { PageWall } from './modules/calendar/write/sign-in.ts';
 import { isStandaloneCalendar } from './modules/calendar/write/add.ts';
 import { calendarPage, type CalendarPage, type PageCalendar } from './modules/calendar/connect.ts';
 import { anyCalendarSetting, CONNECTING_SETTINGS, settingName } from './modules/calendar/settings.ts';
@@ -161,11 +162,13 @@ async function calendar(db: DB, at: Date): Promise<Connection> {
   return { ...own, page: { ...page, calendars: [] }, ...(anyCalendarSetting() ? {} : { vars: page.needs }) };
 }
 
+const WALL_WORDS: Record<PageWall['state'], string> = { off: 'Off', on: 'On', paused: 'Off in Wall settings', trouble: 'Not working' };
+
 /** The card once the house has signed in on the page: its account, its calendars and what is wrong with them. */
 function signedInCalendar(db: DB, page: CalendarPage, at: Date): Connection {
   const facts = [
     { label: 'Account', value: page.account ?? 'Not known until you sign in again' },
-    { label: 'Wall adds', value: isStandaloneCalendar(db) ? `Saved in ${houseWords(db).house.name}` : 'Not set up' },
+    { label: 'Wall adds', value: isStandaloneCalendar(db) ? `Saved in ${houseWords(db).house.name}` : page.wall ? WALL_WORDS[page.wall.state] : 'Off' },
   ];
   const work = feedConfig('work').configured ? viewFeeds(db, at.getTime()).find((feed) => feed.id === 'work') : undefined;
   if (work) {

@@ -210,7 +210,7 @@ export async function changeEvent(db: DB, payloadId: string, fields: EventFields
       if (!(error instanceof LostAnswer)) throw error;
     }
     if (reply) {
-      const row = ownedRow(reply, id);
+      const row = ownedRow(db, reply, id);
       if (row) {
         const guard = finish('done', 'changed', row);
         if (guard) return guard;
@@ -221,14 +221,14 @@ export async function changeEvent(db: DB, payloadId: string, fields: EventFields
         return answerEdit(200, 'not_changed', id, 'It changed on a phone. Look again.');
       }
       if (reply.status >= 400 && reply.status < 500) {
-        if (reply.status === 401) dropToken();
+        if (reply.status === 401) dropToken(db);
         finish('refused', 'not_changed');
         return answerEdit(200, 'not_changed', id, 'Not changed. Google said no.');
       }
     }
     // No answer, or one that proves nothing: one get, compared with what was asked (askedRow, add.ts).
     try {
-      const row = ownedRow(await getWallEvent(db, token, id), id);
+      const row = ownedRow(db, await getWallEvent(db, token, id), id);
       if (row && sameAsAsked(row, askedRow(fields))) {
         const guard = finish('done', 'changed', row);
         if (guard) return guard;

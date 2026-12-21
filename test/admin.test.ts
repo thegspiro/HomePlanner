@@ -971,6 +971,7 @@ describe("the Keeper's Desk — sessions, audit, and agent keys", () => {
       { method: 'PUT', path: '/connections/immich/s2/key', body: { key: 'k' } },
       { method: 'DELETE', path: '/connections/immich/s2' },
       { method: 'POST', path: '/connections/calendar/sign-in' },
+      { method: 'POST', path: '/connections/calendar/wall-sign-in' },
       { method: 'PUT', path: '/connections/calendar/sign-in', body: { address: 'x' } },
       { method: 'DELETE', path: '/connections/calendar/sign-in' },
       { method: 'POST', path: '/connections/calendar/sign-in/replace' },
