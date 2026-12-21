@@ -13,9 +13,11 @@
  */
 
 import type { DB } from '../../db.ts';
-import { openSecret } from '../../secrets.ts';
+import { openSealed, readSealed, sameSealed } from '../../secrets.ts';
 import {
   anyConfigured,
+  NOT_SHARED,
+  SIGN_IN_STOPPED,
   UNREADABLE_SIGN_IN,
   feedConfig,
   feedIds,
@@ -49,7 +51,7 @@ const BACKOFF_MAX_MS = 60 * 60 * 1000;
 export type SyncOutcome = {
   feed: CalendarFeedId;
   /** What happened, in one word, for the one log line a tick prints. */
-  result: 'synced' | 'dormant' | 'paused' | 'waiting' | 'disconnected' | 'retrying';
+  result: 'synced' | 'dormant' | 'paused' | 'waiting' | 'changed' | 'disconnected' | 'retrying';
   events?: number;
   error?: string;
 };
@@ -178,15 +180,18 @@ export function replaceWindow(
   rows: EventRow[],
   at: number,
   keep?: KeepInput,
+  still?: () => boolean,
 ): boolean {
   const stamp = new Date(at).toISOString();
   return db.transaction(() => {
-    const current = db
+    const row = db
       .query<{ state: string }, [string]>('SELECT state FROM calendar_feeds WHERE id = ?')
       .get(feed);
-    if (current?.state === 'paused') return false;
+    if (row?.state === 'paused') return false;
     // A chosen calendar dropped while Google was answering has no row to fill.
-    if (!current && feed !== 'family' && feed !== 'work') return false;
+    if (!row && feed !== 'family' && feed !== 'work') return false;
+    // Nor does one that now points at another calendar, or is read by another sign-in, take this answer.
+    if (still && !still()) return false;
     // The wall's own events follow the reconcile rule (`write/keep.ts`), read before the delete.
     if (keep) {
       rows = keepWindow(db, rows, keep);
@@ -285,6 +290,11 @@ export function syncFeed(db: DB, feed: CalendarFeedId, at: number): Promise<Sync
   return job;
 }
 
+/** A failed token exchange with the page's sign-in, in the page's words: a parent signs in again there, not with the tool. */
+function signInError(error: unknown): unknown {
+  return error instanceof GoogleError && (error.kind === 'auth' || error.kind === 'scope') ? new GoogleError(error.kind, SIGN_IN_STOPPED) : error;
+}
+
 async function runSync(db: DB, feed: CalendarFeedId, at: number): Promise<SyncOutcome> {
   const config = feedConfig(feed, db);
   if (!config.configured || !config.calendarId) return { feed, result: 'dormant' };
@@ -302,7 +312,12 @@ async function runSync(db: DB, feed: CalendarFeedId, at: number): Promise<SyncOu
     return { feed, result: 'disconnected', error: message };
   }
 
-  const refreshToken = config.source ? await openSecret(db, READ_KEY) : config.refreshToken;
+  // What this sync reads with. A parent can choose another calendar or sign in again while Google is
+  // answering, and an answer (or a refusal) meant for the old one must not land on the new one.
+  const key = config.source ? readSealed(db, READ_KEY) : null;
+  const still = () => !config.source
+    || (feedConfig(feed, db).calendarId === config.calendarId && sameSealed(readSealed(db, READ_KEY), key));
+  const refreshToken = config.source ? key && await openSealed(key) : config.refreshToken;
   if (refreshToken === null) return { feed, result: 'dormant' };
   if (config.source && refreshToken === 'unreadable') {
     markDisconnected(db, feed, UNREADABLE_SIGN_IN, at);
@@ -310,7 +325,7 @@ async function runSync(db: DB, feed: CalendarFeedId, at: number): Promise<SyncOu
   }
 
   try {
-    const grant = await accessToken(config.client, refreshToken);
+    const grant = await accessToken(config.client, refreshToken).catch((error: unknown) => { throw config.source ? signInError(error) : error; });
     // The moment the sync begins reading: a wall write answered after it wins (`write/keep.ts`).
     const startedAt = Date.now();
     const email = await accountEmail(grant.token);
@@ -325,7 +340,7 @@ async function runSync(db: DB, feed: CalendarFeedId, at: number): Promise<SyncOu
     // The Keeper may have paused this feed while the request was in the air, in
     // which case nothing is written and the honest outcome is `paused` — not a
     // `synced` that quietly did nothing.
-    if (!replaceWindow(db, feed, rows, at, keep)) return { feed, result: 'paused' };
+    if (!replaceWindow(db, feed, rows, at, keep, still)) return { feed, result: feedRow(db, feed)?.state === 'paused' ? 'paused' : 'changed' };
     if (email) {
       db.query(
         "UPDATE calendar_feeds SET account_email = ? WHERE id = ? AND state <> 'paused'",
@@ -333,8 +348,10 @@ async function runSync(db: DB, feed: CalendarFeedId, at: number): Promise<SyncOu
     }
     return { feed, result: 'synced', events: rows.length };
   } catch (error) {
-    const message =
-      error instanceof GoogleError ? error.message : 'the sync failed unexpectedly';
+    if (!still()) return { feed, result: 'changed' };
+    const missing = config.source && error instanceof GoogleError && (error.status === 403 || error.status === 404);
+    const message = missing && error.message !== SIGN_IN_STOPPED ? NOT_SHARED
+      : error instanceof GoogleError ? error.message : 'the sync failed unexpectedly';
     const kind = error instanceof GoogleError ? error.kind : 'other';
     if (kind === 'auth' || kind === 'scope') {
       markDisconnected(db, feed, message, at);
@@ -421,12 +438,6 @@ function logOutcome(outcome: SyncOutcome): void {
 }
 
 /**
- * The background lane, started by the SERVER ENTRY POINT alone.
- *
- * Nothing configured is a normal, supported state: one line, no timer, no
- * retries, and every surface goes on answering `not_connected` forever.
- */
-/**
  * Why The Calendar would not run at all, or null when at least one feed can.
  *
  * Dormant means NO feed can sync — not "the shared client is missing", which
@@ -444,7 +455,14 @@ export function dormantReason(db?: DB): string | null {
     : 'neither feed has both a refresh token and a calendar id';
 }
 
+/**
+ * The background lane, started by the SERVER ENTRY POINT alone.
+ *
+ * Nothing configured is a normal, supported state: one line, no timer, no
+ * retries, and every surface goes on answering `not_connected` forever.
+ */
 export function startCalendar(db: DB): void {
+  started.add(db);
   seedFeeds(db, Date.now());
 
   const dormant = dormantReason(db);
@@ -452,19 +470,47 @@ export function startCalendar(db: DB): void {
     console.log(`The Calendar is dormant: ${dormant}`);
     return;
   }
+  void pass(db);
+  keepPolling(db);
+}
 
-  const run = () => {
-    void tick(db, Date.now())
-      .then((outcomes) => outcomes.forEach(logOutcome))
-      .catch(() => console.error('The Calendar tick failed'));
-  };
+/** Databases whose background lane the server started, and those of them with a timer running. */
+const started = new WeakSet<DB>();
+const polling = new WeakSet<DB>();
 
-  run();
-  const handle = setInterval(run, pollMs());
+function pass(db: DB): Promise<void> {
+  return tick(db, Date.now())
+    .then((outcomes) => outcomes.forEach(logOutcome))
+    .catch(() => console.error('The Calendar tick failed'));
+}
+
+function keepPolling(db: DB): void {
+  if (polling.has(db)) return;
+  polling.add(db);
+  const handle = setInterval(() => { if (!dormantReason(db)) void pass(db); }, pollMs());
   (handle as unknown as { unref?: () => void }).unref?.();
   // The feeds that can actually sync, not merely the ones with credentials.
   const feeds = liveFeeds(db)
     .map(({ id }) => id)
     .join(', ');
   console.log(`The Calendar is mirroring ${feeds} every ${Math.round(pollMs() / 1000)}s`);
+}
+
+/** How long a save on the Connections page waits for the first sync before it answers anyway. */
+export const WAKE_WAIT_MS = 8_000;
+
+/**
+ * Bring the feeds in line with what a parent just changed on the Connections
+ * page, and read them now, with no restart. A lane that was dormant at start
+ * begins polling. Answers when the sync has, or after WAKE_WAIT_MS.
+ */
+export async function wakeCalendar(db: DB, waitMs = WAKE_WAIT_MS): Promise<void> {
+  seedFeeds(db, Date.now());
+  if (dormantReason(db)) return;
+  if (started.has(db)) keepPolling(db);
+  // A sync already in the air reads the old choice: let it end, or this pass would only join it.
+  const work = Promise.allSettled([...inFlight.values()]).then(() => pass(db));
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([work, new Promise<void>((resolve) => { timer = setTimeout(resolve, waitMs); })]);
+  clearTimeout(timer);
 }

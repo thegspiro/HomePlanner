@@ -181,7 +181,7 @@ describe('the upgrade', () => {
     new Database(path).close();
   });
 
-  test('is registered last', () => {
-    expect(calendar.migrations.at(-1)!.name).toBe('calendar/004_sources.sql');
+  test('is registered after the migrations already shipped', () => {
+    expect(calendar.migrations.map(({ name }) => name).slice(-2)).toEqual(['calendar/004_sources.sql', 'calendar/005_countdown_events.sql']);
   });
 });

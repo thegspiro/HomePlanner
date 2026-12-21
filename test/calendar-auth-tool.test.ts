@@ -94,7 +94,9 @@ describe('the consent URL asks for exactly one scope', () => {
     // drift away from this one. Read off the file, so the claim is about the
     // code rather than about a value this test computed itself.
     const tool = readFileSync(join(import.meta.dir, '..', 'tools', 'calendar-auth.ts'), 'utf8');
-    expect(tool).toContain("export const LOOPBACK_HOST = '127.0.0.1'");
+    const oauth = readFileSync(join(import.meta.dir, '..', 'server', 'modules', 'calendar', 'oauth.ts'), 'utf8');
+    expect(oauth).toContain("export const LOOPBACK_HOST = '127.0.0.1'");
+    expect(oauth).not.toContain('http://localhost');
     expect(tool).toContain('hostname: LOOPBACK_HOST');
     expect(tool).not.toContain('http://localhost');
   });

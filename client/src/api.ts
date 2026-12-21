@@ -77,6 +77,44 @@ export type AdminConnection = {
   vars: { name: string; set: boolean }[];
   /** On an Immich card, which server it is (one card per server). */
   server?: AdminImmichServer;
+  /** On the calendar's card: signing in and choosing calendars here. */
+  page?: AdminCalendarPage;
+};
+/** The colors a parent can give a calendar. */
+export const CALENDAR_COLORS: readonly CalendarColor[] = ['green', 'plum', 'blue', 'ochre'];
+/** The calendar card's own part (server/modules/calendar/connect.ts): never a token, a code or a calendar's Google id. */
+export type AdminCalendarPage = {
+  /** The `.env` names that already set the house calendar; while there are any, nothing is offered here. */
+  env: string[];
+  needs: { name: string; set: boolean }[];
+  /** What is still to set in `.env` before signing in, or null. */
+  blocked: string | null;
+  signed_in: boolean;
+  account: string | null;
+  sign_in_trouble: string | null;
+  calendars: AdminCalendarRow[];
+};
+export type AdminCalendarRow = {
+  id: string; name: string; color: CalendarColor; house: boolean; people: string[];
+  last_synced_at: string | null;
+  /** "4 min ago", or null before the first sync. */
+  synced: string | null;
+  paused: boolean; stale: boolean; trouble: string | null;
+};
+/** What became of a pasted address. `paste`: try another address; `start`: a new link is needed. */
+export type AdminCalendarSignIn =
+  | { state: 'signed_in'; account: string }
+  | { state: 'other_account'; account: string; was: string }
+  | { state: 'paste' | 'start'; title: string; problem: string };
+export type AdminCalendarPick = { google_id: string; name: string; color: CalendarColor; people: string[] };
+export type AdminCalendarChoices = {
+  account: string | null;
+  offers: { google_id: string; name: string; how: 'owned' | 'shared' | 'google' | 'busy' }[];
+  /** What is chosen now, the house calendar first. */
+  chosen: AdminCalendarPick[];
+  house: string | null;
+  people: { id: string; name: string }[];
+  max: number;
 };
 export type AdminImmichServer = {
   id: string; name: string; source: 'env' | 'page'; problem: 'unreadable' | 'no_key' | null;
@@ -4088,6 +4126,15 @@ export const api = {
     call<HouseSettings>('/api/admin/house', { method: 'PATCH', body: JSON.stringify(patch) }),
   adminPrinter: () => call<AdminPrinter>('/api/admin/printer'),
   adminConnections: (fresh = false) => call<AdminConnections>(`/api/admin/connections${fresh ? '?fresh=1' : ''}`),
+  adminCalendarSignIn: () => call<{ url: string }>('/api/admin/connections/calendar/sign-in', { method: 'POST' }),
+  adminCalendarFinish: (address: string) =>
+    call<AdminCalendarSignIn>('/api/admin/connections/calendar/sign-in', { method: 'PUT', body: JSON.stringify({ address }) }),
+  adminCalendarCancel: () => call<{ ok: true }>('/api/admin/connections/calendar/sign-in', { method: 'DELETE' }),
+  adminCalendarReplace: () => call<AdminCalendarSignIn>('/api/admin/connections/calendar/sign-in/replace', { method: 'POST' }),
+  adminCalendarChoices: () => call<AdminCalendarChoices>('/api/admin/connections/calendar/calendars'),
+  adminCalendarSave: (input: { house: string; calendars: AdminCalendarPick[] }) =>
+    call<{ ok: true }>('/api/admin/connections/calendar/calendars', { method: 'PUT', body: JSON.stringify(input) }),
+  adminCalendarDisconnect: () => call<{ ok: true }>('/api/admin/connections/calendar', { method: 'DELETE' }),
   adminImmichTest: (input: { url: string; key?: string; server?: string }) =>
     call<AdminImmichTest>('/api/admin/connections/immich/test', { method: 'POST', body: JSON.stringify(input) }),
   adminImmichAdd: (input: { name: string; url: string; key: string }) =>
