@@ -53,6 +53,7 @@ const AS_OF = new Date(2026, 9, 31, 9, 40).toISOString();
 function item(id: string, year: number, extra: Partial<PensieveItem> = {}): PensieveItem {
   return {
     id,
+    server: 'primary',
     kind: 'image',
     year,
     takenAt: `${year}-10-31T18:22:00.000Z`,

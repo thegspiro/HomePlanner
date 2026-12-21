@@ -6,14 +6,19 @@
  * are on screen, and how large a photo is drawn. The component in
  * Memories.tsx only draws what these say.
  *
- * A photo is known by its id, never by its place in a list, so a list that
- * grows or is replaced under the viewer keeps the photo that is showing.
+ * A photo is known by its key, never by its place in a list, so a list that
+ * grows or is replaced under the viewer keeps the photo that is showing. The
+ * key names the photo's server as well as its id (`photoKey`), so two servers'
+ * photos never stand for each other.
  */
 import type { PensieveSlide, PensieveWallDay, PensieveWallYearDay } from '../../api.ts';
 import { pensieveSrc } from '../../pensieve.ts';
 
 export type MemoryPhoto = {
+  /** The viewer's key for the photo (`photoKey`): its id on `primary`, `<server>:<id>` on any other server. */
   id: string;
+  /** The Immich server the photo is on. */
+  server: string;
   year: number;
   ago: string;
   people: string[];
@@ -28,13 +33,27 @@ export type MemoryYear = { year: number; ago: string; photos: number; items: Mem
 /** What the viewer holds: the day's stored photos, or, until that read lands or when it is refused, the wall's own slides. */
 export type MemorySet = { source: 'day' | 'slides'; date: string | null; years: MemoryYear[] };
 
-const WALL_PHOTO = /^\/api\/panel\/m\/pensieve\/asset\/([0-9a-f-]{36})\/(?:preview|thumb)$/i;
+/** The wall's own photo addresses: `/asset/<server>/<id>/…`, or the older `/asset/<id>/…`, which means `primary`. */
+const WALL_PHOTO = /^\/api\/panel\/m\/pensieve\/asset\/(?:(primary|s[0-9]+)\/)?([0-9a-f-]{36})\/(?:preview|thumb)$/i;
+const PRIMARY = 'primary';
 
-/** The photo's id from one of the wall's own photo addresses, or null for any other address. */
-export function photoId(src: string | null | undefined): string | null {
+/** The viewer's key for one photo: the id alone on `primary` (as it always was), `<server>:<id>` on any other server. */
+export function photoKey(server: string | null | undefined, id: string): string {
+  const lower = id.toLowerCase();
+  return !server || server === PRIMARY ? lower : `${server}:${lower}`;
+}
+
+/** The server and id one of the wall's own photo addresses names, or null for any other address. */
+export function photoRef(src: string | null | undefined): { server: string; id: string } | null {
   const safe = pensieveSrc(src);
   const match = safe ? WALL_PHOTO.exec(safe) : null;
-  return match ? match[1]!.toLowerCase() : null;
+  return match ? { server: (match[1] ?? PRIMARY).toLowerCase(), id: match[2]!.toLowerCase() } : null;
+}
+
+/** The photo's key (`photoKey`) from one of the wall's own photo addresses, or null for any other address. */
+export function photoId(src: string | null | undefined): string | null {
+  const ref = photoRef(src);
+  return ref ? photoKey(ref.server, ref.id) : null;
 }
 
 function byYear(photos: readonly MemoryPhoto[], counts: ReadonlyMap<number, number> = new Map()): MemoryYear[] {
@@ -54,9 +73,9 @@ function byYear(photos: readonly MemoryPhoto[], counts: ReadonlyMap<number, numb
 
 /** A wall slide as a viewer photo, or null when its address is not the wall's own. A slide has no thumbnail route, so its own picture stands in. */
 export function slidePhoto(slide: PensieveSlide): MemoryPhoto | null {
-  const id = photoId(slide.src);
-  if (!id) return null;
-  return { id, year: slide.year, ago: slide.ago, people: slide.people, place: slide.place, src: slide.src, thumb: slide.src };
+  const ref = photoRef(slide.src);
+  if (!ref) return null;
+  return { id: photoKey(ref.server, ref.id), server: ref.server, year: slide.year, ago: slide.ago, people: slide.people, place: slide.place, src: slide.src, thumb: slide.src };
 }
 
 /** The set the viewer opens on at once, with no wait: the slides the wall already holds. */
@@ -72,8 +91,11 @@ export function daySet(day: PensieveWallDay): MemorySet {
   for (const year of day.years) {
     counts.set(year.year, year.photos);
     for (const item of year.items) {
-      if (photoId(item.src) !== item.id.toLowerCase() || photoId(item.thumb) !== item.id.toLowerCase()) continue;
-      photos.push({ id: item.id.toLowerCase(), year: year.year, ago: year.ago, people: item.people, place: item.place, src: item.src, thumb: item.thumb });
+      const server = item.server ?? PRIMARY;
+      const key = photoKey(server, item.id);
+      // Both addresses must be the wall's own, for this photo on this photo's own server.
+      if (photoId(item.src) !== key || photoId(item.thumb) !== key) continue;
+      photos.push({ id: key, server, year: year.year, ago: year.ago, people: item.people, place: item.place, src: item.src, thumb: item.thumb });
     }
   }
   return { source: 'day', date: day.date, years: byYear(photos, counts) };
@@ -131,9 +153,10 @@ export function withYearDay(set: MemorySet, day: PensieveWallYearDay): MemorySet
   if (!year) return set;
   const read: MemoryPhoto[] = [];
   for (const item of day.items) {
-    const id = item.id.toLowerCase();
+    const server = item.server ?? PRIMARY;
+    const id = photoKey(server, item.id);
     if (photoId(item.src) !== id || photoId(item.thumb) !== id || read.some((photo) => photo.id === id)) continue;
-    read.push({ id, year: year.year, ago: year.ago, people: item.people, place: item.place, src: item.src, thumb: item.thumb });
+    read.push({ id, server, year: year.year, ago: year.ago, people: item.people, place: item.place, src: item.src, thumb: item.thumb });
   }
   if (read.length === 0) return set;
   const held = year.items.filter((photo) => !read.some((one) => one.id === photo.id));

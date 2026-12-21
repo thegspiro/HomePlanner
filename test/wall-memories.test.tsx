@@ -31,7 +31,10 @@ import { installTinyDom } from './fixtures/tiny-dom.ts';
 const ROOT = resolve(import.meta.dir, '..');
 const source = (path: string) => readFileSync(join(ROOT, path), 'utf8');
 const id = (n: number) => `0a0b0c0d-1e1f-4a2b-8c3d-${n.toString(16).padStart(12, '0')}`;
-const src = (n: number, size: 'preview' | 'thumb' = 'preview') => `/api/panel/m/pensieve/asset/${id(n)}/${size}`;
+/** The wall's photo address as the server emits it: the server segment first (`primary` for the `.env` one). */
+const src = (n: number, size: 'preview' | 'thumb' = 'preview', server = 'primary') => `/api/panel/m/pensieve/asset/${server}/${id(n)}/${size}`;
+/** The older address, with no server segment, which still means `primary` (open walls from before). */
+const oldSrc = (n: number, size: 'preview' | 'thumb' = 'preview') => `/api/panel/m/pensieve/asset/${id(n)}/${size}`;
 const ago = (year: number) => `${2026 - year} years ago`;
 
 const SLIDES: PensieveSlide[] = [
@@ -47,7 +50,7 @@ function day(years: [year: number, photos: number[], count?: number][]): Pensiev
     status: 'ok', asOf: '2026-11-22T12:00:00Z', date: '2026-11-22',
     years: years.map(([year, photos, count]) => ({
       year, ago: ago(year), photos: count ?? photos.length,
-      items: photos.map((n) => ({ id: id(n), people: n % 2 ? ['Mama', 'Cora'] : [], place: n % 3 ? 'Fernhill' : null, src: src(n), thumb: src(n, 'thumb') })),
+      items: photos.map((n) => ({ id: id(n), server: 'primary', people: n % 2 ? ['Mama', 'Cora'] : [], place: n % 3 ? 'Fernhill' : null, src: src(n), thumb: src(n, 'thumb') })),
     })),
   };
 }
@@ -64,7 +67,7 @@ const count = (html: string, needle: string | RegExp) => html.split(needle).leng
 describe('F1 · opening (ISC-1 to ISC-4)', () => {
   test('opens from the home card: the card is one control around its photo, and the viewer\'s first frame is that photo, drawn from the slides with no read', () => {
     const card = renderToStaticMarkup(createElement(PhotoCard, { block: BLOCK, index: 0, onOpen: noop }));
-    expect(card).toMatch(/<button type="button" class="wall-photo-open" data-photo-open=""[^>]*>.*<img[^>]* src="\/api\/panel\/m\/pensieve\/asset\/[0-9a-f-]+\/preview"[^>]*>.*<\/button>/s);
+    expect(card).toMatch(/<button type="button" class="wall-photo-open" data-photo-open=""[^>]*>.*<img[^>]* src="\/api\/panel\/m\/pensieve\/asset\/primary\/[0-9a-f-]+\/preview"[^>]*>.*<\/button>/s);
     expect(card).toContain(`src="${SLIDES[0]!.src}"`);
     expect(card).toContain('Open the photos from this day.');
     // The card says it opens, in a word on the photo, as THE DAY's photo does; the old card with no handler says nothing.
@@ -395,10 +398,46 @@ describe('the set the viewer holds (ISC-9, ISC-17)', () => {
     expect(allPhotos(daySet(foreign))).toEqual([]);
     expect(photoId(src(7))).toBe(id(7));
     expect(photoId(src(7, 'thumb'))).toBe(id(7));
-    for (const bad of [null, '', 'https://example.com/x', '/api/m/pensieve/asset/' + id(7) + '/preview', '/api/panel/m/pensieve/asset/x/preview', `/api/panel/m/pensieve/asset/${id(7)}/video`, `//evil.example/api/panel/m/pensieve/asset/${id(7)}/preview`]) {
+    // The older address with no server segment still means primary's photo.
+    expect(photoId(oldSrc(7))).toBe(id(7));
+    expect(photoId(oldSrc(7, 'thumb'))).toBe(id(7));
+    // Another server's photo is keyed with its server, so it never stands for primary's.
+    expect(photoId(src(7, 'preview', 's2'))).toBe(`s2:${id(7)}`);
+    for (const bad of [null, '', 'https://example.com/x', '/api/m/pensieve/asset/' + id(7) + '/preview', '/api/panel/m/pensieve/asset/x/preview', `/api/panel/m/pensieve/asset/${id(7)}/video`, `//evil.example/api/panel/m/pensieve/asset/${id(7)}/preview`,
+      `/api/panel/m/pensieve/asset/bogus/${id(7)}/preview`, `/api/panel/m/pensieve/asset/s/${id(7)}/preview`, `/api/panel/m/pensieve/asset/s2/x/${id(7)}/preview`]) {
       expect(photoId(bad), String(bad)).toBeNull();
     }
     expect(slidePhoto({ ...SLIDES[0]!, src: 'https://example.com/a.jpg' })).toBeNull();
+  });
+
+  test('every photo carries its server: the new addresses, the older ones, and two servers\' photos with one id kept apart', () => {
+    // The day read as the server sends it now: `/asset/primary/<id>/…` and `server` on each item.
+    const now = daySet(DAY);
+    expect(allPhotos(now).map((photo) => photo.id)).toEqual([1, 2, 3, 4, 5, 6].map(id));
+    expect(allPhotos(now).every((photo) => photo.server === 'primary')).toBe(true);
+    // An open wall from before: slides with the older address still open on primary's photos.
+    const before = slidesSet(SLIDES.map((slide, at) => ({ ...slide, src: oldSrc([1, 4, 2][at]!) })));
+    expect(allPhotos(before).map((photo) => [photo.id, photo.server])).toEqual([[id(1), 'primary'], [id(2), 'primary'], [id(4), 'primary']]);
+    // The same id on two servers is two photos, each with its own server's addresses.
+    const twin: PensieveWallDay = {
+      ...DAY,
+      years: [{ year: 2020, ago: ago(2020), photos: 2, items: [
+        { id: id(1), server: 'primary', people: [], place: null, src: src(1), thumb: src(1, 'thumb') },
+        { id: id(1), server: 's2', people: [], place: null, src: src(1, 'preview', 's2'), thumb: src(1, 'thumb', 's2') },
+      ] }],
+    };
+    const both = allPhotos(daySet(twin));
+    expect(both.map((photo) => [photo.id, photo.server, photo.src])).toEqual([
+      [id(1), 'primary', src(1)],
+      [`s2:${id(1)}`, 's2', src(1, 'preview', 's2')],
+    ]);
+    expect(stepFrom(daySet(twin), `s2:${id(1)}`, 1)!.id).toBe(id(1));
+    // An item whose addresses name another server than its own is never drawn.
+    const crossed: PensieveWallDay = { ...twin, years: [{ ...twin.years[0]!, items: [{ ...twin.years[0]!.items[1]!, src: src(1) }] }] };
+    expect(allPhotos(daySet(crossed))).toEqual([]);
+    // The slide a tap opens is found in the day by its server and id.
+    const slide = { ...SLIDES[0]!, src: src(1, 'preview', 's2') };
+    expect(withPhoto(daySet(twin), slidePhoto(slide))).toEqual(daySet(twin));
   });
 
   test('fails: a photo that will not load shows words, a thumbnail its number, and a day read with nothing to draw leaves the slides', () => {
@@ -682,7 +721,7 @@ describe('the whole day of a year (ISC-31)', () => {
   const twelve = Array.from({ length: 12 }, (_, at) => at + 1);
   const yearDay = (year: number, photos: number[], status: PensieveWallYearDay['status'] = 'ok'): PensieveWallYearDay => ({
     status, date: '2026-11-22', year, ago: ago(year),
-    items: photos.map((n) => ({ id: id(n), people: n % 2 ? ['Mama', 'Cora'] : [], place: null, src: src(n), thumb: src(n, 'thumb') })),
+    items: photos.map((n) => ({ id: id(n), server: 'primary', people: n % 2 ? ['Mama', 'Cora'] : [], place: null, src: src(n), thumb: src(n, 'thumb') })),
   });
   type El = { type: unknown; props: Record<string, any> };
   function find(node: unknown, test: (el: El) => boolean, out: El[] = []): El[] {
@@ -708,7 +747,7 @@ describe('the whole day of a year (ISC-31)', () => {
     expect(stepFrom(whole, id(12), 1)!.id).toBe(id(13));
     expect(thumbPage(year.items, id(30))).toMatchObject({ page: 3, pages: 5 });
     // A photo the viewer holds that the read lacks stays, first: the photo showing is never taken away.
-    const tapped = withPhoto(set, { id: id(99), year: 2020, ago: ago(2020), people: [], place: null, src: src(99), thumb: src(99) });
+    const tapped = withPhoto(set, { id: id(99), server: 'primary', year: 2020, ago: ago(2020), people: [], place: null, src: src(99), thumb: src(99) });
     expect(withYearDay(tapped, yearDay(2020, forty)).years.find((one) => one.year === 2020)!.items.map((photo) => photo.id)).toEqual([id(99), ...forty.map(id)]);
     // Nothing drawable, a year the set does not hold: nothing changes. A foreign address or a repeated id is left out.
     expect(withYearDay(set, yearDay(2020, []))).toBe(set);

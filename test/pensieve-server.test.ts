@@ -25,6 +25,7 @@ import { addServer, PRIMARY_SERVER, removeServer } from '../server/modules/pensi
 import { saveWallSettings, wallFingerprint, wallSettings } from '../server/modules/pensieve/wall-sources.ts';
 import { MAX_SEARCH_PAGES, searchMetadataAll } from '../server/modules/pensieve/immich.ts';
 import { photosAndVideos, pensieveHomeRow } from '../client/src/pensieve.ts';
+import { allPhotos, daySet, slidesSet } from '../client/src/wall/memories/model.ts';
 import { countOf, NOT_IN_THE_EXPORT } from '../server/restore-drill.ts';
 import { seedUsers, userId } from '../server/seed.ts';
 import { crowdedDay, fakeImmich, JPEG, library, libraryRest, localToday, PEOPLE, uid, VIDEO, WEBP, YEARS, ZONE, at as atLocal, type FakeAsset } from './fixtures/pensieve-immich.ts';
@@ -1800,7 +1801,7 @@ describe('Task 5 · photos carry their server', () => {
     return { ...h, lib2, fake2, half, wall };
   }
 
-  test("server B's URL with server A's photo id is 404 and calls neither server", async () => {
+  test("server B's URL with server A's photo id is 404: on the wall neither server is called; on the portal A is never asked and no bytes are fetched", async () => {
     const h = await twoServers();
     const mine = h.lib2.y24[0]!.id; // s2's, in s2's stored set
     const theirs = h.lib.y24[0]!.id; // primary's, in primary's stored set
@@ -1819,7 +1820,7 @@ describe('Task 5 · photos carry their server', () => {
       expect((await h.call(`${P}/person/${server}/${PEOPLE.nora.id}`)).status, server).toBe(404);
     }
     expect(seen()).toEqual(before);
-    // The portal: primary is never asked about s2's URL, and s2 gives no bytes for an id it does not hold.
+    // The portal: primary is never asked about s2's URL; s2 is asked only its own asset info (the verdict path), never for bytes.
     before = seen();
     for (const part of ['thumb', 'preview', 'video']) expect((await h.call(`${P}/asset/s2/${theirs}/${part}`)).status, part).toBe(404);
     expect(h.fake.seen.length).toBe(before[0]);
@@ -1832,6 +1833,24 @@ describe('Task 5 · photos carry their server', () => {
     expect((await h.call(`${P}/asset/s2/${mine}/thumb`)).status).toBe(200);
     expect(h.fake.seen.length).toBe(before[0]);
     expect(h.fake2.seen.slice(before[1]).some((s) => s.path === `/api/assets/${mine}/thumbnail`)).toBe(true);
+  });
+
+  test('the wall memories viewer keeps every photo the server sends, keyed by server and id', async () => {
+    const h = await twoServers();
+    const memories = await (await h.wall(`${WALL}/memories`)).json();
+    const set = daySet(memories);
+    const sent = memories.years.flatMap((y: { items: { id: string }[] }) => y.items.map((i) => i.id));
+    expect(sent.length).toBeGreaterThan(0);
+    expect(allPhotos(set).map((p) => p.id)).toEqual(sent);
+    expect(allPhotos(set).every((p) => p.server === 'primary')).toBe(true);
+    const block = (await (await h.wall('/api/panel')).json()).blocks.pensieve;
+    expect(allPhotos(slidesSet(block.slides)).length).toBe(block.slides.length);
+    // An s2 photo, as the merge (Task 6) will send it, is kept apart from primary's under its own key.
+    const s2Item = { ...memories.years[0].items[0], server: 's2', src: memories.years[0].items[0].src.replace('/primary/', '/s2/'), thumb: memories.years[0].items[0].thumb.replace('/primary/', '/s2/') };
+    const merged = { ...memories, years: [{ ...memories.years[0], items: [...memories.years[0].items, s2Item] }, ...memories.years.slice(1)] };
+    const keys = allPhotos(daySet(merged)).map((p) => p.id);
+    expect(keys).toContain(`s2:${s2Item.id}`);
+    expect(keys.length).toBe(sent.length + 1);
   });
 
   test('the old /asset/:id/preview URL still serves primary\'s photo', async () => {

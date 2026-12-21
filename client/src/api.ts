@@ -2127,6 +2127,8 @@ export type StuckCard = {
 export type PensieveStatus = 'ok' | 'stale' | 'not_connected' | 'offline';
 export type PensieveItem = {
   id: string;
+  /** The Immich server the item is on: `primary` (the `.env` one) or a page server's id. */
+  server: string;
   kind: 'image' | 'video';
   year: number;
   /** Local date-time as the photo server gives it: the wall-clock time it was taken. */
@@ -2194,7 +2196,7 @@ export type PensievePanelBlock = {
   front?: PensieveFront;
 };
 /** The wall's memories viewer: one photo of the stored set, by the wall's own routes. */
-export type PensieveWallPhoto = { id: string; people: string[]; place: string | null; src: string; thumb: string };
+export type PensieveWallPhoto = { id: string; server: string; people: string[]; place: string | null; src: string; thumb: string };
 /** One year of this day on the wall. `photos` counts every photo of the year's day, which may be more than `items` holds. */
 export type PensieveWallYear = { year: number; ago: string; photos: number; items: PensieveWallPhoto[] };
 export type PensieveWallDay = { status: PensieveStatus; asOf: string | null; date: string; years: PensieveWallYear[] };
