@@ -43,7 +43,7 @@ case "$SHOW_WALL" in
 esac
 PID="$(systemctl show burrow -p MainPID --value)"
 if [ -n "$PID" ] && [ "$PID" != "0" ] && [ -r "/proc/$PID/environ" ]; then
-  if tr '\0' '\n' < "/proc/$PID/environ" | grep '^BURROW_CAL_WALL_REFRESH_TOKEN=' >/dev/null; then
+  if tr '\0' '\n' < "/proc/$PID/environ" | grep -e '^HOUSE_CALENDAR_WRITE_TOKEN=' -e '^BURROW_CAL_WALL_REFRESH_TOKEN=' >/dev/null; then
     refuse "the running burrow still holds the wall's key; look at: systemctl cat burrow"
   fi
 else

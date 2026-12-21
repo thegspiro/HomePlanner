@@ -16,6 +16,7 @@ import type { DB } from '../../db.ts';
 import { guestVisible, maskGuest, nameFor } from '../../lib/guests.ts';
 import { getUser } from '../../actor.ts';
 import type { OAuthClient } from './google.ts';
+import { SHARED_CLIENT_NAMES, calendarSetting, envValue, settingName, sharedClientNames, type Env } from './settings.ts';
 import { FEED_IDS, type CalendarFeed, type CalendarFeedId, type CalendarFeedState } from './types.ts';
 
 /** A feed whose newest successful sync is older than this is `stale`. */
@@ -47,29 +48,31 @@ export type FeedConfig = {
 
 const DEFAULT_WORK_USERNAME = 'alex';
 
-function envValue(name: string): string | null {
-  const raw = process.env[name];
-  if (typeof raw !== 'string') return null;
-  const value = raw.trim();
-  return value === '' ? null : value;
-}
-
 /** The env names of a feed's own client pair, and of the shared fallback. */
 export function clientEnvNames(id: CalendarFeedId): {
-  own: [string, string];
-  shared: [string, string];
+  own: readonly [string, string];
+  shared: readonly [string, string];
 } {
   const feed = id.toUpperCase();
   return {
     own: [`BURROW_CAL_${feed}_CLIENT_ID`, `BURROW_CAL_${feed}_CLIENT_SECRET`],
-    shared: ['BURROW_CAL_CLIENT_ID', 'BURROW_CAL_CLIENT_SECRET'],
+    shared: sharedClientNames(),
   };
 }
 
-function pair(idName: string, secretName: string): OAuthClient | null {
-  const clientId = envValue(idName);
-  const clientSecret = envValue(secretName);
+function pair(names: readonly [string, string], env: Env = process.env): OAuthClient | null {
+  const clientId = envValue(names[0], env);
+  const clientSecret = envValue(names[1], env);
   return clientId && clientSecret ? { clientId, clientSecret } : null;
+}
+
+/** The shared client, whole from one naming (`settings.ts`). */
+export function sharedClientFrom(env: Env = process.env): OAuthClient | null {
+  for (const names of SHARED_CLIENT_NAMES) {
+    const client = pair(names, env);
+    if (client) return client;
+  }
+  return null;
 }
 
 /**
@@ -85,8 +88,8 @@ function pair(idName: string, secretName: string): OAuthClient | null {
  * than minting a client that could only fail at the token endpoint.
  */
 export function oauthClientFor(id: CalendarFeedId): OAuthClient | null {
-  const { own, shared } = clientEnvNames(id);
-  return pair(own[0], own[1]) ?? pair(shared[0], shared[1]);
+  const { own } = clientEnvNames(id);
+  return pair(own) ?? sharedClientFrom();
 }
 
 /** Why a feed cannot refresh, naming every setting that would fix it. */
@@ -106,8 +109,8 @@ export function pollMs(): number {
 
 export function feedConfig(id: CalendarFeedId): FeedConfig {
   if (id === 'family') {
-    const refreshToken = envValue('BURROW_CAL_FAMILY_REFRESH_TOKEN');
-    const calendarId = envValue('BURROW_CAL_FAMILY_CALENDAR_ID');
+    const refreshToken = calendarSetting('HOUSE_CALENDAR_READ_TOKEN');
+    const calendarId = calendarSetting('HOUSE_CALENDAR_ID');
     return {
       id,
       refreshToken,
@@ -118,19 +121,19 @@ export function feedConfig(id: CalendarFeedId): FeedConfig {
       labelOverride: null,
     };
   }
-  const refreshToken = envValue('BURROW_CAL_WORK_REFRESH_TOKEN');
+  const refreshToken = calendarSetting('WORK_CALENDAR_READ_TOKEN');
   // The work calendar primary. Unlike the family calendar there is a sensible
   // default here, because 'primary' means "whatever this account's own calendar
   // is" and that is exactly what the work feed wants.
-  const calendarId = envValue('BURROW_CAL_WORK_CALENDAR_ID') ?? 'primary';
+  const calendarId = calendarSetting('WORK_CALENDAR_ID') ?? 'primary';
   return {
     id,
     refreshToken,
     calendarId,
     configured: !!refreshToken && !!calendarId,
     client: oauthClientFor(id),
-    username: envValue('BURROW_CAL_WORK_PERSON') ?? DEFAULT_WORK_USERNAME,
-    labelOverride: envValue('BURROW_CAL_WORK_LABEL'),
+    username: calendarSetting('WORK_CALENDAR_PERSON') ?? DEFAULT_WORK_USERNAME,
+    labelOverride: calendarSetting('WORK_CALENDAR_LABEL'),
   };
 }
 
@@ -143,17 +146,15 @@ export function feedConfig(id: CalendarFeedId): FeedConfig {
 export const WALL_CLIENT_ORDER: readonly (readonly [string, string])[] = [
   ['BURROW_CAL_WALL_CLIENT_ID', 'BURROW_CAL_WALL_CLIENT_SECRET'],
   ['BURROW_CAL_FAMILY_CLIENT_ID', 'BURROW_CAL_FAMILY_CLIENT_SECRET'],
-  ['BURROW_CAL_CLIENT_ID', 'BURROW_CAL_CLIENT_SECRET'],
+  ...SHARED_CLIENT_NAMES,
 ];
 
 export function wallClientFrom(
-  env: Record<string, string | undefined>,
+  env: Env,
 ): { client: OAuthClient; names: readonly [string, string] } | null {
-  const value = (name: string) => env[name]?.trim() || null;
   for (const names of WALL_CLIENT_ORDER) {
-    const clientId = value(names[0]);
-    const clientSecret = value(names[1]);
-    if (clientId && clientSecret) return { client: { clientId, clientSecret }, names };
+    const client = pair(names, env);
+    if (client) return { client, names };
   }
   return null;
 }
@@ -173,10 +174,10 @@ export type WallConfig = {
 
 export function wallConfig(): WallConfig {
   return {
-    refreshToken: envValue('BURROW_CAL_WALL_REFRESH_TOKEN'),
-    account: envValue('BURROW_CAL_WALL_ACCOUNT'),
+    refreshToken: calendarSetting('HOUSE_CALENDAR_WRITE_TOKEN'),
+    account: calendarSetting('HOUSE_CALENDAR_WRITE_ACCOUNT'),
     client: wallClientFrom(process.env)?.client ?? null,
-    familyCalendarId: envValue('BURROW_CAL_FAMILY_CALENDAR_ID'),
+    familyCalendarId: calendarSetting('HOUSE_CALENDAR_ID'),
   };
 }
 
@@ -187,7 +188,7 @@ export function wallConfig(): WallConfig {
  * work feed whose id is not known yet.
  */
 export function resolvedWorkId(db: DB): { id: string | null; unresolved: boolean } {
-  const explicit = envValue('BURROW_CAL_WORK_CALENDAR_ID');
+  const explicit = calendarSetting('WORK_CALENDAR_ID');
   if (explicit && explicit.toLowerCase() !== 'primary') return { id: explicit, unresolved: false };
   if (!feedConfig('work').configured) return { id: null, unresolved: false };
   const learned = feedRow(db, 'work')?.account_email ?? null;
@@ -249,7 +250,7 @@ export function feedRows(db: DB): FeedRow[] {
 /**
  * The label the FAMILY uses for the work feed's person — 'Dad', not a username.
  *
- * `BURROW_CAL_WORK_LABEL` wins when set deliberately; the bound
+ * `WORK_CALENDAR_LABEL` wins when set deliberately; the bound
  * person's own name is the honest fallback. A username is never shown:
  * leaking a login is avoided, so the last resort is the plain
  * word 'Work'.
@@ -441,7 +442,7 @@ export function seedFeeds(db: DB, at: number): void {
       // same value arriving by another door. The env var is what the operator
       // has to go and edit anyway; its value is in their own drop-in.
       const nextError = unknownPerson
-        ? 'BURROW_CAL_WORK_PERSON names a person who is not in the house'
+        ? `${settingName('WORK_CALENDAR_PERSON')} names a person who is not in the house`
         : missingClient
           ? missingClientMessage(config.id)
           : null;
@@ -471,7 +472,16 @@ export function seedFeeds(db: DB, at: number): void {
 
       // Credentials pulled = the mirror is no longer ours to show.
       if (!config.configured) {
-        db.query('DELETE FROM calendar_events WHERE feed_id = ?').run(config.id);
+        // Except the events The Burrow keeps itself: with no Google account the
+        // wall's adds live only here (`write/add.ts` stamps them `+00:00`), and
+        // this runs at every start, so clearing them would lose them for good.
+        db.query(
+          `DELETE FROM calendar_events
+            WHERE feed_id = ?1
+              AND NOT (feed_id = 'family' AND updated_at LIKE '%+00:00' AND EXISTS (
+                SELECT 1 FROM calendar_wall_events w
+                 WHERE calendar_events.id = 'family:' || w.google_id AND w.state IN ('saved', 'pending')))`,
+        ).run(config.id);
         db.query(
           `UPDATE calendar_feeds
               SET account_email = NULL, last_synced_at = NULL, paused_at = NULL,

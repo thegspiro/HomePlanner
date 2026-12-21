@@ -31,6 +31,7 @@ import {
   type GoogleEvent,
 } from './google.ts';
 import { dayOf, shiftDay, startOfDay, tz } from './time.ts';
+import { sharedClientNames } from './settings.ts';
 import { FEED_IDS, type CalendarFeedId } from './types.ts';
 import { keepWindow, missingTracked, type Fetched, type KeepInput } from './write/keep.ts';
 import { settleDue } from './write/settle.ts';
@@ -424,9 +425,10 @@ function logOutcome(outcome: SyncOutcome): void {
  */
 export function dormantReason(): string | null {
   if (liveFeeds().length > 0) return null;
+  const [clientId, clientSecret] = sharedClientNames();
   return anyConfigured()
-    ? 'no configured feed has an OAuth client — set BURROW_CAL_CLIENT_ID and ' +
-      'BURROW_CAL_CLIENT_SECRET, or a per-feed pair like BURROW_CAL_WORK_CLIENT_ID ' +
+    ? `no configured feed has an OAuth client — set ${clientId} and ${clientSecret}, ` +
+      'or a per-feed pair like BURROW_CAL_WORK_CLIENT_ID ' +
       'and BURROW_CAL_WORK_CLIENT_SECRET'
     : 'neither feed has both a refresh token and a calendar id';
 }

@@ -231,7 +231,7 @@ bound to the guest `BURROW_PAT_USERNAME`, its scopes in `PAT_HOUSE_SCOPES` in
 
 Scopes `calendar:read` / `calendar:write`. Supports standalone local SQLite
 events (`calendar_events`) when Google Calendar credentials are unset, and
-mirrors two Google calendars (`family` and `work`) when `BURROW_CAL_*`
+mirrors two Google calendars (`family` and `work`) when `HOUSE_CALENDAR_*` or `WORK_CALENDAR_*`
 credentials are configured.
 
 | Route | Body / query |

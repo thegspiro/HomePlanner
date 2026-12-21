@@ -10,6 +10,7 @@ import {
   type HASync,
   type HomeAssistantClient,
 } from '../ha.ts';
+import { anyCalendarSetting } from '../modules/calendar/settings.ts';
 import { dayOf, shiftDay, startOfDay, tz } from '../modules/calendar/time.ts';
 import type { CalendarFeed } from '../modules/calendar/types.ts';
 import { WALL_EXPANSION_PLACEMENTS } from '../modules/map/placement-migration.ts';
@@ -43,21 +44,10 @@ export function isDemoMode(): boolean {
 const hasEnv = (...names: string[]): boolean =>
   names.some((name) => Boolean(process.env[name]?.trim()));
 
-/** Calendar demo mode is active when demo mode is on and no `BURROW_CAL_*` credentials or connected feeds exist. */
+/** Calendar demo mode is active when demo mode is on and no calendar settings or connected feeds exist. */
 export function isCalendarDemo(db?: DB): boolean {
   if (!isDemoMode()) return false;
-  if (
-    hasEnv(
-      'BURROW_CAL_CLIENT_ID',
-      'BURROW_CAL_CLIENT_SECRET',
-      'BURROW_CAL_FAMILY_REFRESH_TOKEN',
-      'BURROW_CAL_FAMILY_CALENDAR_ID',
-      'BURROW_CAL_WORK_REFRESH_TOKEN',
-      'BURROW_CAL_WALL_REFRESH_TOKEN',
-    )
-  ) {
-    return false;
-  }
+  if (anyCalendarSetting()) return false;
   if (db) {
     try {
       const hasConnectedFeed = db

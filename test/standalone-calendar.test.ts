@@ -9,7 +9,7 @@ import { rid, sha256 } from '../server/lib/ids.ts';
 import { peopleInDb } from '../server/lib/restore.ts';
 import { TextNormalization } from '../server/lib/text.ts';
 import { calendar } from '../server/modules/calendar/index.ts';
-import { replaceWindow, syncWindow, type EventRow } from '../server/modules/calendar/sync.ts';
+import { replaceWindow, startCalendar, syncWindow, type EventRow } from '../server/modules/calendar/sync.ts';
 import { allMigrations } from '../server/modules/index.ts';
 import { seed, seedUsers, userId } from '../server/seed.ts';
 
@@ -96,6 +96,28 @@ describe('Standalone Calendar Durability, Wall Add Button & Local Edit/Delete (I
     expect(demoOffBody.blocks.calendar.adds).toBeDefined();
     expect(demoOffBody.blocks.calendar.adds?.allowed).toBe(true);
     expect('voice_add' in demoOffBody.blocks.calendar).toBe(true);
+  });
+
+  test('an event kept in The Burrow survives a restart, and a Google copy left behind does not', async () => {
+    process.env.BURROW_DEMO_MODE = 'off';
+    const app = freshApp('restart');
+    startCalendar(app.db);
+    const panel = await app.fetch(new Request('http://burrow.local/api/panel'), '127.0.0.1');
+    const day = ((await panel.json()) as { blocks: { calendar: { date: string } } }).blocks.calendar.date;
+    const res = await app.fetch(new Request('http://burrow.local/api/panel/m/calendar/wall/events', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-burrow-wall-session': wallPinSession(app, 'Nora', false) },
+      body: JSON.stringify({ key: 'standalone-restart-0001', title: 'Library Day', day, all_day: true }),
+    }), '127.0.0.1');
+    expect(((await res.json()) as { state: string }).state).toBe('saved');
+    app.db.query(
+      `INSERT INTO calendar_events (id, feed_id, title, all_day, start_date, end_date, updated_at)
+       VALUES ('family:from-google', 'family', 'Old copy', 1, ?, ?, '2026-12-01T00:00:00.000Z')`,
+    ).run(day, '2099-01-01');
+
+    startCalendar(app.db);
+    startCalendar(app.db);
+    expect(app.db.query<{ title: string }, []>('SELECT title FROM calendar_events').all()).toEqual([{ title: 'Library Day' }]);
   });
 
   test('creating a standalone event via POST /api/panel/m/calendar/wall/events, exporting via collectExport(db), and restoring into a fresh DB via calendar.restore preserves full title, dates/times, and added_by in calendar_events', async () => {
