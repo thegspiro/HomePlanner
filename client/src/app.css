@@ -22,6 +22,13 @@
 
 * { box-sizing: border-box; }
 
+/* The color a parent gave a calendar on the Connections page. Inside an event that carries one, the family calendar's
+   inks are that color's, so every calendar rule that paints with them follows; work events carry none. */
+[data-cal-color='green'] { --cal-family: var(--cal-green); --on-cal-family: var(--on-cal-green); }
+[data-cal-color='plum'] { --cal-family: var(--cal-plum); --on-cal-family: var(--on-cal-plum); }
+[data-cal-color='blue'] { --cal-family: var(--cal-blue); --on-cal-family: var(--on-cal-blue); }
+[data-cal-color='ochre'] { --cal-family: var(--cal-ochre); --on-cal-family: var(--on-cal-ochre); }
+
 html, body, #root { height: 100%; }
 
 body {

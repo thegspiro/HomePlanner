@@ -8,6 +8,7 @@ import {
   type Person,
   isRefusal,
 } from '../api.ts';
+import { feedColor } from '../calendar-feed.ts';
 import { kept } from '../kept.ts';
 import { LONG_DATE, Masthead, plural, SHORT_DATE } from '../ui.tsx';
 import { lockBodyScroll } from '../App.tsx';
@@ -298,9 +299,11 @@ export function eventTimeLabel(event: CalendarEvent): string {
  * aria-label still says how many events the day holds.
  */
 function EventChip({ event, feeds }: { event: CalendarEvent; feeds: CalendarFeed[] }) {
-  const label = event.feed !== 'family' ? feedLabel(feeds, event.feed) : null;
+  // A calendar with a color of its own is told by its dot, its ink and the legend: a name a parent gave
+  // can fill the whole cell, and the title is what the cell is for. The opened day says the name.
+  const label = event.feed !== 'family' && !feedColor(feeds, event.feed) ? feedLabel(feeds, event.feed) : null;
   return (
-    <span className="cal-chip" data-feed={event.feed}>
+    <span className="cal-chip" data-feed={event.feed} data-cal-color={feedColor(feeds, event.feed)}>
       <span className="cal-chip-dot" aria-hidden="true" />
       <span className="cal-chip-text">
         {event.all_day ? null : (
@@ -368,7 +371,7 @@ export function CalendarLegend({ feeds }: { feeds: CalendarFeed[] }) {
         const feed = feeds.find((row) => row.id === id) ?? null;
         const note = feed ? feedStateNote(feed) : 'not connected yet';
         return (
-          <li className="cal-legend-row" data-feed={id} key={id}>
+          <li className="cal-legend-row" data-feed={id} data-cal-color={feedColor(feeds, id)} key={id}>
             <span className="cal-legend-swatch" aria-hidden="true" />
             <span className="cal-legend-label">{feedLabel(feeds, id)}</span>
             {note ? <span className="cal-legend-note">{note}</span> : null}
@@ -423,7 +426,7 @@ export function DayDetail({
       ) : (
         <ul className="cal-detail-list">
           {events.map((event) => (
-            <li className="cal-detail-item" data-feed={event.feed} key={event.id}>
+            <li className="cal-detail-item" data-feed={event.feed} data-cal-color={feedColor(feeds, event.feed)} key={event.id}>
               <span className="cal-detail-time">{eventTimeLabel(event)}</span>
               <span className="cal-detail-title">
                 {event.feed !== 'family' ? (
@@ -631,14 +634,14 @@ export function CalendarView({
                     <span className="cal-wk-head">{SHORT_DATE(noonUtc(day))}</span>
                     <span className="cal-wk-allday">
                       {allDay.map((event) => (
-                        <span className="cal-wk-chip" data-feed={event.feed} key={event.id}>
+                        <span className="cal-wk-chip" data-feed={event.feed} data-cal-color={feedColor(feeds, event.feed)} key={event.id}>
                           {event.title}
                         </span>
                       ))}
                     </span>
                     <span className="cal-wk-list">
                       {timed.map((event) => (
-                        <span className="cal-wk-chip" data-feed={event.feed} key={event.id}>
+                        <span className="cal-wk-chip" data-feed={event.feed} data-cal-color={feedColor(feeds, event.feed)} key={event.id}>
                           <span className="cal-wk-time">{event.start_label ?? ''}</span>
                           {event.title}
                         </span>

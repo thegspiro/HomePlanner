@@ -30,7 +30,7 @@ import { taskRings, tasksPartLine } from '../home/tasks.ts';
 import { EventPeople } from '../people/EventPeople.tsx';
 import { PersonMark } from '../people/PersonMark.tsx';
 import { useWallPeople } from '../people/faces.tsx';
-import { workOf } from '../people/match.ts';
+import { ownersOf, workOf } from '../people/match.ts';
 import { dinnerOn } from '../dinner/dinner.ts';
 import { comingCountdowns } from '../countdowns/countdowns.ts';
 import { currentWeather, forecastFor } from '../weather/sky.ts';
@@ -331,7 +331,7 @@ export function FrontPageView({ panel, now, lost, lead, timers, leaving = false,
                           <div key={row.id} className="wall-front-e" data-front-event={row.kind}>
                             <div className="wall-front-etop">
                               <time>{row.time}{row.kind === 'next' ? <span className="wall-front-soon">{row.flag === 'Happening now' ? 'now' : 'next'}</span> : null}</time>
-                              <EventPeople title={row.title} past={false} work={workOf(calendar, row.id)} />
+                              <EventPeople title={row.title} past={false} work={workOf(calendar, row.id)} owners={ownersOf(calendar, row.id, people)} />
                             </div>
                             <Fitted className="wall-front-et" sizes={TITLE_SIZES} text={row.title} />
                           </div>

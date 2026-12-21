@@ -70,7 +70,7 @@
   background-color: var(--on-bg-3);
 }
 
-.cal-legend-row[data-feed="family"] .cal-legend-swatch {
+.cal-legend-row:not([data-feed="work"]) .cal-legend-swatch {
   background-color: var(--on-cal-family);
 }
 
@@ -84,7 +84,7 @@
   font-size: 13px;
 }
 
-.cal-legend-row[data-feed="family"] .cal-legend-label { color: var(--on-cal-family); }
+.cal-legend-row:not([data-feed="work"]) .cal-legend-label { color: var(--on-cal-family); }
 .cal-legend-row[data-feed="work"] .cal-legend-label { color: var(--on-cal-work); }
 
 .cal-legend-note {
@@ -324,7 +324,7 @@
   line-height: 1.25;
 }
 
-.cal-chip[data-feed="family"] { color: var(--cal-family); }
+.cal-chip:not([data-feed="work"]) { color: var(--cal-family); }
 .cal-chip[data-feed="work"] { color: var(--cal-work); }
 
 .cal-chip-dot {
@@ -427,7 +427,7 @@
   overflow-wrap: anywhere;
 }
 
-.cal-wk-chip[data-feed="family"] { color: var(--cal-family); }
+.cal-wk-chip:not([data-feed="work"]) { color: var(--cal-family); }
 .cal-wk-chip[data-feed="work"] { color: var(--cal-work); }
 
 .cal-wk-time {
@@ -519,7 +519,7 @@
   border-left: 3px solid var(--line-soft);
 }
 
-.cal-detail-item[data-feed="family"] { border-left-color: var(--cal-family); }
+.cal-detail-item:not([data-feed="work"]) { border-left-color: var(--cal-family); }
 .cal-detail-item[data-feed="work"] { border-left-color: var(--cal-work); }
 
 .cal-detail-time {
@@ -535,7 +535,7 @@
   line-height: 1.35;
 }
 
-.cal-detail-item[data-feed="family"] .cal-detail-feed { color: var(--cal-family); }
+.cal-detail-item:not([data-feed="work"]) .cal-detail-feed { color: var(--cal-family); }
 .cal-detail-item[data-feed="work"] .cal-detail-feed { color: var(--cal-work); }
 
 .cal-detail-where {
@@ -634,7 +634,7 @@
   font-weight: 600;
 }
 
-.cal-keeper-feed[data-feed="family"] .cal-keeper-feed-head h3 { color: var(--cal-family); }
+.cal-keeper-feed:not([data-feed="work"]) .cal-keeper-feed-head h3 { color: var(--cal-family); }
 .cal-keeper-feed[data-feed="work"] .cal-keeper-feed-head h3 { color: var(--cal-work); }
 
 .cal-keeper-state {

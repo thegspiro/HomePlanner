@@ -142,9 +142,9 @@
   /* The colors a parent gives a calendar on the Connections page. The same in every season, so a calendar keeps its
      color all year: --cal-* on any card, --on-cal-* on any ground (test/connections-calendar.test.tsx measures both). */
   --cal-green: #0f4c4a;
-  --cal-plum:  #5b3a78;
-  --cal-blue:  #1f4f86;
-  --cal-ochre: #6f4508;
+  --cal-plum:  #563570;
+  --cal-blue:  #1a4576;
+  --cal-ochre: #613b06;
   --on-cal-green: #8fd0a8;
   --on-cal-plum:  #d9bdf0;
   --on-cal-blue:  #a9cdf2;

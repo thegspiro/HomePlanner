@@ -14,10 +14,11 @@
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { MapWeather } from '../../api.ts';
+import { besideHouse, feedColor, feedOf } from '../../calendar-feed.ts';
 import { EventPeople } from '../people/EventPeople.tsx';
 import { EventRings } from '../people/EventRings.tsx';
 import { facesChosen, useWallPeople } from '../people/faces.tsx';
-import { eventFaces } from '../people/match.ts';
+import { eventFaces, ownersOf } from '../people/match.ts';
 import { DayForecast } from '../weather/DayForecast.tsx';
 import {
   capLanes,
@@ -138,16 +139,16 @@ function cellLabel(cell: MonthCell, longName: string, unsure: boolean): string {
  * a work event its person's face first. Nothing until a parent has chosen someone's face (facesChosen,
  * the Today card's rule), so until then the month is drawn exactly as it was before faces.
  */
-function MonthFaces({ title, work, model, size }: { title: string; work: boolean; model: MonthModel; size: 'chip' | 'tiny' }) {
+function MonthFaces({ id, title, work, model, size }: { id: string; title: string; work: boolean; model: MonthModel; size: 'chip' | 'tiny' }) {
   const people = useWallPeople();
   if (!facesChosen(people)) return null;
-  return <EventRings faces={eventFaces(title, people, work ? model.workPerson : null)} size={size} />;
+  return <EventRings faces={eventFaces(title, people, work ? model.workPerson : null, ownersOf(model, id, people))} size={size} />;
 }
 
 function Chip({ chip, work, model }: { chip: MonthChip; work: string; model: MonthModel }) {
   const owner = workOwner(work);
   return (
-    <div className={`wall-month-chip${chip.work ? ' is-work' : ''}${chip.done ? ' is-done' : ''}${chip.dates ? ' has-dates' : ''}`} data-month-chip="">
+    <div className={`wall-month-chip${chip.work ? ' is-work' : ''}${chip.done ? ' is-done' : ''}${chip.dates ? ' has-dates' : ''}`} data-month-chip="" data-cal-color={feedColor(model.feeds, feedOf(chip.id))}>
       <span>
         <time>{chip.time}</time>
         {/* Real spaces either side of the dates, so the line breaks between words, never inside the title. */}
@@ -155,7 +156,7 @@ function Chip({ chip, work, model }: { chip: MonthChip; work: string; model: Mon
         {chip.work ? <WorkCase label={owner ? `${owner}'s work` : 'Work'} /> : null}
         {chip.title}
       </span>
-      <MonthFaces title={chip.title} work={chip.work} model={model} size="chip" />
+      <MonthFaces id={chip.id} title={chip.title} work={chip.work} model={model} size="chip" />
     </div>
   );
 }
@@ -164,14 +165,14 @@ function Bar({ bar, mark, model }: { bar: MonthBar; mark: string; model: MonthMo
   const cls = ['wall-month-bar', bar.past ? 'is-past' : bar.work ? 'is-work' : 'is-family', bar.startsHere ? '' : 'runs-in', bar.endsHere ? '' : 'runs-on']
     .filter(Boolean).join(' ');
   return (
-    <div className={cls} data-month-bar={bar.id} style={{ gridColumn: `${bar.from + 1} / ${bar.to + 2}`, gridRow: bar.lane + 2 }}>
+    <div className={cls} data-month-bar={bar.id} data-cal-color={feedColor(model.feeds, feedOf(bar.id))} style={{ gridColumn: `${bar.from + 1} / ${bar.to + 2}`, gridRow: bar.lane + 2 }}>
       {bar.startsHere ? null : <Arrow way="left" />}
       {bar.work ? <b className="wall-month-tag">{mark}</b> : null}
       <span className="wall-month-bar-title">
         {bar.title}
         {bar.range ? <span className="wall-month-range"> · {bar.range}</span> : null}
       </span>
-      {bar.startsHere ? <MonthFaces title={bar.title} work={bar.work} model={model} size="chip" /> : null}
+      {bar.startsHere ? <MonthFaces id={bar.id} title={bar.title} work={bar.work} model={model} size="chip" /> : null}
       {bar.endsHere ? null : <Arrow way="right" />}
     </div>
   );
@@ -298,6 +299,8 @@ export function WallMonth({ model, data, kept, failed, now, visible, weather }: 
   }, [open]);
 
   const shown = (day: string): number => (measuring || !fit?.shown ? Infinity : fit.shown[day] ?? Infinity);
+  /** The calendars a parent chose and colored, for the key; none while the calendars are set in .env. */
+  const chosen = model.feeds.filter((feed) => feed.color !== null && feed.color !== undefined);
   const card = open ? dayCard(open, data, kept, now, failed) : null;
   const overlay = model.gone ?? model.blind;
 
@@ -319,9 +322,14 @@ export function WallMonth({ model, data, kept, failed, now, visible, weather }: 
         ) : null}
         <div className="wall-month-more wall-month-probe" data-month-probe="" aria-hidden="true">+9 more</div>
       </div>
-      <footer className="wall-month-foot">
-        <span><i className="wall-month-key-family" aria-hidden="true" />Family</span>
-        <span><i className="wall-month-key-work" aria-hidden="true" /><WorkCase />{workOwner(model.work) ? <>{model.work}&rsquo;s work</> : 'Work'}</span>
+      <footer className={`wall-month-foot${chosen.length ? ' has-calendars' : ''}`}>
+        {chosen.length ? chosen.map((feed) => (
+          <span key={feed.id} className="wall-month-key-calendar" data-cal-color={feed.color ?? undefined}><i className="wall-month-key-family" aria-hidden="true" /><em>{feed.label}</em></span>
+        )) : <span><i className="wall-month-key-family" aria-hidden="true" />Family</span>}
+        {/* A house whose calendars were chosen on the Connections page has a work key only while a work calendar is set too. */}
+        {chosen.length === 0 || model.feeds.some((feed) => feed.kind === 'work')
+          ? <span><i className="wall-month-key-work" aria-hidden="true" /><WorkCase />{workOwner(model.work) ? <>{model.work}&rsquo;s work</> : 'Work'}</span>
+          : null}
         <span><i className="wall-month-key-bar" aria-hidden="true" />All day, or several days</span>
         <span className={`wall-month-sync${model.status.warn ? ' is-warn' : ''}`} role="status" data-month-status="">
           <svg className="wall-month-ico" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
@@ -417,7 +425,8 @@ export function WallDaySheet({ card, mark, onClose, start = SHEET_START, extra =
   extra?: ReactNode;
 }) {
   // Each row wears its event's faces once a parent has chosen someone's face (ISC-12; facesChosen, as Today's rows).
-  const faces = facesChosen(useWallPeople());
+  const people = useWallPeople();
+  const faces = facesChosen(people);
   const sheet = useRef<HTMLElement>(null);
   const rowsSig = JSON.stringify(card.rows);
   const [held, setHeld] = useState({ rows: rowsSig, layout: start });
@@ -468,6 +477,7 @@ export function WallDaySheet({ card, mark, onClose, start = SHEET_START, extra =
               key={row.id}
               className={`wall-month-row${row.work ? ' is-work' : ''}${row.done ? ' is-done' : ''}${row.next ? ' is-next' : ''}${faces ? ' has-faces' : ''}`}
               data-month-row=""
+              data-cal-color={feedColor(card.feeds, feedOf(row.id))}
               // A window into a row no page holds whole: moved up to this window's start; the box clips (no scroll).
               style={shown.shift > 0 ? { translate: `0px ${-shown.shift}px` } : undefined}
             >
@@ -475,9 +485,10 @@ export function WallDaySheet({ card, mark, onClose, start = SHEET_START, extra =
               <b>
                 {rowLead(row) ? <small>{rowLead(row)}</small> : null}
                 {row.work ? <span className="wall-month-tag">{mark}</span> : null}
+                {besideHouse(card.feeds, feedOf(row.id)) ? <span className="wall-month-tag is-calendar">{besideHouse(card.feeds, feedOf(row.id))}</span> : null}
                 {row.title}
               </b>
-              {faces ? <span className="wall-month-row-faces"><EventPeople title={row.title} past={row.done} work={row.work ? card.workPerson ?? null : null} /></span> : null}
+              {faces ? <span className="wall-month-row-faces"><EventPeople title={row.title} past={row.done} work={row.work ? card.workPerson ?? null : null} owners={ownersOf(card, row.id, people)} /></span> : null}
             </div>
           ))}
         </div>

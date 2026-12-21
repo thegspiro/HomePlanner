@@ -147,4 +147,11 @@ describe('the four colors', () => {
     }
     expect(weak).toEqual([]);
   });
+
+  test('carry the wall\'s light words in every season: a bar\'s title in the card color, a block\'s time in the light accent', () => {
+    const words = ['--surface', '--on-accent'].flatMap(all);
+    expect(words.length).toBeGreaterThanOrEqual(16);
+    const weak = CALENDAR_COLORS.flatMap((color) => words.map((word) => [color, word, contrast(all(`--cal-${color}`)[0]!, word)] as const)).filter(([, , ratio]) => ratio < 4.5);
+    expect(weak).toEqual([]);
+  });
 });

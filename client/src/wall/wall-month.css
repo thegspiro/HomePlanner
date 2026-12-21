@@ -219,6 +219,8 @@
   line-height: 1.1;
   vertical-align: 2px;
 }
+/* A calendar beside the house's, by the name a parent gave it. */
+.wall-month-tag.is-calendar { max-width: 320px; overflow: clip; border-color: var(--cal-family); color: var(--cal-family); letter-spacing: .02em; text-overflow: ellipsis; white-space: nowrap; }
 
 .wall-month-quiet {
   grid-column: 1 / -1;
@@ -254,6 +256,11 @@
 .wall-month-foot > span { display: flex; align-items: center; gap: 10px; }
 .wall-month-key-family { width: 8px; height: 28px; border-radius: 3px; background-color: var(--on-cal-family); }
 .wall-month-key-work { width: 8px; height: 28px; border-radius: 3px; background-image: repeating-linear-gradient(180deg, var(--on-cal-work) 0 5px, transparent 5px 9px); }
+/* Up to four calendars by name: they share what the rest of the line leaves, and a long name ends in an ellipsis. */
+.wall-month-foot.has-calendars > span { flex: none; }
+.wall-month-foot.has-calendars > .wall-month-key-calendar { flex: 0 1 auto; min-width: 0; }
+.wall-month-key-calendar i { flex: none; }
+.wall-month-key-calendar em { min-width: 0; overflow: clip; text-overflow: ellipsis; font-style: normal; }
 .wall-month-key-bar { width: 46px; height: 22px; border-radius: 6px; background-color: var(--on-cal-family); }
 .wall-month-foot .wall-month-case { width: 28px; height: 28px; margin: 0; stroke: var(--on-cal-work); }
 .wall-month-sync { margin-left: auto; color: var(--on-bg); min-width: 0; }

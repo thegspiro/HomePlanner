@@ -129,7 +129,8 @@
   color: var(--on-bg-3);
 }
 
-.cal-event-card[data-cal-feed='family'] .cal-title {
+.cal-event-card:not([data-cal-feed='work']) .cal-title,
+.cal-event-card[data-cal-color] .cal-feed-label {
   color: var(--cal-family, var(--accent-2));
 }
 
@@ -138,7 +139,8 @@
   color: var(--cal-work, var(--accent));
 }
 
-.cal-event-ground[data-cal-feed='family'] .cal-title {
+.cal-event-ground:not([data-cal-feed='work']) .cal-title,
+.cal-event-ground[data-cal-color] .cal-feed-label {
   color: var(--on-cal-family, var(--on-ok));
 }
 
