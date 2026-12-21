@@ -2239,7 +2239,7 @@ describe('Task 7 · people and faces per server', () => {
     // A forged cursor is a 400 before any Immich is asked; someone not in the family, or linked nowhere, is a 404.
     const before = [h.fake.seen.length, h.fake2.seen.length];
     const forge = (v: unknown) => Buffer.from(JSON.stringify(v)).toString('base64url');
-    for (const bad of ['x', forge({ evil: 1 }), forge({ primary: -1 }), forge({ primary: 10_000_000 })]) {
+    for (const bad of ['x', forge({ evil: 1 }), forge({ primary: 0 }), forge({ [`primary:${PEOPLE.maya.id}`]: -1 }), forge({ [`primary:${PEOPLE.maya.id}`]: 10_000_000 })]) {
       expect((await h.call(`${P}/member/${h.ids.Maya}?cursor=${encodeURIComponent(bad)}`)).status, bad).toBe(400);
     }
     for (const who of [h.ids.guest!, 'nobody', h.ids.Eli ?? userId('Eli')]) expect((await h.call(`${P}/member/${who}`)).status, who).toBe(404);
@@ -2259,6 +2259,46 @@ describe('Task 7 · people and faces per server', () => {
     expect((await h.wall(`${WALL}/face/${h.ids.Maya}`)).status).toBe(404);
     // A face on a server that does not know the person is refused.
     expect((await h.json(`${P}/faces/${h.ids.Maya}/photo`, 'Alex', { method: 'PUT', body: { server: 's3', personId: PEOPLE.maya.id } })).status).toBe(400);
+  });
+
+  test('two people on one server linked to one member: both people\'s photos, a photo of both once, paged', async () => {
+    const day = (people: { id: string; name: string }[], count: number, hh: number): FakeAsset[] =>
+      Array.from({ length: count }, (_, i) => ({ id: uid(), type: 'IMAGE' as const, ...atLocal('2010-03-15', hh, i), people }));
+    // 50 of Maya, 50 of Nora, and 10 of both, at times that interleave.
+    const both = day([PEOPLE.maya, PEOPLE.nora], 10, 11);
+    const h = await twoServers({ extra: [...day([PEOPLE.maya], 50, 9), ...day([PEOPLE.nora], 50, 10), ...both] });
+    // Immich's people are two clusters of one child: a parent links both to Maya, on primary.
+    expect((await h.link('primary', PEOPLE.maya.id, h.ids.Maya!)).status).toBe(200);
+    expect((await h.link('primary', PEOPLE.nora.id, h.ids.Maya!)).status).toBe(200);
+    const row = (await h.json(`${P}/people`)).body.family;
+    expect(row.map((r: Row) => [r.userId, r.servers.map((s) => s.id)])).toEqual([[h.ids.Maya, ['primary']]]);
+    const pages: { items: Item[]; nextCursor: string | null }[] = [];
+    let cursor: string | null = null;
+    do {
+      const r = await h.json(`${P}/member/${h.ids.Maya}${cursor ? `?cursor=${cursor}` : ''}`);
+      expect(r.status).toBe(200);
+      pages.push(r.body);
+      cursor = r.body.nextCursor;
+    } while (cursor && pages.length < 5);
+    expect(pages.length).toBe(2);
+    const all = pages.flatMap((p) => p.items).map((i) => `${i.server}:${i.id}`);
+    const ofEither = h.lib.assets.filter((a) => !a.isArchived && (a.people ?? []).some((p) => p.id === PEOPLE.maya.id || p.id === PEOPLE.nora.id));
+    expect([...all].sort()).toEqual(ofEither.map((a) => `primary:${a.id}`).sort());
+    // Each photo once, a photo of both people included (y20's, and the ten on 2010-03-15), across the pages too.
+    expect(new Set(all).size).toBe(all.length);
+    for (const a of [h.lib.y20[0]!, ...both]) expect(all.filter((ref) => ref === `primary:${a.id}`)).toHaveLength(1);
+    const taken = pages.flatMap((p) => p.items).map((i) => i.takenAt);
+    for (let i = 1; i < taken.length; i++) expect(taken[i - 1]! >= taken[i]!, `${i}`).toBe(true);
+    // The member cursor is per person: a year page's cursor, a foreign key or too many lanes is a 400, asking no Immich.
+    const forge = (v: unknown) => Buffer.from(JSON.stringify(v)).toString('base64url');
+    const before = h.fake.seen.length;
+    const many = Object.fromEntries(Array.from({ length: 17 }, (_, i) => [`s${i + 2}:${PEOPLE.maya.id}`, 0]));
+    for (const bad of [forge({ primary: 0 }), forge({ [`primary:${PEOPLE.maya.id.toUpperCase()}`]: 0 }), forge({ [`evil:${PEOPLE.maya.id}`]: 0 }), forge(many), forge({ [`primary:${PEOPLE.maya.id}`]: -1 })]) {
+      expect((await h.call(`${P}/member/${h.ids.Maya}?cursor=${encodeURIComponent(bad)}`)).status, bad).toBe(400);
+    }
+    expect(h.fake.seen.length).toBe(before);
+    // The year page's cursor is still one position per server.
+    expect((await h.call(`${P}/year/2010?cursor=${forge({ [`primary:${PEOPLE.maya.id}`]: 0 })}`)).status).toBe(400);
   });
 
   test('an unlinked person on s2 is listed under s2\'s name', async () => {

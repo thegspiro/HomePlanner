@@ -94,3 +94,30 @@ export function decodeCursor(raw: string | null): YearCursor | null {
   }
   return out;
 }
+
+const MAX_LANE_CURSOR = 4096;
+const LANE_KEY = /^(primary|s[0-9]{1,9}):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/**
+ * A member page's cursor from a URL: one position per lane, each lane keyed `server:personId` (a server id and a
+ * lower-case Immich UUID), at most `maxLanes` of them. Null for anything else. A year page's cursor
+ * (`decodeCursor`) stays one position per server.
+ */
+export function decodeLaneCursor(raw: string | null, maxLanes: number): YearCursor | null {
+  if (raw === null || raw.length === 0 || raw.length > MAX_LANE_CURSOR || !/^[A-Za-z0-9_-]+$/.test(raw)) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8'));
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+  const entries = Object.entries(parsed as Record<string, unknown>);
+  if (entries.length > maxLanes) return null;
+  const out: YearCursor = {};
+  for (const [key, at] of entries) {
+    if (!LANE_KEY.test(key) || typeof at !== 'number' || !Number.isSafeInteger(at) || at < 0) return null;
+    out[key] = at;
+  }
+  return out;
+}

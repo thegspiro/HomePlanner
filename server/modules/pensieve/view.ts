@@ -18,7 +18,7 @@ import {
   agoWords, assetPath, facePath, itemRef, rankImages, renderItem, serverOf, storedItems, uuid, type PensieveItem, type PensieveStatus, type StoredItem,
 } from './items.ts';
 import { familyPerson, mappedNames, mappedUsers, mappingRows } from './mapping.ts';
-import { decodeCursor, encodeCursor, interleave, mergeLibrary, mergeYears, type YearCursor } from './merge.ts';
+import { decodeCursor, decodeLaneCursor, encodeCursor, interleave, mergeLibrary, mergeYears, type YearCursor } from './merge.ts';
 import { immichServers, PRIMARY_SERVER, registeredIds, serverById, serverNames, serverParam, type ImmichServer } from './servers.ts';
 import { wallFingerprint, wallSettings } from './wall-sources.ts';
 import { pullDay, statusOf, storedPeoples, storedTodays, yearWindow, type LibraryYear, type TodayPayload } from './sync.ts';
@@ -255,6 +255,8 @@ function libraryYear(stored: StoredView | null, raw: unknown): { year: number; k
 /** One server's read of a year from its position on: its visible items, each with where in the read it stood. */
 type Lane = {
   server: ImmichServer;
+  /** The lane's name in the page's cursor: the server's id on a year page, `server:personId` on a member's page. */
+  key: string;
   offset: number;
   found: { item: StoredItem; at: number }[];
   /** How many of Immich's rows the read held, visible or not. */
@@ -269,8 +271,8 @@ type Lane = {
  * in, from the offset, and the page after it when the offset fell mid-page,
  * so a lane holds a whole page's worth whenever the server has one.
  */
-async function readLane(server: ImmichServer, filter: Record<string, unknown>, offset: number, signal?: AbortSignal): Promise<Lane> {
-  const lane: Lane = { server, offset, found: [], width: 0, more: false, failed: false, taken: 0 };
+async function readLane(server: ImmichServer, filter: Record<string, unknown>, offset: number, signal?: AbortSignal, key = server.id): Promise<Lane> {
+  const lane: Lane = { server, key, offset, found: [], width: 0, more: false, failed: false, taken: 0 };
   const ask = (page: number) => searchMetadataPage(server, {
     ...filter, page, size: YEAR_PAGE, withExif: true, withPeople: true, order: 'desc',
   }, signal);
@@ -348,18 +350,28 @@ export async function yearView(
 }
 
 /**
- * Up to a page of the lanes' items, newest first: whichever server's next item is newest goes next, each server's
- * own order kept. The page ends early where one server's read runs out with more to come, so the next page never
- * holds an item newer than this one's. `next` holds each unfinished server's position; a server that did not answer
- * keeps its own, and is asked again on the next page.
+ * Up to a page of the lanes' items, newest first: whichever lane's next item is newest goes next, each lane's
+ * own order kept. The page ends early where one lane's read runs out with more to come, so the next page never
+ * holds an item newer than this one's. `next` holds each unfinished lane's position, under its `key`; a lane that
+ * did not answer keeps its own, and is asked again on the next page.
+ *
+ * Two lanes may hold the same photo (on a member's page, one photo can show two of their people on one server):
+ * it goes on the page once, told apart by server and id, and a lane whose next item is a photo already on the page
+ * moves past it before its position is written, so the copy is not the next page's first item either.
  */
 function walkLanes(lanes: Lane[]): { items: StoredItem[]; next: YearCursor } {
   const items: StoredItem[] = [];
+  const shown = new Set<string>();
+  const ref = (item: StoredItem) => itemRef(serverOf(item), item.id);
+  const skipShown = (lane: Lane) => {
+    while (lane.found[lane.taken] && shown.has(ref(lane.found[lane.taken]!.item))) lane.taken += 1;
+  };
   while (items.length < YEAR_PAGE) {
     let pick: Lane | null = null;
     let runOut = false;
     for (const lane of lanes) {
       if (lane.failed) continue;
+      skipShown(lane);
       const head = lane.found[lane.taken];
       if (!head) {
         if (lane.more) runOut = true;
@@ -368,14 +380,17 @@ function walkLanes(lanes: Lane[]): { items: StoredItem[]; next: YearCursor } {
       if (!pick || head.item.takenAt > pick.found[pick.taken]!.item.takenAt) pick = lane;
     }
     if (runOut || !pick) break;
-    items.push(pick.found[pick.taken]!.item);
+    const item = pick.found[pick.taken]!.item;
+    items.push(item);
+    shown.add(ref(item));
     pick.taken += 1;
   }
   const next: YearCursor = {};
   for (const lane of lanes) {
+    if (!lane.failed) skipShown(lane);
     const head = lane.found[lane.taken];
     const at = lane.failed ? lane.offset : head ? lane.offset + head.at : lane.more ? lane.offset + lane.width : null;
-    if (at !== null && at <= MAX_YEAR_OFFSET) next[lane.server.id] = at;
+    if (at !== null && at <= MAX_YEAR_OFFSET) next[lane.key] = at;
   }
   return { items, next };
 }
@@ -970,30 +985,39 @@ export async function personView(
   }
 }
 
+/** The most lanes a member's page reads at once: one per linked Immich person, across every server. */
+export const MEMBER_LANES = 16;
+
 /**
  * A family member's page (`/member/:userId`): the photos of every Immich person linked to them, on every merged
- * server, newest first, a page of up to 96 at a time with a cursor holding one position per server, as a year
- * page pages (`yearView`). A server links one person to the page: when a parent linked more than one person on
- * the same server to the same member, the first by registry order (then the people list's) is read. A forged
- * cursor is a 400 before any Immich is asked; someone not in the family, or linked on no merged server, is a 404.
+ * server, newest first, a page of up to 96 at a time. Immich's `personIds` asks for photos holding ALL the ids
+ * given, so each linked person is read in a lane of their own, and the page's cursor holds one position per lane,
+ * keyed `server:personId` (`decodeLaneCursor`, at most MEMBER_LANES; a member linked to more people reads the first
+ * MEMBER_LANES in registry and people-list order). A photo showing two of the member's people is on the page once.
+ * A forged cursor is a 400 before any Immich is asked; someone not in the family, or linked on no merged server,
+ * is a 404.
  */
 export async function memberView(db: DB, rawUserId: unknown, rawCursor: string | null, viewerId: string | null, signal?: AbortSignal): Promise<PensieveMemberPage> {
   const found = familyPerson(db, rawUserId);
   if (!found) throw notFound('no such person');
   let cursor: YearCursor | null = null;
   if (rawCursor !== null) {
-    cursor = decodeCursor(rawCursor);
+    cursor = decodeLaneCursor(rawCursor, MEMBER_LANES);
     if (!cursor || Object.values(cursor).some((at) => at > MAX_YEAR_OFFSET)) throw badRequest('That is not a place on this page.');
   }
-  const links = new Map<string, string>();
-  for (const person of linkedPeople(peopleList(db, viewerId)).get(found.id) ?? []) if (!links.has(person.server)) links.set(person.server, person.id);
-  if (!links.size) throw notFound('no such person');
+  const linked = (linkedPeople(peopleList(db, viewerId)).get(found.id) ?? []).slice(0, MEMBER_LANES);
+  if (!linked.length) throw notFound('no such person');
   const member = { userId: found.id, name: nameFor(db, found.id, found.name, viewerId), face: memberFace(db, found.id) };
-  const servers = (await immichServers(db)).filter((server) => links.has(server.id));
-  if (!servers.length) return { member, status: 'offline', items: [], nextCursor: null };
-  const start: YearCursor = cursor ?? Object.fromEntries(servers.map((server) => [server.id, 0]));
-  const lanes = await Promise.all(servers.filter((server) => start[server.id] !== undefined)
-    .map((server) => readLane(server, { personIds: [links.get(server.id)!] }, start[server.id]!, signal)));
+  const servers = new Map((await immichServers(db)).map((server) => [server.id, server] as const));
+  const lanesOf = linked.flatMap((person) => {
+    const server = servers.get(person.server);
+    return server ? [{ server, person: person.id, key: itemRef(server.id, person.id) }] : [];
+  });
+  if (!lanesOf.length) return { member, status: 'offline', items: [], nextCursor: null };
+  const start: YearCursor = cursor ?? Object.fromEntries(lanesOf.map((lane) => [lane.key, 0]));
+  // A lane the cursor does not name has finished; one it names that is no longer linked is passed over.
+  const lanes = await Promise.all(lanesOf.filter((lane) => start[lane.key] !== undefined)
+    .map((lane) => readLane(lane.server, { personIds: [lane.person] }, start[lane.key]!, signal, lane.key)));
   if (lanes.length && lanes.every((lane) => lane.failed)) return { member, status: 'offline', items: [], nextCursor: null };
   const { items, next } = walkLanes(lanes);
   return { member, status: 'ok', items: rendered(db, items, viewerId), nextCursor: Object.keys(next).length ? encodeCursor(next) : null };
