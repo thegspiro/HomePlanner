@@ -39,6 +39,9 @@ import { dailySheet, gatherSheet } from './printer/sheet.ts';
 import { receiptText } from './printer/receipt.ts';
 import { dayOf, tz } from './modules/calendar/time.ts';
 import { homeAssistantHelper, printTimes, type HelperReader } from './printer/schedule.ts';
+import {
+  calendarChoices, cancelSignIn, disconnect, finishSignIn, replaceAccount, saveChoices, startSignIn,
+} from './modules/calendar/connect.ts';
 import { connectionsOverview, forgetImmichAnswer, immichSetup, testImmich } from './connections.ts';
 import { forgetServerVerdicts } from './modules/pensieve/bytes.ts';
 import { exactKeys } from './lib/restore.ts';
@@ -54,8 +57,8 @@ const SECRET_KEY_NEEDED = 'Set BURROW_SECRET_KEY in .env to add servers here.';
 const plainObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
 /** Setting up a server is a parent's own act (the row names who set it): an agent key may read the tab, not change it. */
-function personOnly(actor: Actor): User {
-  if (actor.kind !== 'user') throw forbidden('a parent sets up Immich servers');
+function personOnly(actor: Actor, what = 'Immich servers'): User {
+  if (actor.kind !== 'user') throw forbidden(`a parent sets up ${what}`);
   return actor.user;
 }
 
@@ -581,6 +584,41 @@ export async function handleAdmin(
   // ── Connections (server/connections.ts): a read, so no audit row; ?fresh=1 (Check again) asks Immich again ──
   if (sub === '/connections' && req.method === 'GET') {
     return await connectionsOverview(db, actor, undefined, { fresh: url.searchParams.get('fresh') === '1' });
+  }
+
+  // ── Google Calendar on the Connections tab (server/modules/calendar/connect.ts): a parent's. Each saved change is
+  //    audited there with counts and which key, never a token, a code, a pasted address or a calendar's Google id ──
+  if (sub === '/connections/calendar/sign-in' && req.method === 'POST') {
+    const user = personOnly(actor, 'Google Calendar');
+    return startSignIn(db, user);
+  }
+  if (sub === '/connections/calendar/sign-in' && req.method === 'PUT') {
+    const user = personOnly(actor, 'Google Calendar');
+    const sent = await body<unknown>();
+    if (!plainObject(sent) || !exactKeys(sent, ['address'])) throw badRequest('send address');
+    return await finishSignIn(db, actor, user, sent.address);
+  }
+  if (sub === '/connections/calendar/sign-in' && req.method === 'DELETE') {
+    cancelSignIn(db, personOnly(actor, 'Google Calendar'));
+    return { ok: true };
+  }
+  if (sub === '/connections/calendar/sign-in/replace' && req.method === 'POST') {
+    const user = personOnly(actor, 'Google Calendar');
+    return await replaceAccount(db, actor, user);
+  }
+  if (sub === '/connections/calendar/calendars' && req.method === 'GET') {
+    personOnly(actor, 'Google Calendar');
+    return await calendarChoices(db);
+  }
+  if (sub === '/connections/calendar/calendars' && req.method === 'PUT') {
+    const user = personOnly(actor, 'Google Calendar');
+    await saveChoices(db, actor, user, await body<unknown>());
+    return { ok: true };
+  }
+  if (sub === '/connections/calendar' && req.method === 'DELETE') {
+    personOnly(actor, 'Google Calendar');
+    disconnect(db, actor);
+    return { ok: true };
   }
 
   // ── Immich servers on the Connections tab (server/modules/pensieve/servers.ts): a parent's, every write audited

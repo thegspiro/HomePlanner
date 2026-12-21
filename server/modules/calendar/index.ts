@@ -230,6 +230,10 @@ export const calendar: BurrowModule = {
       name: 'calendar/004_sources.sql',
       sql: readFileSync(join(import.meta.dir, '004_sources.sql'), 'utf8'),
     },
+    {
+      name: 'calendar/005_countdown_events.sql',
+      sql: readFileSync(join(import.meta.dir, '005_countdown_events.sql'), 'utf8'),
+    },
   ],
   routes: [
     { method: 'GET', path: '/state', scope: 'calendar:read', handler: (ctx) => stateView(ctx.db, nowMs(), { viewerId: actorPerson(ctx.actor) }) },

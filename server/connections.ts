@@ -18,7 +18,8 @@ import { sharedHomeAssistant, type HASync } from './ha.ts';
 import { feedConfig, viewFeeds, wallConfig } from './modules/calendar/feeds.ts';
 import { addsAllowed } from './modules/calendar/write/store.ts';
 import { isStandaloneCalendar } from './modules/calendar/write/add.ts';
-import { CONNECTING_SETTINGS, settingName } from './modules/calendar/settings.ts';
+import { calendarPage, type CalendarPage, type PageCalendar } from './modules/calendar/connect.ts';
+import { anyCalendarSetting, CONNECTING_SETTINGS, settingName } from './modules/calendar/settings.ts';
 import { clockLabel, dayOf } from './modules/calendar/time.ts';
 import { musicSetupMessage } from './modules/map/music.ts';
 import { musicLibraryAnswers } from './modules/music/catalogue.ts';
@@ -60,6 +61,8 @@ export type Connection = {
     /** On a problem card: Immich is not answering, refused the key, or something else is wrong. */
     trouble?: 'offline' | 'refused' | 'other';
   };
+  /** On the calendar's card: signing in and choosing calendars on the page (server/modules/calendar/connect.ts). */
+  page?: Omit<CalendarPage, 'calendars'> & { calendars: (PageCalendar & { synced: string | null })[] };
 };
 /** Whether a parent can add an Immich server here, and why not. */
 export type ImmichSetup = {
@@ -149,7 +152,36 @@ const card = (id: ConnectionId, state: ConnectionState, rest: Partial<Omit<Conne
 /** The calendar's settings, each under the name this house uses. */
 const calendarVars = () => vars(...CONNECTING_SETTINGS.map((name) => settingName(name)));
 
-function calendar(db: DB, at: Date): Connection {
+async function calendar(db: DB, at: Date): Promise<Connection> {
+  const page = await calendarPage(db, at.getTime());
+  const signedIn = page.signed_in ? signedInCalendar(db, page, at) : null;
+  if (signedIn) return signedIn;
+  const own = envCalendar(db, at);
+  // With nothing of the calendar's own in .env, what is still to set is only what signing in here needs.
+  return { ...own, page: { ...page, calendars: [] }, ...(anyCalendarSetting() ? {} : { vars: page.needs }) };
+}
+
+/** The card once the house has signed in on the page: its account, its calendars and what is wrong with them. */
+function signedInCalendar(db: DB, page: CalendarPage, at: Date): Connection {
+  const facts = [
+    { label: 'Account', value: page.account ?? 'Not known until you sign in again' },
+    { label: 'Wall adds', value: isStandaloneCalendar(db) ? `Saved in ${houseWords(db).house.name}` : 'Not set up' },
+  ];
+  const work = feedConfig('work').configured ? viewFeeds(db, at.getTime()).find((feed) => feed.id === 'work') : undefined;
+  if (work) {
+    const state = work.state === 'connected' ? `synced ${ago(work.last_synced_at, at)}` : work.state === 'paused' ? 'paused' : work.last_error ?? 'not connected yet';
+    facts.push({ label: `${work.label} feed`, value: `${state} · set in .env` });
+  }
+  const shown = { ...page, calendars: page.calendars.map((one) => ({ ...one, synced: one.last_synced_at && ago(one.last_synced_at, at) })) };
+  const make = (state: ConnectionState, problem: string | null = null) => card('calendar', state, { facts, problem, page: shown });
+  if (page.sign_in_trouble) return make('problem', page.sign_in_trouble);
+  if (page.calendars.length === 0) return make('waiting');
+  if (page.calendars.every((one) => one.paused)) return make('problem', 'Every calendar is paused, so nothing new comes in. Resume it on the Calendar desk.');
+  const broken = page.calendars.some((one) => !one.paused && (one.trouble || (one.last_synced_at && one.stale))) || work?.state === 'disconnected';
+  return make(broken ? 'problem' : 'live');
+}
+
+function envCalendar(db: DB, at: Date): Connection {
   if (isCalendarDemo(db)) return card('calendar', 'demo', { vars: calendarVars() });
   // Only feeds set in .env: a row left behind after its settings were removed is not a connection any more.
   const shown = viewFeeds(db, at.getTime()).filter((feed) => feedConfig(feed.id, db).configured);
@@ -463,11 +495,11 @@ export async function connectionsOverview(
     const [tunes, slips] = await Promise.all([music(deps, house.client, house.card.state), printer(db, deps, at, house.card.state === 'live')]);
     return { house, tunes, slips };
   });
-  const [photos, { house, tunes, slips }] = await Promise.all([immichCards(db, deps, at, fresh), houseSide]);
+  const [dates, photos, { house, tunes, slips }] = await Promise.all([calendar(db, at), immichCards(db, deps, at, fresh), houseSide]);
   return {
     checked_at: at.toISOString(),
     me: actor.kind === 'user' ? { user_id: actor.user.id, name: actor.user.name } : null,
-    connections: [calendar(db, at), ...photos, house.card, tunes, slips, tasks(db, at)],
+    connections: [dates, ...photos, house.card, tunes, slips, tasks(db, at)],
     immichSetup: immichSetup(db),
   };
 }

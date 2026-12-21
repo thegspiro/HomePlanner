@@ -6,11 +6,10 @@
  *
  * Read-only is a property of the CODE here, not of a promise in a comment:
  *
- *   1. there is exactly one non-GET request in this file, the refresh-token
- *      POST to `oauth2.googleapis.com/token`, and nothing else in the module
- *      but `write/writer.ts` names `googleapis` or calls a fetch at all;
- *   2. every calendar request is a GET against a URL built from `EVENTS_URL` or
- *      `PRIMARY_URL`, so there is no reachable path to `events.insert`,
+ *   1. there is exactly one non-GET request in this file, the token POST to
+ *      `oauth2.googleapis.com/token`, and nothing else in the module but `write/writer.ts` names `googleapis` or calls a fetch at all;
+ *   2. every calendar request is a GET against a URL built from `EVENTS_URL`,
+ *      `PRIMARY_URL` or `CALENDAR_LIST_URL`, so there is no reachable path to `events.insert`,
  *      `events.update`, `events.patch`, `events.delete`, `events.move`,
  *      `events.import` or `quickAdd`;
  *   3. the grant itself is checked on every token refresh: the response must
@@ -25,6 +24,7 @@ export const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 export const CALENDAR_API = 'https://www.googleapis.com/calendar/v3';
 export const EVENTS_URL = `${CALENDAR_API}/calendars`;
 export const PRIMARY_URL = `${CALENDAR_API}/calendars/primary`;
+export const CALENDAR_LIST_URL = `${CALENDAR_API}/users/me/calendarList`;
 
 /** The one scope this module is allowed to hold. */
 export const READONLY_SCOPE = 'https://www.googleapis.com/auth/calendar.readonly';
@@ -251,24 +251,21 @@ export function assertReadOnlyScope(scope: unknown): string {
 
 export type AccessGrant = { token: string; scope: string };
 
-/**
- * Exchange a refresh token for an access token — the module's ONE non-GET
- * request, and the place the read-only guarantee is enforced.
- */
+/** The module's ONE non-GET request: whatever is traded for an access token is traded here. */
+function tokenRequest(client: OAuthClient, fields: Record<string, string>): Promise<GoogleReply> {
+  return request(TOKEN_URL, {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ ...fields, client_id: client.clientId, client_secret: client.clientSecret }).toString(),
+  });
+}
+
+/** Exchange a refresh token for an access token — where the read-only guarantee is enforced on every sync. */
 export async function accessToken(
   client: OAuthClient,
   refreshToken: string,
 ): Promise<AccessGrant> {
-  const { ok, status, body } = await request(TOKEN_URL, {
-    method: 'POST',
-    headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      grant_type: 'refresh_token',
-      refresh_token: refreshToken,
-      client_id: client.clientId,
-      client_secret: client.clientSecret,
-    }).toString(),
-  });
+  const { ok, status, body } = await tokenRequest(client, { grant_type: 'refresh_token', refresh_token: refreshToken });
 
   if (!ok) {
     if (retryable(status)) {
@@ -287,6 +284,60 @@ export async function accessToken(
     throw new GoogleError('other', 'Google returned no access token');
   }
   return { token, scope: assertReadOnlyScope(body.scope) };
+}
+
+/**
+ * Trade a sign-in's one-time code for its two tokens (`connect.ts`), refusing a
+ * grant that is not exactly read-only. The messages carry nothing Google sent.
+ */
+export async function exchangeCode(
+  client: OAuthClient,
+  sent: { code: string; verifier: string; redirectUri: string },
+): Promise<AccessGrant & { refreshToken: string }> {
+  const { ok, status, body } = await tokenRequest(client, {
+    grant_type: 'authorization_code', code: sent.code, code_verifier: sent.verifier, redirect_uri: sent.redirectUri,
+  });
+  if (!ok) {
+    if (retryable(status)) throw new GoogleError('retry', `Google is busy (${status})`, status);
+    throw new GoogleError('auth', 'Google refused this sign-in', status);
+  }
+  const { access_token: token, refresh_token: refreshToken } = body;
+  if (typeof token !== 'string' || token === '' || typeof refreshToken !== 'string' || refreshToken === '') {
+    throw new GoogleError('other', 'Google did not return a lasting sign-in');
+  }
+  return { token, refreshToken, scope: assertReadOnlyScope(body.scope) };
+}
+
+/** One calendar the account can see, as Google lists it. */
+export type ListedCalendar = { id: string; name: string; role: string };
+
+/** Every calendar on the account's list, those shared as free/busy only included. */
+export async function listCalendars(token: string): Promise<ListedCalendar[]> {
+  const out: ListedCalendar[] = [];
+  let pageToken: string | null = null;
+  for (let page = 0; page < MAX_PAGES; page += 1) {
+    const params = new URLSearchParams({ maxResults: '250' });
+    if (pageToken) params.set('pageToken', pageToken);
+    const { ok, status, body } = await request(`${CALENDAR_LIST_URL}?${params.toString()}`, {
+      method: 'GET',
+      headers: { authorization: `Bearer ${token}` },
+    });
+    if (!ok) {
+      if (retryable(status)) throw new GoogleError('retry', `Google is busy (${status})`, status);
+      throw new GoogleError(status === 401 || status === 403 ? 'auth' : 'other', `Google answered ${status}`, status);
+    }
+    for (const item of Array.isArray(body.items) ? (body.items as unknown[]) : []) {
+      if (!item || typeof item !== 'object') continue;
+      const row = item as Record<string, unknown>;
+      if (typeof row.id !== 'string' || row.id === '' || row.deleted === true) continue;
+      const named = [row.summaryOverride, row.summary].find((name) => typeof name === 'string' && name.trim() !== '');
+      out.push({ id: row.id, name: typeof named === 'string' ? named.trim() : '(No name)', role: typeof row.accessRole === 'string' ? row.accessRole : '' });
+    }
+    const next = body.nextPageToken;
+    if (typeof next !== 'string' || next === '') return out;
+    pageToken = next;
+  }
+  throw new GoogleError('other', 'Google kept paging past the page ceiling');
 }
 
 /** The signed-in account's own address, used only to show WHICH account a feed is. */

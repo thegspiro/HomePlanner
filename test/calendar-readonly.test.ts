@@ -186,7 +186,7 @@ describe('nothing in The Calendar can write to Google', () => {
   test('the mint tool asks for the read-only scope and nothing else in read mode', async () => {
     const tool = readFileSync(join(ROOT, 'tools', 'calendar-auth.ts'), 'utf8');
     expect(tool.length).toBeGreaterThan(500);
-    expect(tool).toContain("url.searchParams.set('scope', scopeFor(opts.mode ?? 'read'))");
+    expect(tool).toContain("consentUrl({ ...opts, scope: scopeFor(opts.mode ?? 'read') })");
     const { scopeFor } = await import('../tools/calendar-auth.ts');
     expect(scopeFor('read')).toBe(READONLY_SCOPE);
     expect(scopeFor('wall')).toBe(WRITE_SCOPES[1]!);
@@ -267,14 +267,15 @@ describe('the grant itself is checked, on every refresh', () => {
 
   test('the mint tool asks for one scope, so nothing legitimate is refused', () => {
     const tool = readFileSync(join(ROOT, 'tools', 'calendar-auth.ts'), 'utf8');
-    const line = tool
-      .split('\n')
-      .find((text) => text.includes("searchParams.set('scope'"));
-    expect(line).toBe("  url.searchParams.set('scope', scopeFor(opts.mode ?? 'read'));");
-    // One `scope` set, nowhere else, and never appended to.
-    expect(tool.match(/searchParams\.(set|append)\('scope'/g)).toEqual([
+    expect(tool).toContain("return consentUrl({ ...opts, scope: scopeFor(opts.mode ?? 'read') });");
+    // One `scope` set in the shared link builder, nowhere else, and never appended to.
+    const oauth = readFileSync(join(MODULE_DIR, 'oauth.ts'), 'utf8');
+    expect(`${oauth}${tool}`.match(/searchParams\.(set|append)\('scope'/g)).toEqual([
       "searchParams.set('scope'",
     ]);
+    expect(oauth).toContain("url.searchParams.set('scope', opts.scope);");
+    // The Connections page asks for the same one.
+    expect(readFileSync(join(MODULE_DIR, 'connect.ts'), 'utf8')).toMatch(/consentUrl\(\{[^}]*scope: READONLY_SCOPE \}\)/);
   });
 
   test('a missing or empty scope is refused rather than assumed safe', () => {

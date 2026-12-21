@@ -658,7 +658,7 @@ export function restoreCountdowns(db: DB, files: readonly ExportFile[], people: 
     const by = personOf(people, row.added_by);
     if (!by) throw new Error(`${where} names no one who could have added it`);
     if (row.kind === 'event') {
-      if (row.name !== null || typeof row.event !== 'string' || !/^(?:family|work):\S+$/.test(row.event) || events.has(row.event)) throw new Error(`${where} names no event`);
+      if (row.name !== null || typeof row.event !== 'string' || !/^(?:family|work|c[0-9a-f]{8}):\S+$/.test(row.event) || events.has(row.event)) throw new Error(`${where} names no event`);
       events.add(row.event);
     } else if (row.kind === 'date') {
       let name: string;
