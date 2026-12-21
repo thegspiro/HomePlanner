@@ -2,10 +2,10 @@
  * The two feeds: where their credentials come from, and how a row becomes the
  * `CalendarFeed` every surface shows.
  *
- * Credentials live in the ENVIRONMENT and nowhere else — a systemd drop-in
- * `burrow.service.d/calendar.conf` carries them. Nothing is written to the
- * repository, nothing reaches the export, and a refresh token never leaves
- * this process.
+ * Credentials live in the ENVIRONMENT, or, for the calendars a parent chose on
+ * the Connections page (`sources.ts`), sealed in `connection_secrets`. Nothing
+ * is written to the repository, nothing reaches the export, and a refresh token
+ * never leaves this process.
  *
  * A feed is CONFIGURED when it has BOTH a refresh token and a calendar id.
  * Anything less is dormant: one honest line at start, `not_connected` on every
@@ -13,11 +13,13 @@
  */
 
 import type { DB } from '../../db.ts';
-import { guestVisible, maskGuest, nameFor } from '../../lib/guests.ts';
+import { guestVisible, maskGuest, nameFor, namePeople } from '../../lib/guests.ts';
 import { getUser } from '../../actor.ts';
+import { secretState } from '../../secrets.ts';
 import type { OAuthClient } from './google.ts';
 import { SHARED_CLIENT_NAMES, calendarSetting, envValue, settingName, sharedClientNames, type Env } from './settings.ts';
-import { FEED_IDS, type CalendarFeed, type CalendarFeedId, type CalendarFeedState } from './types.ts';
+import { READ_KEY, calendarSources, sourcePeople, type CalendarSource } from './sources.ts';
+import { FEED_IDS, type CalendarColor, type CalendarFeed, type CalendarFeedId, type CalendarFeedKind, type CalendarFeedState } from './types.ts';
 
 /** A feed whose newest successful sync is older than this is `stale`. */
 export const STALE_AFTER_MS = 2 * 60 * 60 * 1000;
@@ -29,6 +31,11 @@ export { FEED_IDS };
 
 export type FeedConfig = {
   id: CalendarFeedId;
+  kind: CalendarFeedKind;
+  /** The calendar chosen on the page, or null for a feed set in .env. Its key is sealed, so `refreshToken` is null. */
+  source: CalendarSource | null;
+  /** The page's sign-in is stored but cannot be opened: BURROW_SECRET_KEY changed or is unset. */
+  keyUnreadable: boolean;
   refreshToken: string | null;
   calendarId: string | null;
   /**
@@ -107,15 +114,40 @@ export function pollMs(): number {
   return Math.max(MIN_POLL_MS, Math.floor(raw));
 }
 
-export function feedConfig(id: CalendarFeedId): FeedConfig {
-  if (id === 'family') {
+/** What the desk says when the page's stored sign-in will not open. */
+export const UNREADABLE_SIGN_IN = "the saved Google sign-in can't be read; sign in again on the Connections page";
+
+function pageConfig(db: DB, source: CalendarSource): FeedConfig {
+  const key = secretState(db, READ_KEY);
+  return {
+    id: source.id,
+    kind: source.id === 'family' ? 'house' : 'people',
+    source,
+    keyUnreadable: key === 'unreadable',
+    refreshToken: null,
+    calendarId: source.google_id,
+    configured: key !== null,
+    client: sharedClientFrom(),
+    username: null,
+    labelOverride: null,
+  };
+}
+
+/** One feed's settings. Without `db` only what `.env` says is read. */
+export function feedConfig(id: CalendarFeedId, db?: DB): FeedConfig {
+  const source = db && id !== 'work' ? calendarSources(db).find((row) => row.id === id) : undefined;
+  if (db && source) return pageConfig(db, source);
+  const env = { source: null, keyUnreadable: false };
+  if (id !== 'work') {
     const refreshToken = calendarSetting('HOUSE_CALENDAR_READ_TOKEN');
     const calendarId = calendarSetting('HOUSE_CALENDAR_ID');
     return {
+      ...env,
       id,
+      kind: 'house',
       refreshToken,
       calendarId,
-      configured: !!refreshToken && !!calendarId,
+      configured: id === 'family' && !!refreshToken && !!calendarId,
       client: oauthClientFor(id),
       username: null,
       labelOverride: null,
@@ -127,7 +159,9 @@ export function feedConfig(id: CalendarFeedId): FeedConfig {
   // is" and that is exactly what the work feed wants.
   const calendarId = calendarSetting('WORK_CALENDAR_ID') ?? 'primary';
   return {
+    ...env,
     id,
+    kind: 'work',
     refreshToken,
     calendarId,
     configured: !!refreshToken && !!calendarId,
@@ -195,12 +229,29 @@ export function resolvedWorkId(db: DB): { id: string | null; unresolved: boolean
   return { id: learned, unresolved: learned === null };
 }
 
-export function feedConfigs(): FeedConfig[] {
-  return FEED_IDS.map((id) => feedConfig(id));
+/**
+ * Every feed this house has, in the order every surface lists them. With no
+ * calendar chosen on the page that is the same two as ever; with some, the work
+ * feed is listed only when `.env` sets it, so it does not read as a gap.
+ */
+export function feedIds(db?: DB): CalendarFeedId[] {
+  const sources = db ? calendarSources(db) : [];
+  if (sources.length === 0) return [...FEED_IDS];
+  const chosen = sources.map(({ id }) => id).filter((id) => id !== 'family');
+  return ['family', ...chosen, ...(feedConfig('work').configured ? ['work'] : [])];
 }
 
-export function anyConfigured(): boolean {
-  return feedConfigs().some(({ configured }) => configured);
+/** Whether this house's calendars were chosen on the Connections page. */
+export function usesPage(db: DB): boolean {
+  return calendarSources(db).length > 0;
+}
+
+export function feedConfigs(db?: DB): FeedConfig[] {
+  return feedIds(db).map((id) => feedConfig(id, db));
+}
+
+export function anyConfigured(db?: DB): boolean {
+  return feedConfigs(db).some(({ configured }) => configured);
 }
 
 /**
@@ -208,8 +259,8 @@ export function anyConfigured(): boolean {
  * exchange them with. `configured` alone is not enough: a feed can hold a
  * perfectly good refresh token and have nowhere to take it.
  */
-export function liveFeeds(): FeedConfig[] {
-  return feedConfigs().filter(({ configured, client }) => configured && !!client);
+export function liveFeeds(db?: DB): FeedConfig[] {
+  return feedConfigs(db).filter(({ configured, client }) => configured && !!client);
 }
 
 type FeedRow = {
@@ -241,7 +292,7 @@ export function feedRows(db: DB): FeedRow[] {
     .query<FeedRow, []>(`SELECT ${FEED_COLUMNS} FROM calendar_feeds`)
     .all();
   const byId = new Map(rows.map((row) => [row.id, row]));
-  return FEED_IDS.flatMap((id) => {
+  return feedIds(db).flatMap((id) => {
     const row = byId.get(id);
     return row ? [row] : [];
   });
@@ -277,6 +328,7 @@ export function boundPerson(
 }
 
 function labelFor(db: DB, config: FeedConfig): string {
+  if (config.source) return config.source.name;
   return config.id === 'family' ? 'Family' : `${workLabel(db)} · work`;
 }
 
@@ -292,6 +344,17 @@ export function isStale(lastSyncedAt: string | null, at: number): boolean {
   return Number.isNaN(synced) || at - synced > STALE_AFTER_MS;
 }
 
+/** Whose a feed is and how it is drawn. The work feed's people is its one bound person. */
+function ownership(
+  db: DB, config: FeedConfig, person: { id: string; name: string } | null,
+): { kind: CalendarFeedKind; color: CalendarColor | null; people: { id: string; name: string }[] } {
+  return {
+    kind: config.kind,
+    color: config.source?.color ?? null,
+    people: config.source ? sourcePeople(db, config.id) : person ? [person] : [],
+  };
+}
+
 /**
  * One feed as every surface sees it.
  *
@@ -300,10 +363,14 @@ export function isStale(lastSyncedAt: string | null, at: number): boolean {
  * them stays in the environment.
  */
 export function viewFeed(db: DB, row: FeedRow, at: number): CalendarFeed {
+  const config = feedConfig(row.id, db);
+  const person = personOf(db, row);
   return {
     id: row.id,
-    label: row.label,
-    person: personOf(db, row),
+    // The name chosen on the page now, not the one the last sync wrote.
+    label: config.source?.name ?? row.label,
+    person,
+    ...ownership(db, config, person),
     state: row.state,
     account_email: row.account_email,
     last_synced_at: row.last_synced_at,
@@ -313,21 +380,23 @@ export function viewFeed(db: DB, row: FeedRow, at: number): CalendarFeed {
 }
 
 /**
- * The two feeds, always both, in registry order — even before the worker has
+ * Every feed, always all of them, in registry order — even before the worker has
  * ever run. A surface asked about The Calendar on a box with no credentials
  * answers `not_connected` twice, which is the truth, rather than an empty list,
  * which reads as "there is no calendar here".
  */
 export function viewFeeds(db: DB, at: number): CalendarFeed[] {
   const rows = new Map(feedRows(db).map((row) => [row.id, row]));
-  return FEED_IDS.map((id) => {
+  return feedIds(db).map((id) => {
     const row = rows.get(id);
     if (row) return viewFeed(db, row, at);
-    const config = feedConfig(id);
+    const config = feedConfig(id, db);
+    const person = boundPerson(db, config);
     return {
       id,
       label: labelFor(db, config),
-      person: boundPerson(db, config),
+      person,
+      ...ownership(db, config, person),
       state: 'not_connected' as const,
       account_email: null,
       last_synced_at: null,
@@ -371,6 +440,8 @@ export function forFamily(db: DB, feeds: CalendarFeed[], viewerId: string | null
         ? 'Work · work'
         : feed.id === 'work' && name && derived ? `${name} · work` : feed.label,
       person: feed.person ? { id: '', name: name! } : null,
+      // A guest is dropped rather than named, and ids go for the reason above.
+      people: namePeople(db, feed.people, viewerId).map((person) => ({ id: '', name: person.name })),
       account_email: null,
       last_error: null,
     };
@@ -397,8 +468,19 @@ export function anyStale(feeds: CalendarFeed[]): boolean {
   return feeds.some((feed) => feed.stale);
 }
 
+/** A calendar no longer chosen (or set aside by `.env`) takes its copied events with it. */
+function dropUnlisted(db: DB, configs: readonly FeedConfig[]): void {
+  const listed = new Set(configs.map(({ id }) => id));
+  const rows = db.query<{ id: string }, []>("SELECT id FROM calendar_feeds WHERE id NOT IN ('family', 'work')").all();
+  for (const { id } of rows) {
+    if (listed.has(id)) continue;
+    db.query('DELETE FROM calendar_events WHERE feed_id = ?').run(id);
+    db.query('DELETE FROM calendar_feeds WHERE id = ?').run(id);
+  }
+}
+
 /**
- * Bring both rows in line with the environment.
+ * Bring every row in line with the environment and the page's choices.
  *
  * Called by the worker at start, and again by any route that needs the rows to
  * exist. It never clears a `last_synced_at` or throws away events: a restart
@@ -407,7 +489,9 @@ export function anyStale(feeds: CalendarFeed[]): boolean {
 export function seedFeeds(db: DB, at: number): void {
   const stamp = new Date(at).toISOString();
   db.transaction(() => {
-    for (const config of feedConfigs()) {
+    const configs = feedConfigs(db);
+    dropUnlisted(db, configs);
+    for (const config of configs) {
       const person = boundPerson(db, config);
       const label = labelFor(db, config);
       const existing = feedRow(db, config.id);
@@ -433,7 +517,7 @@ export function seedFeeds(db: DB, at: number): void {
         existing?.state === 'disconnected' ? 'not_connected' : existing?.state ?? 'not_connected';
       const nextState: CalendarFeedState = !config.configured
         ? 'not_connected'
-        : unknownPerson || missingClient
+        : unknownPerson || missingClient || config.keyUnreadable
           ? 'disconnected'
           : carried;
       // The SETTING, never the username in it. `workLabel` above already
@@ -445,7 +529,9 @@ export function seedFeeds(db: DB, at: number): void {
         ? `${settingName('WORK_CALENDAR_PERSON')} names a person who is not in the house`
         : missingClient
           ? missingClientMessage(config.id)
-          : null;
+          : config.keyUnreadable
+            ? UNREADABLE_SIGN_IN
+            : null;
 
       // INSERT OR IGNORE, and then the UPDATE unconditionally.
       //
@@ -495,8 +581,8 @@ export function seedFeeds(db: DB, at: number): void {
 
 /** Feed rows, seeding them first if the worker has not run in this process. */
 export function ensureFeeds(db: DB, at: number = Date.now()): void {
-  const count = db
-    .query<{ n: number }, []>('SELECT COUNT(*) AS n FROM calendar_feeds')
-    .get()!.n;
-  if (count < FEED_IDS.length) seedFeeds(db, at);
+  const have = new Set(
+    db.query<{ id: string }, []>('SELECT id FROM calendar_feeds').all().map(({ id }) => id),
+  );
+  if (feedIds(db).some((id) => !have.has(id))) seedFeeds(db, at);
 }

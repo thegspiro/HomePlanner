@@ -310,6 +310,8 @@ describe('the Perch letter half and schema', () => {
       'calendar_countdowns',
       'calendar_events',
       'calendar_feeds',
+      'calendar_source_people',
+      'calendar_sources',
       'calendar_wall_events',
       'calendar_wall_setting',
       'calendar_wall_writes',

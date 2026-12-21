@@ -11,6 +11,7 @@ import {
   type HomeAssistantClient,
 } from '../ha.ts';
 import { anyCalendarSetting } from '../modules/calendar/settings.ts';
+import { calendarSources } from '../modules/calendar/sources.ts';
 import { dayOf, shiftDay, startOfDay, tz } from '../modules/calendar/time.ts';
 import type { CalendarFeed } from '../modules/calendar/types.ts';
 import { WALL_EXPANSION_PLACEMENTS } from '../modules/map/placement-migration.ts';
@@ -50,6 +51,7 @@ export function isCalendarDemo(db?: DB): boolean {
   if (anyCalendarSetting()) return false;
   if (db) {
     try {
+      if (calendarSources(db).length > 0) return false;
       const hasConnectedFeed = db
         .query<{ one: number }, []>("SELECT 1 AS one FROM calendar_feeds WHERE state <> 'not_connected' LIMIT 1")
         .get();
@@ -278,6 +280,9 @@ export function demoCalendarFeeds(at: number, workLabel = 'Dad'): CalendarFeed[]
       id: 'family',
       label: 'Family',
       person: null,
+      kind: 'house',
+      color: null,
+      people: [],
       state: 'connected',
       account_email: 'family@example.com',
       last_synced_at: iso,
@@ -288,6 +293,9 @@ export function demoCalendarFeeds(at: number, workLabel = 'Dad'): CalendarFeed[]
       id: 'work',
       label: `${workLabel} · work`,
       person: { id: 'alex', name: workLabel },
+      kind: 'work',
+      color: null,
+      people: [{ id: 'alex', name: workLabel }],
       state: 'connected',
       account_email: 'work@example.com',
       last_synced_at: iso,

@@ -42,10 +42,10 @@ import type { BurrowModule, Ctx, ExportFile, RestorePeople, ViewCtx } from '../.
 import * as countdowns from './countdowns.ts';
 import * as wallEvents from './wall-events.ts';
 import * as wallWrite from './write/index.ts';
-import { ensureFeeds, feedRow, viewFeed } from './feeds.ts';
+import { ensureFeeds, feedIds, feedRow, viewFeed } from './feeds.ts';
 import { startCalendar, syncFeed } from './sync.ts';
 import { dayOf, daySpan, tz } from './time.ts';
-import { FEED_IDS, type CalendarFeed, type CalendarFeedId } from './types.ts';
+import type { CalendarFeed, CalendarFeedId } from './types.ts';
 import {
   MAX_RANGE_DAYS,
   dayView,
@@ -63,8 +63,8 @@ import type { CalendarEvent } from './types.ts';
 export { STALE_AFTER_MS } from './feeds.ts';
 export { MAX_RANGE_DAYS } from './view.ts';
 
-function feedIdOf(value: string | undefined): CalendarFeedId {
-  const id = FEED_IDS.find((feed) => feed === value);
+function feedIdOf(db: DB, value: string | undefined): CalendarFeedId {
+  const id = feedIds(db).find((feed) => feed === value);
   if (!id) throw notFound('no such calendar feed');
   return id;
 }
@@ -118,7 +118,7 @@ function rangeHandler(ctx: Ctx) {
  */
 function pauseFeed(ctx: Ctx) {
   const at = nowMs();
-  const id = feedIdOf(ctx.params.id);
+  const id = feedIdOf(ctx.db, ctx.params.id);
   ensureFeeds(ctx.db, at);
   const stamp = new Date(at).toISOString();
   ctx.db.transaction(() => {
@@ -136,7 +136,7 @@ function pauseFeed(ctx: Ctx) {
 
 async function resumeFeed(ctx: Ctx) {
   const at = nowMs();
-  const id = feedIdOf(ctx.params.id);
+  const id = feedIdOf(ctx.db, ctx.params.id);
   ensureFeeds(ctx.db, at);
   const stamp = new Date(at).toISOString();
   ctx.db.transaction(() => {
@@ -154,7 +154,7 @@ async function resumeFeed(ctx: Ctx) {
 
 async function syncNow(ctx: Ctx) {
   const at = nowMs();
-  const id = feedIdOf(ctx.params.id);
+  const id = feedIdOf(ctx.db, ctx.params.id);
   ensureFeeds(ctx.db, at);
   audit(ctx.db, ctx.actor, 'calendar.feed.sync', id, { feed: id });
   // A paused feed is not woken by a sync — pause is the Keeper's word, and
@@ -226,6 +226,10 @@ export const calendar: BurrowModule = {
     },
     ...laneList(wallEvents, wallEvents.MIGRATIONS),
     ...laneList(countdowns, countdowns.MIGRATIONS),
+    {
+      name: 'calendar/004_sources.sql',
+      sql: readFileSync(join(import.meta.dir, '004_sources.sql'), 'utf8'),
+    },
   ],
   routes: [
     { method: 'GET', path: '/state', scope: 'calendar:read', handler: (ctx) => stateView(ctx.db, nowMs(), { viewerId: actorPerson(ctx.actor) }) },

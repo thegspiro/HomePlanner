@@ -28,6 +28,7 @@ import {
   setWallState, wallRow, writeMirrorRow, type Via,
 } from './store.ts';
 import { anyCalendarSetting } from '../settings.ts';
+import { calendarSources } from '../sources.ts';
 import {
   LostAnswer, WallRefusal, dropToken, getWallEvent, insertWallEvent, markRefused, wallToken, writerStatus, type Reply,
 } from './writer.ts';
@@ -36,6 +37,7 @@ export function hasGoogleCalendarCredentials(db?: DB): boolean {
   if (anyCalendarSetting()) return true;
   if (db) {
     try {
+      if (calendarSources(db).length > 0) return true;
       const connected = db
         .query<{ one: number }, []>("SELECT 1 AS one FROM calendar_feeds WHERE state <> 'not_connected' LIMIT 1")
         .get();
