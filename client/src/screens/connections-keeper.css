@@ -198,3 +198,65 @@
 .cn-addrow .btn-add { background-color: var(--surface); color: var(--ink); border: 2px solid var(--gold); }
 .cn-addrow .btn-add:disabled { background-color: var(--disabled-bg); color: var(--disabled-ink); border: 2px dashed var(--disabled-line); }
 .cn-why { color: var(--on-bg-2); font-size: 14px; font-style: italic; }
+
+/* ── Google Calendar set up on the page (approved mockup 2026-12-21; CalendarConnection.tsx) ── */
+.cn-card:has(.cn-choose) { grid-column: 1 / -1; }
+.cn-steps { display: grid; gap: 16px; margin: 0; padding-left: 22px; color: var(--ink); font-size: 15px; }
+.cn-steps b,
+.cn-cals b,
+.cn-pick-head b { font-family: var(--display); font-weight: 600; overflow-wrap: anywhere; }
+.cn-steps li > span { display: block; margin: 3px 0 8px; color: var(--ink-2); font-size: 14px; line-height: 1.4; }
+.cn-steps .cn-field { margin: 8px 0; }
+.cn-signin,
+.cn-choose { display: grid; gap: 12px; min-width: 0; }
+.cn-confirm a { color: var(--accent-ink); }
+
+.cn-cals,
+.cn-picks { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.cn-cals li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; color: var(--ink); }
+.cn-cals small { flex-basis: 100%; padding-left: 26px; color: var(--ink-2); font-size: 13px; }
+.cn-picks > li { min-width: 0; padding: 6px 12px; border: 1px solid var(--line-soft); border-radius: var(--radius-sm); background-color: var(--surface); }
+.cn-pick-head,
+.cn-house { display: flex; align-items: center; gap: 12px; min-height: 44px; color: var(--ink); }
+.cn-pick-head small { display: block; color: var(--ink-2); font-size: 13px; }
+.cn-pick-head input,
+.cn-house input { flex: none; width: 20px; height: 20px; accent-color: var(--accent-2); }
+.cn-house { font-size: 14px; }
+.cn-pick-body { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; padding: 4px 0 6px; }
+.cn-wide { grid-column: 1 / -1; }
+.cn-label { color: var(--ink-2); font: 11px var(--display); letter-spacing: .14em; text-transform: uppercase; }
+
+.cn-swatch { display: inline-block; flex: none; width: 16px; height: 16px; border-radius: 50%; }
+.cn-swatch[data-color='green'] { background-color: var(--cal-green); }
+.cn-swatch[data-color='plum'] { background-color: var(--cal-plum); }
+.cn-swatch[data-color='blue'] { background-color: var(--cal-blue); }
+.cn-swatch[data-color='ochre'] { background-color: var(--cal-ochre); }
+.cn-swatches { display: flex; flex-wrap: wrap; gap: 6px; }
+.cn-swatch-btn {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+  background-color: var(--surface-2);
+  cursor: pointer;
+}
+.cn-swatch-btn[aria-pressed='true'] { border: 2px solid var(--ink); }
+.cn-chip {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background-color: var(--surface-2);
+  color: var(--ink);
+  font: 14px var(--display);
+  cursor: pointer;
+}
+.cn-chip[aria-pressed='true'] { border-color: var(--accent-2); background-color: var(--accent-2); color: var(--surface); }
+.cn-chip[aria-pressed='true']::before { content: '✓ '; }
+
+@media (max-width: 760px) {
+  .cn-pick-body { grid-template-columns: minmax(0, 1fr); }
+}

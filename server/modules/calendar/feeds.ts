@@ -117,6 +117,11 @@ export function pollMs(): number {
 /** What the desk says when the page's stored sign-in will not open. */
 export const UNREADABLE_SIGN_IN = "the saved Google sign-in can't be read; sign in again on the Connections page";
 
+/** Google refused the page's sign-in itself, so every calendar read through it has stopped. */
+export const SIGN_IN_STOPPED = "Google no longer accepts the house's sign-in; sign in again on the Connections page";
+/** The sign-in works, but Google will not show it this calendar. */
+export const NOT_SHARED = "Google can't find it any more. It may no longer be shared with the house account.";
+
 function pageConfig(db: DB, source: CalendarSource): FeedConfig {
   const key = secretState(db, READ_KEY);
   return {
