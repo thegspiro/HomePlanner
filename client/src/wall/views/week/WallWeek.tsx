@@ -401,7 +401,7 @@ export function WallWeek({ panel, now, visible }: WallWeekProps) {
       ) : null))}
 
       {covered ? null : ([['earlier', model.earlier, geo.earlierTop], ['later', model.later, geo.laterTop]] as const).flatMap(([which, lines, top]) => lines.map((line, column) => (line ? (
-        <div key={`${which}-${column}`} className="wall-week-strip" data-week-line={which} style={{ left: geo.colX(column) + 2, top, width: geo.colW - 4, height: LINE_H }}>
+        <div key={`${which}-${column}`} className="wall-week-strip" data-week-line={which} data-cal-color={feedColor(model.feeds, line.first.event.feed)} style={{ left: geo.colX(column) + 2, top, width: geo.colW - 4, height: LINE_H }}>
           <EventRings faces={line.first.faces} size="tiny" />
           <time>{clockWords(line.first.start)}</time>
           <span>{lineTitle(line.first.event.title)}</span>

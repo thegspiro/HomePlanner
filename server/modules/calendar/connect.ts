@@ -20,13 +20,15 @@ import type { Actor, User } from '../../auth.ts';
 import { audit } from '../../audit.ts';
 import type { DB } from '../../db.ts';
 import { HttpError, badRequest } from '../../lib/http.ts';
+import { sha256 } from '../../lib/ids.ts';
 import { dropSecret, encryptSecret, openSecret, secretsReady, secretState, writeSealed } from '../../secrets.ts';
 import { family } from '../tasks/model.ts';
 import { SIGN_IN_STOPPED, UNREADABLE_SIGN_IN, feedConfig, feedRow, seedFeeds, sharedClientFrom, viewFeeds } from './feeds.ts';
 import { GoogleError, READONLY_SCOPE, accessToken, accountEmail, exchangeCode, listCalendars, type OAuthClient } from './google.ts';
 import { DEFAULT_PORT, LOOPBACK_HOST, base64url, consentUrl, pkcePair, redirectOutcome, redirectUri } from './oauth.ts';
 import { calendarSetting, envValue, settingName, sharedClientNames } from './settings.ts';
-import { HOUSE_SETTINGS, READ_KEY, calendarSources, houseSetInEnv, sourcePeople } from './sources.ts';
+import { moveCountdowns } from './countdowns.ts';
+import { HOUSE_SETTINGS, KEPT_HERE, READ_KEY, calendarSources, houseSetInEnv, sourcePeople } from './sources.ts';
 import { wakeCalendar } from './sync.ts';
 import type { CalendarColor, CalendarFeedId } from './types.ts';
 
@@ -217,6 +219,7 @@ export async function finishSignIn(db: DB, actor: Actor, user: User, raw: unknow
   const was = await storedAccount(db);
   if (was && was.toLowerCase() !== account.toLowerCase() && calendarSources(db).length > 0) {
     held.set(user.id, { account, refreshToken, expires: at + SIGN_IN_MS });
+    audit(db, actor, 'calendar.account.sign_in_other', READ_KEY, { key: 'read' });
     return { state: 'other_account', account, was };
   }
   await keepSignIn(db, actor, user, { account, refreshToken }, false, at);
@@ -232,11 +235,12 @@ export async function replaceAccount(db: DB, actor: Actor, user: User, at = Date
   return { state: 'signed_in', account: entry.account };
 }
 
-/** Forget a sign-in this parent has not finished. */
-export function cancelSignIn(db: DB, user: User): void {
+/** Forget a sign-in this parent has not finished; false when there was none. */
+export function cancelSignIn(db: DB, user: User): boolean {
   const { pending, held } = waitingIn(db);
-  pending.delete(user.id);
-  held.delete(user.id);
+  const wasPending = pending.delete(user.id);
+  const wasHeld = held.delete(user.id);
+  return wasPending || wasHeld;
 }
 
 async function keepSignIn(
@@ -293,6 +297,13 @@ async function offers(db: DB): Promise<CalendarOffer[]> {
   }
 }
 
+/** Who a calendar can be for: the household, and anyone it is already for, so a person since turned off is shown and can be removed. */
+function choosable(db: DB): { id: string; name: string }[] {
+  const people = new Map(family(db).map(({ id, name }) => [id, name]));
+  for (const source of calendarSources(db)) for (const { id, name } of sourcePeople(db, source.id)) if (!people.has(id)) people.set(id, name);
+  return [...people].map(([id, name]) => ({ id, name }));
+}
+
 export async function calendarChoices(db: DB): Promise<CalendarChoices> {
   const listed = await offers(db);
   const sources = calendarSources(db);
@@ -303,7 +314,7 @@ export async function calendarChoices(db: DB): Promise<CalendarChoices> {
       google_id: source.google_id, name: source.name, color: source.color, people: sourcePeople(db, source.id).map(({ id }) => id),
     })),
     house: sources.find(({ id }) => id === 'family')?.google_id ?? null,
-    people: family(db).map(({ id, name }) => ({ id, name })),
+    people: choosable(db),
     max: MAX_CALENDARS,
   };
 }
@@ -319,7 +330,7 @@ function readPicks(db: DB, raw: unknown): { house: string; picks: CalendarPick[]
   }
   if (raw.calendars.length < 1) throw badRequest('Tick at least one calendar.');
   if (raw.calendars.length > MAX_CALENDARS) throw badRequest(`The Burrow shows up to ${MAX_CALENDARS} calendars.`);
-  const known = new Set(family(db).map(({ id }) => id));
+  const known = new Set(choosable(db).map(({ id }) => id));
   const picks = raw.calendars.map((item): CalendarPick => {
     if (!hasExactly(item, ['google_id', 'name', 'color', 'people']) || typeof item.google_id !== 'string' || !Array.isArray(item.people)) {
       throw badRequest('a calendar has google_id, name, color and people');
@@ -349,14 +360,23 @@ export async function saveChoices(db: DB, actor: Actor, user: User, raw: unknown
     // Read again here: another parent may have disconnected, or .env changed, while Google answered.
     if (secretState(db, READ_KEY) === null) throw conflict('Sign in as the house account first.');
     const before = calendarSources(db);
-    const kept = new Map(before.filter(({ id }) => id !== 'family').map(({ id, google_id }) => [google_id, id]));
+    const kept = new Map<string, string>(before.filter(({ id }) => id !== 'family').map(({ id, google_id }) => [google_id, id]));
     const was = before.find(({ id }) => id === 'family')?.google_id ?? null;
-    if (was !== null && was !== house) forgetHouseCopies(db);
-    db.query('DELETE FROM calendar_sources').run();
     const used = new Set(before.map(({ id }) => id));
+    const idOf = (googleId: string): string => {
+      const id = kept.get(googleId) ?? feedIdFor(googleId, used);
+      kept.set(googleId, id);
+      return id;
+    };
+    if (was !== null && was !== house) {
+      forgetHouseCopies(db);
+      moveCountdowns(db, 'family', idOf(was));
+      moveCountdowns(db, idOf(house), 'family');
+    }
+    db.query('DELETE FROM calendar_sources').run();
     const ordered = [...picks].sort((a, b) => Number(b.google_id === house) - Number(a.google_id === house));
     for (const [position, pick] of ordered.entries()) {
-      const id = pick.google_id === house ? 'family' : kept.get(pick.google_id) ?? freshId(used);
+      const id = pick.google_id === house ? 'family' : idOf(pick.google_id);
       db.query('INSERT INTO calendar_sources (id, google_id, name, color, position, set_by, set_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
         .run(id, pick.google_id, pick.name, pick.color, position, user.id, stamp);
       for (const person of pick.people) db.query('INSERT INTO calendar_source_people (source_id, user_id) VALUES (?, ?)').run(id, person);
@@ -367,9 +387,15 @@ export async function saveChoices(db: DB, actor: Actor, user: User, raw: unknown
   await wakeCalendar(db);
 }
 
-function freshId(used: Set<string>): string {
+/**
+ * A calendar's own feed id, made from its Google id: chosen again after a
+ * restore, or after being unticked, it gets the same one, so countdowns to its
+ * events come back. `used` settles the rare clash of two calendars.
+ */
+function feedIdFor(googleId: string, used: Set<string>): string {
   let id: string;
-  do id = `c${randomBytes(4).toString('hex')}`; while (used.has(id));
+  let turn = 0;
+  do id = `c${sha256(`calendar:${turn++}:${googleId}`).slice(0, 8)}`; while (used.has(id));
   used.add(id);
   return id;
 }
@@ -391,10 +417,7 @@ function retryNow(db: DB): void {
  */
 function forgetHouseCopies(db: DB): void {
   const keptHere = `SELECT 1 FROM calendar_events e WHERE e.id = 'family:' || w.google_id AND e.updated_at LIKE '%+00:00'`;
-  db.query(
-    `DELETE FROM calendar_events WHERE feed_id = 'family' AND NOT (updated_at LIKE '%+00:00' AND EXISTS (
-       SELECT 1 FROM calendar_wall_events w WHERE calendar_events.id = 'family:' || w.google_id AND w.state IN ('saved', 'pending')))`,
-  ).run();
+  db.query(`DELETE FROM calendar_events WHERE feed_id = 'family' AND NOT ${KEPT_HERE}`).run();
   db.query(`DELETE FROM calendar_wall_writes AS w WHERE NOT EXISTS (${keptHere})`).run();
   db.query(`DELETE FROM calendar_wall_events AS w WHERE NOT EXISTS (${keptHere})`).run();
   db.query(

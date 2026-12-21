@@ -6,7 +6,7 @@ import { createElement, type ComponentType } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { CALENDAR_COLORS, type AdminCalendarChoices, type AdminCalendarPage, type AdminConnection } from '../client/src/api.ts';
 import {
-  CalendarHomeView, ChoosingView, DisconnectView, OtherAccountView, SigningInView, draftFrom, saveBody, toggled,
+  CalendarHomeView, ChoosingView, DisconnectView, OtherAccountView, SigningInView, draftFrom, refreshed, saveBody, toggled,
   type CalendarHomeProps, type ChoosingProps, type Draft, type SigningInProps,
 } from '../client/src/screens/CalendarConnection.tsx';
 import { ConnectionCardView } from '../client/src/screens/ConnectionsKeeper.tsx';
@@ -53,6 +53,10 @@ describe('before and after connecting', () => {
     expect(out).toContain('>Disconnect<');
   });
 
+  test('signed in with nothing chosen yet still offers signing in again, in case Google has ended it', () => {
+    expect(home({ page: page({ signed_in: true }) })).toContain('Sign in again');
+    expect(home({ page: page({ signed_in: true, calendars: [row()] }) })).not.toContain('Sign in again');
+  });
   test('a stopped sign-in offers signing in again, and says the choices are kept', () => {
     const out = home({ page: page({ signed_in: true, sign_in_trouble: 'stopped', calendars: [row()] }), problem: 'stopped' });
     expect(out).toContain('Sign in again');
@@ -109,6 +113,16 @@ describe('choosing calendars', () => {
     expect(draft.house).toBe('joint');
     expect(toggled(draft, offer('house')).picks.house!.name).toBe('Our house');
     expect(saveBody(toggled(draft, offer('joint')), choices())).toBeNull();
+  });
+  test('a refreshed list unticks what can no longer be read, and keeps the rest and a house calendar', () => {
+    let draft = toggled(toggled(empty, offer('house')), offer('joint'));
+    draft = { ...draft, picks: { ...draft.picks, joint: { ...draft.picks.joint!, name: 'Ours' } } };
+    const gone = choices({ offers: choices().offers.filter(({ google_id }) => google_id !== 'house') });
+    const busy = choices({ offers: choices().offers.map((one) => (one.google_id === 'house' ? { ...one, how: 'busy' as const } : one)) });
+    for (const now of [gone, busy]) {
+      expect(saveBody(refreshed(draft, now), now)).toEqual({ house: 'joint', calendars: [{ google_id: 'joint', name: 'Ours', color: 'plum', people: [] }] });
+    }
+    expect(refreshed(draft, choices())).toEqual(draft);
   });
   test('free/busy calendars cannot be ticked, nor a fifth one', () => {
     expect(choosing()).toMatch(/<input type="checkbox" disabled=""\/><span><b>Work/);

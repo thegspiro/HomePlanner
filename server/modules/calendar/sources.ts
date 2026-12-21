@@ -15,6 +15,14 @@ export const READ_KEY = 'calendar:read';
 /** The `.env` settings that speak for the house calendar. */
 export const HOUSE_SETTINGS = ['HOUSE_CALENDAR_ID', 'HOUSE_CALENDAR_READ_TOKEN', 'HOUSE_CALENDAR_WRITE_TOKEN'] as const;
 
+/**
+ * True for an event The Burrow keeps itself: added at the wall with no Google
+ * account (`write/add.ts` stamps it `+00:00`), so it is nowhere else and is
+ * never cleared with a feed's copies. For a query over `calendar_events`.
+ */
+export const KEPT_HERE = `(calendar_events.feed_id = 'family' AND updated_at LIKE '%+00:00' AND EXISTS (
+  SELECT 1 FROM calendar_wall_events w WHERE calendar_events.id = 'family:' || w.google_id AND w.state IN ('saved', 'pending')))`;
+
 export type CalendarSource = {
   id: CalendarFeedId;
   google_id: string;

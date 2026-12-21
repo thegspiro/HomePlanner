@@ -587,7 +587,9 @@ export async function handleAdmin(
   //    audited there with counts and which key, never a token, a code, a pasted address or a calendar's Google id ──
   if (sub === '/connections/calendar/sign-in' && req.method === 'POST') {
     const user = personOnly(actor, 'Google Calendar');
-    return startSignIn(db, user);
+    const started = startSignIn(db, user);
+    audit(db, actor, 'calendar.account.sign_in_start', 'calendar:read', { key: 'read' });
+    return started;
   }
   if (sub === '/connections/calendar/sign-in' && req.method === 'PUT') {
     const user = personOnly(actor, 'Google Calendar');
@@ -596,7 +598,7 @@ export async function handleAdmin(
     return await finishSignIn(db, actor, user, sent.address);
   }
   if (sub === '/connections/calendar/sign-in' && req.method === 'DELETE') {
-    cancelSignIn(db, personOnly(actor, 'Google Calendar'));
+    if (cancelSignIn(db, personOnly(actor, 'Google Calendar'))) audit(db, actor, 'calendar.account.sign_in_cancel', 'calendar:read', { key: 'read' });
     return { ok: true };
   }
   if (sub === '/connections/calendar/sign-in/replace' && req.method === 'POST') {
