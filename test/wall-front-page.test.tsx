@@ -1163,3 +1163,11 @@ describe('the wall\'s rules on the page', () => {
     expect(source('test/wall-memories.test.tsx')).toContain("'wall/front/LeadPhoto.tsx'");
   });
 });
+
+test('the chore report keeps more than six people on its one row, and six or fewer as they were', () => {
+  const seven: TasksBoard = { ...board, lists: [...board.lists, { ...board.lists[0]!, id: 'u_gwen', name: 'Gwen' }] };
+  expect(draw()).not.toContain('data-crowd');
+  const html = draw({ panel: panel({ blocks: { tasks: seven } }) });
+  expect(html).toContain('data-count="7" data-crowd=""');
+  expect(html).toContain('>Gwen<');
+});

@@ -177,12 +177,16 @@
 .wall-front-chores { grid-column: 1 / -1; border-top: 4px double var(--news-rule); padding-top: 10px; overflow: clip; }
 .wall-front-chores .wall-front-kick em { font-style: italic; text-transform: none; letter-spacing: .02em; font-weight: 400; font-size: 22px; color: var(--news-ink-2); margin-left: auto; }
 .wall-front-girls { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); margin-top: 8px; }
+/* more than six people still share the one row: the report has no room for a second */
+.wall-front-girls[data-crowd] { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); column-gap: 6px; }
 .wall-front-girl { display: flex; flex-direction: column; align-items: center; text-align: center; min-width: 0; }
 .wall-front .wall-front-girl .wall-ring { width: 82px; height: 82px; margin: 0 0 4px; position: relative; }
 .wall-front .wall-front-girl .wall-ring::before { inset: 9px; }
 .wall-front .wall-front-girl .wall-ring i { font-size: 38px; }
 .wall-front-gname { display: block; max-width: 100%; font-size: 32px; line-height: 1.1; font-weight: 700; white-space: nowrap; overflow: clip visible; }
 .wall-front-gcount { font-size: 22px; color: var(--news-ink-2); line-height: 1.2; white-space: nowrap; }
+.wall-front .wall-front-girls[data-crowd] .wall-ring { width: 72px; height: 72px; }
+.wall-front-girls[data-crowd] .wall-front-gcount { font-size: 20px; line-height: 1; white-space: normal; }
 .wall-front-girl[data-done="true"] .wall-front-gcount { font-weight: 700; color: var(--news-ink); }
 /* a finished ring: a tick in a dark disc, so it is said by shape and by "All done!", never by colour */
 .wall-front-tick { position: absolute; right: -2px; bottom: -2px; width: 28px; height: 28px; border-radius: 50%; background: var(--news-ink); box-shadow: 0 0 0 2px var(--news-paper); z-index: 2; text-decoration: none; }

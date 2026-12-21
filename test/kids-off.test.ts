@@ -82,3 +82,15 @@ test('everyone reads real names while kids are off, and the called word returns 
   setHouseSettings(app.db, { kids: 'on' });
   expect(calledWord(app.db, userId('Alex'), userId('Maya'))).toBe('Daddy');
 });
+
+test('the login-free board never carries a send-back note, and the list behind the PIN still does', async () => {
+  const { app, call } = house();
+  await call('Sam', '/api/m/tasks/send-backs', 'POST', { task_id: 'task_seed_bed', user_id: userId('Maya'), part: 'morning', note: 'Private words' });
+  for (const kids of ['on', 'off'] as const) {
+    setHouseSettings(app.db, { kids });
+    const lists = (await board(call)).lists;
+    expect(lists.find((p) => p.name === 'Maya')!.items.find((item) => item.id === 'task_seed_bed')).toMatchObject({ state: 'sent_back', note: null });
+    expect(JSON.stringify(lists)).not.toContain('Private words');
+  }
+  expect(await (await call('Maya', '/api/m/tasks/today')).text()).toContain('Private words');
+});
