@@ -55,9 +55,9 @@ import type { PanelApiCtx } from '../../module.ts';
 import { dayOf, tz } from '../calendar/time.ts';
 import { wallShowsPhoto } from './bytes.ts';
 import { cacheDir } from './cache.ts';
-import { assetInfo, immichConfig, videoPlayback } from './immich.ts';
+import { assetInfo, videoPlayback } from './immich.ts';
 import { itemRef, uuid, visible } from './items.ts';
-import { PRIMARY_SERVER, serverById, serverParam } from './servers.ts';
+import { PRIMARY_SERVER, registeredIds, serverById, serverParam } from './servers.ts';
 import { onPensieveSynced } from './sync.ts';
 import { bothSlidesView, MAX_SLIDES, type PensieveSlide } from './view.ts';
 import { demoMotionPath, isPensieveDemo } from '../../demo/index.ts';
@@ -142,9 +142,9 @@ function ffmpegBin(): string | null {
   return named || null;
 }
 
-/** On only when ffmpeg is named and the library is configured. */
-function enabled(): boolean {
-  return ffmpegBin() !== null && immichConfig() !== null;
+/** On only when ffmpeg is named and the house has a server to read: the `.env` one or a page server whose key works. */
+function enabled(db: DB): boolean {
+  return ffmpegBin() !== null && registeredIds(db).length > 0;
 }
 
 /** How much of the moving half is read: a Live Photo is about three seconds, and `reverse` holds every frame in memory. */
@@ -301,8 +301,8 @@ export function motionLive(db: DB): MotionLiveEntry[] {
     }
     return live;
   }
-  if (!enabled()) {
-    if (!dormantSaid && immichConfig() !== null) {
+  if (!enabled(db)) {
+    if (!dormantSaid && registeredIds(db).length > 0) {
       dormantSaid = true;
       console.info('[pensieve] Live Photo motion is off: BURROW_FFMPEG names no ffmpeg');
     }
@@ -603,7 +603,7 @@ export async function motionPanelApi({ db, req, ip, method, subPath }: PanelApiC
   }
   if (!inNets(ip, process.env.BURROW_WALL_NETS)) return null;
   const id = uuid(match[2]);
-  if (!server || !id || !enabled()) return null;
+  if (!server || !id || !enabled(db)) return null;
   const clip = clipOf(server, id);
   const before = motionCandidates(db);
   if (!before.ids.has(clip.ref)) return null;

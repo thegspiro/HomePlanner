@@ -174,9 +174,9 @@ export const pensieve: BurrowModule = {
       familyViewer(ctx);
       return libraryView(ctx.db, now());
     } },
-    // One year of the library, newest first, a page at a time (C42).
+    // One year of the library, newest first, a page at a time across every server (C42): `?cursor=`, or `?page=` in a house of `.env` alone.
     { method: 'GET', path: '/year/:year', scope: 'pensieve:read', handler: ctx => {
-      return yearView(ctx.db, ctx.params.year, ctx.url.searchParams.get('page'), familyViewer(ctx), ctx.req.signal);
+      return yearView(ctx.db, ctx.params.year, ctx.url.searchParams.get('page'), familyViewer(ctx), ctx.req.signal, ctx.url.searchParams.get('cursor'));
     } },
     { method: 'GET', path: '/search', scope: 'pensieve:read', handler: ctx => {
       return searchView(ctx.db, ctx.url.searchParams.get('q'), familyViewer(ctx), ctx.req.signal);

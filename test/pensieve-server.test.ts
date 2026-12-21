@@ -21,7 +21,7 @@ import { pensieve } from '../server/modules/pensieve/index.ts';
 import { forgetWallDays, WALL_DAY_MS, WALL_DAY_RETRY_MS, wallDayView } from '../server/modules/pensieve/view.ts';
 import { agoWords, rankYear, storedItem } from '../server/modules/pensieve/items.ts';
 import { pollMs, serverSyncState, startPensieve, stopPensieve, storedPeople, storedPeoples, storedToday, storedTodays, syncPensieve, dayWindow, yearWindow } from '../server/modules/pensieve/sync.ts';
-import { addServer, PRIMARY_SERVER, removeServer } from '../server/modules/pensieve/servers.ts';
+import { addServer, immichServers, PRIMARY_SERVER, registeredIds, removeServer, serverById } from '../server/modules/pensieve/servers.ts';
 import { saveWallSettings, wallFingerprint, wallSettings } from '../server/modules/pensieve/wall-sources.ts';
 import { MAX_SEARCH_PAGES, searchMetadataAll } from '../server/modules/pensieve/immich.ts';
 import { photosAndVideos, pensieveHomeRow } from '../client/src/pensieve.ts';
@@ -757,12 +757,16 @@ describe('C42 · the year rail spans the library; a year opens its photos', () =
     expect(first.page).toBe(1);
     expect(first.items).toHaveLength(96);
     expect(first.nextPage).toBe(2);
+    expect(typeof first.nextCursor).toBe('string');
     expect(first.items[0]).toMatchObject({ id: rest.video09.id, kind: 'video', durationSec: 7, video: `${P}/asset/primary/${rest.video09.id}/video` });
     const asked = h.fake.seen.filter((s) => s.path === '/api/search/metadata').at(-1)!;
     expect(asked.body).toEqual({ ...yearWindow(2009, ZONE), page: 1, size: 96, withExif: true, withPeople: true, order: 'desc' });
     const second = (await h.json(`${P}/year/2009?page=2`)).body;
     expect(second.items).toHaveLength(35);
     expect(second.nextPage).toBeNull();
+    expect(second.nextCursor).toBeNull();
+    // The cursor walks the same pages as the numbers in a house of the one server.
+    expect((await h.json(`${P}/year/2009?cursor=${first.nextCursor}`)).body).toEqual(second);
     const all = [...first.items, ...second.items] as Item[];
     expect(new Set(all.map((i) => i.id)).size).toBe(131);
     for (let i = 1; i < all.length; i++) expect(all[i - 1]!.takenAt >= all[i]!.takenAt, `${i}`).toBe(true);
@@ -772,7 +776,7 @@ describe('C42 · the year rail spans the library; a year opens its photos', () =
     expect(y08.items.map((i: Item) => i.id)).not.toContain(rest.archived08.id);
     expect(y08.nextPage).toBeNull();
     // A year inside the range that holds nothing answers empty, not 404.
-    expect((await h.json(`${P}/year/2001`)).body).toEqual({ status: 'ok', year: 2001, page: 1, items: [], nextPage: null });
+    expect((await h.json(`${P}/year/2001`)).body).toEqual({ status: 'ok', year: 2001, page: 1, items: [], nextPage: null, nextCursor: null });
     // Every byte URL keeps the C21 shape and loads.
     expect((await h.call(first.items[5].thumb)).status).toBe(200);
   });
@@ -792,19 +796,19 @@ describe('C42 · the year rail spans the library; a year opens its photos', () =
   test('C42/C33: the new views say not_connected when dormant, offline when never synced or Immich is down, stale with its as-of', async () => {
     const dormant = house({ connected: false });
     expect((await dormant.json(`${P}/years`)).body).toEqual({ status: 'not_connected', asOf: null, first: null, last: null, years: [] });
-    expect((await dormant.json(`${P}/year/2009`)).body).toEqual({ status: 'not_connected', year: 2009, page: 1, items: [], nextPage: null });
+    expect((await dormant.json(`${P}/year/2009`)).body).toEqual({ status: 'not_connected', year: 2009, page: 1, items: [], nextPage: null, nextCursor: null });
     expect((await dormant.json(`${P}/today/2012`)).body).toMatchObject({ status: 'not_connected', year: 2012, items: [] });
     expect(dormant.fake.seen).toEqual([]);
 
     const never = house();
     expect((await never.json(`${P}/years`)).body).toEqual({ status: 'offline', asOf: null, first: null, last: null, years: [] });
-    expect((await never.json(`${P}/year/2009`)).body).toEqual({ status: 'offline', year: 2009, page: 1, items: [], nextPage: null });
+    expect((await never.json(`${P}/year/2009`)).body).toEqual({ status: 'offline', year: 2009, page: 1, items: [], nextPage: null, nextCursor: null });
     expect((await never.json(`${P}/today/2012`)).body).toMatchObject({ status: 'offline', year: 2012, items: [] });
     expect(never.fake.seen).toEqual([]);
 
     const h = await synced();
     process.env.BURROW_IMMICH_URL = 'http://127.0.0.1:9';
-    expect((await h.json(`${P}/year/2012`)).body).toEqual({ status: 'offline', year: 2012, page: 1, items: [], nextPage: null });
+    expect((await h.json(`${P}/year/2012`)).body).toEqual({ status: 'offline', year: 2012, page: 1, items: [], nextPage: null, nextCursor: null });
     expect((await h.json(`${P}/today/2012`)).body).toMatchObject({ status: 'offline', year: 2012, items: [] });
     // Review 87527a5: a person's photos while Immich is down say offline, never an empty "no photos" answer.
     expect((await h.json(`${P}/person/${PEOPLE.maya.id}`)).body).toMatchObject({ status: 'offline', items: [] });
@@ -1624,9 +1628,9 @@ describe('Task 4 · the sync, per server', () => {
     // Each fake was asked with its own key only.
     expect(h.fake.seen.every((s) => s.key === KEY)).toBe(true);
     expect(h.fake2.seen.every((s) => s.key === KEY2)).toBe(true);
-    // The views still read primary alone until the merge.
+    // The views merge both servers' sets (Task 6).
     const today = (await h.json(`${P}/today`)).body;
-    expect(today.total).toBe(primary.payload.total);
+    expect(today.total).toBe(primary.payload.total + second.payload.total);
   });
 
   test('server s2 times out: primary updates, s2 keeps its last set and its error', async () => {
@@ -1839,18 +1843,14 @@ describe('Task 5 · photos carry their server', () => {
     const h = await twoServers();
     const memories = await (await h.wall(`${WALL}/memories`)).json();
     const set = daySet(memories);
-    const sent = memories.years.flatMap((y: { items: { id: string }[] }) => y.items.map((i) => i.id));
+    // The merge sends both servers' photos; the viewer keys primary's by id and every other server's by server and id.
+    const sent = memories.years.flatMap((y: { items: { id: string; server: string }[] }) => y.items.map((i) => (i.server === 'primary' ? i.id : `${i.server}:${i.id}`)));
     expect(sent.length).toBeGreaterThan(0);
     expect(allPhotos(set).map((p) => p.id)).toEqual(sent);
-    expect(allPhotos(set).every((p) => p.server === 'primary')).toBe(true);
+    expect([...new Set(allPhotos(set).map((p) => p.server))].sort()).toEqual(['primary', 's2']);
+    expect(sent.some((key: string) => key.startsWith('s2:'))).toBe(true);
     const block = (await (await h.wall('/api/panel')).json()).blocks.pensieve;
     expect(allPhotos(slidesSet(block.slides)).length).toBe(block.slides.length);
-    // An s2 photo, as the merge (Task 6) will send it, is kept apart from primary's under its own key.
-    const s2Item = { ...memories.years[0].items[0], server: 's2', src: memories.years[0].items[0].src.replace('/primary/', '/s2/'), thumb: memories.years[0].items[0].thumb.replace('/primary/', '/s2/') };
-    const merged = { ...memories, years: [{ ...memories.years[0], items: [...memories.years[0].items, s2Item] }, ...memories.years.slice(1)] };
-    const keys = allPhotos(daySet(merged)).map((p) => p.id);
-    expect(keys).toContain(`s2:${s2Item.id}`);
-    expect(keys.length).toBe(sent.length + 1);
   });
 
   test('the old /asset/:id/preview URL still serves primary\'s photo', async () => {
@@ -1931,10 +1931,8 @@ describe('Task 5 · photos carry their server', () => {
   test("a non-primary Live Photo's clip is named with its server and served", async () => {
     const h = await twoServers({ env: { BURROW_FFMPEG: '/fake/bin/ffmpeg' }, live: true });
     const live = h.lib2.y24[1]!;
-    // Until the merge (Task 6) the views read primary's row: put s2's set there, each item carrying its server, as the merge will.
-    const s2 = storedToday(h.db, 's2')!;
-    const tagged = { ...s2.payload, years: s2.payload.years.map((y) => ({ ...y, items: y.items.map((i) => ({ ...i, server: 's2' })), ...(y.live ? { live: y.live.map((i) => ({ ...i, server: 's2' })) } : {}) })) };
-    h.db.query("UPDATE pensieve_sync SET payload = ? WHERE server = 'primary' AND kind = 'today'").run(JSON.stringify(tagged));
+    // Through the real merge: s2's Live Photo reaches the wall beside primary's photos, carrying its server.
+    expect(storedToday(h.db, 's2')!.payload.years.find((y) => y.year === 2024)!.live!.map((i) => i.id)).toEqual([live.id]);
     const MP4 = new Uint8Array([0, 0, 0, 0x18, ...new TextEncoder().encode('ftypisom'), 0, 0, 2, 0, ...new TextEncoder().encode('isomavc1'), ...new Array(64).fill(3)]);
     setMotionDepsForTests({ run: async (argv) => { writeFileSync(argv[argv.length - 1]!, MP4); return { exit: 0, timedOut: false }; } });
     cleanups.push(() => setMotionDepsForTests());
@@ -1955,5 +1953,214 @@ describe('Task 5 · photos carry their server', () => {
     expect((await h.wall(`${WALL}/motion/s9/${live.id}`)).status).toBe(404);
     expect(h.fake.seen.filter((s) => s.path.includes(live.id) || s.path.includes(h.half!.id))).toEqual([]);
     expect(h.fake2.seen.some((s) => s.path === `/api/assets/${h.half!.id}/video/playback`)).toBe(true);
+  });
+});
+
+describe('Task 6 · views merge the servers', () => {
+  const KEY2 = 'SECOND-SENTINEL';
+  const MASTER = Buffer.alloc(32, 7).toString('base64');
+  const WALL = '/api/panel/m/pensieve';
+  const HOUSE = '192.0.2.150';
+  type Item = { id: string; server: string; takenAt: string; year: number };
+
+  /** The `.env` house plus page server `s2` on a second fake Immich with its own library, both synced. */
+  async function twoServers(opts: { connected?: boolean; extra?: FakeAsset[]; extra2?: FakeAsset[]; albums?: boolean; smart2?: (lib2: ReturnType<typeof library>) => Record<string, string[]> } = {}) {
+    const h = house({ connected: opts.connected, extra: opts.extra, env: { BURROW_SECRET_KEY: MASTER, BURROW_WALL_NETS: '192.0.2.0/24' } });
+    const lib2 = library(h.today);
+    if (opts.extra2) lib2.assets.push(...opts.extra2);
+    const album = { id: uid(), albumName: 'Wall two', assetIds: [lib2.y24[1]!.id] };
+    const fake2 = fakeImmich({ key: KEY2, assets: lib2.assets, smart: opts.smart2?.(lib2), ...(opts.albums ? { albums: [album] } : {}) });
+    cleanups.push(fake2.stop);
+    expect(await addServer(h.db, { name: 'Grandma', url: fake2.url, key: KEY2 }, h.ids.Alex!)).toBe('s2');
+    const outcome = await syncPensieve(h.db);
+    expect(outcome.result).toBe('synced');
+    const wall = (path: string, ip = HOUSE) => h.app.fetch(new Request(`http://burrow.local${path}`, { headers: { host: 'burrow.local' } }), ip);
+    return { ...h, lib2, fake2, album, wall };
+  }
+  const servers = (items: { server: string }[]) => [...new Set(items.map((i) => i.server))].sort();
+
+  test('a year on both servers is one year with up to 12 items and added counts', async () => {
+    const h = await twoServers();
+    const today = (await h.json(`${P}/today`)).body;
+    expect(today.status).toBe('ok');
+    expect(today.years.map((y: { year: number }) => y.year)).toEqual([2024, 2020, 2016, 2012]);
+    const one = storedToday(h.db, PRIMARY_SERVER)!.payload;
+    const two = storedToday(h.db, 's2')!.payload;
+    expect(today.total).toBe(one.total + two.total);
+    const y24 = today.years[0];
+    expect(y24.count).toBe(10);
+    expect(y24.items.length).toBeLessThanOrEqual(12);
+    expect(y24.items).toHaveLength(10);
+    expect(servers(y24.items)).toEqual(['primary', 's2']);
+    // Each item's addresses name the server it came from.
+    for (const item of y24.items) expect(item.thumb).toBe(`${P}/asset/${item.server}/${item.id}/thumb`);
+    const y12 = today.years.find((y: { year: number }) => y.year === 2012);
+    expect(y12.videos).toBe(2);
+    // The library adds both servers' counts; the home strip agrees on the years.
+    const years = (await h.json(`${P}/years`)).body;
+    expect(years.years.find((y: { year: number }) => y.year === 2024).count).toBe(10);
+    const widget = (await h.json('/api/home')).body.widgets.pensieve;
+    expect(widget.dayYears).toEqual([2024, 2020, 2016, 2012]);
+    expect(widget.years.length).toBeLessThanOrEqual(8);
+    // The wall shows both servers too.
+    const memories = await (await h.wall(`${WALL}/memories`)).json();
+    expect(servers(memories.years.flatMap((y: { items: Item[] }) => y.items))).toEqual(['primary', 's2']);
+    const s2Photo = memories.years[0].items.find((i: Item) => i.server === 's2');
+    expect((await h.wall(s2Photo.thumb)).status).toBe(200);
+  });
+
+  test('a year on one server only appears', async () => {
+    const today = localToday();
+    const only = { id: uid(), type: 'IMAGE' as const, ...atLocal(`2018${today.slice(4)}`, 12) };
+    const h = await twoServers({ extra2: [only] });
+    const body = (await h.json(`${P}/today`)).body;
+    const y18 = body.years.find((y: { year: number }) => y.year === 2018);
+    expect(y18.count).toBe(1);
+    expect(y18.items.map((i: Item) => [i.server, i.id])).toEqual([['s2', only.id]]);
+    expect((await h.json(`${P}/years`)).body.years.some((y: { year: number }) => y.year === 2018)).toBe(true);
+    const more = (await h.json(`${P}/today/2018`)).body;
+    expect(more.items.map((i: Item) => [i.server, i.id])).toEqual([['s2', only.id]]);
+  });
+
+  test('a server whose wall fingerprint mismatches contributes no wall photos, the other still does', async () => {
+    const h = await twoServers({ albums: true });
+    const wallServers = async () => servers((await (await h.wall(`${WALL}/memories`)).json()).years.flatMap((y: { items: Item[] }) => y.items));
+    expect(await wallServers()).toEqual(['primary', 's2']);
+    const s2Id = h.lib2.y24[0]!.id;
+    expect((await h.wall(`${WALL}/asset/s2/${s2Id}/thumb`)).status).toBe(200);
+    // s2's picks change; no sync since: s2's stored pool is for other settings, so none of it reaches the wall.
+    h.db.transaction(() => saveWallSettings(h.db, 's2', { mode: 'matching', picks: [{ server: 's2', kind: 'album', role: 'include', id: h.album.id, name: 'Wall two' }] }, h.ids.Alex!, new Date().toISOString())).immediate();
+    expect(await wallServers()).toEqual(['primary']);
+    expect((await h.wall(`${WALL}/asset/s2/${s2Id}/thumb`)).status).toBe(404);
+    expect((await h.wall(`${WALL}/asset/primary/${h.lib.y24[0]!.id}/thumb`)).status).toBe(200);
+    // The portal still shows both: the wall's picks are the wall's.
+    expect(servers((await h.json(`${P}/today`)).body.years[0].items)).toEqual(['primary', 's2']);
+    // After a sync, s2 shows its album's photo alone.
+    expect((await syncPensieve(h.db)).result).toBe('synced');
+    const memories = await (await h.wall(`${WALL}/memories`)).json();
+    const s2Photos = memories.years.flatMap((y: { items: Item[] }) => y.items).filter((i: Item) => i.server === 's2');
+    expect(s2Photos.map((i: Item) => i.id)).toEqual([h.lib2.y24[1]!.id]);
+  });
+
+  test('year paging walks both servers newest first with no repeats or gaps', async () => {
+    const today = localToday();
+    const rest1 = libraryRest(today);
+    const rest2 = libraryRest(today);
+    const h = await twoServers({ extra: rest1.assets, extra2: rest2.assets });
+    const pages: { items: Item[]; nextCursor: string | null; nextPage: number | null }[] = [];
+    let cursor: string | null = null;
+    do {
+      const r = await h.json(`${P}/year/2009${cursor ? `?cursor=${cursor}` : ''}`);
+      expect(r.status).toBe(200);
+      expect(r.body.status).toBe('ok');
+      pages.push(r.body);
+      cursor = r.body.nextCursor;
+    } while (cursor && pages.length < 10);
+    expect(pages.map((p) => p.items.length)).toEqual([96, 96, 70]);
+    // Old clients never see a page number they could not follow in a house of two servers.
+    expect(pages.every((p) => p.nextPage === null)).toBe(true);
+    const all = pages.flatMap((p) => p.items);
+    const want = [...rest1.y09, rest1.video09].map((a) => `primary:${a.id}`).concat([...rest2.y09, rest2.video09].map((a) => `s2:${a.id}`));
+    expect(all.map((i) => `${i.server}:${i.id}`).sort()).toEqual(want.sort());
+    for (let i = 1; i < all.length; i++) expect(all[i - 1]!.takenAt >= all[i]!.takenAt, `${i}`).toBe(true);
+    // A year one server lacks pages through the other alone.
+    const y99 = (await h.json(`${P}/year/1999`)).body;
+    expect(y99.items.map((i: Item) => i.server).sort()).toEqual(['primary', 's2']);
+    expect(y99.nextCursor).toBeNull();
+    // A page number past the first means nothing across two servers.
+    expect((await h.call(`${P}/year/2009?page=2`)).status).toBe(404);
+  });
+
+  test('a forged cursor is a 400', async () => {
+    const h = await twoServers({ extra: libraryRest(localToday()).assets });
+    const before = [h.fake.seen.length, h.fake2.seen.length];
+    const forge = (v: unknown) => Buffer.from(JSON.stringify(v)).toString('base64url');
+    for (const bad of ['x', '!!', forge([1]), forge({ primary: -1 }), forge({ primary: 'a' }), forge({ evil: 1 }), forge({ primary: 10_000_000 })]) {
+      expect((await h.call(`${P}/year/2009?cursor=${encodeURIComponent(bad)}`)).status, bad).toBe(400);
+    }
+    expect([h.fake.seen.length, h.fake2.seen.length]).toEqual(before);
+  });
+
+  test('search interleaves both servers\' results', async () => {
+    const h = await twoServers({ smart2: (lib2) => ({ crocodile: [lib2.y24[0]!.id, lib2.y20[0]!.id] }) });
+    const found = (await h.json(`${P}/search?q=crocodile`)).body;
+    expect(found.status).toBe('ok');
+    expect(found.items.map((i: Item) => `${i.server}:${i.id}`)).toEqual([
+      `primary:${h.lib.crocodile.id}`, `s2:${h.lib2.y24[0]!.id}`, `primary:${h.lib.y12.id}`, `s2:${h.lib2.y20[0]!.id}`,
+    ]);
+    // One server away: the other still answers.
+    h.fake2.stop();
+    const half = (await h.json(`${P}/search?q=crocodile`)).body;
+    expect(half.status).toBe('ok');
+    expect(servers(half.items)).toEqual(['primary']);
+  });
+
+  test('"+N more" lists both servers\' whole day', async () => {
+    const h = await twoServers();
+    const more = (await h.json(`${P}/today/2024`)).body;
+    expect(more.status).toBe('ok');
+    const got = more.items.map((i: Item) => `${i.server}:${i.id}`).sort();
+    expect(got).toEqual([...h.lib.y24.map((a) => `primary:${a.id}`), ...h.lib2.y24.map((a) => `s2:${a.id}`)].sort());
+    // On the wall too, each photo's bytes from its own server.
+    const wallDay = await (await h.wall(`${WALL}/memories/2024`)).json();
+    expect(wallDay.status).toBe('ok');
+    expect(wallDay.items.map((i: Item) => `${i.server}:${i.id}`).sort()).toEqual(got);
+    for (const item of wallDay.items) expect((await h.wall(item.thumb)).status, item.thumb).toBe(200);
+  });
+
+  test('a server whose key cannot be read leaves every view, and its photos 404', async () => {
+    const h = await twoServers();
+    const s2Id = h.lib2.y24[0]!.id;
+    expect(servers((await h.json(`${P}/today`)).body.years[0].items)).toEqual(['primary', 's2']);
+    process.env.BURROW_SECRET_KEY = 'ab'.repeat(32);
+    expect(registeredIds(h.db)).toEqual(['primary']);
+    expect(servers((await h.json(`${P}/today`)).body.years[0].items)).toEqual(['primary']);
+    expect(storedTodays(h.db).map((t) => t.server)).toEqual(['primary']);
+    const seen = h.fake2.seen.length;
+    expect((await h.call(`${P}/asset/s2/${s2Id}/thumb`)).status).toBe(404);
+    expect((await h.wall(`${WALL}/asset/s2/${s2Id}/thumb`)).status).toBe(404);
+    expect((await h.json(`${P}/today/2024`)).body.items.every((i: Item) => i.server === 'primary')).toBe(true);
+    expect(h.fake2.seen.length).toBe(seen);
+  });
+
+  test('registeredIds: .env first, then the page by position, capped at four, keys that work only', async () => {
+    const h = house({ connected: false, env: { BURROW_SECRET_KEY: MASTER } });
+    for (const name of ['B', 'C', 'D', 'E']) await addServer(h.db, { name, url: h.fake.url, key: KEY }, h.ids.Alex!);
+    expect(registeredIds(h.db)).toEqual(['s2', 's3', 's4', 's5']);
+    process.env.BURROW_IMMICH_URL = h.fake.url;
+    process.env.BURROW_IMMICH_KEY = KEY;
+    expect(registeredIds(h.db)).toEqual(['primary', 's2', 's3', 's4']);
+    expect((await immichServers(h.db)).map((s) => s.id)).toEqual(registeredIds(h.db));
+    expect(await serverById(h.db, 's5')).toBeNull();
+    expect((await serverById(h.db, 's4'))?.id).toBe('s4');
+    // A page server whose key is gone makes no room for the one past the cap.
+    h.db.query("DELETE FROM connection_secrets WHERE id = 'immich:s3'").run();
+    expect(registeredIds(h.db)).toEqual(['primary', 's2', 's4']);
+  });
+
+  test('a house of page servers alone reads as connected, every view merged from them', async () => {
+    const h = await twoServers({ connected: false, extra2: libraryRest(localToday()).assets });
+    const today = (await h.json(`${P}/today`)).body;
+    expect(today.status).toBe('ok');
+    expect(servers(today.years[0].items)).toEqual(['s2']);
+    expect((await h.json(`${P}/years`)).body.status).toBe('ok');
+    const page = (await h.json(`${P}/year/2009`)).body;
+    expect(page.status).toBe('ok');
+    expect(page.items).toHaveLength(96);
+    expect(page.nextPage).toBeNull();
+    expect(typeof page.nextCursor).toBe('string');
+    expect((await h.json(`${P}/today/2024`)).body.status).toBe('ok');
+    expect((await h.wall(`${WALL}/memories`)).status).toBe(200);
+    expect(h.fake.seen).toEqual([]);
+  });
+
+  test('status is ok while any merged server is current', async () => {
+    const h = await twoServers();
+    const old = new Date(Date.now() - 46 * 60_000).toISOString();
+    h.db.query("UPDATE pensieve_sync SET as_of = ? WHERE server = 'primary'").run(old);
+    expect((await h.json(`${P}/today`)).body.status).toBe('ok');
+    expect((await h.json(`${P}/years`)).body.status).toBe('ok');
+    h.db.query("UPDATE pensieve_sync SET as_of = ? WHERE server = 's2'").run(old);
+    expect((await h.json(`${P}/today`)).body.status).toBe('stale');
   });
 });

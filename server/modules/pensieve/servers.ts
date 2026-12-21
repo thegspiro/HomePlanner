@@ -118,8 +118,22 @@ export function serverParam(raw: unknown): string | null {
   return typeof raw === 'string' && (raw === PRIMARY_SERVER || /^s[0-9]{1,9}$/.test(raw)) ? raw : null;
 }
 
-/** One server by id, or null when there is none or its key cannot be used. */
+/**
+ * The ids of the servers the views merge and the byte routes serve, in
+ * registry order: `primary` first when `.env` sets it, then the page's by
+ * position, cut at MAX_SERVERS as `immichServers` cuts, and without a row
+ * whose key is missing or cannot be opened. Read from the rows and the key
+ * checks alone, so it is synchronous and opens no key.
+ */
+export function registeredIds(db: DB): string[] {
+  const out = immichConfig() ? [PRIMARY_SERVER] : [];
+  const page = serverRows(db).slice(0, MAX_SERVERS - out.length).filter((r) => r.problem === null).map((r) => r.id);
+  return [...out, ...page];
+}
+
+/** One server by id, or null when there is none, it is past the cap, or its key cannot be used. */
 export async function serverById(db: DB, id: string): Promise<ImmichServer | null> {
+  if (!registeredIds(db).includes(id)) return null;
   if (id === PRIMARY_SERVER) return envServer();
   const r = row(db, id);
   return r ? pageServer(db, r) : null;

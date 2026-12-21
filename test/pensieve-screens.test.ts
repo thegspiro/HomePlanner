@@ -495,25 +495,25 @@ describe('C42 the year rail spans the library; a year opens its photos, newest f
     expect(page).not.toContain('scrollIntoView');
     const client = source('client/src/api.ts');
     expect(client).toContain("call<PensieveLibrary>('/api/m/pensieve/years', { signal })");
-    expect(client).toContain('call<PensieveYearPage>(`/api/m/pensieve/year/${encodeURIComponent(String(year))}?page=${encodeURIComponent(String(page))}`, { signal })');
+    expect(client).toContain("call<PensieveYearPage>(`/api/m/pensieve/year/${encodeURIComponent(String(year))}${cursor === null ? '' : `?cursor=${encodeURIComponent(cursor)}`}`, { signal })");
   });
 
   const cells = (n: number, year: number) => Array.from({ length: n }, (_, i) => item(`y${year}-${i}`, year));
   const yearPage = (view: YearView) => renderToStaticMarkup(createElement(PensieveYearPhotos, { view, onBack: NOOP, onMore: NOOP, onOpen: NOOP, nowYear: 2026 }));
-  const base: YearView = { year: 2009, items: null, status: 'ok', nextPage: null, failed: false, loadingMore: false };
+  const base: YearView = { year: 2009, items: null, status: 'ok', nextCursor: null, failed: false, loadingMore: false };
 
   test('a year shows its photos and videos with "Load more" while the house has more', () => {
     const video = item('v2009', 2009, { kind: 'video', durationSec: 7, video: '/api/m/pensieve/asset/v2009/video' });
-    const first = yearPage({ ...base, items: [...cells(95, 2009), video], nextPage: 2 });
+    const first = yearPage({ ...base, items: [...cells(95, 2009), video], nextCursor: 'next' });
     expect(first).toContain('<h2>Photos from 2009</h2><span class="pv-n">95 photos, 1 video so far</span>');
     expect(first).toContain('<b>2009</b><span>seventeen years ago · newest first</span>');
     expect(first.match(/<img /g)).toHaveLength(96);
     expect(first).not.toContain('pv-yrchip'); // every cell is the same year
     expect(first).toContain('<button class="pv-load" type="button">Load more from 2009</button>');
-    const all = yearPage({ ...base, items: [...cells(130, 2009), video], nextPage: null });
+    const all = yearPage({ ...base, items: [...cells(130, 2009), video], nextCursor: null });
     expect(all).toContain('<span class="pv-n">130 photos, 1 video</span>');
     expect(all).not.toContain('pv-load');
-    expect(yearPage({ ...base, items: cells(96, 2009), nextPage: 2, loadingMore: true })).toContain('<button class="pv-load" type="button" disabled="">Loading…</button>');
+    expect(yearPage({ ...base, items: cells(96, 2009), nextCursor: 'next', loadingMore: true })).toContain('<button class="pv-load" type="button" disabled="">Loading…</button>');
   });
 
   test('C33 on a year page: words for every state, never blank', () => {
@@ -522,7 +522,7 @@ describe('C42 the year rail spans the library; a year opens its photos, newest f
     expect(yearPage({ ...base, items: [], status: 'not_connected' })).toContain('The Pensieve is not connected to the house photo server yet.');
     expect(yearPage({ ...base, items: [], status: 'offline' })).toContain('The house photo server is not answering right now.');
     expect(yearPage({ ...base, items: [] })).toContain('No photos from 2009 on the house photo server.');
-    expect(yearPage({ ...base, items: cells(3, 2009), nextPage: 2, failed: true })).toContain('The next photos could not be loaded just now. Try again.');
+    expect(yearPage({ ...base, items: cells(3, 2009), nextCursor: 'next', failed: true })).toContain('The next photos could not be loaded just now. Try again.');
   });
 
   test('"Load more" clears 44px, says touch-action: manipulation, and takes --ink on the sheet', () => {

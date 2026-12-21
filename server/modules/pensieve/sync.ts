@@ -27,13 +27,13 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DB, Migration } from '../../db.ts';
 import { dayOf, shiftDay, startOfDay, tz } from '../calendar/time.ts';
-import { ImmichError, immichConfig, listAlbums, listPeople, listTags, MIN_FILTER_VERSION, searchMetadataAll, serverVersion, timelineBuckets, versionAtLeast, type ImmichConfig, type TimelineBucket } from './immich.ts';
+import { ImmichError, listAlbums, listPeople, listTags, MIN_FILTER_VERSION, searchMetadataAll, serverVersion, timelineBuckets, versionAtLeast, type ImmichConfig, type TimelineBucket } from './immich.ts';
 import { assetPeople, rankImages, rankYear, YEAR_ITEMS, storedItems, type PensieveStatus, type StoredItem, type StoredPerson } from './items.ts';
 import { sweepOrphans } from './cache.ts';
 import { isPensieveDemo } from '../../demo/index.ts';
 import { eligibleImages, filtering, wallPlan, type DayMembership, type WallPlan } from './wall-filter.ts';
 import { wallFingerprint, wallSettings } from './wall-sources.ts';
-import { immichServers, MAX_SERVERS, onServersChanged, PRIMARY_SERVER, type ImmichServer } from './servers.ts';
+import { immichServers, onServersChanged, registeredIds, type ImmichServer } from './servers.ts';
 
 const REBUILD = readFileSync(join(import.meta.dir, '008_sync_per_server.sql'), 'utf8');
 
@@ -124,20 +124,14 @@ export function storedPeople(db: DB, server: string): { asOf: string; people: St
 }
 
 /**
- * The servers still registered, in registry order (`.env` first, then the
- * page's by position), read from the rows alone: no key is opened, so a
- * reader never waits on the secrets store. A server whose key cannot be read
- * still has its rows here; the sync skips it, and its set simply ages. Past
- * MAX_SERVERS, as `immichServers` cuts, a server is not read.
+ * Every server's rows of one kind, in registry order (`registeredIds`: `.env`
+ * first, then the page's by position, at most MAX_SERVERS), read without
+ * opening a key. A server whose key is missing or cannot be read is left out:
+ * its set counts in no view until its key is entered again.
  */
-function registeredOrder(db: DB): string[] {
-  const page = db.query<{ id: string }, []>('SELECT id FROM pensieve_servers ORDER BY position, id').all().map((r) => r.id);
-  return [...(immichConfig() ? [PRIMARY_SERVER] : []), ...page].slice(0, MAX_SERVERS);
-}
-
 function rowsOf(db: DB, kind: SyncRow['kind']): SyncRow[] {
   const rows = new Map(db.query<SyncRow, [string]>('SELECT * FROM pensieve_sync WHERE kind = ?').all(kind).map((r) => [r.server, r]));
-  return registeredOrder(db).map((id) => rows.get(id)).filter((r): r is SyncRow => r !== undefined);
+  return registeredIds(db).map((id) => rows.get(id)).filter((r): r is SyncRow => r !== undefined);
 }
 
 /** Every registered server's last good on-this-day set, in registry order; a server with none is left out. */
@@ -163,15 +157,20 @@ export function storedPeoples(db: DB): { server: string; asOf: string; people: S
  */
 export function serverSyncState(db: DB): { server: string; asOf: string | null; error: string | null }[] {
   const rows = new Map(rowsOf(db, 'today').map((r) => [r.server, r]));
-  return registeredOrder(db).map((server) => {
+  return registeredIds(db).map((server) => {
     const r = rows.get(server);
     return { server, asOf: r?.as_of ?? null, error: r?.error ?? null };
   });
 }
 
-/** The contract's status in one place, so every surface answers the same. */
-export function statusOf(asOf: string | null, at: number): PensieveStatus {
-  if (!immichConfig() && !isPensieveDemo()) return 'not_connected';
+/**
+ * The contract's status in one place, so every surface answers the same.
+ * `asOf` is the newest of the merged servers' sets, so the status is the best
+ * of theirs: `ok` while any one is current. No server at all is
+ * `not_connected`, unless demo mode stands in.
+ */
+export function statusOf(db: DB, asOf: string | null, at: number): PensieveStatus {
+  if (registeredIds(db).length === 0 && !isPensieveDemo()) return 'not_connected';
   if (!asOf) return 'offline';
   const stamp = Date.parse(asOf);
   return Number.isNaN(stamp) || at - stamp > STALE_AFTER_MS ? 'stale' : 'ok';
@@ -179,8 +178,7 @@ export function statusOf(asOf: string | null, at: number): PensieveStatus {
 
 /** Whether the server is still in the registry; a server removed while its sync ran must leave no rows behind. */
 function stillListed(db: DB, server: string): boolean {
-  if (server === PRIMARY_SERVER) return true;
-  return db.query<{ one: number }, [string]>('SELECT 1 AS one FROM pensieve_servers WHERE id = ?').get(server) !== null;
+  return registeredIds(db).includes(server);
 }
 
 function recordGood(db: DB, server: string, kind: SyncRow['kind'], day: string | null, payload: unknown, at: number): void {
@@ -477,7 +475,7 @@ function logOutcome(outcome: SyncOutcome): void {
  */
 export function startPensieve(db: DB): void {
   const rt = runtime(db);
-  if (!immichConfig() && !hasPageServers(db)) {
+  if (registeredIds(db).length === 0) {
     // Armed: a page server added later starts the lane (`onServersChanged` below), without a restart.
     if (!rt.armed) console.log('Pensieve is dormant: BURROW_IMMICH_URL and BURROW_IMMICH_KEY are not both set');
     rt.armed = true;
@@ -507,14 +505,6 @@ export function startPensieve(db: DB): void {
   rt.timer = setInterval(run, pollMs());
   (rt.timer as unknown as { unref?: () => void }).unref?.();
   console.log(`Pensieve is reading the house Immich every ${Math.round(pollMs() / 1000)}s`);
-}
-
-function hasPageServers(db: DB): boolean {
-  try {
-    return db.query<{ one: number }, []>('SELECT 1 AS one FROM pensieve_servers LIMIT 1').get() !== null;
-  } catch {
-    return false;
-  }
 }
 
 /** Tests only: stop the lane a test started. */

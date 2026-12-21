@@ -63,7 +63,8 @@ export type YearView = {
   year: number;
   items: PensieveItem[] | null;
   status: PensieveStatus;
-  nextPage: number | null;
+  /** Where the next page starts, across every server; null when the year is all shown. */
+  nextCursor: string | null;
   failed: boolean;
   loadingMore: boolean;
   /** The first page showing is the store's earlier copy, and reading it again just failed (fix11). */
@@ -155,15 +156,15 @@ export function Pensieve({ now = new Date() }: { now?: Date }) {
 
   /** A year as it opens: the first page the store already holds for it, if any, until fetchYear refreshes it. */
   function yearOpening(year: number): YearView {
-    const page = 1;
+    const first = null;
     const signal: AbortSignal | undefined = undefined;
-    const copy = kept(() => api.pensieveYear(year, page, signal));
+    const copy = kept(() => api.pensieveYear(year, first, signal));
     const held = copy && copy.status !== 'offline' ? copy : undefined;
     return {
       year,
       items: held ? drawable(held.items) : null,
       status: held?.status ?? 'ok',
-      nextPage: held?.nextPage ?? null,
+      nextCursor: held?.nextCursor ?? null,
       failed: false,
       loadingMore: false,
     };
@@ -336,13 +337,13 @@ export function Pensieve({ now = new Date() }: { now?: Date }) {
     setPersonView(null);
   }
 
-  /** One page of a year (C42): page 1 replaces the view, a later page appends to it. */
-  function fetchYear(year: number, page: number) {
+  /** One page of a year (C42): the first (`cursor` null) replaces the view, a later page appends to it. */
+  function fetchYear(year: number, cursor: string | null) {
     yearFetch.current?.abort();
     const controller = new AbortController();
     yearFetch.current = controller;
     const signal = controller.signal;
-    api.pensieveYear(year, page, signal)
+    api.pensieveYear(year, cursor, signal)
       .then((result) => {
         if (controller.signal.aborted) return;
         setYearView((current) => {
@@ -350,9 +351,9 @@ export function Pensieve({ now = new Date() }: { now?: Date }) {
           const items = drawable(result.items);
           return {
             year,
-            items: page === 1 ? items : appendNew(current.items ?? [], items),
+            items: cursor === null ? items : appendNew(current.items ?? [], items),
             status: result.status,
-            nextPage: result.nextPage,
+            nextCursor: result.nextCursor ?? null,
             failed: false,
             loadingMore: false,
           };
@@ -362,7 +363,7 @@ export function Pensieve({ now = new Date() }: { now?: Date }) {
         if (controller.signal.aborted) return;
         // The first page of a year already showing stays when its re-read failed; a refused re-read takes it down.
         setYearView((current) => (current && current.year === year
-          ? page === 1 && !saysGone(error) && (current.items?.length ?? 0) > 0
+          ? cursor === null && !saysGone(error) && (current.items?.length ?? 0) > 0
             ? { ...current, stale: true }
             : { ...current, items: saysGone(error) ? [] : current.items ?? [], failed: true, loadingMore: false }
           : current));
@@ -376,22 +377,22 @@ export function Pensieve({ now = new Date() }: { now?: Date }) {
     setPersonView(null);
     setYearView(yearOpening(year));
     if (!reopening) toTop.current = true;
-    fetchYear(year, 1);
+    fetchYear(year, null);
   }
 
   // A Back from another door reopened a person or a year in the first render: its read goes out now. A photo the
   // store's copy did not hold is not reopened (its list is read again from nothing), so its level is forgotten.
   useEffect(() => {
     if (reopened.person !== null && personView !== null) readPerson(reopened.person, personView);
-    if (reopened.year !== null) fetchYear(reopened.year, 1);
+    if (reopened.year !== null) fetchYear(reopened.year, null);
     if (reopened.photo !== null && viewer === null) forgetOpened('pensieve:photo');
   }, []);
 
   function moreOfYear() {
-    if (!yearView || yearView.nextPage === null || yearView.loadingMore) return;
-    const page = yearView.nextPage;
+    if (!yearView || yearView.nextCursor === null || yearView.loadingMore) return;
+    const cursor = yearView.nextCursor;
     setYearView({ ...yearView, loadingMore: true, failed: false });
-    fetchYear(yearView.year, page);
+    fetchYear(yearView.year, cursor);
   }
 
   function closeYear() {
@@ -847,8 +848,8 @@ export function PensieveYearPhotos({
   else if (view.failed && items.length === 0) line = `The Pensieve could not open ${view.year} just now.`;
   else if (view.status === 'not_connected') line = statusLine('not_connected', false);
   else if (view.status === 'offline' && items.length === 0) line = statusLine('offline', false);
-  else if (items.length === 0 && view.nextPage === null) line = `No photos from ${view.year} on the house photo server.`;
-  const count = view.items === null ? undefined : `${itemWords(items)}${view.nextPage !== null ? ' so far' : ''}`;
+  else if (items.length === 0 && view.nextCursor === null) line = `No photos from ${view.year} on the house photo server.`;
+  const count = view.items === null ? undefined : `${itemWords(items)}${view.nextCursor !== null ? ' so far' : ''}`;
   return (
     <section aria-label={String(view.year)}>
       <SectionHead title={`Photos from ${view.year}`} count={count} />
@@ -869,7 +870,7 @@ export function PensieveYearPhotos({
         ) : view.stale ? (
           <p className="pv-how" role="status">These photos could not be read again just now; they are from before. Tap {view.year} to try again.</p>
         ) : null}
-        {view.nextPage !== null ? (
+        {view.nextCursor !== null ? (
           <button className="pv-load" type="button" disabled={view.loadingMore} onClick={onMore}>
             {view.loadingMore ? 'Loading…' : `Load more from ${view.year}`}
           </button>

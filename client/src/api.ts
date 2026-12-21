@@ -2152,8 +2152,13 @@ export type PensieveLibrary = {
   last: number | null;
   years: { year: number; count: number }[];
 };
-/** One page of one year, newest first, up to 96; `nextPage` when there are more. */
-export type PensieveYearPage = { status: PensieveStatus; year: number; page: number; items: PensieveItem[]; nextPage: number | null };
+/**
+ * One page of one year across every server, newest first, up to 96; `nextCursor` when there are more.
+ * `page` and `nextPage` are the older numbered paging, answered only in a house of the `.env` server alone.
+ */
+export type PensieveYearPage = {
+  status: PensieveStatus; year: number; page: number; items: PensieveItem[]; nextPage: number | null; nextCursor: string | null;
+};
 /** "+N more": every photo and video of one year on the day the chapters show. */
 export type PensieveDay = { status: PensieveStatus; date: string; year: number; ago: string; items: PensieveItem[] };
 export type PensieveToday = { status: PensieveStatus; asOf: string | null; date: string; total: number; years: PensieveYear[] };
@@ -3005,8 +3010,9 @@ export const api = {
     call<PensieveSearch>(`/api/m/pensieve/search?q=${encodeURIComponent(query)}`, { signal }),
   pensievePeople: (signal?: AbortSignal) => call<PensievePeople>('/api/m/pensieve/people', { signal }),
   pensieveYears: (signal?: AbortSignal) => call<PensieveLibrary>('/api/m/pensieve/years', { signal }),
-  pensieveYear: (year: number, page: number, signal?: AbortSignal) =>
-    call<PensieveYearPage>(`/api/m/pensieve/year/${encodeURIComponent(String(year))}?page=${encodeURIComponent(String(page))}`, { signal }),
+  /** A year's first page (`cursor` null), or the page a previous one's `nextCursor` names. */
+  pensieveYear: (year: number, cursor: string | null, signal?: AbortSignal) =>
+    call<PensieveYearPage>(`/api/m/pensieve/year/${encodeURIComponent(String(year))}${cursor === null ? '' : `?cursor=${encodeURIComponent(cursor)}`}`, { signal }),
   pensieveDay: (year: number, signal?: AbortSignal) =>
     call<PensieveDay>(`/api/m/pensieve/today/${encodeURIComponent(String(year))}`, { signal }),
   pensievePerson: (id: string, signal?: AbortSignal) =>
