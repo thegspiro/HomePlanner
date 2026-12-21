@@ -148,7 +148,7 @@ describe('ISC-93 no carry over: a day with no dinner says nothing; yesterday\'s 
       };
     };
     const feed: CalendarFeed = {
-      id: 'family', label: 'Family', person: null, state: 'connected', account_email: null,
+      id: 'family', label: 'Family', person: null, kind: 'house', color: null, people: [], state: 'connected', account_email: null,
       last_synced_at: '2026-11-22T23:10:00Z', last_error: null, stale: false,
     };
     const today = (html: string) => html.match(/<section[^>]*data-wall-card="today"[\s\S]*?<\/section>/)?.[0] ?? '';

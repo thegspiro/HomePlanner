@@ -271,8 +271,8 @@ const ZONE = 'America/Chicago';
 const FRESH = '2026-11-21T20:31:00.000Z';
 const CSS = () => readFileSync(join(ROOT, 'client/src/wall/wall-month.css'), 'utf8');
 const feeds = (state: CalendarFeed['state'] = 'connected', stale = false): CalendarFeed[] => [
-  { id: 'family', label: 'Family', person: null, state, account_email: null, last_synced_at: stale ? '2026-11-21T14:40:00.000Z' : FRESH, last_error: null, stale },
-  { id: 'work', label: 'Dad · work', person: { id: '', name: 'Dad' }, state, account_email: null, last_synced_at: stale ? '2026-11-21T14:40:00.000Z' : FRESH, last_error: null, stale },
+  { id: 'family', label: 'Family', person: null, kind: 'house', color: null, people: [], state, account_email: null, last_synced_at: stale ? '2026-11-21T14:40:00.000Z' : FRESH, last_error: null, stale },
+  { id: 'work', label: 'Dad · work', person: { id: '', name: 'Dad' }, kind: 'work', color: null, people: [{ id: '', name: 'Dad' }], state, account_email: null, last_synced_at: stale ? '2026-11-21T14:40:00.000Z' : FRESH, last_error: null, stale },
 ];
 
 /** A house clock time (CST, UTC-6 all November) as the server labels it. */

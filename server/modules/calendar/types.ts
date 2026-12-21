@@ -10,7 +10,11 @@
  * A field added here and not there is a compile error, not a runtime surprise.
  */
 
-export type CalendarFeedId = 'family' | 'work';
+/** 'family' (the house calendar), 'work' (set in .env), or a calendar chosen on the Connections page ('c' and eight hex digits). */
+export type CalendarFeedId = string;
+/** Whose a feed is: the house's, some people's, or one person's work. */
+export type CalendarFeedKind = 'house' | 'people' | 'work';
+export type CalendarColor = 'green' | 'plum' | 'blue' | 'ochre';
 export type CalendarFeedState =
   | 'not_connected'
   | 'connected'
@@ -19,10 +23,15 @@ export type CalendarFeedState =
 
 export type CalendarFeed = {
   id: CalendarFeedId;
-  /** 'Family' for the family feed; the bound person's label for work, e.g. 'Dad · work'. */
+  /** 'Family' for the family feed; the bound person's label for work, e.g. 'Dad · work'; the name a parent gave a chosen calendar. */
   label: string;
   /** The work feed is bound to a person; the family feed belongs to the house. */
   person: { id: string; name: string } | null;
+  kind: CalendarFeedKind;
+  /** The color a parent chose; null for a feed set in .env, which keeps the family and work colors. */
+  color: CalendarColor | null;
+  /** Whose calendar it is; empty is the whole house. */
+  people: { id: string; name: string }[];
   state: CalendarFeedState;
   account_email: string | null;
   /** ISO. null until the first successful sync. */
@@ -136,7 +145,7 @@ export type CalendarRange = {
   feeds: CalendarFeed[];
 };
 
-/** The two feeds, in the order every surface lists them. */
+/** The feeds a house with no calendars chosen on the page has, in the order every surface lists them (`feedIds` in feeds.ts adds the rest). */
 export const FEED_IDS = ['family', 'work'] as const satisfies readonly CalendarFeedId[];
 
 /**

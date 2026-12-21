@@ -30,7 +30,7 @@ function allDay(id: string, title: string): CalendarEvent {
   };
 }
 const FRESH: CalendarFeed = {
-  id: 'family', label: 'Family', person: null, state: 'connected', account_email: null,
+  id: 'family', label: 'Family', person: null, kind: 'house', color: null, people: [], state: 'connected', account_email: null,
   last_synced_at: '2026-11-21T20:25:00Z', last_error: null, stale: false,
 };
 function view(events: CalendarEvent[], feeds: CalendarFeed[] = [FRESH], stale = false): CalendarDayView {

@@ -114,7 +114,7 @@ function CalendarEventLine({
   // A timed event that arrived without a clock label gets no clock: calling it
   // "all day" would be a claim about the day nobody made.
   const when = event.all_day ? 'all day' : event.start_label;
-  const label = event.feed === 'work' ? calendarFeedLabel(feeds, 'work') : null;
+  const label = event.feed !== 'family' ? calendarFeedLabel(feeds, event.feed) : null;
   return (
     <span
       className={`cal-event cal-event-${surface}`}
@@ -153,7 +153,8 @@ export function CalendarDayBody({
   const events = calendarDayEvents(view.events);
   return (
     <>
-      <CalendarPillLine pill={view.pill} surface={surface} />
+      {/* The line is about the work feed's person; a house whose calendars were chosen on the page may have none. */}
+      {view.feeds.some((feed) => feed.kind === 'work') ? <CalendarPillLine pill={view.pill} surface={surface} /> : null}
       {events.length > 0 ? (
         <span className="cal-events">
           {events.map((event) => (

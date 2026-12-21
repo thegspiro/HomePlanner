@@ -1135,14 +1135,23 @@ export type GroceryWidget = { needs: number };
 
 // ── The Calendar (module `calendar`) — THE SHARED CONTRACT. The server module and both client
 // lanes build against exactly these shapes; change them here first, never in a lane. ──
-export type CalendarFeedId = 'family' | 'work';
+/** 'family' (the house calendar), 'work' (set in .env), or a calendar chosen on the Connections page ('c' and eight hex digits). */
+export type CalendarFeedId = string;
+/** Whose a feed is: the house's, some people's, or one person's work. */
+export type CalendarFeedKind = 'house' | 'people' | 'work';
+export type CalendarColor = 'green' | 'plum' | 'blue' | 'ochre';
 export type CalendarFeedState = 'not_connected' | 'connected' | 'disconnected' | 'paused';
 export type CalendarFeed = {
   id: CalendarFeedId;
-  /** 'Family' for the family feed; the bound person's label for work, e.g. 'Dad · work'. */
+  /** 'Family' for the family feed; the bound person's label for work, e.g. 'Dad · work'; the name a parent gave a chosen calendar. */
   label: string;
   /** The work feed is bound to a person; the family feed belongs to the house. */
   person: { id: string; name: string } | null;
+  kind: CalendarFeedKind;
+  /** The color a parent chose; null for a feed set in .env, which keeps the family and work colors. */
+  color: CalendarColor | null;
+  /** Whose calendar it is; empty is the whole house. */
+  people: { id: string; name: string }[];
   state: CalendarFeedState;
   account_email: string | null;
   /** ISO. null until the first successful sync. */

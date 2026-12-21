@@ -23,8 +23,8 @@ const NOW = Date.parse('2026-11-24T20:34:00Z');
 const person = (id: string, name: string, face: string | null = null): WallPerson => ({ id, name, names: [name], face });
 const PEOPLE = [person('u-papa', 'Papa', '/api/panel/m/pensieve/face/u-papa?v=1'), person('u-alma', 'Alma'), person('u-bea', 'Beatrix')];
 const FEEDS: CalendarFeed[] = [
-  { id: 'family', label: 'Family', person: null, state: 'connected', account_email: null, last_synced_at: new Date(NOW - 60_000).toISOString(), last_error: null, stale: false },
-  { id: 'work', label: 'Papa · work', person: { id: 'u-papa', name: 'Papa' }, state: 'connected', account_email: null, last_synced_at: new Date(NOW - 60_000).toISOString(), last_error: null, stale: false },
+  { id: 'family', label: 'Family', person: null, kind: 'house', color: null, people: [], state: 'connected', account_email: null, last_synced_at: new Date(NOW - 60_000).toISOString(), last_error: null, stale: false },
+  { id: 'work', label: 'Papa · work', person: { id: 'u-papa', name: 'Papa' }, kind: 'work', color: null, people: [{ id: 'u-papa', name: 'Papa' }], state: 'connected', account_email: null, last_synced_at: new Date(NOW - 60_000).toISOString(), last_error: null, stale: false },
 ];
 const at = (day: string, hour: number) => new Date(Date.parse(`${day}T${String(hour + 6).padStart(2, '0')}:00:00Z`)).toISOString();
 let n = 0;

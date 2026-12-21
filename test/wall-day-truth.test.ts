@@ -32,7 +32,7 @@ function calendarFor(day: string, events: CalendarEvent[]): CalendarDayView {
   return {
     date: day, events, stale: false, synced_at: `${day}T15:00:00Z`,
     pill: { kind: 'busy', label: 'Dad', until: null, until_label: null, text: 'Dad is busy' },
-    feeds: [{ id: 'work', label: 'Dad · work', person: null, state: 'connected', account_email: null, last_synced_at: `${day}T15:00:00Z`, last_error: null, stale: false }],
+    feeds: [{ id: 'work', label: 'Dad · work', person: null, kind: 'work', color: null, people: [], state: 'connected', account_email: null, last_synced_at: `${day}T15:00:00Z`, last_error: null, stale: false }],
   };
 }
 

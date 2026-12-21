@@ -36,8 +36,8 @@ function event(title: string, feed: 'family' | 'work' = 'family', day = '2026-11
   return { id: `${feed}:p${n}`, feed, title, location: null, all_day: false, start: at(day, hour), end: at(day, hour + 1), start_date: null, end_date: null, days: [day], start_label: null, end_label: null };
 }
 const FEEDS: CalendarFeed[] = [
-  { id: 'family', label: 'Family', person: null, state: 'connected', account_email: null, last_synced_at: new Date(NOW - 60_000).toISOString(), last_error: null, stale: false },
-  { id: 'work', label: 'Papa · work', person: { id: 'u-papa', name: 'Papa' }, state: 'connected', account_email: null, last_synced_at: new Date(NOW - 60_000).toISOString(), last_error: null, stale: false },
+  { id: 'family', label: 'Family', person: null, kind: 'house', color: null, people: [], state: 'connected', account_email: null, last_synced_at: new Date(NOW - 60_000).toISOString(), last_error: null, stale: false },
+  { id: 'work', label: 'Papa · work', person: { id: 'u-papa', name: 'Papa' }, kind: 'work', color: null, people: [{ id: 'u-papa', name: 'Papa' }], state: 'connected', account_email: null, last_synced_at: new Date(NOW - 60_000).toISOString(), last_error: null, stale: false },
 ];
 const week = (events: CalendarEvent[]): WallCalendarWeek => ({
   from: '2026-11-22', to: '2026-11-28', today: '2026-11-24', now: new Date(NOW).toISOString(), tz: 'America/Chicago',

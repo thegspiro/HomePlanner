@@ -151,7 +151,7 @@ const calendarVars = () => vars(...CONNECTING_SETTINGS.map((name) => settingName
 function calendar(db: DB, at: Date): Connection {
   if (isCalendarDemo(db)) return card('calendar', 'demo', { vars: calendarVars() });
   // Only feeds set in .env: a row left behind after its settings were removed is not a connection any more.
-  const shown = viewFeeds(db, at.getTime()).filter((feed) => feedConfig(feed.id).configured);
+  const shown = viewFeeds(db, at.getTime()).filter((feed) => feedConfig(feed.id, db).configured);
   const wall = wallConfig();
   // With no Google account the wall saves new events in The Burrow itself, and needs no wall token.
   const wallFact = { label: 'Wall adds', value: isStandaloneCalendar(db) ? 'Saved in The Burrow'

@@ -209,7 +209,7 @@ export function eventsByDay(events: CalendarEvent[]): Map<string, CalendarEvent[
 }
 
 export function feedLabel(feeds: CalendarFeed[], id: CalendarFeedId): string {
-  return feeds.find((feed) => feed.id === id)?.label ?? (id === 'family' ? 'Family' : 'Work');
+  return feeds.find((feed) => feed.id === id)?.label ?? (id === 'family' ? 'Family' : id === 'work' ? 'Work' : 'Calendar');
 }
 
 /**
@@ -298,7 +298,7 @@ export function eventTimeLabel(event: CalendarEvent): string {
  * aria-label still says how many events the day holds.
  */
 function EventChip({ event, feeds }: { event: CalendarEvent; feeds: CalendarFeed[] }) {
-  const label = event.feed === 'work' ? feedLabel(feeds, 'work') : null;
+  const label = event.feed !== 'family' ? feedLabel(feeds, event.feed) : null;
   return (
     <span className="cal-chip" data-feed={event.feed}>
       <span className="cal-chip-dot" aria-hidden="true" />
@@ -361,7 +361,7 @@ export function DayCell({
 }
 
 export function CalendarLegend({ feeds }: { feeds: CalendarFeed[] }) {
-  const rows: CalendarFeedId[] = ['family', 'work'];
+  const rows: CalendarFeedId[] = feeds.length ? feeds.map((feed) => feed.id) : ['family', 'work'];
   return (
     <ul className="cal-legend">
       {rows.map((id) => {
@@ -370,7 +370,7 @@ export function CalendarLegend({ feeds }: { feeds: CalendarFeed[] }) {
         return (
           <li className="cal-legend-row" data-feed={id} key={id}>
             <span className="cal-legend-swatch" aria-hidden="true" />
-            <span className="cal-legend-label">{feed?.label ?? (id === 'family' ? 'Family' : 'Work')}</span>
+            <span className="cal-legend-label">{feedLabel(feeds, id)}</span>
             {note ? <span className="cal-legend-note">{note}</span> : null}
           </li>
         );
@@ -426,8 +426,8 @@ export function DayDetail({
             <li className="cal-detail-item" data-feed={event.feed} key={event.id}>
               <span className="cal-detail-time">{eventTimeLabel(event)}</span>
               <span className="cal-detail-title">
-                {event.feed === 'work' ? (
-                  <span className="cal-detail-feed">{feedLabel(feeds, 'work')} · </span>
+                {event.feed !== 'family' ? (
+                  <span className="cal-detail-feed">{feedLabel(feeds, event.feed)} · </span>
                 ) : null}
                 {event.title}
               </span>

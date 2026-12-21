@@ -25,6 +25,7 @@ import { words as houseWords } from '../words.ts';
 /** The env drop-in that holds the Google credentials. Named, never read. */
 export const CALENDAR_DROP_IN = 'burrow.service.d/calendar.conf';
 
+/** What the desk lists before it has an answer: the two feeds .env can set. */
 const ROWS: CalendarFeedId[] = ['family', 'work'];
 
 export function canOpenCalendarKeeper(role: Person['role']): boolean {
@@ -99,7 +100,7 @@ export function FeedRow({
       <dl className="cal-keeper-facts">
         <div>
           <dt>Bound to</dt>
-          <dd>{feed?.person?.name ?? 'the house'}</dd>
+          <dd>{feed?.people.map((person) => person.name).join(', ') || 'the house'}</dd>
         </div>
         <div>
           <dt>Account</dt>
@@ -149,19 +150,19 @@ export function CalendarKeeperView({
   const empty = nothingConfigured(state);
   return (
     <main className="cal-keeper">
-      <Masthead title="The Calendar" sub="the Keeper's desk — two feeds, read only" />
+      <Masthead title="The Calendar" sub="the Keeper's desk — read only" />
       <div className="cal-keeper-stack">
         {notice ? <p className="cal-keeper-notice" role="status">{notice}</p> : null}
         {empty ? (
           <p className="cal-keeper-empty" data-cal-state="unconfigured">
-            Neither feed is connected yet. The Google credentials live in the env
+            No feed is connected yet. The Google credentials live in the env
             drop-in <code>{CALENDAR_DROP_IN}</code> on {houseWords().house.mid}&apos;s own box;
             until they are in place there is nothing here to sync, and nothing is
             wrong.
           </p>
         ) : null}
         <ul className="cal-keeper-feeds">
-          {ROWS.map((id) => (
+          {(state.feeds.length ? state.feeds.map((feed) => feed.id) : ROWS).map((id) => (
             <FeedRow
               id={id}
               feed={state.feeds.find((feed) => feed.id === id) ?? null}
@@ -192,7 +193,7 @@ export function CalendarKeeperUnavailable({
 }) {
   return (
     <main className="cal-keeper">
-      <Masthead title="The Calendar" sub="the Keeper's desk — two feeds, read only" />
+      <Masthead title="The Calendar" sub="the Keeper's desk — read only" />
       <div className="cal-keeper-stack">
         {loaded ? (
           <>

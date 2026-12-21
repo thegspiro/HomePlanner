@@ -13,9 +13,12 @@
  */
 
 import type { DB } from '../../db.ts';
+import { openSecret } from '../../secrets.ts';
 import {
   anyConfigured,
+  UNREADABLE_SIGN_IN,
   feedConfig,
+  feedIds,
   feedRow,
   liveFeeds,
   missingClientMessage,
@@ -32,7 +35,8 @@ import {
 } from './google.ts';
 import { dayOf, shiftDay, startOfDay, tz } from './time.ts';
 import { sharedClientNames } from './settings.ts';
-import { FEED_IDS, type CalendarFeedId } from './types.ts';
+import { READ_KEY } from './sources.ts';
+import type { CalendarFeedId } from './types.ts';
 import { keepWindow, missingTracked, type Fetched, type KeepInput } from './write/keep.ts';
 import { settleDue } from './write/settle.ts';
 
@@ -181,6 +185,8 @@ export function replaceWindow(
       .query<{ state: string }, [string]>('SELECT state FROM calendar_feeds WHERE id = ?')
       .get(feed);
     if (current?.state === 'paused') return false;
+    // A chosen calendar dropped while Google was answering has no row to fill.
+    if (!current && feed !== 'family' && feed !== 'work') return false;
     // The wall's own events follow the reconcile rule (`write/keep.ts`), read before the delete.
     if (keep) {
       rows = keepWindow(db, rows, keep);
@@ -280,10 +286,8 @@ export function syncFeed(db: DB, feed: CalendarFeedId, at: number): Promise<Sync
 }
 
 async function runSync(db: DB, feed: CalendarFeedId, at: number): Promise<SyncOutcome> {
-  const config = feedConfig(feed);
-  if (!config.configured || !config.refreshToken || !config.calendarId) {
-    return { feed, result: 'dormant' };
-  }
+  const config = feedConfig(feed, db);
+  if (!config.configured || !config.calendarId) return { feed, result: 'dormant' };
 
   const row = feedRow(db, feed);
   if (row?.state === 'paused') return { feed, result: 'paused' };
@@ -298,8 +302,15 @@ async function runSync(db: DB, feed: CalendarFeedId, at: number): Promise<SyncOu
     return { feed, result: 'disconnected', error: message };
   }
 
+  const refreshToken = config.source ? await openSecret(db, READ_KEY) : config.refreshToken;
+  if (refreshToken === null) return { feed, result: 'dormant' };
+  if (config.source && refreshToken === 'unreadable') {
+    markDisconnected(db, feed, UNREADABLE_SIGN_IN, at);
+    return { feed, result: 'disconnected', error: UNREADABLE_SIGN_IN };
+  }
+
   try {
-    const grant = await accessToken(config.client, config.refreshToken);
+    const grant = await accessToken(config.client, refreshToken);
     // The moment the sync begins reading: a wall write answered after it wins (`write/keep.ts`).
     const startedAt = Date.now();
     const email = await accountEmail(grant.token);
@@ -363,8 +374,8 @@ async function fetchMissing(db: DB, token: string, calendarId: string, items: Go
 
 /** Which feeds this tick should actually reach for. */
 export function dueFeeds(db: DB, at: number): CalendarFeedId[] {
-  return FEED_IDS.filter((id) => {
-    if (!feedConfig(id).configured) return false;
+  return feedIds(db).filter((id) => {
+    if (!feedConfig(id, db).configured) return false;
     const row = feedRow(db, id);
     if (!row) return true;
     if (row.state === 'paused' || row.state === 'disconnected') return false;
@@ -372,14 +383,14 @@ export function dueFeeds(db: DB, at: number): CalendarFeedId[] {
   });
 }
 
-/** One pass over both feeds. Exported so a test can drive it with a fake clock. */
+/** One pass over every feed. Exported so a test can drive it with a fake clock. */
 export async function tick(db: DB, at: number): Promise<SyncOutcome[]> {
   const outcomes: SyncOutcome[] = [];
   const due = new Set(dueFeeds(db, at));
-  for (const id of FEED_IDS) {
+  for (const id of feedIds(db)) {
     if (!due.has(id)) {
       const row = feedRow(db, id);
-      const result: SyncOutcome['result'] = !feedConfig(id).configured
+      const result: SyncOutcome['result'] = !feedConfig(id, db).configured
         ? 'dormant'
         : row?.state === 'paused'
           ? 'paused'
@@ -423,10 +434,10 @@ function logOutcome(outcome: SyncOutcome): void {
  * Separated from `startCalendar` so the decision can be probed without starting
  * a timer.
  */
-export function dormantReason(): string | null {
-  if (liveFeeds().length > 0) return null;
+export function dormantReason(db?: DB): string | null {
+  if (liveFeeds(db).length > 0) return null;
   const [clientId, clientSecret] = sharedClientNames();
-  return anyConfigured()
+  return anyConfigured(db)
     ? `no configured feed has an OAuth client — set ${clientId} and ${clientSecret}, ` +
       'or a per-feed pair like BURROW_CAL_WORK_CLIENT_ID ' +
       'and BURROW_CAL_WORK_CLIENT_SECRET'
@@ -436,7 +447,7 @@ export function dormantReason(): string | null {
 export function startCalendar(db: DB): void {
   seedFeeds(db, Date.now());
 
-  const dormant = dormantReason();
+  const dormant = dormantReason(db);
   if (dormant) {
     console.log(`The Calendar is dormant: ${dormant}`);
     return;
@@ -452,7 +463,7 @@ export function startCalendar(db: DB): void {
   const handle = setInterval(run, pollMs());
   (handle as unknown as { unref?: () => void }).unref?.();
   // The feeds that can actually sync, not merely the ones with credentials.
-  const feeds = liveFeeds()
+  const feeds = liveFeeds(db)
     .map(({ id }) => id)
     .join(', ');
   console.log(`The Calendar is mirroring ${feeds} every ${Math.round(pollMs() / 1000)}s`);

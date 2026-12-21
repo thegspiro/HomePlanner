@@ -76,6 +76,10 @@ export const NOT_IN_THE_EXPORT: Record<string, string> = {
     'derived telemetry — refreshed from its source, not durable family content',
   calendar_feeds:
     'transient mirror state — the credentials live in the environment and the two rows are rebuilt from it at every start',
+  calendar_sources:
+    "the calendars chosen on the Connections page; a restore signs in to Google and chooses again, and Google's ids for them are often people's email addresses",
+  calendar_source_people:
+    'whose each chosen calendar is; chosen again with calendar_sources',
   calendar_events:
     "a read-only copy of Google's calendars, re-synced within one tick of a restart — and private work titles must never land in a durable export that gets committed and kept",
   calendar_wall_writes:

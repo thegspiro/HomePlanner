@@ -101,6 +101,7 @@ function allDay(first: string, endExclusive: string, title: string): CalendarEve
 }
 const feed = (id: 'family' | 'work', extra: Partial<CalendarFeed> = {}): CalendarFeed => ({
   id, label: id === 'family' ? 'Family' : 'Papa · work', person: id === 'work' ? { id: 'u-papa', name: 'Papa' } : null,
+  kind: id === 'work' ? 'work' : 'house', color: null, people: id === 'work' ? [{ id: 'u-papa', name: 'Papa' }] : [],
   state: 'connected', account_email: null, last_synced_at: new Date(NOW - 3 * 60_000).toISOString(), last_error: null, stale: false, ...extra,
 });
 function week(events: CalendarEvent[], extra: Partial<WallCalendarWeek> = {}): WallCalendarWeek {
