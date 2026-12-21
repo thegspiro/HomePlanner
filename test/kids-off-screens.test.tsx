@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import type { TasksBoard } from '../client/src/api.ts';
+import { api, type TasksBoard } from '../client/src/api.ts';
 import { KidsChoice } from '../client/src/screens/Admin.tsx';
 import { familyLine } from '../client/src/screens/Family.tsx';
 import { TasksBoardView } from '../client/src/screens/TasksBoard.tsx';
@@ -25,6 +25,8 @@ describe('the wall card', () => {
     expect(html).toContain('data-listed="true"');
     expect(html.match(/wall-girl-task/g)).toHaveLength(4);
     expect(html).toContain('2 more');
+    expect(html).toContain('To do: One, Two, Three, Four, 2 more. Open this list');
+    expect(card(TWO, false)).not.toContain('To do:');
     expect(html).not.toContain('Finished');
     expect(html).not.toContain('>Five<');
     expect(card(boardOf(person('Ada', ['One'])), true)).toContain('>One<');
@@ -44,6 +46,19 @@ describe('the wall card', () => {
   });
 });
 
+test('the wall learns the switch from its own task read, with nobody signed in', async () => {
+  const real = globalThis.fetch;
+  try {
+    for (const [answer, off] of [[{ ...TWO, kids: 'off' }, true], [TWO, false]] as const) {
+      globalThis.fetch = (async () => Response.json(answer)) as unknown as typeof fetch;
+      await api.panelTasksToday();
+      expect(kidsOff()).toBe(off);
+    }
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+
 describe('the words', () => {
   test('follow the switch both ways, and are the shipped ones until a read says otherwise', () => {
     expect([kidsOff(), byKids('kids', 'adults')]).toEqual([false, 'kids']);
@@ -54,10 +69,9 @@ describe('the words', () => {
   });
 
   test('the full board has no Mommy and Daddy doors with kids off', () => {
-    const draw = () => renderToStaticMarkup(createElement(TasksBoardView, { board: TWO, onFace: () => {}, onParent: () => {} }));
-    expect(draw()).toContain('Open with Mommy’s PIN');
-    setWords({ kids: 'off' });
-    expect(draw()).not.toMatch(/Mommy|Daddy|Parent/);
+    const draw = (board: TasksBoard) => renderToStaticMarkup(createElement(TasksBoardView, { board, onFace: () => {}, onParent: () => {} }));
+    expect(draw(TWO)).toContain('Open with Mommy’s PIN');
+    expect(draw({ ...TWO, kids: 'off' })).not.toMatch(/Mommy|Daddy|Parent/);
   });
 
   test('nobody is one of the kids with kids off', () => {

@@ -34,8 +34,13 @@ export function byKids(withKids: string, without: string): string {
   return withoutKids ? without : withKids;
 }
 
+/** The switch alone, from a read that carries no branding: the wall's, where nobody is signed in. */
+export function setKids(kids: 'on' | 'off' | null | undefined): void {
+  withoutKids = kids === 'off';
+}
+
 export function setWords(input: LexiconInput & { kids?: 'on' | 'off' | null }): void {
-  withoutKids = input.kids === 'off';
+  setKids(input.kids);
   const key = keyOf(input);
   if (key === currentKey) return;
   currentKey = key;

@@ -32,9 +32,11 @@ test('the wall board shows everyone while kids are off, and only the members aga
   expect(names(before.lists)).toEqual(KIDS);
   createUser(app.db, { name: 'Visitor', username: 'pat.visitor', role: 'guest', auth_kind: 'password', glyph: '🙂' });
   setHouseSettings(app.db, { kids: 'off' });
+  expect((await board(call)).kids).toBe('off');
   expect(names((await board(call)).lists)).toEqual(EVERYONE);
   setHouseSettings(app.db, { kids: 'on' });
-  expect((await board(call)).lists).toEqual(before.lists);
+  expect(await board(call)).toEqual(before);
+  expect(before).not.toHaveProperty('kids');
 });
 
 test('a house of adults: their own tasks reach the wall board, and a disabled person does not', async () => {

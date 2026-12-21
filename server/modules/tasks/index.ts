@@ -340,8 +340,9 @@ const routes: BurrowModule['routes'] = [
       return taskAudio(ctx.db, task.id,user);
     } },
 ];
+// `kids: 'off'` tells a wall nobody is signed in at that the kids switch is off; with kids on the answer is as it was.
 // Each list carries her Burrow Koin for the home board (koin-wall.ts): her balance and her newest row only when it is an earn.
-function board(db: DB, at = Date.now()) { const day = dayOf(at), onBoard = takesPart(db); return { day, current_part: currentPart(at), lists: namePeople(db, family(db), null).filter(onBoard).map(({ id, name, glyph }) => ({ id, name, glyph, items: listFor(db, id, day, at, true), koin: koinBoardOf(db, id) })) }; }
+function board(db: DB, at = Date.now()) { const day = dayOf(at), onBoard = takesPart(db); return { day, current_part: currentPart(at), lists: namePeople(db, family(db), null).filter(onBoard).map(({ id, name, glyph }) => ({ id, name, glyph, items: listFor(db, id, day, at, true), koin: koinBoardOf(db, id) })), ...(kidsOff(db) ? { kids: 'off' as const } : {}) }; }
 async function panelApi(ctx: PanelApiCtx): Promise<Response | null> {
   if (ctx.method === 'GET' && ctx.subPath === '/today')
     return json(board(ctx.db));

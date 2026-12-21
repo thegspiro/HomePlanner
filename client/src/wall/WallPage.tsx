@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { api, call, type MapCommandResult, type MapDevice, type PensievePanelBlock, type PensieveSlide } from '../api.ts';
+import { setKids } from '../words.ts';
 import { pensieveSrc } from '../pensieve.ts';
 import { wallSlides } from '../screens/PensieveWall.tsx';
 import { WallMemories } from './memories/Memories.tsx';
@@ -193,6 +194,7 @@ function WallStage() {
     // closes its request instead of holding a connection open (the same path and answer as api.panel).
     load: (signal) => call<WallPanel>('/api/panel', { signal }),
     apply: (next, asked) => {
+      if (next.house) setKids(next.house.kids);
       setBoard({ panel: next, asked });
       setSeason(next.season ?? BASE_SEASON);
     },

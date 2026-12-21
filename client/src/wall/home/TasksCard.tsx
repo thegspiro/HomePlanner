@@ -51,7 +51,7 @@ export function TasksCard({ board, onRing, countdowns, now, places = [], adults 
               className="wall-girl"
               data-wall-ring={ring.id}
               data-done={ring.finished ? 'true' : 'false'}
-              aria-label={`${ring.name}: ${ring.total === 0 ? 'nothing today' : ring.finished ? 'all done' : `${ring.words} tasks done`}. Open ${adults ? 'this' : 'her'} list with ${adults ? 'a' : 'her'} PIN`}
+              aria-label={`${ring.name}: ${ring.total === 0 ? 'nothing today' : ring.finished ? 'all done' : `${ring.words} tasks done`}.${listed && board ? openWords(board, ring.id) : ''} Open ${adults ? 'this' : 'her'} list with ${adults ? 'a' : 'her'} PIN`}
               onClick={() => onRing(ring.id)}
             >
               <span className="wall-ring" style={{ '--p': ring.finished ? 100 : ring.pct } as CSSProperties}><PersonMark shape="ring" id={ring.id} initial={ring.initial} /></span>
@@ -68,6 +68,12 @@ export function TasksCard({ board, onRing, countdowns, now, places = [], adults 
         : <p className="wall-tasks-foot">Tap your name to tick your tasks</p>}
     </section>
   );
+}
+
+/** The open tasks as the row's spoken label says them: a button's label replaces the words drawn inside it. */
+function openWords(board: TasksBoard, id: string): string {
+  const { shown, more } = openTasks(board, id);
+  return shown.length ? ` To do: ${[...shown.map((task) => task.name), ...(more ? [`${more} more`] : [])].join(', ')}.` : '';
 }
 
 function OpenList({ board, id }: { board: TasksBoard; id: string }) {
