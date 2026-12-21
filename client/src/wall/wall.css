@@ -314,6 +314,17 @@ html.wall-doc #root { height: 100%; overflow: hidden; }
 }
 .wall-girl[data-done="true"] .wall-ring i { color: var(--gold-ink); }
 .wall-girl[data-done="true"] .wall-girl-count { color: var(--accent-ink); font-weight: 700; }
+/* the kids switch off, one or two people: a row each, the ring and name at the left, what is open beside them */
+.wall-tasks[data-listed="true"] .wall-girls { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.wall-tasks[data-listed="true"] .wall-girl {
+  display: grid; grid-template-columns: 150px minmax(0, 1fr); grid-template-rows: repeat(4, auto) 1fr; column-gap: 22px; justify-items: center; align-items: start; min-height: 236px;
+}
+.wall-tasks[data-listed="true"] .wall-girl > :not(.wall-girl-open) { grid-column: 1; }
+.wall-tasks[data-listed="true"] .wall-girl + .wall-girl { border-top: 1.5px solid var(--surface-3); border-radius: 0; padding-top: 14px; }
+.wall-girl-open { grid-column: 2; grid-row: 1 / -1; justify-self: stretch; display: flex; flex-direction: column; gap: 12px; padding-top: 8px; text-align: left; font-size: 25px; line-height: 1.25; }
+.wall-girl-task { position: relative; padding-left: 36px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wall-girl-task::before { content: ""; position: absolute; left: 0; top: 4px; width: 20px; height: 20px; border: 2px solid var(--gold); border-radius: 4px; }
+.wall-girl-more { padding-left: 36px; font-size: 22px; color: var(--ink-2); }
 .wall-tasks-none { padding-top: 40px; font-size: 36px; line-height: 1.2; color: var(--ink); }
 .wall-tasks-foot {
   margin-top: 26px; padding-top: 18px; border-top: 1.5px solid var(--surface-3);

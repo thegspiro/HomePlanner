@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api, call, type StudyOptions, type StudyOptionsChange, type StudyOptionsReply } from '../../api.ts';
 import { kept } from '../../kept.ts';
 import { goTo, REMEMBRALL_PATHS } from './paths.ts';
-import { words as houseWords } from '../../words.ts';
+import { byKids, words as houseWords } from '../../words.ts';
 
 /**
  * Deck options (P8b): Anki's deck-options page with Anki's section and field names
@@ -143,7 +143,7 @@ export function DeckOptionsView(p: DeckOptionsViewProps) {
         </div>
         <section className="card ak-refuse">
           <p className="ak-tag">Parents only</p>
-          <p className="ak-refuse-line">Only Daddy or Mommy can change a deck's options.</p>
+          <p className="ak-refuse-line">{byKids("Only Daddy or Mommy can change a deck's options.", "Only a Keeper can change a deck's options.")}</p>
           <p className="meta">Your pace on {deck} is set by a parent.</p>
         </section>
       </section>

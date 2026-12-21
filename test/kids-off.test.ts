@@ -66,10 +66,13 @@ test('the family lists give everyone a card in family order, and the desk opens 
   expect(keeper.user_id).toBe(userId('Sam'));
 });
 
-test('a member gains no Keeper’s rights while kids are off', async () => {
+test('a member gains no Keeper’s rights while kids are off, and is refused in words for adults', async () => {
   const { app, call } = house();
+  expect(await (await call('Maya', '/api/m/tasks/family')).text()).toContain('for grown-ups');
   setHouseSettings(app.db, { kids: 'off' });
-  expect((await call('Maya', '/api/m/tasks/family')).status).toBe(403);
+  const refused = await call('Maya', '/api/m/tasks/family');
+  expect(refused.status).toBe(403);
+  expect(await refused.text()).toContain('for Keepers');
   expect((await call('Maya', '/api/admin/house', 'PATCH', { kids: 'on' })).status).toBe(403);
 });
 

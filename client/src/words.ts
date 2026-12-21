@@ -13,6 +13,7 @@ import { lexicon, type LexiconInput, type Words } from '../../shared/lexicon.ts'
 
 let current: Words = lexicon();
 let currentKey = keyOf({});
+let withoutKids = false;
 
 function keyOf(input: LexiconInput): string {
   const b = input.branding ?? {};
@@ -23,7 +24,18 @@ export function words(): Words {
   return current;
 }
 
-export function setWords(input: LexiconInput): void {
+/** Whether the house's kids switch is off, from the same session and panel reads. */
+export function kidsOff(): boolean {
+  return withoutKids;
+}
+
+/** What a screen says with children in the house, and what it says while the kids switch is off. */
+export function byKids(withKids: string, without: string): string {
+  return withoutKids ? without : withKids;
+}
+
+export function setWords(input: LexiconInput & { kids?: 'on' | 'off' | null }): void {
+  withoutKids = input.kids === 'off';
   const key = keyOf(input);
   if (key === currentKey) return;
   currentKey = key;

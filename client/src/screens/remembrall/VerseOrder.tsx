@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api, type StudyVerseOrder, type StudyVerseOrderRow } from '../../api.ts';
 import { kept } from '../../kept.ts';
 import { goTo, REMEMBRALL_PATHS } from './paths.ts';
-import { words as houseWords } from '../../words.ts';
+import { byKids, words as houseWords } from '../../words.ts';
 
 /**
  * Verse order (P8b; ISA F7): the order everyone meets a deck's new verses in. Anki's
@@ -59,7 +59,7 @@ export function VerseOrderView(p: VerseOrderViewProps) {
       <section className="ak-page" aria-label="Verse order">
         {head}
         <section className="card ak-refuse">
-          <p className="ak-refuse-line">Only Daddy or Mommy can change the verse order.</p>
+          <p className="ak-refuse-line">{byKids('Only Daddy or Mommy can change the verse order.', 'Only a Keeper can change the verse order.')}</p>
           <p className="meta">You meet new verses in the order they set, at your daily number.</p>
         </section>
       </section>

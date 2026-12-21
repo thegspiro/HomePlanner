@@ -1,3 +1,4 @@
+import { byKids } from './words.ts';
 import type { SavedTask, TaskInput, TaskItem, TaskPart, TasksToday } from './api.ts';
 import { pictureFor } from '../../shared/tasks-pictures.ts';
 import { validateRule, type TaskRule } from '../../shared/tasks-words.ts';
@@ -116,7 +117,7 @@ export function createTaskSpeaker(request: TaskTransport, audio: (path:string,si
   urls: Pick<typeof URL,'createObjectURL'|'revokeObjectURL'> = URL) {
   let controller:AbortController|null=null,playing:ReturnType<typeof player>|null=null,url:string|null=null,readyId:string|null=null;
   const stop=()=>{speaking.delete(stop);controller?.abort();controller=null;playing?.pause();playing=null;if(url)urls.revokeObjectURL(url);url=null;readyId=null;};
-  const play=async()=>{try{await playing!.play();}catch{throw new Error('Daddy’s voice is ready. Tap the picture again.');}};
+  const play=async()=>{try{await playing!.play();}catch{throw new Error(byKids('Daddy’s voice is ready. Tap the picture again.', 'The reading is ready. Tap the picture again.'));}};
   return {stop,async speak(id:string) {
     if(documentRetired())return;
     // A phone can forget the original gesture during generation/fetch. Keep the
@@ -125,7 +126,7 @@ export function createTaskSpeaker(request: TaskTransport, audio: (path:string,si
     stop();const current=new AbortController();controller=current;speaking.add(stop);
     const state=await request<{state:string;audio?:string;message?:string}>(`/tasks/${encodeURIComponent(id)}/narration`,'POST');
     if(current.signal.aborted)return;
-    if(state.state!=='ready'||!state.audio)throw new Error(state.message??'Daddy’s voice is not ready right now.');
+    if(state.state!=='ready'||!state.audio)throw new Error(state.message??byKids('Daddy’s voice is not ready right now.', 'The reading is not ready right now.'));
     const blob=await audio(state.audio,current.signal);if(current.signal.aborted)return;
     url=urls.createObjectURL(blob);playing=player(url);readyId=id;playing.onended=stop;
     await play();

@@ -35,7 +35,7 @@ import { TasksKeeperArea } from './TasksKeeper.tsx';
 import { MusicKeeperArea } from './Music.tsx';
 import { PrinterKeeperArea } from './PrinterKeeper.tsx';
 import { ConnectionsKeeperArea } from './ConnectionsKeeper.tsx';
-import { words as houseWords } from '../words.ts';
+import { byKids, words as houseWords } from '../words.ts';
 
 type AdminView = 'people' | 'memory' | 'map' | 'tasks' | 'stats' | 'history' | 'keys' | 'music' | 'house' | 'printer' | 'connections';
 type PersonForm = {
@@ -68,7 +68,7 @@ const AREAS: { id: AdminView; label: string; note: string }[] = [
   { id: 'stats', label: 'Family activity', note: 'counts & recent work' },
   { id: 'history', label: 'Sessions & the log', note: 'devices & changes' },
   { id: 'keys', label: 'Agent keys', note: 'careful access' },
-  { id: 'house', label: 'House', note: 'theme' },
+  { id: 'house', label: 'House', note: 'theme & children' },
   { id: 'printer', label: 'Daily printout', note: 'slips each morning' },
   { id: 'connections', label: 'Connections', note: 'calendar, photos, house' },
 ];
@@ -1125,7 +1125,7 @@ export function PersonFields({
               <option value="him">him (he)</option>
             </select>
           </Field>
-          <Field label="The kids call them">
+          <Field label={byKids('The kids call them', 'The kids call them (used when kids are on)')}>
             <input
               value={value.called}
               maxLength={24}
@@ -1934,7 +1934,27 @@ export function AgentTokenBindingDisplay({ token }: { token: AgentToken }) {
   );
 }
 
-/** House-wide settings (core migration 013): the site-wide theme. */
+const KIDS_CHOICES: { id: HouseSettings['kids']; label: string; note: string }[] = [
+  { id: 'on', label: 'Kids on', note: 'Lists, coins and Zone Mode belong to the children.' },
+  { id: 'off', label: 'Kids off', note: 'Everyone in the house gets a wall list, and the wording is for adults. Nothing is deleted.' },
+];
+
+/** The kids switch: who the children's features are for (server/lib/kids.ts). */
+export function KidsChoice({ kids, disabled, onChoose }: { kids: HouseSettings['kids']; disabled: boolean; onChoose: (kids: HouseSettings['kids']) => void }) {
+  return (
+    <fieldset disabled={disabled} style={{ marginTop: 20 }}>
+      <legend>Children in the house</legend>
+      {KIDS_CHOICES.map((choice) => (
+        <label key={choice.id} style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 44, padding: '6px 0' }}>
+          <input type="radio" name="house-kids" value={choice.id} checked={kids === choice.id} onChange={() => onChoose(choice.id)} />
+          <span>{choice.label}<br /><small>{choice.note}</small></span>
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+/** House-wide settings (core migration 013): the site-wide theme and the kids switch. */
 const THEME_CHOICES: { id: HouseSettings['theme']; label: string }[] = [
   { id: 'wizarding', label: 'Wizarding (the original)' },
   { id: 'middle-earth', label: 'Middle-earth (the Shire, changing with the seasons)' },
@@ -1956,13 +1976,13 @@ function HouseArea() {
 
   useEffect(() => { loadHouse(); }, []);
 
-  async function chooseTheme(theme: HouseSettings['theme']) {
-    if (pending || house?.theme === theme) return;
+  async function choose(patch: Partial<HouseSettings>) {
+    if (pending || !house || Object.entries(patch).every(([key, value]) => house[key as keyof HouseSettings] === value)) return;
     setPending(true);
     setNotice(null);
     try {
-      await api.adminSetHouse({ theme });
-      // Every surface reads the theme as it loads; reload so this one does too.
+      await api.adminSetHouse(patch);
+      // Every surface reads the house's settings as it loads; reload so this one does too.
       window.location.reload();
     } catch (error) {
       setNotice(message(error));
@@ -1972,7 +1992,7 @@ function HouseArea() {
 
   return (
     <section>
-      <h2>House · theme</h2>
+      <h2>House · theme and children</h2>
       <p>
         The theme sets the look of every screen, and the house&apos;s default name, front page title and
         coin name. Names you set in the household roster stay as they are. The kitchen wall follows within a minute.
@@ -1988,13 +2008,14 @@ function HouseArea() {
                 name="house-theme"
                 value={choice.id}
                 checked={house.theme === choice.id}
-                onChange={() => void chooseTheme(choice.id)}
+                onChange={() => void choose({ theme: choice.id })}
               />
               {choice.label}
             </label>
           ))}
         </fieldset>
       ) : null}
+      {house ? <KidsChoice kids={house.kids} disabled={pending} onChoose={(kids) => void choose({ kids })} /> : null}
     </section>
   );
 }

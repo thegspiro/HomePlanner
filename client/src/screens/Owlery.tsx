@@ -1,3 +1,4 @@
+import { byKids } from '../words.ts';
 import {
   useEffect,
   useRef,
@@ -1161,7 +1162,7 @@ function ComposeView({
       stream?.getTracks().forEach((track) => track.stop());
       if (mountedRef.current) {
         setRecording(false);
-        setNotice('your microphone did not open — please ask a grown-up to check it');
+        setNotice(byKids('your microphone did not open — please ask a grown-up to check it', 'your microphone did not open — check that this browser may use it'));
       }
     } finally {
       startingRecordingRef.current = false;
@@ -1975,7 +1976,7 @@ function ComposeView({
           ) : null}
 
           <p className="ow-disclosure">
-            <b>Mommy and Daddy can read the post.</b>{' '}
+            <b>{byKids('Mommy and Daddy can read the post.', 'A Keeper can read the post.')}</b>{' '}
             That is the house rule, said out loud — the owls keep everything else to themselves.
           </p>
           {notice ? <p className="ow-error" aria-live="polite">{notice}</p> : null}
@@ -2171,7 +2172,7 @@ function ChestView({
   const filters = [
     { value: '', label: 'All' },
     ...senders.map((person) => ({ value: person.id, label: `From ${person.name}` })),
-    { value: 'grownups', label: 'From Mommy & Daddy' },
+    { value: 'grownups', label: byKids('From Mommy & Daddy', 'From a Keeper') },
     { value: 'sent', label: 'You sent' },
   ];
   const total = allLetters?.length ?? 0;

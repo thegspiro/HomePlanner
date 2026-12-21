@@ -1,3 +1,4 @@
+import { byKids } from './words.ts';
 import { useEffect, useRef, useState } from 'react';
 import { api, isRefusal, type GuidedPrefs } from './api.ts';
 import { guidedMinutes } from './guided-review.ts';
@@ -86,7 +87,7 @@ export function GuidedSettings({ keeper, user }: { keeper: boolean; user?: strin
           </label>
           <button className="guided-settings-button btn btn-quiet" type="submit" disabled={busy}>Save minutes</button>
         </form>
-      </> : <p className="meta">A grown-up chooses guided learning and its minutes.</p>}
+      </> : <p className="meta">{byKids('A grown-up chooses guided learning and its minutes.', 'A Keeper chooses guided learning and its minutes.')}</p>}
     </> : !error ? <p>Loading guided learning settings…</p> : null}
     {notice ? <p role="status">{notice}</p> : null}
     {error ? <p role="alert">{error}</p> : null}

@@ -1,3 +1,4 @@
+import { byKids } from '../words.ts';
 import type { TaskItem, TasksToday } from '../api.ts';
 import { TASK_PART_LABEL, taskPays, taskWeekday, taskKey, taskSections } from '../tasks-client.ts';
 import { tapPoint, type TapPoint } from '../tick.ts';
@@ -20,7 +21,7 @@ export function TaskStreak({item,drawn=false}:{item:TaskItem;drawn?:boolean}) {
   return item.habit&&item.streak!==null&&item.streak>0 ? <span className="tasks-streak" aria-label={`${item.streak} day streak`}>{drawn?<span className="tasks-flame" aria-hidden="true">streak</span>:'🔥'} <b>{item.streak}</b><span>{item.streak===1?'day':'days'}</span></span> : null;
 }
 export function TaskPicture({item,enabled,onHear}:{item:TaskItem;enabled:boolean;onHear:TaskListActions['onHear']}) {
-  return enabled ? <button className="btn btn-quiet tasks-picture" aria-label={`Hear ${item.name} in Daddy’s voice`} onClick={()=>onHear(item)}><TaskPictureMark picture={item.picture} name={item.name} size={64} fill/></button>
+  return enabled ? <button className="btn btn-quiet tasks-picture" aria-label={byKids(`Hear ${item.name} in Daddy’s voice`, `Hear ${item.name} read aloud`)} onClick={()=>onHear(item)}><TaskPictureMark picture={item.picture} name={item.name} size={64} fill/></button>
     : <span className="tasks-picture" aria-hidden="true"><TaskPictureMark picture={item.picture} name={item.name} size={64} fill/></span>;
 }
 function TaskSteps({item,actions}:{item:TaskItem;actions:TaskListActions}) {

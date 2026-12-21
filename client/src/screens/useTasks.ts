@@ -1,3 +1,4 @@
+import { byKids } from '../words.ts';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, isRefusal, type TaskItem, type TasksToday } from '../api.ts';
 import { kept } from '../kept.ts';
@@ -9,7 +10,7 @@ export function useTaskSpeaker(request:TaskTransport,wallSession?:string) {
   const mounted=useRef(true);
   const speaker=useMemo(()=>createTaskSpeaker(request,(path,signal)=>api.tasksAudio(path,signal,wallSession)),[request,wallSession]);
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;speaker.stop();};},[speaker]);
-  const hear=async(item:TaskItem)=>{setVoice('Asking Daddy’s voice…');try{await speaker.speak(item.id);if(mounted.current)setVoice('');}catch(error){if(mounted.current)setVoice(error instanceof Error?error.message:'Daddy’s voice could not be played.');}};
+  const hear=async(item:TaskItem)=>{setVoice(byKids('Asking Daddy’s voice…', 'Asking for the reading…'));try{await speaker.speak(item.id);if(mounted.current)setVoice('');}catch(error){if(mounted.current)setVoice(error instanceof Error?error.message:byKids('Daddy’s voice could not be played.', 'The reading could not be played.'));}};
   return {voice,hear,stop:speaker.stop};
 }
 /** One page can show the same list twice (Zone Mode's own zones beside the Tasks card): a tick in one is news to the other at once. */

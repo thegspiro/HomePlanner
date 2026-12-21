@@ -26,6 +26,7 @@ import {
   prepareSessionRequest,
   type Actor,
 } from './auth.ts';
+import { refusalWords } from './lib/kids.ts';
 import { badRequest, errorResponse, forbidden, json, matchPath, notFound } from './lib/http.ts';
 import { now } from './lib/ids.ts';
 import { getMedia, storeMedia } from './media.ts';
@@ -141,7 +142,7 @@ export function createApp(dbPath = defaultDbPath()): {
         for (const cookie of legacyClears) if (!response.headers.getSetCookie().includes(cookie)) response.headers.append('set-cookie', cookie);
       } catch (err) {
         // `handle` answers its own throws; this catches one from outside it, so even that answer leaves stamped.
-        response = errorResponse(err);
+        response = errorResponse(refusalWords(db, err));
       }
       return stampAnswer(req, response);
     },
@@ -229,7 +230,7 @@ async function handle(
     // the document, images, and the API above are untouched.
     return encodeStatic(req, staticFile(path, CLIENT_DIST, () => houseSeason(db, documentViewer(db, req, path, new Date())).theme));
   } catch (err) {
-    return errorResponse(err);
+    return errorResponse(refusalWords(db, err));
   }
 }
 
