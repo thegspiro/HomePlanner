@@ -859,6 +859,46 @@ describe('wall photo sources: the parents\' page', () => {
     expect((await h.put({ mode: 'all', picks: filler.slice(1).map((p) => ask('album', p.id, 'exclude')) })).status).toBe(200);
     expect((await h.put({ server: 's2', mode: 'all', picks: [ask2('album', two.cabin.id, 'exclude'), ask2('tag', two.trips.id, 'exclude')] })).status).toBe(200);
   });
+
+  test("picks the page has no section for do not count: .env unset with a page server, primary's stale picks", async () => {
+    const h = await parentsApp();
+    const two = await h.second();
+    const stale = Array.from({ length: 19 }, (_, i) => pick(`00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, { role: 'exclude', name: `Old ${i}` }));
+    save(h.db, { mode: 'all', picks: stale });
+    expect((await h.call('Alex')).house.picksUsed).toBe(19);
+    delete process.env.BURROW_IMMICH_URL;
+    delete process.env.BURROW_IMMICH_KEY;
+    const { house } = await h.call('Alex');
+    expect(house.servers.map((s: { server: string }) => s.server)).toEqual(['s2']);
+    expect(house.picksUsed).toBe(0);
+    // Primary's rows are still saved, but they no longer take any of the house's 20.
+    expect(wallSettings(h.db, 'primary').picks).toHaveLength(19);
+    const res = await h.put({ server: 's2', mode: 'all', picks: [ask2('album', two.cabin.id, 'exclude'), ask2('tag', two.trips.id, 'exclude')] });
+    expect(res.status).toBe(200);
+    expect(res.house.picksUsed).toBe(2);
+  });
+
+  test('a house over 20 after a restore can still remove picks, one step at a time, but not add', async () => {
+    const h = await parentsApp();
+    const two = await h.second();
+    const ids = (n: number, from: number) => Array.from({ length: n }, (_, i) => `00000000-0000-4000-8000-${String(from + i).padStart(12, '0')}`);
+    // A restore checks each server alone, so the house can hold 15 + 10.
+    save(h.db, { mode: 'all', picks: ids(15, 0).map((id) => pick(id, { role: 'exclude', name: id })) });
+    save(h.db, { mode: 'all', picks: ids(10, 100).map((id) => pick(id, { server: 's2', role: 'exclude', name: id })) }, 's2');
+    expect((await h.call('Alex')).house.picksUsed).toBe(25);
+    const s2Kept = ids(10, 100).map((id) => ask2('album', id, 'exclude'));
+    const removed = await h.put({ server: 's2', mode: 'all', picks: s2Kept.slice(1) });
+    expect(removed.status).toBe(200);
+    expect(removed.house.picksUsed).toBe(24);
+    // Primary may step back too, and switch modes keeping the same count.
+    expect((await h.put({ mode: 'all', picks: ids(14, 0).map((id) => ask('album', id, 'exclude')) })).status).toBe(200);
+    expect((await h.put({ mode: 'matching', picks: ids(14, 0).map((id) => ask('album', id, 'exclude')) })).status).toBe(200);
+    // An add while over the cap is still refused.
+    const add = await h.put({ server: 's2', mode: 'all', picks: [...s2Kept.slice(1), ask2('album', two.cabin.id, 'exclude')] });
+    expect(add.status).toBe(400);
+    expect(add.house.message).toBe('Those picks cannot be kept: at most 20 picks.');
+    expect(wallSettings(h.db, 's2').picks).toHaveLength(9);
+  });
   const HOUSE_IP = '192.0.2.150';
   const ask = (kind: string, id: string, role = 'include') => ({ server: 'primary', kind, role, id });
 

@@ -20,11 +20,11 @@ import { exactKeys } from '../../lib/restore.ts';
 import type { Route } from '../../module.ts';
 import { immichConfig, listAlbums, listTags, MIN_FILTER_VERSION, serverVersion, versionAtLeast, type ImmichAlbum, type ImmichTag } from './immich.ts';
 import { requireParent } from './mapping.ts';
-import { immichServers, serverById, serverParam, type ImmichServer } from './servers.ts';
+import { immichServers, registeredIds, serverById, serverParam, type ImmichServer } from './servers.ts';
 import { nudgePensieve } from './sync.ts';
 import { forgetWallDays, peopleList } from './view.ts';
 import {
-  allWallSettings, checkPicks, MAX_PICKS, PRIMARY_SERVER, saveWallSettings, wallFingerprint, wallSettings, wallSettingsSet, type WallMode, type WallPick, type WallSettings,
+  checkPicks, MAX_PICKS, PRIMARY_SERVER, saveWallSettings, wallFingerprint, wallSettings, wallSettingsSet, type WallMode, type WallPick, type WallSettings,
 } from './wall-sources.ts';
 
 type Lists = { albums: ImmichAlbum[]; tags: ImmichTag[] | null; supported: boolean };
@@ -64,11 +64,30 @@ function people(db: DB, parent: string, server: string): { id: string; name: str
   return peopleList(db, parent, server).map(p => ({ id: p.id, name: p.name }));
 }
 
-/** Every server's saved picks, but `except`'s when named: MAX_PICKS is the house's, so a save shares it with the rest. */
+/**
+ * The servers the page has a section for: those Pensieve reads (`registeredIds`, the same set and order
+ * `immichServers` gives), or `primary` alone when there is none. Picks saved for any other server (a
+ * `.env` server since unset, one past the cap, one whose key cannot be read) are not shown, so they do
+ * not count toward the cap either.
+ */
+function sectionIds(db: DB): string[] {
+  const ids = registeredIds(db);
+  return ids.length ? ids : [PRIMARY_SERVER];
+}
+
+/** The picks the page's servers hold together, but `except`'s when named: MAX_PICKS is the house's, so a save shares it with the rest. */
 function picksSaved(db: DB, except?: string): number {
   let n = 0;
-  for (const [server, s] of allWallSettings(db)) if (server !== except) n += s.picks.length;
+  for (const server of sectionIds(db)) if (server !== except) n += wallSettings(db, server).picks.length;
   return n;
+}
+
+/**
+ * Whether a save of `count` picks under `server` is refused by the house cap: only one that adds picks.
+ * A house already over the cap (a restore checks each server alone) may still remove picks, one step at a time.
+ */
+function overCap(db: DB, server: string, count: number): boolean {
+  return count > wallSettings(db, server).picks.length && picksSaved(db, server) + count > MAX_PICKS;
 }
 
 async function section(db: DB, parent: string, server: ImmichServer | null, signal: AbortSignal): Promise<WallSourcesServer> {
@@ -142,7 +161,7 @@ export const ROUTES: Route[] = [
       if (id === PRIMARY_SERVER && !immichConfig()) throw badRequest('Connect Immich first.');
       throw notFound('No such Immich server.');
     }
-    if (picksSaved(ctx.db, id) + asked.picks.length > MAX_PICKS) throw badRequest(OVER_CAP);
+    if (overCap(ctx.db, id, asked.picks.length)) throw badRequest(OVER_CAP);
 
     const slot = (p: WallPick) => `${keyOf(p)}:${p.role}`;
     const savedNow = () => new Map(wallSettings(ctx.db, id).picks.map(p => [slot(p), p]));
@@ -178,7 +197,7 @@ export const ROUTES: Route[] = [
       });
       settings = { mode: asked.mode, picks };
       // The cap is counted again against the other servers' picks as they stand at commit.
-      if (picksSaved(ctx.db, id) + picks.length > MAX_PICKS) throw badRequest(OVER_CAP);
+      if (overCap(ctx.db, id, picks.length)) throw badRequest(OVER_CAP);
       saveWallSettings(ctx.db, id, settings, parent, now());
       // The server's id, counts and ids only: no album, tag or person names in the audit trail.
       audit(ctx.db, ctx.actor, 'pensieve.wall_sources.set', 'wall', {

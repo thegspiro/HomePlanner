@@ -9,10 +9,11 @@ import { join } from 'node:path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
-  READY, PHOTOS_PATH, addingAfterMode, saveProblem, WallPhotosView, sectionNotice, sentBody, togglePick,
+  READY, PHOTOS_PATH, addingAfterMode, saveProblem, WallPhotosSection, WallPhotosView, sectionNotice, sentBody, togglePick,
   type SentPick, type WallSourcesPage, type WallSourcesServer,
 } from '../client/src/screens/wall-settings/WallPhotosSection.tsx';
 import { createAnswerOrder } from '../client/src/answer-order.ts';
+import { installTinyDom } from './fixtures/tiny-dom.ts';
 import { WALL_SETTINGS_SECTIONS, wallSettingsPage } from '../client/src/screens/wall-settings/sections.ts';
 
 const pick = (kind: SentPick['kind'], role: SentPick['role'], id: string): SentPick => ({ server: 'primary', kind, role, id });
@@ -199,6 +200,50 @@ describe('one section per server', () => {
     const adds = view(full).match(/<button[^>]*class="wp-add"[^>]*>/g) ?? [];
     expect(adds.length).toBeGreaterThan(0);
     expect(adds.every((tag) => tag.includes('disabled'))).toBe(true);
+  });
+});
+
+describe('a house whose only server is a page server', () => {
+  const only = page({ server: 's2', name: 'Downstairs', mode: 'all', picks: [row({ server: 's2', kind: 'album', role: 'exclude', id: 'b1' }, 'Cabin')] });
+
+  test('it draws as the one-server page: no heading', () => {
+    const html = view(only);
+    expect(html).not.toContain('wp-srv');
+    expect(html).toContain('<h2>Which photos</h2>');
+    expect(html).toContain('1 of 20 picks used.');
+  });
+
+  test("its saves send server: 's2'", async () => {
+    const dom = installTinyDom();
+    const original = globalThis.fetch;
+    const sent: { method: string; body: unknown }[] = [];
+    const answer: WallSourcesPage = house(only);
+    globalThis.fetch = (async (_path: unknown, init: RequestInit = {}) => {
+      sent.push({ method: init.method ?? 'GET', body: init.body ? JSON.parse(String(init.body)) : null });
+      return Response.json(answer);
+    }) as typeof fetch;
+    try {
+      const { createRoot } = await import('react-dom/client');
+      const { act } = await import('react');
+      const root = createRoot(dom.container as unknown as HTMLElement);
+      await act(async () => { root.render(createElement(WallPhotosSection, { go: () => {} } as never)); });
+      await act(async () => { await Promise.resolve(); });
+      const reactProps = <T,>(el: unknown) => Object.entries(el as object).find(([key]) => key.startsWith('__reactProps$'))![1] as T;
+      const remove = dom.container.querySelector('[aria-label="Remove Cabin"]');
+      expect(remove).not.toBeNull();
+      await act(async () => { reactProps<{ onClick: () => void }>(remove).onClick(); await Promise.resolve(); });
+      const modes = dom.container.querySelectorAll('.wp-mode');
+      await act(async () => { reactProps<{ onClick: () => void }>(modes[1]).onClick(); await Promise.resolve(); });
+      const puts = sent.filter((s) => s.method === 'PUT').map((s) => s.body);
+      expect(puts).toEqual([
+        { server: 's2', mode: 'all', picks: [] },
+        { server: 's2', mode: 'matching', picks: [{ server: 's2', kind: 'album', role: 'exclude', id: 'b1' }] },
+      ]);
+      await act(async () => { root.unmount(); });
+    } finally {
+      globalThis.fetch = original;
+      dom.restore();
+    }
   });
 });
 
