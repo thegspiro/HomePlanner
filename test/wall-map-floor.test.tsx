@@ -811,6 +811,7 @@ describe('ISC-15 look: a flat, hand-inked map on parchment, room names on ink ri
     const floorSource = source('client/src/wall/map/WallMapFloor.tsx');
     expect(floorSource).not.toMatch(/flat-f/);
     expect(floorSource.match(/<img\b[^>]*>/g)).toEqual([
+      expect.stringContaining('className="wmf-etch" src={uploaded}'), // a house's own floor plan, already ink
       expect.stringContaining('className="wmf-etch" src={`/map/ink-f${floor}.webp`}'),
       expect.stringContaining('className="wmf-still" src={`/map/plan-still-f${floor}.svg`}'), // ISC-22
     ]);

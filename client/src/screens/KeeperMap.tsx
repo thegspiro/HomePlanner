@@ -25,9 +25,10 @@ import {
 import { edited, readSince, saveLanded, shown, type Edit } from '../draft.ts';
 import { kept } from '../kept.ts';
 import { MapDeviceGlyph } from './Map.tsx';
-import { MapRoomFlapShell, roomDeviceCoords } from './Map.tsx';
+import { MapRoomFlapShell, isMapPinInteractive, roomDeviceCoords } from './Map.tsx';
 import { MAP_PLAN } from '../../../server/modules/map/plan.ts';
 import { MAP_HOUSE_BOX, houseCanvasStyle, type HouseBox } from './map-house.ts';
+import { KeeperFloorPlan, PlanPicture } from './KeeperFloorPlan.tsx';
 
 type FloorNumber = 1 | 2;
 type MapPoint = { x: number; y: number };
@@ -40,7 +41,8 @@ type RoomMarkerStyle = CSSProperties & {
   '--map-y': number;
 };
 type RenameDraft = { entityId: string; value: string };
-type Placement = { entityId: string; roomId: string };
+/** `roomId` is null when the room is whichever one the chosen point is in. */
+type Placement = { entityId: string; roomId: string | null };
 type DragState = {
   entityId: string;
   pointerId: number;
@@ -276,6 +278,19 @@ export function deriveRoomAtPoint(
   return containing[0]?.id ?? null;
 }
 
+/** The room a point belongs to when it is inside none: the closest box on that floor. */
+export function nearestRoomId(mapping: MappingGeometry, floor: FloorNumber, point: MapPoint): string | null {
+  const x = point.x * MAP_PLAN.canvas.width / 100;
+  const y = point.y * MAP_PLAN.canvas.height / 100;
+  const away = (roomId: string) => {
+    const crop = mapping.roomArt[roomId]?.crop;
+    if (!crop) return Infinity;
+    return Math.hypot(Math.max(crop.x - x, 0, x - crop.x - crop.w), Math.max(crop.y - y, 0, y - crop.y - crop.h));
+  };
+  const rooms = mapping.floors.find((candidate) => candidate.floor === floor)?.rooms ?? [];
+  return rooms.map(({ id }) => id).toSorted((left, right) => away(left) - away(right))[0] ?? null;
+}
+
 /**
  * The PATCH a floor drag commits: x/y always; room plus cleared room-sheet
  * nudges only when the drag CROSSED into another room's crop. A drag that
@@ -395,6 +410,9 @@ export function applyMapMappingPatch(
     }),
   };
 }
+
+/** The side panel lists the first few waiting marks; the drawer has them all. */
+const WAITING_SHOWN = 8;
 
 type MapDeviceActionsProps = {
   device: MapMappingDevice;
@@ -604,6 +622,7 @@ function KeeperRoomFineTune({
     <MapRoomFlapShell
       roomLabel={`Fine-tune ${device.display_name}`}
       art={roomArt.art}
+      crop={roomArt.wholeFloor ? roomArt.crop : undefined}
       planClassName="kd-map-room-plan"
       planFineTuneId={device.entity_id}
       closeLabel="Close room view"
@@ -709,6 +728,11 @@ type KeeperMapEditorProps = {
   onFloorChange: (floor: FloorNumber) => void;
   onRoomChoice: (device: MapMappingDevice, roomId: string) => void;
   onBeginPlace: (device: MapMappingDevice) => void;
+  /** Put a waiting mark anywhere on this floor; its room follows the point. */
+  onPlaceAnywhere?: (device: MapMappingDevice) => void;
+  onMoveToRoom?: (device: MapMappingDevice, roomId: string) => void;
+  selectedEntityId?: string | null;
+  onSelect?: (entityId: string | null) => void;
   onCancelPlace?: () => void;
   onPlanActivate?: (event: MouseEvent<HTMLButtonElement>) => void;
   onPlanKeyDown?: (event: KeyboardEvent<HTMLButtonElement>) => void;
@@ -799,6 +823,10 @@ export function KeeperMapEditor({
   onFloorChange,
   onRoomChoice,
   onBeginPlace,
+  onPlaceAnywhere = () => undefined,
+  onMoveToRoom = () => undefined,
+  selectedEntityId = null,
+  onSelect = () => undefined,
   onCancelPlace = () => undefined,
   onPlanActivate = () => undefined,
   onPlanKeyDown = () => undefined,
@@ -850,6 +878,9 @@ export function KeeperMapEditor({
   const placingDevice = placing
     ? mapping.devices.find(({ entity_id }) => entity_id === placing.entityId)
     : undefined;
+  const picked = placed.find(({ entity_id }) => entity_id === selectedEntityId);
+  const planPicture = mapping.planPictures?.find(({ floor }) => floor === selectedFloor);
+  const undrawn = mapping.planPictures !== undefined && !planPicture;
   const fineTuneDevice = fineTuneEntityId
     ? mapping.devices.find(({ entity_id }) => entity_id === fineTuneEntityId)
     : undefined;
@@ -922,7 +953,7 @@ export function KeeperMapEditor({
         <div className="kd-map-board-head">
           <div>
             <p className="label">{floorName(selectedFloor)} floor</p>
-            <h2>Drag a mark to move it</h2>
+            <h2>{mapping.planPictures ? '3. Place your devices' : 'Drag a mark to move it'}</h2>
           </div>
           <div className="kd-map-board-note">
             <p id="kd-map-placement-help">
@@ -954,6 +985,7 @@ export function KeeperMapEditor({
             ) : null}
           </div>
         </div>
+        <div className="kd-map-board-grid">
         <div
           className="kd-map-plan"
           style={{ aspectRatio: `${MAP_HOUSE_BOX.w} / ${MAP_HOUSE_BOX.h}` }}
@@ -961,14 +993,19 @@ export function KeeperMapEditor({
           data-placing={placing ? 'true' : 'false'}
         >
           <div className="kd-map-plan-canvas" style={houseCanvasStyle(MAP_PLAN.canvas)}>
-          <img
+          {undrawn ? null : planPicture ? (
+            <PlanPicture url={planPicture.url} alt={`Your ${floorName(selectedFloor)} floor plan`} />
+          ) : <img
             src={assetSources?.[selectedFloor] ?? MAP_PLAN.floors[selectedFloor].image}
             alt={`Illustrated ${floorName(selectedFloor)} floor map. Rooms: ${
               selected?.rooms.map((room) => room.label).join(', ') ?? ''
             }.`}
             width={MAP_PLAN.canvas.width}
             height={MAP_PLAN.canvas.height}
-          />
+          />}
+          {planPicture ? selected?.rooms.map((room) => (
+            <span key={room.id} className="kd-map-room-name" style={keeperMarkerStyle({ x: room.cx, y: room.cy })} aria-hidden="true">{room.label}</span>
+          )) : null}
           {placed.map((device) => {
             const point = previewPositions[device.entity_id] ?? {
               x: device.x!,
@@ -984,17 +1021,20 @@ export function KeeperMapEditor({
                     `kd-map-marker-${device.kind}`,
                     device.hidden ? 'kd-map-marker-ghost' : '',
                     dimmed ? 'kd-map-marker-dim' : '',
+                    device.entity_id === picked?.entity_id ? 'kd-map-marker-picked' : '',
                   ].filter(Boolean).join(' ')}
                   type="button"
                   style={keeperMarkerStyle(point)}
                   data-entity-id={device.entity_id}
                   aria-label={`Move ${device.display_name}${
                     device.hidden ? ' (hidden from the family map)' : ''
-                  }. Use arrow keys for precise placement`}
+                  }. Use arrow keys for precise placement, or press for its settings`}
                   aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight"
                   title={`${device.display_name} (${device.entity_id}) · drag to reposition`}
+                  aria-pressed={device.entity_id === picked?.entity_id}
                   disabled={busyEntity !== null}
-                  onPointerDown={(event) => onMarkerPointerDown(event, device)}
+                  onClick={() => onSelect(device.entity_id)}
+                  onPointerDown={(event) => { onSelect(device.entity_id); onMarkerPointerDown(event, device); }}
                   onPointerMove={(event) => onMarkerPointerMove(event, device)}
                   onPointerUp={(event) => onMarkerPointerUp(event, device)}
                   onPointerCancel={(event) => onMarkerPointerCancel(event, device)}
@@ -1008,7 +1048,6 @@ export function KeeperMapEditor({
                     className={[
                       'kd-map-marker-name',
                       `kd-map-marker-name-${point.x >= 50 ? 'left' : 'right'}`,
-                      !device.hidden ? 'kd-map-marker-name-with-hero' : '',
                       dimmed ? 'kd-map-marker-name-dim' : '',
                     ].filter(Boolean).join(' ')}
                     style={keeperMarkerStyle(point)}
@@ -1017,20 +1056,6 @@ export function KeeperMapEditor({
                   >
                     {device.display_name}
                   </span>
-                ) : null}
-                {!device.hidden ? (
-                  <button
-                    className={`kd-map-marker-hero-toggle kd-map-marker-hero-${point.x > 70 ? 'left' : 'right'}`}
-                    type="button"
-                    style={keeperMarkerStyle(point)}
-                    aria-label={`${device.hero === 1 ? 'Demote' : 'Promote'} ${device.display_name} ${device.hero === 1 ? 'from' : 'to'} hero`}
-                    aria-pressed={device.hero === 1}
-                    data-map-hero={device.hero === 1 ? 'true' : 'false'}
-                    disabled={busyEntity !== null}
-                    onClick={() => onToggleHero(device)}
-                  >
-                    Hero
-                  </button>
                 ) : null}
               </Fragment>
             );
@@ -1061,6 +1086,86 @@ export function KeeperMapEditor({
             </button>
           ) : null}
           </div>
+          {undrawn ? <p className="kd-plan-undrawn">Add a picture of this floor above to place devices on it.</p> : null}
+        </div>
+        <aside className="kd-map-picked" aria-label="The selected mark">
+          {picked ? (
+            <>
+              <div className="kd-map-picked-head">
+                <h3>{picked.display_name}</h3>
+                <button className="kd-button btn btn-quiet" type="button" onClick={() => onSelect(null)}>Close</button>
+              </div>
+              <dl className="kd-map-picked-facts">
+                <dt>Home Assistant item</dt>
+                <dd>{picked.entity_id}</dd>
+              </dl>
+              <label className="kd-field">
+                <span>Room</span>
+                <select
+                  value={picked.room ?? ''}
+                  disabled={busyEntity !== null}
+                  onChange={(event) => {
+                    const roomId = event.currentTarget.value;
+                    onMoveToRoom(picked, roomId);
+                  }}
+                >
+                  {mapping.floors.flatMap((floor) => floor.rooms.map((room) => (
+                    <option key={room.id} value={room.id}>{room.label} · {floorName(floor.floor)} floor</option>
+                  )))}
+                </select>
+              </label>
+              <MapDriveByField
+                device={picked}
+                remoteCapable={remoteCapableEntityIds.has(picked.entity_id)}
+                busyEntity={busyEntity}
+                onChange={onDriveByChange}
+              />
+              <MapDeviceActions
+                device={picked}
+                renaming={rename?.entityId === picked.entity_id}
+                busyEntity={busyEntity}
+                onToggleHidden={onToggleHidden}
+                onBeginRename={onBeginRename}
+                onToggleHero={onToggleHero}
+                onOpenFineTune={onOpenFineTune}
+                onSendToDrawer={onSendToDrawer}
+              />
+              {rename?.entityId === picked.entity_id ? (
+                <MapRename
+                  rename={rename}
+                  busyEntity={busyEntity}
+                  onRenameChange={onRenameChange}
+                  onSaveRename={onSaveRename}
+                  onCancelRename={onCancelRename}
+                />
+              ) : null}
+              <p className="kd-map-drawer-help">
+                A hero shows on the whole floor of the family Map. The others show when you open their room.
+              </p>
+            </>
+          ) : (
+            <p className="kd-map-drawer-help">Tap a mark to see its settings here. Drag it to its real spot.</p>
+          )}
+          <div className="kd-map-waiting">
+            <h3>Waiting for a spot <span>{unsortedAll.length}</span></h3>
+            {unsorted.slice(0, WAITING_SHOWN).map((device) => (
+              <div key={device.entity_id} className="kd-map-waiting-row">
+                <span><strong>{device.display_name}</strong><small>{device.entity_id}</small></span>
+                <button
+                  className="kd-button btn btn-quiet"
+                  type="button"
+                  aria-label={`Place ${device.display_name} on the ${floorName(selectedFloor)} floor`}
+                  disabled={busyEntity !== null || !selected?.rooms.length}
+                  onClick={() => onPlaceAnywhere(device)}
+                >
+                  Place
+                </button>
+              </div>
+            ))}
+            {unsorted.length > WAITING_SHOWN ? <p className="kd-map-drawer-help">{unsorted.length - WAITING_SHOWN} more in the drawer below.</p> : null}
+            {unsorted.length > 0 && !selected?.rooms.length ? <p className="kd-map-drawer-help">Box a room on this floor first.</p> : null}
+          </div>
+        </aside>
         </div>
       </div>
 
@@ -1511,6 +1616,7 @@ export function KeeperMapArea({
   const [placing, setPlacing] = useState<Placement | null>(null);
   const [placementPoint, setPlacementPoint] = useState<MapPoint | null>(null);
   const [fineTuneEntityId, setFineTuneEntityId] = useState<string | null>(null);
+  const [selectedEntityId, setSelectedEntityId] = useState<string | null>(null);
   const [previewPositions, setPreviewPositions] = useState<Record<string, MapPoint>>({});
   const [roomPreviewPositions, setRoomPreviewPositions] = useState<Record<string, MapPoint>>({});
   const [busyEntity, setBusyEntity] = useState<string | null>(null);
@@ -2001,6 +2107,33 @@ export function KeeperMapArea({
     );
   }
 
+  function placeAnywhere(device: MapMappingDevice) {
+    setPlacing({ entityId: device.entity_id, roomId: null });
+    setPlacementPoint({
+      x: (MAP_HOUSE_BOX.x + MAP_HOUSE_BOX.w / 2) / MAP_PLAN.canvas.width * 100,
+      y: (MAP_HOUSE_BOX.y + MAP_HOUSE_BOX.h / 2) / MAP_PLAN.canvas.height * 100,
+    });
+    setNotice(`Tap where ${device.display_name} belongs, or use the arrow keys and Enter.`);
+  }
+
+  function moveToRoom(device: MapMappingDevice, roomId: string) {
+    const floor = mapping?.floors.find((candidate) => candidate.rooms.some((room) => room.id === roomId));
+    const point = mapping && keeperRoomCenter(mapping, roomId);
+    if (!mapping || !floor || !point) return;
+    setSelectedFloor(floor.floor);
+    void save(
+      { entity_id: device.entity_id, room: roomId, floor: floor.floor, x: point.x, y: point.y, room_x: null, room_y: null },
+      (updated) => `${updated.display_name} moved into the ${mapRoomLabel(mapping, roomId)}. Drag it to its real spot.`,
+    );
+  }
+
+  function showFloor(floor: FloorNumber) {
+    setSelectedFloor(floor);
+    setFineTuneEntityId(null);
+    setSelectedEntityId(null);
+    cancelPlacement();
+  }
+
   function cancelPlacement() {
     setPlacing(null);
     setPlacementPoint(null);
@@ -2018,10 +2151,15 @@ export function KeeperMapArea({
       point,
       placing.roomId,
     );
-    const room = floor?.rooms.find(({ id }) => id === (derived ?? placing.roomId))
+    const wanted = derived ?? placing.roomId ?? nearestRoomId(mapping, selectedFloor, point);
+    const room = floor?.rooms.find(({ id }) => id === wanted)
       ?? floor?.rooms.find(({ id }) => id === placing.roomId);
     if (!room) return;
     const placement = placing;
+    const device = mapping.devices.find(({ entity_id }) => entity_id === placement.entityId);
+    // On a house's own plan a new light or speaker shows on the whole floor, like the ones an area brings in.
+    const shows = mapping.planPictures && device?.room === null && isMapPinInteractive(device);
+    setSelectedEntityId(placement.entityId);
     setPlacing(null);
     setPlacementPoint(null);
     void save(
@@ -2034,6 +2172,7 @@ export function KeeperMapArea({
         room_x: null,
         room_y: null,
         hidden: false,
+        ...(shows ? { hero: 1 as const } : {}),
       },
       (updated) => `${updated.display_name} is now placed in ${room.label}.`,
       () => {
@@ -2102,6 +2241,17 @@ export function KeeperMapArea({
 
   return (
     <Fragment>
+      <section className="kd-section kd-map">
+        <KeeperFloorPlan
+          mapping={mapping}
+          floor={selectedFloor}
+          onFloor={showFloor}
+          onMapping={(next) => {
+            saveLanded(saves);
+            setMapping(next);
+          }}
+        />
+      </section>
       <KeeperMapEditor
       mapping={mapping}
       selectedFloor={selectedFloor}
@@ -2126,11 +2276,11 @@ export function KeeperMapArea({
       onShowNamesChange={setShowNames}
       onRefresh={() => void askTheHouse()}
       onSendToDrawer={sendToDrawer}
-      onFloorChange={(floor) => {
-        setSelectedFloor(floor);
-        setFineTuneEntityId(null);
-        cancelPlacement();
-      }}
+      onFloorChange={showFloor}
+      selectedEntityId={selectedEntityId}
+      onSelect={setSelectedEntityId}
+      onPlaceAnywhere={placeAnywhere}
+      onMoveToRoom={moveToRoom}
       onRoomChoice={(device, roomId) => {
         const entityId = device.entity_id;
         setRoomChoices((current) => ({ ...current, [entityId]: roomId }));

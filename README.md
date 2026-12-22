@@ -4,7 +4,7 @@
 >
 > **Start here:** [`docs/DEPLOY.md`](docs/DEPLOY.md) sets up the Unraid server and the Raspberry Pi wall, in order, with the first-run pitfalls. [`docs/CALENDAR-SETUP.md`](docs/CALENDAR-SETUP.md) connects Google Calendar: give the house its own Google account, share your calendars with it, and sign in on the Connections page.
 >
-> **Your house on the Map:** see [`docs/HOUSE-PACK.md`](docs/HOUSE-PACK.md). Your floorplan lives in the gitignored `local/overlay/` and is baked in only at `docker compose build`.
+> **Your house on the Map:** open the Keeper's Desk, then *The Map*, and add a picture of each floor. No rebuild is needed. To redraw the house by hand and bake it into the image instead, see [`docs/HOUSE-PACK.md`](docs/HOUSE-PACK.md). Your floorplan lives in the gitignored `local/overlay/` and is baked in only at `docker compose build`.
 >
 > **Setting up your household:** see [`docs/HOUSEHOLD-SETUP.md`](docs/HOUSEHOLD-SETUP.md). Real names and birthdays stay in the gitignored `family.local.json` on your server, never in this repo.
 

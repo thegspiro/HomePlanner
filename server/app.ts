@@ -36,6 +36,7 @@ import { maySeeCardMedia } from './modules/scriptorium/index.ts';
 import { readBranding } from './seed.ts';
 import { hasUntrustedProxyHeader, inNets } from './lib/nets.ts';
 import { dayOf, houseTimeZone } from './modules/calendar/time.ts';
+import { maySeeFloorPlan } from './modules/map/floor-plan.ts';
 import { isDemoMode, isMapDemo, withRequestDemoMode } from './demo/index.ts';
 
 /**
@@ -59,6 +60,7 @@ export const MEDIA_GATES: {
 }[] = [
   { module: 'owlery', may: mayHearVoice },
   { module: 'scriptorium', may: maySeeCardMedia },
+  { module: 'map', may: maySeeFloorPlan },
 ];
 import { namePeople } from './lib/guests.ts';
 import { encodeStatic } from './lib/static-encoding.ts';

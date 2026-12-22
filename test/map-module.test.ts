@@ -158,6 +158,7 @@ describe("Marauder's Map registry contract", () => {
       'map/010_roomier_plan',
       'map/011_same_walls',
       'map/012_wall_expansion',
+      'map/013_floor_plan.sql',
     ]);
     expect(typeof map.widget).toBe('function');
     expect(typeof map.panel).toBe('function');
@@ -166,6 +167,7 @@ describe("Marauder's Map registry contract", () => {
       { path: 'map/entities.json', content: '{\n  "coordinate_system": "house-plan-1067-v3",\n  "entities": []\n}\n' },
       { path: 'map/spells.json', content: '[]\n' },
       { path: 'map/dog-sightings.json', content: '[]\n' },
+      { path: 'map/plan.json', content: '{\n  "plans": [],\n  "rooms": []\n}\n' },
     ]);
     expect(map.widget({ db: freshDb(), userId: '', today: new Date() })).toEqual({
       candles: 0,
@@ -255,6 +257,12 @@ describe("Marauder's Map registry contract", () => {
         scope: 'map:write',
         admin: true,
       },
+      { method: 'GET', path: '/plan/areas', scope: 'map:read', admin: true },
+      { method: 'POST', path: '/plan/pictures/:floor', scope: 'map:write', admin: true },
+      { method: 'DELETE', path: '/plan/pictures/:floor', scope: 'map:write', admin: true },
+      { method: 'POST', path: '/plan/rooms', scope: 'map:write', admin: true },
+      { method: 'PATCH', path: '/plan/rooms/:id', scope: 'map:write', admin: true },
+      { method: 'DELETE', path: '/plan/rooms/:id', scope: 'map:write', admin: true },
       {
         method: 'POST',
         path: '/spells',
@@ -453,7 +461,7 @@ describe("Marauder's Map state without an entrance", () => {
     };
     const before = snapshot(fresh);
     expect(before.tables.filter(table => table.name.startsWith('map_')).map(table => table.name))
-      .toEqual(['map_dog_sightings', 'map_entities', 'map_spells']);
+      .toEqual(['map_dog_sightings', 'map_entities', 'map_plans', 'map_rooms', 'map_spells']);
     fresh.close();
     const secondBoot = openDb(freshPath, allMigrations());
     expect(snapshot(secondBoot)).toEqual(before);

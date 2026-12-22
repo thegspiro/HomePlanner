@@ -38,7 +38,25 @@ const isPressable = (kind: MapDevice['kind']): kind is PressableKind => (PRESSAB
  * axis-aligned box in the floor box, so it follows this one transform and is drawn upright.
  */
 export type FloorOrientation = WallMapOrientation;
-export type FloorGeometry = { s: number; ox: number; oy: number; width: number; height: number; turn: FloorOrientation };
+export type FloorGeometry = {
+  s: number; ox: number; oy: number; width: number; height: number; turn: FloorOrientation;
+  /** The rooms of an uploaded floor plan, in place of the built-in plan's. It has no furniture or doors to step round. */
+  rooms?: Readonly<Record<string, PlanRoom>>;
+};
+
+const planRoom = (g: FloorGeometry, roomId: string): PlanRoom | undefined => (g.rooms ?? PLAN_ROOMS)[roomId];
+
+/** An uploaded plan's room boxes (server/modules/map/floor-plan.ts), or undefined on the built-in house. */
+export function uploadedRooms(state: Pick<MapPanelBlock, 'floors' | 'housePlan' | 'roomArt'>): FloorGeometry['rooms'] {
+  if (!state.housePlan) return undefined;
+  return Object.fromEntries(state.floors.flatMap(({ floor, rooms }) => rooms.flatMap((room) => {
+    const crop = state.roomArt[room.id]?.crop;
+    if (!crop) return [];
+    const { x, y, w, h } = crop;
+    const polygon = [{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }];
+    return [[room.id, { floor, polygon, center: { x: x + w / 2, y: y + h / 2 }, crop }] as const];
+  })));
+}
 
 export function floorGeometry(width: number, height: number, turn: FloorOrientation = 'upright'): FloorGeometry {
   const box = MAP_HOUSE_BOX;
@@ -78,7 +96,7 @@ export function canvasRectToFloor(g: FloorGeometry, r: Rect): Rect {
 }
 
 export function roomRect(g: FloorGeometry, roomId: string | null): Rect | null {
-  const room = roomId ? PLAN_ROOMS[roomId] : undefined;
+  const room = roomId ? planRoom(g, roomId) : undefined;
   if (!room) return null;
   if (g.turn === 'sideways') return canvasRectToFloor(g, room.crop);
   const at = canvasToFloor(g, room.crop);
@@ -536,12 +554,12 @@ export type RoomPrints = { room: string; prints: FootPrint[] };
 export function roomFootprints(rooms: readonly MapRoom[], g: FloorGeometry, avoid: readonly Box[], spare: readonly Box[] = []): RoomPrints[] {
   return rooms.filter((room) => room.someone === true).flatMap((room) => {
     const rect = roomRect(g, room.id);
-    const plan = PLAN_ROOMS[room.id];
+    const plan = planRoom(g, room.id);
     if (!rect || !plan) return [];
     const walls = plan.polygon.map((p) => canvasToFloor(g, p));
     const area = hullOf(walls);
     const near = (b: Box) => meets(b, grow(area, 24));
-    const blocks = planObstacles(g, plan.floor as 1 | 2).filter((o) => near(o.box));
+    const blocks = (g.rooms ? [] : planObstacles(g, plan.floor as 1 | 2)).filter((o) => near(o.box));
     const lanes = (PAINTED_WALKWAYS[room.id] ?? []).map((c) => hullOf(boxCorners(c).map((p) => canvasToFloor(g, p))));
     const inLane = (b: Box) => !lanes.length || lanes.some((l) => b.x0 >= l.x0 && b.x1 <= l.x1 && b.y0 >= l.y0 && b.y1 <= l.y1);
     const kept = avoid.filter(near).map((b) => grow(b, WALK_AVOID));
@@ -567,7 +585,8 @@ export function roomFootprints(rooms: readonly MapRoom[], g: FloorGeometry, avoi
     // print on a door's arc reads as on the door), and `spare` (the room the layout keeps about
     // the dogs, wider than what they draw). A full trail beats a shorter one.
     const toFloor = (c: Box) => hullOf(boxCorners(c).map((p) => canvasToFloor(g, p)));
-    const wants = [northLedges(plan.polygon).map(toFloor), planDoorSwings(plan.floor as 1 | 2).map(toFloor).filter(near), spared].filter((w) => w.length);
+    const drawn = g.rooms ? [] : [northLedges(plan.polygon).map(toFloor), planDoorSwings(plan.floor as 1 | 2).map(toFloor).filter(near)];
+    const wants = [...drawn, spared].filter((w) => w.length);
     const tries = [4, 3, 2].flatMap((count) => wants.map((_, k) => wants.slice(0, wants.length - k).flat()).concat([[]])
       .map((set) => ({ count, others: [...kept, ...set] })));
     for (const { count, others } of tries) {
@@ -595,7 +614,9 @@ const TRAILS = new Map<string, RoomPrints[]>();
 const r1 = (v: number) => Math.round(v * 10) / 10;
 function trailKey(room: string, g: FloorGeometry, kept: readonly Box[], spared: readonly Box[]): string {
   const boxes = (list: readonly Box[]) => list.map((b) => `${r1(b.x0)},${r1(b.y0)},${r1(b.x1)},${r1(b.y1)}`).join(';');
-  return `${room}|${g.turn}|${r1(g.s * 1000)}|${r1(g.ox)}|${r1(g.oy)}|${r1(g.width)}|${r1(g.height)}|${boxes(kept)}|${boxes(spared)}`;
+  // an uploaded room's box can move under the same id
+  const own = g.rooms?.[room]?.crop;
+  return `${room}${own ? `@${own.x},${own.y},${own.w},${own.h}` : ''}|${g.turn}|${r1(g.s * 1000)}|${r1(g.ox)}|${r1(g.oy)}|${r1(g.width)}|${r1(g.height)}|${boxes(kept)}|${boxes(spared)}`;
 }
 
 /** The prints as WallMapFloor.tsx draws them (.wmf-print): 11 x 18 px about the spot, turned by `angle`. */
@@ -865,7 +886,7 @@ export function estimateWidth(text: string, size: LabelSize, hand: boolean): num
 export function roomLabels(rooms: readonly MapRoom[], g: FloorGeometry, avoid: readonly { x: number; y: number; r: number }[]): RoomLabel[] {
   return rooms.flatMap((room) => {
     const rect = roomRect(g, room.id);
-    const plan = PLAN_ROOMS[room.id];
+    const plan = planRoom(g, room.id);
     if (!rect || !plan) return [];
     const girl = GIRLS_ROOMS.has(room.id) && !kidsOff();
     const temp = typeof room.temp === 'number' && Number.isFinite(room.temp) ? `${Math.round(room.temp)}°` : null;
@@ -1020,7 +1041,7 @@ function placeBeside(i: number, labels: readonly RoomLabel[], rect: Rect, g: Flo
 /** The nearest of placeLabel's spots inside a name's own room where `fits` holds, or null. */
 function stepAside(label: RoomLabel, g: FloorGeometry, fits: (l: RoomLabel) => boolean): RoomLabel | null {
   const rect = roomRect(g, label.room);
-  const plan = PLAN_ROOMS[label.room];
+  const plan = planRoom(g, label.room);
   if (!rect || !plan) return null;
   const centre = canvasToFloor(g, plan.center);
   for (const [dx, dy] of LABEL_OFFSETS) {
@@ -1074,7 +1095,7 @@ export function dogSpot(state: MapPanelBlock, floor: 1 | 2, g: FloorGeometry, av
   if (!roomId) return null;
   const room = state.floors.find((f) => f.floor === floor)?.rooms.find((r) => r.id === roomId);
   const rect = roomRect(g, roomId);
-  if (!room || !rect || PLAN_ROOMS[roomId]?.floor !== floor) return null;
+  if (!room || !rect || planRoom(g, roomId)?.floor !== floor) return null;
   // The dogs' glyph and the word ribbon under it are measured as boxes, not a point: with a candle
   // per lamp a room can be full of candles (ISC-16), and a candle must not stand on the ribbon.
   // What they draw (dogsDrawn) must touch none of `touch` (each mark's glyph, each name's ribbon);
@@ -1146,7 +1167,8 @@ export type FloorLayout = {
 };
 
 export function layoutFloor(state: MapPanelBlock, floor: 1 | 2, width: number, height: number, turn: FloorOrientation = 'upright'): FloorLayout {
-  const geometry = floorGeometry(width, height, turn);
+  const uploaded = uploadedRooms(state);
+  const geometry = { ...floorGeometry(width, height, turn), ...(uploaded ? { rooms: uploaded } : {}) };
   const rooms = state.floors.find((f) => f.floor === floor)?.rooms ?? [];
   const { marks, skipped } = floorMarks(state, floor, geometry);
   // Where the dogs would lie among the spaced marks, so the names and the prints leave them room,

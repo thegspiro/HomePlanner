@@ -258,6 +258,7 @@ function MiniFloor({
   floors,
   devices,
   roomArt,
+  housePlan,
   assetBase,
   assetSources,
   onExpand,
@@ -267,6 +268,7 @@ function MiniFloor({
   floors: MapPanelBlock['floors'];
   devices: MapDevice[];
   roomArt: MapPanelBlock['roomArt'];
+  housePlan?: MapPanelBlock['housePlan'];
   assetBase: string;
   assetSources?: Partial<Record<1 | 2, string>>;
   onExpand: (opener: HTMLButtonElement) => void;
@@ -287,7 +289,7 @@ function MiniFloor({
       <span className="map-panel-mini-plan" data-map-floor={floor.floor} style={{ aspectRatio: `${MAP_HOUSE_BOX.w} / ${MAP_HOUSE_BOX.h}` }}>
         <span className="map-panel-mini-canvas" style={houseCanvasStyle(MAP_PLAN.canvas)}>
         <img
-          src={assetSources?.[floor.floor] ?? MAP_PLAN.floors[floor.floor].image}
+          src={housePlan?.[floor.floor] ?? assetSources?.[floor.floor] ?? MAP_PLAN.floors[floor.floor].image}
           alt=""
           width={MAP_PLAN.canvas.width}
           height={MAP_PLAN.canvas.height}
@@ -425,7 +427,7 @@ export function PanelMapView({
           <p>The house is awake.</p>
         </div>
         <div className="map-panel-mini-grid">
-          {state.floors.map((floor) => (
+          {state.floors.filter(({ floor }) => !state.housePlan || state.housePlan[floor]).map((floor) => (
             <MiniFloor
               key={floor.floor}
               floor={floor}
@@ -435,6 +437,7 @@ export function PanelMapView({
                 (device) => device.floor === floor.floor,
               )}
               roomArt={state.roomArt}
+              housePlan={state.housePlan}
               assetBase={assetBase}
               assetSources={assetSources}
               onExpand={onExpand}

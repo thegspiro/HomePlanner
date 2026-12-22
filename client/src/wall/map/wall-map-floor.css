@@ -38,6 +38,9 @@
 /* Each drawing is its own layer (Alex, 2026-11-23: "it is slow to open and it's not smooth"): on the
    wall's Pi a flickering candle repainted the wavered ink beside it every frame, 300 ms at a time. */
 .wmf-etch, .wmf-still, .wmf-ink { will-change: transform; }
+/* an uploaded house can have a picture for one floor only */
+.wmf-undrawn { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: var(--map-ink); font-family: var(--body); font-size: 24px; font-style: italic; }
+.wmf-ink-out .wmf-undrawn { animation: wmf-fadeout var(--wmf-fade-out) ease-in both; }
 /* the still plan (plan-still.ts: the furniture's hair lines and the stair rails) comes with the etch
    and goes with the wipe, as one picture */
 .wmf-still { position: absolute; max-width: none; user-select: none; }

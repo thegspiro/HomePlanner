@@ -721,6 +721,8 @@ export type MapRoomCrop = { x: number; y: number; w: number; h: number };
 export type MapRoomArt = {
   crop: MapRoomCrop;
   art: string;
+  /** `art` is the whole uploaded floor, and the close-up is its `crop`. */
+  wholeFloor?: true;
 };
 export type MapMediaAction = 'play' | 'pause' | 'next' | 'volume_up' | 'volume_down';
 export type MapRemoteCommand =
@@ -819,6 +821,13 @@ export type MapSpellPatch = {
   sort?: number;
   zone?: string | null;
 };
+/** A house's own floor plan by floor, as ink on nothing; null where a floor has no picture. Absent on the built-in house. */
+export type MapHousePlan = Record<1 | 2, string | null>;
+/** One room box of the uploaded plan, in pixels of the Map's canvas. */
+export type MapPlanRoom = MapRoomCrop & { id: string; floor: 1 | 2; label: string; ha_area: string | null };
+export type MapPlanRoomInput = Partial<Omit<MapPlanRoom, 'id' | 'floor'>>;
+export type MapPlanSaved = { room: string; placed: number; mapping: MapMapping };
+export type MapPlanAreas = { connected: boolean; areas: { id: string; name: string; devices: number }[] };
 export type MapMapping = {
   floors: {
     floor: 1 | 2;
@@ -829,6 +838,10 @@ export type MapMapping = {
   spells: MapSpell[];
   spellZones: MapSpellZone[];
   spellEntities: MapSpellCandidate[];
+  housePlan?: MapHousePlan;
+  /** The pictures as they were uploaded, for the editor. */
+  planPictures?: { floor: 1 | 2; url: string }[];
+  planRooms?: MapPlanRoom[];
 };
 export type MapMappingPatch = {
   entity_id: string;
@@ -857,6 +870,7 @@ export type MapLiveState = {
   roomArt: Record<string, MapRoomArt>;
   spells: MapSpell[];
   spellZones: MapSpellZone[];
+  housePlan?: MapHousePlan;
 };
 export type MapState = MapLiveState & { dinner?: { ready: boolean } };
 export type MapControls = {
@@ -3337,6 +3351,35 @@ export const api = {
     }),
   refreshMapMapping: () =>
     call<MapRefreshReport>('/api/m/map/mapping/refresh', { method: 'POST' }),
+  mapPlanAreas: () => call<MapPlanAreas>('/api/m/map/plan/areas'),
+  /** Multipart, like `uploadMedia`: the picture as it is, and the same drawing as ink. */
+  async uploadMapPlan(floor: 1 | 2, picture: Blob, ink: Blob): Promise<MapMapping> {
+    const path = `/api/m/map/plan/pictures/${floor}`;
+    const form = new FormData();
+    form.append('picture', picture, 'floor-plan');
+    form.append('ink', ink, 'floor-plan-ink.png');
+    let ok = false;
+    try {
+      const sent = sending(path, 'POST');
+      if (!sent) return never<MapMapping>();
+      const res = await fetch(path, { method: 'POST', credentials: 'same-origin', body: form });
+      if (!admitted(sent, res)) return never<MapMapping>();
+      ok = res.ok;
+      const body = await res.json().catch(() => null);
+      if (documentRetired()) return never<MapMapping>();
+      if (!res.ok) throw new ApiError(res.status, body?.message ?? 'the picture did not go');
+      return body as MapMapping;
+    } finally {
+      reportWrite(path, 'POST', ok);
+    }
+  },
+  removeMapPlan: (floor: 1 | 2) => call<MapMapping>(`/api/m/map/plan/pictures/${floor}`, { method: 'DELETE' }),
+  addMapPlanRoom: (room: Omit<MapPlanRoom, 'id'>) =>
+    call<MapPlanSaved>('/api/m/map/plan/rooms', { method: 'POST', body: JSON.stringify(room) }),
+  updateMapPlanRoom: (id: string, patch: MapPlanRoomInput) =>
+    call<MapPlanSaved>(`/api/m/map/plan/rooms/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+  removeMapPlanRoom: (id: string) =>
+    call<MapPlanSaved>(`/api/m/map/plan/rooms/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   addMapSpell: (input: {
     entity_id: string;
     display_name?: string;

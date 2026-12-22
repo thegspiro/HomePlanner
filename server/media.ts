@@ -242,6 +242,12 @@ export function referencedMedia(db: DB, mods?: readonly { id: string }[]): strin
       .all();
     for (const letter of letters) ids.add(letter.voice_media_id);
   }
+  if ((!active || active.has('map')) && tables.has('map_plans')) {
+    const plans = db
+      .query<{ picture_media_id: string; ink_media_id: string }, []>('SELECT picture_media_id, ink_media_id FROM map_plans')
+      .all();
+    for (const plan of plans) ids.add(plan.picture_media_id).add(plan.ink_media_id);
+  }
   return [...ids];
 }
 
