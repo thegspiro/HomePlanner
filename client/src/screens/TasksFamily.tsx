@@ -4,6 +4,7 @@ import { TASK_PART_LABEL, taskDayLabel, type TaskTransport } from '../tasks-clie
 import { TaskFamilyDialog } from './TaskFamilyDialog.tsx';
 import { DeskMasthead } from '../desk-head.tsx';
 import { back } from '../navigation.ts';
+import { kidsOff } from '../words.ts';
 import '../tasks.css';
 
 type FamilyGirl = TasksFamilyPayload['lists'][number];
@@ -16,15 +17,17 @@ function PartStates({ parts }: { parts: FamilyParts }) {
 }
 function FamilyCard({ girl, go, onEdit }: { girl: FamilyGirl; go: (href: string) => void; onEdit?: EditTask }) {
   const finished = girl.total > 0 && girl.done === girl.total;
+  // With the kids switch off, someone with nothing due today is done, not at "0 of 0".
+  const clear = !girl.total && kidsOff();
   const href = `/tasks/keeper?user=${encodeURIComponent(girl.id)}`;
   return <article className="card tasks-family-card">
     <a className="tasks-family-person" href={href} aria-label={`Open ${girl.name}’s parent page`} onClick={event => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault(); go(href);
   }}>
-      <span className="tasks-family-glyph" aria-hidden="true">{girl.glyph}</span><h2>{girl.name}</h2><span className="tasks-family-count">{girl.done} of {girl.total} done <span aria-hidden="true">›</span></span>
+      <span className="tasks-family-glyph" aria-hidden="true">{girl.glyph}</span><h2>{girl.name}</h2><span className="tasks-family-count">{clear ? 'Done' : `${girl.done} of ${girl.total} done`} <span aria-hidden="true">›</span></span>
     </a>
-    {!girl.total ? <p className="tasks-family-finished">Nothing due today</p> : finished ? <p className="tasks-family-finished">✓ All done today</p> : null}
+    {!girl.total ? <p className="tasks-family-finished">{clear ? '✓ ' : ''}Nothing due today</p> : finished ? <p className="tasks-family-finished">✓ All done today</p> : null}
     {girl.habits.length ? <section className="tasks-family-section" aria-label={`${girl.name}’s habits`}><h3 className="label">Habits</h3><ul>{girl.habits.map(habit => <li key={habit.id}>
       {/* A habit another module keeps (the Remembrall task) is not a task to edit: its row opens that module. */}
       <button type="button" className="tasks-family-row" data-task-id={habit.id} aria-label={habit.href ? `Open ${habit.name}` : `Edit ${habit.name} for ${girl.name}`} onClick={event=>habit.href ? go(habit.href) : onEdit?.(girl,habit.id,event.currentTarget)}>

@@ -2,11 +2,13 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { api, type TasksBoard } from '../client/src/api.ts';
+import { api, type TasksBoard, type TasksFamilyPayload, type TasksToday } from '../client/src/api.ts';
 import { KidsChoice } from '../client/src/screens/Admin.tsx';
 import { familyLine } from '../client/src/screens/Family.tsx';
 import { TasksBoardView } from '../client/src/screens/TasksBoard.tsx';
-import { openTasks } from '../client/src/wall/home/tasks.ts';
+import { TasksFamilyView } from '../client/src/screens/TasksFamily.tsx';
+import { TasksWallList } from '../client/src/screens/TasksWallList.tsx';
+import { openTasks, taskRings } from '../client/src/wall/home/tasks.ts';
 import { TasksCard } from '../client/src/wall/home/TasksCard.tsx';
 import { byKids, kidsOff, setWords } from '../client/src/words.ts';
 
@@ -43,6 +45,40 @@ describe('the wall card', () => {
 
   test('a task name is escaped', () => {
     expect(card(boardOf(person('Ada', ['<img src=x>'])), true)).toContain('&lt;img src=x&gt;');
+  });
+});
+
+describe('someone with nothing on their list today', () => {
+  const bare = { ...TWO, lists: [{ ...TWO.lists[0]!, items: [] }] } as TasksBoard;
+  const off = { ...bare, kids: 'off' } as TasksBoard;
+  const wall = (board: TasksBoard) => renderToStaticMarkup(createElement(TasksBoardView, { board, onFace: () => {}, onParent: () => {} }));
+  const family = () => renderToStaticMarkup(createElement(TasksFamilyView, { go: () => {}, family: {
+    day: '2026-12-21', current_part: 'evening',
+    lists: [{ id: 'u_Ada', name: 'Ada', glyph: 'x', done: 0, total: 0, habits: [], zones: [], open: [] }],
+  } as TasksFamilyPayload }));
+  const open = () => renderToStaticMarkup(createElement(TasksWallList, {
+    person: { id: 'u_Ada', name: 'Ada', glyph: 'x' }, koin: null, canGet: null, saving: () => false, onMark: () => {}, onHear: () => {},
+    today: { day: '2026-12-21', current_part: 'evening', user_id: 'u_Ada', read_aloud: false, items: [] } as unknown as TasksToday,
+  }));
+
+  test('is done on every screen while kids are off', () => {
+    expect(taskRings(off)[0]).toMatchObject({ finished: true, pct: 100, words: 'All done!' });
+    expect(card(off, true)).toMatch(/data-done="true"[^>]*aria-label="Ada: all done, nothing today\./);
+    expect(wall(off)).toContain('<b>Done</b><small>nothing today</small>');
+    setWords({ kids: 'off' });
+    expect(family()).toContain('✓ Nothing due today');
+    expect(family()).not.toContain('0 of 0');
+    expect(open()).toContain('All done!');
+    expect(open()).not.toContain('twl-hooray');
+  });
+
+  test('is counted as before while kids are on', () => {
+    expect(taskRings(bare)[0]).toMatchObject({ finished: false, pct: 0, words: 'Nothing today' });
+    expect(card(bare, false)).toContain('data-done="false"');
+    expect(wall(bare)).toMatch(/<b>0 left<\/b><small>of 0 today<\/small>/);
+    expect(family()).toContain('0 of 0 done');
+    expect(family()).not.toContain('✓');
+    expect(open()).not.toContain('All done!');
   });
 });
 

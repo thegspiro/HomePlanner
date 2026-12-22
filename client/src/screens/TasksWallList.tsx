@@ -24,7 +24,7 @@
  *   all done          her ring turns gold under a drawn crown, "All done!" in words, and a banner over the
  *                     list says so (a drawn shape and words, never an emoji).
  */
-import { byKids } from '../words.ts';
+import { byKids, kidsOff } from '../words.ts';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { TaskItem, TaskPart, TasksKoinBoard, TasksToday } from '../api.ts';
 import { TASK_PART_LABEL, taskKey, taskPays, wallListPages, type TaskPerson, type WallListPage } from '../tasks-client.ts';
@@ -151,7 +151,9 @@ function Hooray({ name }: { name: string }) {
  * to the balance); `celebrate` draws the all-done day (the gold ring and the crown), held while a tick's coins still fly.
  */
 function HerCard({ person, today, koin, canGet, onShop, shown, purse, celebrate }: Pick<TasksWallListProps, 'person' | 'today' | 'koin' | 'canGet' | 'onShop'> & { shown: number | null; purse: RefObject<HTMLSpanElement | null>; celebrate: boolean }) {
-  const total = today.items.length, done = today.items.filter((item) => item.done).length, all = allDone(today);
+  const total = today.items.length, done = today.items.filter((item) => item.done).length;
+  // With the kids switch off an empty day is a done one: a full ring, but no crown for it.
+  const all = allDone(today) || (total === 0 && kidsOff());
   const door = shopDoorWords(canGet);
   // The ring: a circle of radius 141 (300 px across, an 18 px stroke), its fill as long as the share done.
   const around = 2 * Math.PI * 141, share = total ? done / total : 0;

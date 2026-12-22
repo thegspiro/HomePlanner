@@ -51,7 +51,7 @@ export function TasksCard({ board, onRing, countdowns, now, places = [], adults 
               className="wall-girl"
               data-wall-ring={ring.id}
               data-done={ring.finished ? 'true' : 'false'}
-              aria-label={`${ring.name}: ${ring.total === 0 ? 'nothing today' : ring.finished ? 'all done' : `${ring.words} tasks done`}.${listed && board ? openWords(board, ring.id) : ''} Open ${adults ? 'this' : 'her'} list with ${adults ? 'a' : 'her'} PIN`}
+              aria-label={`${ring.name}: ${ring.total === 0 ? (ring.finished ? 'all done, nothing today' : 'nothing today') : ring.finished ? 'all done' : `${ring.words} tasks done`}.${listed && board ? openWords(board, ring.id) : ''} Open ${adults ? 'this' : 'her'} list with ${adults ? 'a' : 'her'} PIN`}
               onClick={() => onRing(ring.id)}
             >
               <span className="wall-ring" style={{ '--p': ring.finished ? 100 : ring.pct } as CSSProperties}><PersonMark shape="ring" id={ring.id} initial={ring.initial} /></span>
