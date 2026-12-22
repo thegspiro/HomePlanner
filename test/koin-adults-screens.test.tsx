@@ -2,7 +2,7 @@
 import { afterEach, expect, test } from 'bun:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { hasKoin, MyKoinView, ownWords, redeemWords, type MyKoin } from '../client/src/screens/MyKoin.tsx';
+import { hasKoin, MyKoinView, ownWords, redeemWords, sendRedeem, type MyKoin } from '../client/src/screens/MyKoin.tsx';
 import { EarnersView } from '../client/src/screens/wall-settings/koin/EarnersSection.tsx';
 import { WallSettings } from '../client/src/screens/wall-settings/WallSettings.tsx';
 import { KoinShopView } from '../client/src/wall/koin/KoinShop.tsx';
@@ -36,6 +36,30 @@ test('what a tap says back, for every answer', () => {
   for (const state of ['price_changed', 'name_changed', 'not_in_shop'] as const) expect(redeemWords({ state, balance: 1, shop }, 'Pizza')).toContain('Nothing was spent');
   expect(ownWords({ state: 'done', outcome: 'no' }, 'Pizza', 30)).toBe('Pizza was put back. Your 30 Koin came back.');
   expect(ownWords({ state: 'already', outcome: 'yes' }, 'Pizza', 30)).toBe('Pizza is already yours.');
+});
+
+test('a redeem whose answer was lost keeps its key across a reload, for that person and thing only, until the house answers', async () => {
+  const kept = new Map<string, string>(), real = globalThis.fetch, had = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const sent: string[] = [];
+  let answer: () => Response = () => { throw new TypeError('lost'); };
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) } });
+  globalThis.fetch = (async (_url: string, init: RequestInit) => { sent.push((JSON.parse(String(init.body)) as { request_key: string }).request_key); return answer(); }) as unknown as typeof fetch;
+  const [a, b] = shop.items as [typeof shop.items[0], typeof shop.items[0]];
+  try {
+    await expect(sendRedeem('u_ada', a)).rejects.toThrow();
+    expect([...kept.values()].join()).toContain(sent[0]!);
+    await expect(sendRedeem('u_ben', a)).rejects.toThrow();
+    await expect(sendRedeem('u_ada', b)).rejects.toThrow();
+    expect(new Set(sent).size).toBe(3);
+    answer = () => Response.json({ state: 'already', balance: 30, shop });
+    expect(redeemWords(await sendRedeem('u_ada', a), 'Pizza')).toBe('Pizza was already redeemed. Nothing more was spent. You have 30 Koin left.');
+    expect(sent[3]).toBe(sent[0]!);
+    await sendRedeem('u_ada', a);
+    expect(sent[4]).not.toBe(sent[0]!);
+  } finally {
+    globalThis.fetch = real;
+    if (had) Object.defineProperty(globalThis, 'localStorage', had); else delete (globalThis as { localStorage?: unknown }).localStorage;
+  }
 });
 
 test('the wall’s shop sets aside with kids off, and still asks Mom or Dad with kids on', () => {

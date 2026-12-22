@@ -28,12 +28,49 @@ export const hasKoin = (mine: MyKoin) => mine.earns || mine.balance !== 0 || min
 /** What a tap on Redeem says back. */
 export function redeemWords(reply: RedeemReply, item: string): string {
   switch (reply.state) {
-    case 'redeemed': case 'already': return `Redeemed: ${item}. You have ${reply.balance} Koin left.`;
+    case 'redeemed': return `Redeemed: ${item}. You have ${reply.balance} Koin left.`;
+    case 'already': return `${item} was already redeemed. Nothing more was spent. You have ${reply.balance} Koin left.`;
     case 'cannot_afford': return `${item} needs ${reply.more ?? 0} more Koin.`;
     case 'three_waiting': return 'Three things are set aside already. Finish one or put it back first.';
     case 'not_in_shop': return `${item} is not in the shop any more. Nothing was spent.`;
     case 'price_changed': return `The price of ${item} changed to ${reply.price ?? 0} Koin. Nothing was spent. Tap Redeem if you still want it.`;
     case 'name_changed': return `${item} was changed in the shop. Nothing was spent. Look again before you redeem it.`;
+  }
+}
+
+/** The keys of redeems the house has not clearly answered, by thing; kept here when the browser's storage is off. */
+const unansweredHere = new Map<string, Record<string, string>>();
+const storeName = (user: string) => `burrow.koin.redeem.${user}`;
+function unanswered(user: string): Record<string, string> {
+  try {
+    const raw = globalThis.localStorage?.getItem(storeName(user));
+    if (raw) return Object.fromEntries(Object.entries(JSON.parse(raw) as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === 'string'));
+  } catch { /* storage off or unreadable: this page's memory below */ }
+  return unansweredHere.get(user) ?? {};
+}
+function keepKey(user: string, item: string, key: string | null): void {
+  const { [item]: _was, ...rest } = unanswered(user);
+  const next = key === null ? rest : { ...rest, [item]: key };
+  unansweredHere.set(user, next);
+  try { globalThis.localStorage?.setItem(storeName(user), JSON.stringify(next)); } catch { /* this page's memory holds it */ }
+}
+
+/**
+ * Redeem one thing. Its key is kept for this person, across a reload or leaving the page, until the
+ * house clearly answers, so a second tap after a lost answer is told of the first and never spends twice.
+ */
+export async function sendRedeem(user: string, item: Pick<WallShopItem, 'id' | 'price' | 'name'>): Promise<RedeemReply> {
+  const key = unanswered(user)[item.id] ?? randomKoinKey('redeem');
+  keepKey(user, item.id, key);
+  try {
+    const reply = await call<RedeemReply>(`${BASE}/redeem`, { method: 'POST', body: JSON.stringify({ item_id: item.id, request_key: key, price: item.price, name: item.name }) });
+    keepKey(user, item.id, null);
+    return reply;
+  } catch (error) {
+    // Refused before anything was written: the next tap is a new one. Signed out, it is the same one.
+    const status = (error as { status?: unknown } | null)?.status;
+    if (typeof status === 'number' && status >= 400 && status < 500 && status !== 401) keepKey(user, item.id, null);
+    throw error;
   }
 }
 
@@ -85,8 +122,6 @@ export function MyKoinPage({ go }: { go: (href: string) => void }) {
   const [mine, setMine] = useState<MyKoin | null>(null), [problem, setProblem] = useState(''), [message, setMessage] = useState('');
   const [saving, setSaving] = useState(false);
   const live = useRef(true), sending = useRef(false);
-  // One key per thing, kept until the house answers, so tapping again after a lost answer never spends twice.
-  const keys = useRef(new Map<string, string>());
   useEffect(() => {
     live.current = true;
     readMyKoin().then((read) => { if (live.current) setMine(read); }, (error: unknown) => { if (live.current) setProblem(error instanceof Error ? error.message : 'Your Koin did not open.'); });
@@ -107,17 +142,8 @@ export function MyKoinPage({ go }: { go: (href: string) => void }) {
     }
   };
   const onRedeem = (item: WallShopItem) => void send(async () => {
-    const key = keys.current.get(item.id) ?? randomKoinKey('redeem');
-    keys.current.set(item.id, key);
-    try {
-      const reply = await call<RedeemReply>(`${BASE}/redeem`, { method: 'POST', body: JSON.stringify({ item_id: item.id, request_key: key, price: item.price, name: item.name }) });
-      keys.current.delete(item.id);
-      return { shop: reply.shop, words: redeemWords(reply, item.name) };
-    } catch (error) {
-      const status = (error as { status?: unknown } | null)?.status;
-      if (typeof status === 'number' && status >= 400 && status < 500 && status !== 401) keys.current.delete(item.id);
-      throw error;
-    }
+    const reply = await sendRedeem(mine!.user_id, item);
+    return { shop: reply.shop, words: redeemWords(reply, item.name) };
   }, 'Tap Redeem again: it will not spend twice.');
   const onFinish = (seq: number, yes: boolean) => void send(async () => {
     const held = mine!.waiting.find((w) => w.seq === seq)!;
