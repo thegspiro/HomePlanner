@@ -38,21 +38,26 @@ export function redeemWords(reply: RedeemReply, item: string): string {
   }
 }
 
-/** The keys of redeems the house has not clearly answered, by thing; kept here when the browser's storage is off. */
+/** The keys of redeems the house has not clearly answered, by thing; kept here only while the browser's storage will not take them. */
 const unansweredHere = new Map<string, Record<string, string>>();
 const storeName = (user: string) => `burrow.koin.redeem.${user}`;
 function unanswered(user: string): Record<string, string> {
+  // What storage refused is newer than what it still holds.
+  const here = unansweredHere.get(user);
+  if (here) return here;
   try {
     const raw = globalThis.localStorage?.getItem(storeName(user));
     if (raw) return Object.fromEntries(Object.entries(JSON.parse(raw) as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === 'string'));
-  } catch { /* storage off or unreadable: this page's memory below */ }
-  return unansweredHere.get(user) ?? {};
+  } catch { /* storage off or unreadable: nothing is kept there */ }
+  return {};
 }
 function keepKey(user: string, item: string, key: string | null): void {
   const { [item]: _was, ...rest } = unanswered(user);
   const next = key === null ? rest : { ...rest, [item]: key };
-  unansweredHere.set(user, next);
-  try { globalThis.localStorage?.setItem(storeName(user), JSON.stringify(next)); } catch { /* this page's memory holds it */ }
+  try {
+    globalThis.localStorage.setItem(storeName(user), JSON.stringify(next));
+    unansweredHere.delete(user);
+  } catch { unansweredHere.set(user, next); }
 }
 
 /**

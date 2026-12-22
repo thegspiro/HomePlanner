@@ -56,6 +56,16 @@ test('a redeem whose answer was lost keeps its key across a reload, for that per
     expect(sent[3]).toBe(sent[0]!);
     await sendRedeem('u_ada', a);
     expect(sent[4]).not.toBe(sent[0]!);
+    // Storage that still reads an older record but takes no more: this page keeps the key, and its removal, itself.
+    const store = globalThis.localStorage as unknown as { setItem: (k: string, v: string) => void }, takes = store.setItem;
+    store.setItem = () => { throw new Error('full'); };
+    answer = () => { throw new TypeError('lost'); };
+    await expect(sendRedeem('u_ada', a)).rejects.toThrow();
+    answer = () => Response.json({ state: 'already', balance: 30, shop });
+    await sendRedeem('u_ada', a);
+    await sendRedeem('u_ada', a);
+    expect([sent[6] === sent[5], sent[7] === sent[5]]).toEqual([true, false]);
+    store.setItem = takes;
   } finally {
     globalThis.fetch = real;
     if (had) Object.defineProperty(globalThis, 'localStorage', had); else delete (globalThis as { localStorage?: unknown }).localStorage;
