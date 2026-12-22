@@ -3786,6 +3786,8 @@ export const api = {
   panelGroceryState: () =>
     call<GroceryPanelState>('/api/panel/m/grocery/state'),
   panelTasksToday: () => call<TasksBoard>('/api/panel/m/tasks/today').then((board) => { setKids(board.kids); return board; }),
+  /** A tick or a reset with no PIN, while the house has the wall's PIN switched off; answers the board as saved. */
+  panelTickTask: (tick: Required<TaskMark>) => call<TasksBoard>('/api/panel/m/tasks/tick', { method: 'POST', body: JSON.stringify(tick) }),
   /** The login-free wall reads the session; its controls go through `tasksWall` with a parent's wall session. */
   panelZoneMode: () => call<ZoneModeView>('/api/panel/m/tasks/zone-mode'),
   openTasksWall: (user_id: string, pin: string) => call<TaskWallOpen>('/api/panel/m/tasks/open', {method:'POST',body:JSON.stringify({user_id,pin})}),

@@ -3,25 +3,28 @@ import { badRequest } from './lib/http.ts';
 import { DEFAULT_THEME, isThemeId, THEME_IDS, type ThemeId } from '../shared/lexicon.ts';
 
 /**
- * House-wide settings (core migration 013): the site-wide theme and whether
- * the children's features are on. A missing row is the default, so a house
+ * House-wide settings (core migrations 013 and 017): the site-wide theme, whether
+ * the children's features are on, and whether ticking a task on the wall asks for a PIN. A missing row is the default, so a house
  * that never changes a setting stores, exports and restores nothing new.
  */
 
 export type KidsSetting = 'on' | 'off';
-export type HouseSettings = { theme: ThemeId; kids: KidsSetting };
+/** Counts only while `kids` is off (server/lib/kids.ts, wallPinOff). */
+export type PinSetting = 'on' | 'off';
+export type HouseSettings = { theme: ThemeId; kids: KidsSetting; pin: PinSetting };
 
-export const HOUSE_DEFAULTS: Readonly<HouseSettings> = { theme: DEFAULT_THEME, kids: 'on' };
+export const HOUSE_DEFAULTS: Readonly<HouseSettings> = { theme: DEFAULT_THEME, kids: 'on', pin: 'on' };
 
-const KEYS = ['theme', 'kids'] as const;
+const KEYS = ['theme', 'kids', 'pin'] as const;
 type Key = (typeof KEYS)[number];
 
-function isKids(value: unknown): value is KidsSetting {
+/** `kids` and `pin` are both plain switches. */
+function isSwitch(value: unknown): value is 'on' | 'off' {
   return value === 'on' || value === 'off';
 }
 
 function valid(key: Key, value: unknown): boolean {
-  return key === 'theme' ? isThemeId(value) : isKids(value);
+  return key === 'theme' ? isThemeId(value) : isSwitch(value);
 }
 
 export function houseSettings(db: DB): HouseSettings {
@@ -29,27 +32,28 @@ export function houseSettings(db: DB): HouseSettings {
   const out: HouseSettings = { ...HOUSE_DEFAULTS };
   for (const row of rows) {
     if (row.key === 'theme' && isThemeId(row.value)) out.theme = row.value;
-    if (row.key === 'kids' && isKids(row.value)) out.kids = row.value;
+    if (row.key === 'kids' && isSwitch(row.value)) out.kids = row.value;
+    if (row.key === 'pin' && isSwitch(row.value)) out.pin = row.value;
   }
   return out;
 }
 
 /**
- * Validate a PATCH body: an object holding only `theme` and/or `kids`, each a
+ * Validate a PATCH body: an object holding only `theme`, `kids` and/or `pin`, each a
  * known value, and at least one of them. Throws 400 with the reason.
  */
 export function houseSettingsPatch(input: unknown): Partial<HouseSettings> {
-  if (!input || typeof input !== 'object' || Array.isArray(input)) throw badRequest('send theme and/or kids');
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw badRequest('send theme, kids and/or pin');
   const entries = Object.entries(input as Record<string, unknown>);
-  if (entries.length === 0) throw badRequest('send theme and/or kids');
+  if (entries.length === 0) throw badRequest('send theme, kids and/or pin');
   const patch: Partial<HouseSettings> = {};
   for (const [key, value] of entries) {
     if (key === 'theme') {
       if (!isThemeId(value)) throw badRequest(`theme must be one of ${THEME_IDS.join(', ')}`);
       patch.theme = value;
-    } else if (key === 'kids') {
-      if (!isKids(value)) throw badRequest('kids must be on or off');
-      patch.kids = value;
+    } else if (key === 'kids' || key === 'pin') {
+      if (!isSwitch(value)) throw badRequest(`${key} must be on or off`);
+      patch[key] = value;
     } else {
       throw badRequest(`unknown house setting: ${key}`);
     }

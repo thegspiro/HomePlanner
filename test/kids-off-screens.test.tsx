@@ -4,11 +4,12 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { api, type TasksBoard, type TasksFamilyPayload, type TasksToday } from '../client/src/api.ts';
 import { KidsChoice } from '../client/src/screens/Admin.tsx';
+import { PinChoice } from '../client/src/screens/HousePin.tsx';
 import { familyLine } from '../client/src/screens/Family.tsx';
 import { TasksBoardView } from '../client/src/screens/TasksBoard.tsx';
 import { TasksFamilyView } from '../client/src/screens/TasksFamily.tsx';
 import { TasksWallList } from '../client/src/screens/TasksWallList.tsx';
-import { openTasks, taskRings } from '../client/src/wall/home/tasks.ts';
+import { taskLines, taskRings } from '../client/src/wall/home/tasks.ts';
 import { TasksCard } from '../client/src/wall/home/TasksCard.tsx';
 import { byKids, kidsOff, setWords } from '../client/src/words.ts';
 
@@ -21,26 +22,57 @@ const TWO = boardOf(person('Ada', ['One', 'Two', 'Three', 'Four', 'Five', 'Six']
 const card = (board: TasksBoard, adults: boolean) => renderToStaticMarkup(createElement(TasksCard, { board, adults, onRing: () => {} }));
 
 describe('the wall card', () => {
-  test('one or two adults: four open tasks each, the rest counted, nothing finished named', () => {
-    expect(openTasks(TWO, 'u_Ada')).toEqual({ shown: ['One', 'Two', 'Three', 'Four'].map((name) => ({ key: `t_${name}:anytime`, name })), more: 2 });
-    const html = card(TWO, true);
-    expect(html).toContain('data-listed="true"');
-    expect(html.match(/wall-girl-task/g)).toHaveLength(4);
-    expect(html).toContain('2 more');
-    expect(html).toContain('To do: One, Two, Three, Four, 2 more. Open this list');
-    expect(card(TWO, false)).not.toContain('To do:');
-    expect(html).not.toContain('Finished');
-    expect(html).not.toContain('>Five<');
-    expect(card(boardOf(person('Ada', ['One'])), true)).toContain('>One<');
+  const names = (html: string) => [...html.matchAll(/class="wall-task-name">([^<]*)</g)].map((m) => m[1]);
+  const THREE = boardOf(person('Ada', ['One']), person('Ben', ['Two']), person('Cy', ['Three']));
+
+  test('kids off: one line a task whoever and however many they are, open ones first, each saying whose', () => {
+    const html = card(THREE, true);
+    expect(html).toContain('data-flat="true"');
+    expect(html).not.toContain('wall-ring');
+    expect(names(html)).toEqual(['One', 'Three', 'Two', 'Finished', 'Finished', 'Finished']);
+    expect(html).toContain('aria-label="One, Ada, to do"');
+    expect(html).toContain('aria-label="Finished, Cy, done"');
+    expect(html).toContain('3 left today');
+    expect(html).toContain('Tap a task, then your PIN, to tick it');
   });
 
-  test('three people, or kids on, keep the names-only card', () => {
-    const three = boardOf(person('Ada', ['One']), person('Ben', ['Two']), person('Cy', ['Three']));
-    for (const html of [card(three, true), card(TWO, false)]) {
-      expect(html).not.toContain('data-listed');
-      expect(html).not.toContain('wall-girl-task');
-    }
-    expect(card(TWO, false)).toContain('Open her list with her PIN');
+  test('a circle is gray until everything of that person’s is done, then gold, in the corner and on their lines', () => {
+    const html = card(boardOf(person('Ada', ['One']), person('Ben', [])), true);
+    expect(html).toContain('aria-label="Ada: 1 of 2 done"><span class="wall-task-coin" data-done="false"');
+    expect(html).toContain('aria-label="Ben: all done"><span class="wall-task-coin" data-done="true"');
+    expect(html.match(/wall-task-coin" data-done="true"/g)).toHaveLength(2);
+  });
+
+  test('seven lines, then the way to the rest', () => {
+    const html = card(TWO, true);
+    expect(names(html)).toHaveLength(7);
+    expect(html).toContain('>1 more<');
+  });
+
+  test('the PIN off changes the words under the list', () => {
+    const html = renderToStaticMarkup(createElement(TasksCard, { board: THREE, adults: true, pinOff: true, onRing: () => {}, onTick: async () => {} }));
+    expect(html).toContain('Tap a task to tick it');
+  });
+
+  test('a line just ticked keeps its place; the part of the day is named only when a task comes twice', () => {
+    const at = (name: string, part: string, done = false) => ({ ...item(name, done), part }) as ReturnType<typeof item>;
+    const board = { ...TWO, lists: [{ id: 'u_Ada', name: 'Ada', glyph: 'x', items: [at('Pills', 'morning'), at('Pills', 'evening'), at('Walk', 'evening', true)] }] } as TasksBoard;
+    expect(taskLines(board).map((line) => line.name)).toEqual(['Pills · evening', 'Pills · morning', 'Walk']);
+    expect(taskLines(board, ['u_Ada:t_Walk:evening']).map((line) => line.name)).toEqual(['Pills · evening', 'Walk', 'Pills · morning']);
+  });
+
+  test('a task another module keeps is no button while the PIN is off', () => {
+    const board = { ...TWO, lists: [{ id: 'u_Ada', name: 'Ada', glyph: 'x', items: [{ ...item('Remembrall'), href: '/review' }] }] } as TasksBoard;
+    const html = renderToStaticMarkup(createElement(TasksCard, { board, adults: true, pinOff: true, onRing: () => {}, onTick: async () => {} }));
+    expect(html).not.toContain('<button');
+    expect(html).toContain('Remembrall, Ada, to do, ticks itself');
+  });
+
+  test('kids on keeps the card of rings', () => {
+    const html = card(TWO, false);
+    expect(html).not.toContain('data-flat');
+    expect(html.match(/data-wall-ring=/g)).toHaveLength(2);
+    expect(html).toContain('Open her list with her PIN');
   });
 
   test('a task name is escaped', () => {
@@ -63,7 +95,8 @@ describe('someone with nothing on their list today', () => {
 
   test('is done on every screen while kids are off', () => {
     expect(taskRings(off)[0]).toMatchObject({ finished: true, pct: 100, words: 'All done!' });
-    expect(card(off, true)).toMatch(/data-done="true"[^>]*aria-label="Ada: all done, nothing today\./);
+    expect(card(off, true)).toContain('Nothing on the list today');
+    expect(card(off, true)).toContain('aria-label="Ada: all done"><span class="wall-task-coin" data-done="true"');
     expect(wall(off)).toContain('<b>Done</b><small>nothing today</small>');
     setWords({ kids: 'off' });
     expect(family()).toContain('✓ Nothing due today');
@@ -126,4 +159,10 @@ test('the House tab offers both choices, marks the current one and reports a pic
   const labels = (element.props as { children: [unknown, { props: { children: [{ props: { onChange: () => void } }] } }[]] }).children[1];
   labels[1]!.props.children[0].props.onChange();
   expect(picked).toEqual(['off']);
+});
+
+test('the House tab offers the wall’s PIN on and off, and marks the current one', () => {
+  const html = renderToStaticMarkup(createElement(PinChoice, { pin: 'off', disabled: false, onChoose: () => {} }));
+  expect(html).toMatch(/<input[^>]*name="house-pin"[^>]*checked=""[^>]*value="off"/);
+  expect(html).not.toMatch(/<input[^>]*checked=""[^>]*value="on"/);
 });

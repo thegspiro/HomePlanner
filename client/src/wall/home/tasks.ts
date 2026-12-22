@@ -1,5 +1,5 @@
 import type { TasksBoard } from '../../api.ts';
-import { TASK_PART_LABEL } from '../../tasks-client.ts';
+import { TASK_PART_LABEL, taskKey, taskPartOrder } from '../../tasks-client.ts';
 
 /**
  * One ring per child on the home board (ISC-17, ISC-18). A ring counts exactly
@@ -46,14 +46,48 @@ export function tasksPartLine(board: TasksBoard): string {
   return `today · ${TASK_PART_LABEL[board.current_part].toLowerCase()} now`;
 }
 
-/** With the kids switch off, a card of one or two people names what each has open. */
-export const OPEN_TASKS_PEOPLE = 2;
-export const OPEN_TASKS_MOST = 4;
+/** One task on the flat list the card draws with the kids switch off. */
+export type TaskLine = {
+  key: string;
+  task_id: string;
+  user_id: string;
+  part: TasksBoard['current_part'];
+  day: string;
+  /** The task's name, with its part of the day when the same person has it more than once today. */
+  name: string;
+  /** Whose it is. */
+  who: string;
+  initial: string;
+  done: boolean;
+  /** Another module ticks this one when its work is done (the Remembrall task): no tap does. */
+  ticksItself: boolean;
+};
 
-export type OpenTasks = { shown: { key: string; name: string }[]; more: number };
+/**
+ * Everybody's tasks as one list: what is open first, the part of the day that is now before the rest, then by name.
+ * A line just ticked (`held`, by key) keeps its place among the open ones, so a slip of the finger is
+ * still under the finger to put right.
+ */
+export function taskLines(board: TasksBoard, held: readonly string[] = []): TaskLine[] {
+  const order = taskPartOrder(board.current_part);
+  const lines = board.lists.flatMap((list) => list.items.map((item): TaskLine => {
+    const again = list.items.some((other) => other.id === item.id && other.part !== item.part);
+    return {
+      key: `${list.id}:${taskKey(item)}`, task_id: item.id, user_id: list.id, part: item.part, day: item.day,
+      name: again ? `${item.name} · ${TASK_PART_LABEL[item.part].toLowerCase()}` : item.name,
+      who: list.name, initial: (Array.from(list.name.trim())[0] ?? '?').toUpperCase(),
+      done: item.done, ticksItself: typeof item.href === 'string',
+    };
+  }));
+  const last = (line: TaskLine) => Number(line.done && !held.includes(line.key));
+  return lines.sort((a, b) => last(a) - last(b) || order.indexOf(a.part) - order.indexOf(b.part) || a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
+}
 
-/** One person's open tasks in the board's own order (now first), at most four, and how many are left out. */
-export function openTasks(board: TasksBoard, id: string): OpenTasks {
-  const open = (board.lists.find((list) => list.id === id)?.items ?? []).filter((item) => !item.done);
-  return { shown: open.slice(0, OPEN_TASKS_MOST).map((item) => ({ key: `${item.id}:${item.part}`, name: item.name })), more: Math.max(0, open.length - OPEN_TASKS_MOST) };
+/** The most lines the card draws at once; one more row's room is kept for the way to the rest, or a problem. */
+export const TASK_LINES_MOST = 7;
+
+/** The card's small label over the flat list. */
+export function taskLinesLeft(lines: readonly TaskLine[]): string {
+  const left = lines.filter((line) => !line.done).length;
+  return left ? `${left} left today` : 'all done today';
 }

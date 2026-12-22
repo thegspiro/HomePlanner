@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BurrowModule, Ctx, PanelApiCtx } from '../../module.ts';
 import type { DB } from '../../db.ts';
+import type { Actor } from '../../auth.ts';
 import { actorPerson, actorRef, boundKeeper, getUser, keeperPerson } from '../../actor.ts';
 import { audit } from '../../audit.ts';
 import { namePeople } from '../../lib/guests.ts';
@@ -22,7 +23,7 @@ import { koinBoardOf, koinStory } from './koin-wall.ts';
 import { askForItem, parentAsks, wallShop } from './koin-shop.ts';
 import { earnsKoin } from './koin-pay.ts';
 import { inNets } from '../../lib/nets.ts';
-import { kidsOff, takesPart } from '../../lib/kids.ts';
+import { kidsOff, partaker, takesPart, wallPinOff } from '../../lib/kids.ts';
 import { saveZoneSettings, startZoneClock, zoneAfterMark, zoneBriefly, zoneCaller, zoneControl, zoneGirlOpen, zoneNow, zoneSettings, zoneUnlock, zoneView, type ZoneAction, type ZoneCaller, type ZoneControlResponse, type ZoneGirlOpen } from './zone.ts';
 const ZONE_ACTIONS: readonly ZoneAction[] = ['start', 'stop', 'restart', 'extend'];
 
@@ -352,6 +353,28 @@ async function panelApi(ctx: PanelApiCtx): Promise<Response | null> {
     const opened = await openWall(ctx.db, person(ctx.db, b.user_id), b.pin);
     audit(ctx.db, { kind: 'anon', scopes: [] }, 'tasks.wall.open', String(b.user_id), { state: opened.state });
     return json(opened);
+  }
+  // A tick or a reset with no PIN, while the house has the PIN switched off (house setting `pin`, kids off).
+  // Only from the wall's own networks, only whole tasks, only today, only on the list of the person named: the
+  // tick counts as theirs, and the audit row says that nobody proved who tapped.
+  if (ctx.method === 'POST' && ctx.subPath === '/tick') {
+    if (!inNets(ctx.ip, process.env.BURROW_WALL_NETS)) throw notFound();
+    const b = objectBody(await ctx.body());
+    if (Object.keys(b).some(k => !['task_id', 'user_id', 'day', 'part', 'done'].includes(k)) || typeof b.task_id !== 'string' || typeof b.user_id !== 'string' || typeof b.day !== 'string' || typeof b.part !== 'string')
+      throw badRequest('send the task, whose it is, the day, the part and done');
+    const tick = { task_id: b.task_id, user_id: b.user_id, day: b.day, part: b.part, done: b.done };
+    const owner = ctx.db.transaction((): Actor => {
+      if (!wallPinOff(ctx.db)) throw forbidden('open your list with your PIN');
+      if (!partaker(ctx.db, tick.user_id)) throw badRequest('choose someone with a list on the wall');
+      const actor: Actor = { kind: 'user', user: getUser(ctx.db, tick.user_id)!, scopes: [] };
+      const asOwner: Ctx = { db: ctx.db, actor, req: ctx.req, url: new URL(ctx.req.url), ip: ctx.ip, params: {}, body: async <T>() => tick as T };
+      const marked = mark(asOwner, tick, 'mark');
+      audit(ctx.db, { kind: 'anon', scopes: [] }, 'tasks.mark', marked.task_id, { for: marked.user, day: tick.day, part: tick.part, done: tick.done, via: 'wall', pin: 'off' });
+      return actor;
+    }).immediate();
+    // A running Zone Mode hears this tick as it hears every other.
+    zoneAfterMark(ctx.db, owner);
+    return json(board(ctx.db));
   }
   // Zone Mode on the wall: anyone at the wall sees the scoreboard; only a
   // PARENT wall session works the four controls, recorded as via 'wall'.

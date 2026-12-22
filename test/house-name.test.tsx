@@ -26,7 +26,7 @@ describe('the house name on screen', () => {
   });
 
   test('Middle-earth is Bag End, from the same answer the wall and the session read', () => {
-    withHouseWords({ house: { theme: 'middle-earth', kids: 'on' }, branding: { houseName: 'The Burrow', dailyTitle: 'The Daily Burrow', coinName: 'Burrow Koin' } });
+    withHouseWords({ house: { theme: 'middle-earth', kids: 'on', pin: 'on' }, branding: { houseName: 'The Burrow', dailyTitle: 'The Daily Burrow', coinName: 'Burrow Koin' } });
     expect(words().house.name).toBe('Bag End');
     expect(words().mapTitle).toBe('Map of Bag End');
     expect(header()).toContain('<div class="wall-word">BAG END<small>');
