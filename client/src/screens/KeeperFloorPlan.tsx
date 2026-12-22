@@ -22,12 +22,17 @@ export const MIN_ROOM_SIDE = 24;
 const clamp = (value: number, low: number, high: number) => Math.max(low, Math.min(high, value));
 const tidy = (value: number) => Math.round(value * 10) / 10;
 
-/** A screen point on the plan, in canvas pixels, held on the visible house. */
+/** A screen point in canvas pixels. A drag may leave the board, so it is not held to the house here. */
 export function planPoint(bounds: Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>, clientX: number, clientY: number): Point {
   const box = MAP_HOUSE_BOX;
-  const share = (at: number, start: number, length: number) => (length > 0 ? clamp((at - start) / length, 0, 1) : 0);
+  const share = (at: number, start: number, length: number) => (length > 0 ? (at - start) / length : 0);
   return { x: box.x + share(clientX, bounds.left, bounds.width) * box.w, y: box.y + share(clientY, bounds.top, bounds.height) * box.h };
 }
+
+const onHouse = ({ x, y }: Point): Point => ({
+  x: clamp(x, MAP_HOUSE_BOX.x, MAP_HOUSE_BOX.x + MAP_HOUSE_BOX.w),
+  y: clamp(y, MAP_HOUSE_BOX.y, MAP_HOUSE_BOX.y + MAP_HOUSE_BOX.h),
+});
 
 export function boxBetween(a: Point, b: Point): MapRoomCrop {
   return { x: tidy(Math.min(a.x, b.x)), y: tidy(Math.min(a.y, b.y)), w: tidy(Math.abs(a.x - b.x)), h: tidy(Math.abs(a.y - b.y)) };
@@ -80,7 +85,7 @@ export function savedWords(label: string, placed: number, kept = 0): string {
 
 /** What a press at `at` takes hold of: a corner, a whole box, or the start of a new one. */
 export function heldBox(pointerId: number, at: Point, box: MapRoomCrop | null, corner?: Corner): Drag {
-  if (!box) return { kind: 'draw', pointerId, from: at, box: null };
+  if (!box) return { kind: 'draw', pointerId, from: onHouse(at), box: null };
   if (!corner) return { kind: 'move', pointerId, from: at, box };
   const moving = cornerPoint(box, corner);
   return { kind: 'corner', pointerId, from: cornerPoint(box, OPPOSITE[corner]), grip: { x: at.x - moving.x, y: at.y - moving.y }, box };
@@ -90,13 +95,9 @@ export function heldBox(pointerId: number, at: Point, box: MapRoomCrop | null, c
 export function draggedBox(held: Drag, at: Point): MapRoomCrop | null {
   if (held.kind === 'move') return movedBox(held.box, at.x - held.from.x, at.y - held.from.y);
   if (held.kind === 'corner') {
-    const house = MAP_HOUSE_BOX;
-    return boxBetween(held.from, {
-      x: clamp(at.x - held.grip.x, house.x, house.x + house.w),
-      y: clamp(at.y - held.grip.y, house.y, house.y + house.h),
-    });
+    return boxBetween(held.from, onHouse({ x: at.x - held.grip.x, y: at.y - held.grip.y }));
   }
-  const box = boxBetween(held.from, at);
+  const box = boxBetween(held.from, onHouse(at));
   return box.w > 4 || box.h > 4 ? box : null;
 }
 

@@ -75,7 +75,18 @@ describe('the ink', () => {
 describe('room boxes', () => {
   const house = MAP_HOUSE_BOX;
   test('stay on the plan however they are dragged', () => {
-    expect(planPoint({ left: 100, top: 50, width: 400, height: 440 }, 0, 9_999)).toEqual({ x: house.x, y: house.y + house.h });
+    const bounds = { left: 100, top: 50, width: 400, height: 440 };
+    expect(planPoint(bounds, 100, 490)).toEqual({ x: house.x, y: house.y + house.h });
+    const away = planPoint(bounds, 0, 9_999);
+    // A new box, and a corner gripped 12 px inside its handle, both reach the edge and stop there.
+    const drawn = draggedBox(heldBox(1, { x: 300, y: 300 }, null), away)!;
+    const room = { x: 200, y: 200, w: 100, h: 80 };
+    const resized = draggedBox(heldBox(1, { x: 212, y: 268 }, room, 'sw'), away)!;
+    for (const box of [drawn, resized]) {
+      expect(box.x).toBeCloseTo(house.x, 0);
+      expect(box.y + box.h).toBeCloseTo(house.y + house.h, 0);
+      expect(box.x + box.w).toBeCloseTo(300, 0);
+    }
     expect(boxBetween({ x: 300, y: 200 }, { x: 150, y: 260 })).toEqual({ x: 150, y: 200, w: 150, h: 60 });
     const box = { x: 200, y: 200, w: 100, h: 80 };
     expect(movedBox(box, -9_999, 9_999)).toMatchObject({ x: 127, w: 100, h: 80 });
