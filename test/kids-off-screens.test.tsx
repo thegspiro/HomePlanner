@@ -9,7 +9,7 @@ import { familyLine } from '../client/src/screens/Family.tsx';
 import { TasksBoardView } from '../client/src/screens/TasksBoard.tsx';
 import { TasksFamilyView } from '../client/src/screens/TasksFamily.tsx';
 import { TasksWallList } from '../client/src/screens/TasksWallList.tsx';
-import { coinLetters, taskLines, taskRings } from '../client/src/wall/home/tasks.ts';
+import { coinLetters, sameRowTap, taskLines, taskRings } from '../client/src/wall/home/tasks.ts';
 import { TasksCard } from '../client/src/wall/home/TasksCard.tsx';
 import { byKids, kidsOff, setWords } from '../client/src/words.ts';
 
@@ -66,6 +66,15 @@ describe('the wall card', () => {
     const board = { ...TWO, lists: [{ id: 'u_Ada', name: 'Ada', glyph: 'x', items: [at('Pills', 'morning'), at('Pills', 'evening'), at('Walk', 'evening', true)] }] } as TasksBoard;
     expect(taskLines(board).map((line) => line.name)).toEqual(['Pills · evening', 'Pills · morning', 'Walk']);
     expect(taskLines(board, ['u_Ada:t_Walk:evening']).map((line) => line.name)).toEqual(['Pills · evening', 'Walk', 'Pills · morning']);
+  });
+
+  test('a quick second tap on a row that just changed is the same tap; the next row, or a later tap, is not', () => {
+    const last = { row: 1, at: 1_000 };
+    expect(sameRowTap(last, 1, 1_120)).toBe(true);
+    expect(sameRowTap(last, 1, 1_501)).toBe(false);
+    expect(sameRowTap(last, 2, 1_120)).toBe(false);
+    expect(sameRowTap(last, 1, 900)).toBe(false);
+    expect(sameRowTap(null, 1, 1_120)).toBe(false);
   });
 
   test('a task another module keeps is no button while the PIN is off', () => {

@@ -1,4 +1,5 @@
 import type { TasksBoard } from '../../api.ts';
+import { DOUBLE_TAP_MS } from '../../tick.ts';
 import { TASK_PART_LABEL, taskKey, taskPartOrder } from '../../tasks-client.ts';
 
 /**
@@ -84,6 +85,15 @@ export function taskLines(board: TasksBoard, held: readonly string[] = []): Task
 
 /** The most lines the card draws at once; one more row's room is kept for the way to the rest, or a problem. */
 export const TASK_LINES_MOST = 7;
+
+/**
+ * Whether a tap on row `row` is the second half of a double tap on `last`, the tap that just put something else in that
+ * row (a reset question, its answer, a turned page). It counts rows, not distance, so a quick tap on the next row, which
+ * on a small screen is only a few pixels away, is still its own tap.
+ */
+export function sameRowTap(last: { row: number; at: number } | null, row: number, now: number): boolean {
+  return !!last && last.row === row && now >= last.at && now - last.at <= DOUBLE_TAP_MS;
+}
 
 /** The card's small label over the flat list. */
 export function taskLinesLeft(lines: readonly TaskLine[]): string {
