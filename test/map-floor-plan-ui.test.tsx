@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { MapLiveState, MapMapping, MapPanelBlock } from '../client/src/api.ts';
 import { KeeperMapEditor, nearestRoomId } from '../client/src/screens/KeeperMap.tsx';
-import { KeeperFloorPlan, MIN_ROOM_SIDE, boxBetween, draggedBox, keyedBox, movedBox, planPoint, savedWords } from '../client/src/screens/KeeperFloorPlan.tsx';
+import { KeeperFloorPlan, MIN_ROOM_SIDE, boxBetween, draggedBox, heldBox, keyedBox, movedBox, planPoint, savedWords } from '../client/src/screens/KeeperFloorPlan.tsx';
 import { MapPresentation, MapRoomFlapShell, uploadedRoomLabel } from '../client/src/screens/Map.tsx';
 import { inkPixels, planPictureBox } from '../client/src/screens/floor-plan-image.ts';
 import { MAP_HOUSE_BOX } from '../client/src/screens/map-house.ts';
@@ -105,12 +105,21 @@ describe('room boxes', () => {
   test('a box follows the pointer back to where it began', () => {
     const box = { x: 200, y: 200, w: 100, h: 80 };
     const from = { x: 250, y: 240 };
-    const move = { kind: 'move' as const, pointerId: 1, from, box };
+    const move = heldBox(1, from, box);
     expect(draggedBox(move, { x: 290, y: 240 })).toEqual({ ...box, x: 240 });
     expect(draggedBox(move, from)).toEqual(box);
-    const draw = { kind: 'draw' as const, pointerId: 1, from, box: null };
+    const draw = heldBox(1, from, null);
     expect(draggedBox(draw, { x: 300, y: 300 })).toEqual({ x: 250, y: 240, w: 50, h: 60 });
     expect(draggedBox(draw, { x: 252, y: 241 })).toBeNull();
+  });
+
+  test('a tap off the middle of a corner handle leaves the box as it was', () => {
+    const box = { x: 200, y: 200, w: 100, h: 80 };
+    for (const [corner, x, y] of [['nw', 206, 195], ['ne', 294, 207], ['sw', 193, 274], ['se', 291, 271]] as const) {
+      const held = heldBox(1, { x, y }, box, corner);
+      expect(draggedBox(held, { x, y })).toEqual(box);
+    }
+    expect(draggedBox(heldBox(1, { x: 291, y: 271 }, box, 'se'), { x: 311, y: 261 })).toEqual({ ...box, w: 120, h: 70 });
   });
 });
 

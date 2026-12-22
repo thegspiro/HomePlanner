@@ -9,7 +9,9 @@ type Point = { x: number; y: number };
 export type RoomDraft = MapRoomCrop & { id: string | null; label: string; ha_area: string | null; dirty: boolean };
 type Corner = 'nw' | 'ne' | 'sw' | 'se';
 type Drag =
-  | { kind: 'draw' | 'corner'; pointerId: number; from: Point; box: MapRoomCrop | null }
+  | { kind: 'draw'; pointerId: number; from: Point; box: null }
+  // `from` is the corner that stays; `grip` is how far from the moving corner its handle was pressed.
+  | { kind: 'corner'; pointerId: number; from: Point; grip: Point; box: MapRoomCrop }
   | { kind: 'move'; pointerId: number; from: Point; box: MapRoomCrop };
 
 const CORNERS: readonly Corner[] = ['nw', 'ne', 'sw', 'se'];
@@ -76,11 +78,26 @@ export function savedWords(label: string, placed: number, kept = 0): string {
   return `${saved} ${kept} ${kept === 1 ? 'device' : 'devices'} you placed on the earlier map ${kept === 1 ? 'waits' : 'wait'} for a spot below.`;
 }
 
+/** What a press at `at` takes hold of: a corner, a whole box, or the start of a new one. */
+export function heldBox(pointerId: number, at: Point, box: MapRoomCrop | null, corner?: Corner): Drag {
+  if (!box) return { kind: 'draw', pointerId, from: at, box: null };
+  if (!corner) return { kind: 'move', pointerId, from: at, box };
+  const moving = cornerPoint(box, corner);
+  return { kind: 'corner', pointerId, from: cornerPoint(box, OPPOSITE[corner]), grip: { x: at.x - moving.x, y: at.y - moving.y }, box };
+}
+
 /** What the box becomes as the pointer moves: null while a new box is too small to be a drag. */
 export function draggedBox(held: Drag, at: Point): MapRoomCrop | null {
   if (held.kind === 'move') return movedBox(held.box, at.x - held.from.x, at.y - held.from.y);
+  if (held.kind === 'corner') {
+    const house = MAP_HOUSE_BOX;
+    return boxBetween(held.from, {
+      x: clamp(at.x - held.grip.x, house.x, house.x + house.w),
+      y: clamp(at.y - held.grip.y, house.y, house.y + house.h),
+    });
+  }
   const box = boxBetween(held.from, at);
-  return held.kind === 'corner' || box.w > 4 || box.h > 4 ? box : null;
+  return box.w > 4 || box.h > 4 ? box : null;
 }
 
 /** Add the house's own floor plan and box its rooms. Devices are placed on the board below it (KeeperMap.tsx). */
@@ -184,7 +201,7 @@ export function KeeperFloorPlan({ mapping, floor, onFloor, onMapping, leave }: {
     return () => { leave.current = null; };
   });
 
-  function begin(event: PointerEvent<HTMLElement>, kind: Drag['kind'], from: Point | null, box: MapRoomCrop | null) {
+  function begin(event: PointerEvent<HTMLElement>, box: MapRoomCrop | null, corner?: Corner) {
     if (event.button !== 0 || busy) return;
     const board = event.currentTarget.closest<HTMLElement>('.kd-plan-board');
     if (!board) return;
@@ -192,7 +209,7 @@ export function KeeperFloorPlan({ mapping, floor, onFloor, onMapping, leave }: {
     event.preventDefault();
     event.stopPropagation();
     try { board.setPointerCapture(event.pointerId); } catch { /* the board still hears the moves over it */ }
-    drag.current = { kind, pointerId: event.pointerId, from: from ?? at, box } as Drag;
+    drag.current = heldBox(event.pointerId, at, box, corner);
   }
 
   function move(event: PointerEvent<HTMLElement>) {
@@ -218,7 +235,7 @@ export function KeeperFloorPlan({ mapping, floor, onFloor, onMapping, leave }: {
     setDraft((current) => {
       if (!current || (current.w >= MIN_ROOM_SIDE && current.h >= MIN_ROOM_SIDE)) return current;
       // A slip of the finger is not a room; a corner dragged too far goes back.
-      return held.kind === 'corner' && held.box ? { ...current, ...held.box } : null;
+      return held.kind === 'corner' ? { ...current, ...held.box } : null;
     });
   }
 
@@ -285,7 +302,7 @@ export function KeeperFloorPlan({ mapping, floor, onFloor, onMapping, leave }: {
           <div
             className="kd-map-plan kd-plan-board"
             style={{ aspectRatio: `${MAP_HOUSE_BOX.w} / ${MAP_HOUSE_BOX.h}` }}
-            onPointerDown={(event) => { if (mayLeaveDraft()) { setDraft(null); begin(event, 'draw', null, null); } }}
+            onPointerDown={(event) => { if (mayLeaveDraft()) { setDraft(null); begin(event, null); } }}
             onPointerMove={move}
             onPointerUp={(event) => { move(event); end(event); }}
             onPointerCancel={end}
@@ -295,7 +312,7 @@ export function KeeperFloorPlan({ mapping, floor, onFloor, onMapping, leave }: {
               {rooms.filter((room) => room.id !== draft?.id).map((room) => (
                 <button key={room.id} type="button" className="kd-plan-room" style={boxStyle(room)} data-plan-room={room.id}
                   aria-label={`Edit ${room.label}`} disabled={Boolean(busy)}
-                  onPointerDown={(event) => { event.stopPropagation(); if (open(room)) begin(event, 'move', null, room); }}
+                  onPointerDown={(event) => { event.stopPropagation(); if (open(room)) begin(event, room); }}
                   onClick={() => { open(room); }}>
                   <span>{room.label}</span>
                 </button>
@@ -304,11 +321,11 @@ export function KeeperFloorPlan({ mapping, floor, onFloor, onMapping, leave }: {
                 <div className="kd-plan-room is-picked" style={boxStyle(draft)} data-plan-draft="" tabIndex={0} role="group"
                   aria-label={`${draft.label || 'New room'} box. Arrow keys move it, Shift and arrow keys resize it`}
                   onKeyDown={nudge}
-                  onPointerDown={(event) => begin(event, 'move', null, draft)}>
+                  onPointerDown={(event) => begin(event, draft)}>
                   <span>{draft.label || 'New room'}</span>
                   {CORNERS.map((corner) => (
                     <span key={corner} className={`kd-plan-corner is-${corner}`} title={`Drag the ${CORNER_WORDS[corner]} corner`} data-plan-corner={corner}
-                      onPointerDown={(event) => begin(event, 'corner', cornerPoint(draft, OPPOSITE[corner]), draft)} />
+                      onPointerDown={(event) => begin(event, draft, corner)} />
                   ))}
                 </div>
               ) : null}
