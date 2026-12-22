@@ -7,6 +7,7 @@ import { tasksIn, type Task } from './model.ts';
 import { seedTasks } from './seed.ts';
 import { exportZone, restoreZone, ZONE_EXPORT_PATH } from './zone.ts';
 import { anyKoin, exportKoin, KOIN_EXPORT_PATH, restoreKoin } from './koin-restore.ts';
+import { clearVikunja, exportVikunja, restoreVikunja, VIKUNJA_EXPORT_PATH } from './vikunja/connection.ts';
 const TASK_KEYS = ['id', 'name', 'picture', 'parts', 'rule', 'anchor', 'mode', 'who', 'steps', 'habit', 'worth', 'turn_anchor', 'turn_offset', 'archived_at', 'created_at'];
 const FILES = ['tasks/tasks.json', 'tasks/versions.json', 'tasks/ledger.json', 'tasks/pardons.json', 'tasks/people.json', 'tasks/state.json', 'tasks/list.md'];
 /**
@@ -59,6 +60,9 @@ function exportTasksAtOnce(db: DB, text: TextNormalization): ExportFile[] {
   // Burrow Koin (wall beats F9): present once anything Koin exists. No balance is written in list.md.
   const koin = exportKoin(db, name);
   if (koin) files.push(koin);
+  // Each adult's Vikunja connection, never its token: present once anyone has one.
+  const vikunja = exportVikunja(db, name);
+  if (vikunja) files.push(vikunja);
   files.push({ path: 'tasks/list.md', content: '# Tasks\n\nThe JSON files hold the complete dated record, including corrections. PINs and wall logins are deliberately absent.\n\n' + rows.map(t => `- ${text.line(t.name, `tasks:${t.id}:name`)} · ${ruleWords(t.rule)} · ${t.who.map(id=>people.get(id)??`Former family member (${id})`).join(', ') || 'unassigned'}${t.archived_at ? ' · archived' : ''}\n`).join('') });
   return files;
 }
@@ -75,7 +79,11 @@ export function restoreTasks(db: DB, files: readonly ExportFile[], people: Resto
   const koinFile = files.find(f => f.path === KOIN_EXPORT_PATH);
   if (koinFile && typeof koinFile.content !== 'string')
     throw new Error(`${KOIN_EXPORT_PATH}: not a plain file`);
-  if (files.length !== FILES.length + (zoneFile ? 1 : 0) + (koinFile ? 1 : 0) || FILES.some(p => !files.some(f => f.path === p && typeof f.content === 'string')) || new Set(files.map(f => f.path)).size !== files.length)
+  // The Vikunja connections' file is optional too: older exports, or a house that connected none, have none.
+  const vikunjaFile = files.find(f => f.path === VIKUNJA_EXPORT_PATH);
+  if (vikunjaFile && typeof vikunjaFile.content !== 'string')
+    throw new Error(`${VIKUNJA_EXPORT_PATH}: not a plain file`);
+  if (files.length !== FILES.length + (zoneFile ? 1 : 0) + (koinFile ? 1 : 0) + (vikunjaFile ? 1 : 0) || FILES.some(p => !files.some(f => f.path === p && typeof f.content === 'string')) || new Set(files.map(f => f.path)).size !== files.length)
     throw new Error('tasks/: incomplete or unknown export files');
   // A Burrow Koin row is never deleted, so a restore starts from a Burrow that holds none.
   if (anyKoin(db))
@@ -114,6 +122,7 @@ export function restoreTasks(db: DB, files: readonly ExportFile[], people: Resto
     DELETE FROM tasks_versions; DELETE FROM tasks_tasks; DELETE FROM tasks_people;
     DELETE FROM tasks_meta; DELETE FROM tasks_wall_sessions;
     DELETE FROM tasks_pin_attempts; DELETE FROM tasks_pins;`);
+    clearVikunja(db);
     const tasks = read('tasks').map(r => decodeTask(r, 'tasks'));
     const ids = new Set(tasks.map(t => t.id));
     if (ids.size !== tasks.length)
@@ -167,5 +176,7 @@ export function restoreTasks(db: DB, files: readonly ExportFile[], people: Resto
     // After the task history, so each ledger row's tick exists and the ledger's checks judge it again.
     if (koinFile)
       restoreKoin(db, koinFile.content!, value => people.byName(value) ?? null);
+    if (vikunjaFile)
+      restoreVikunja(db, vikunjaFile.content!, value => people.byName(value));
   }).immediate();
 }

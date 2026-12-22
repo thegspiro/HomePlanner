@@ -21,6 +21,7 @@ import { join } from 'node:path';
 import type { DB, Migration } from '../../db.ts';
 import { badRequest, notFound } from '../../lib/http.ts';
 import { exactKeys, fileText, validIso } from '../../lib/restore.ts';
+import { cleanUrl } from '../../lib/server-url.ts';
 import type { ExportFile, RestorePeople } from '../../module.ts';
 import {
   dropSecret, encryptSecret, openSealed, readSealed, sameSealed, secretsReady, secretState, writeSealed, type SealedSecret,
@@ -28,7 +29,7 @@ import {
 import { immichConfig, immichEnvName, type ImmichConfig } from './immich.ts';
 import { isPageServerId, PRIMARY_SERVER, serverParam } from './server-id.ts';
 
-export { PRIMARY_SERVER, serverParam };
+export { cleanUrl, PRIMARY_SERVER, serverParam };
 
 export const MIGRATIONS: Migration[] = [
   { name: 'pensieve/006_servers.sql', sql: readFileSync(join(import.meta.dir, '006_servers.sql'), 'utf8') },
@@ -178,25 +179,6 @@ export function cleanName(name: unknown): string {
   const length = [...n].length;
   if (length < 1 || length > MAX_NAME) throw badRequest(`a server's name is 1 to ${MAX_NAME} characters`);
   return n;
-}
-
-/** `http(s)://host[:port][/path]`, no credentials, no query or fragment; trailing slashes trimmed. */
-export function cleanUrl(url: unknown): string {
-  const raw = typeof url === 'string' ? url.trim() : '';
-  const refuse = () => badRequest('the address is http:// or https://, a host, an optional port and path, with no user, password, query or fragment');
-  if (!/^https?:\/\//i.test(raw) || /[?#\s]/.test(raw)) throw refuse();
-  let parsed: URL;
-  try {
-    parsed = new URL(raw);
-  } catch {
-    throw refuse();
-  }
-  if ((parsed.protocol !== 'http:' && parsed.protocol !== 'https:') || !parsed.hostname || parsed.username || parsed.password || raw.includes('@')) {
-    throw refuse();
-  }
-  const trimmed = raw.replace(/\/+$/, '');
-  if (!/^https?:\/\/[^/]/i.test(trimmed)) throw refuse();
-  return trimmed;
 }
 
 export function cleanKey(key: unknown): string {

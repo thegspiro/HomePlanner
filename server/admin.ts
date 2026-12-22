@@ -43,9 +43,11 @@ import { homeAssistantHelper, printTimes, type HelperReader } from './printer/sc
 import {
   calendarChoices, cancelSignIn, disconnect, finishSignIn, replaceAccount, saveChoices, startSignIn, startWallSignIn,
 } from './modules/calendar/connect.ts';
-import { connectionsOverview, forgetImmichAnswer, immichSetup, testImmich } from './connections.ts';
+import { connectionsOverview, forgetImmichAnswer, forgetVikunjaAnswer, immichSetup, testImmich } from './connections.ts';
 import { forgetServerVerdicts } from './modules/pensieve/bytes.ts';
 import { exactKeys } from './lib/restore.ts';
+import { isAdult } from './modules/tasks/ahead.ts';
+import { chooseProjects, connectVikunja, projectChoices, removeVikunja, testVikunja, vikunjaRow } from './modules/tasks/vikunja/connection.ts';
 import { secretsReady } from './secrets.ts';
 import {
   addServer, editServer, editServerWithKey, MAX_SERVERS, PRIMARY_SERVER, removeServer, replaceKey, serverParam, serverRows,
@@ -61,6 +63,18 @@ const plainObject = (v: unknown): v is Record<string, unknown> => !!v && typeof 
 function personOnly(actor: Actor, what = 'Immich servers'): User {
   if (actor.kind !== 'user') throw forbidden(`a parent sets up ${what}`);
   return actor.user;
+}
+
+/** The adult a Vikunja connection belongs to. */
+function adultId(db: DB, raw: string | undefined): string {
+  if (!raw || !isAdult(db, raw)) throw notFound('no such person');
+  return raw;
+}
+
+/** A Vikunja address, and a token when one was entered. */
+function addressAndToken(sent: unknown): { url: unknown; token?: unknown } {
+  if (!plainObject(sent) || !(exactKeys(sent, ['url']) || exactKeys(sent, ['url', 'token']))) throw badRequest('send url, and a token when it is new');
+  return 'token' in sent ? { url: sent.url, token: sent.token } : { url: sent.url };
 }
 
 /** A page server's id from the URL; the `.env` server is changed in `.env`. */
@@ -699,6 +713,51 @@ export async function handleAdmin(
     forgetImmichAnswer(id);
     forgetServerVerdicts(db, id);
     audit(db, actor, 'pensieve.server.remove', id, { id, name: gone.name, host: hostOf(gone.url) });
+    return { ok: true };
+  }
+
+  // ── Each adult's Vikunja on the Connections tab (server/modules/tasks/vikunja/connection.ts): a parent's, every
+  //    saved change audited with the address's host and counts, never the token or a project's name ──
+  const vikunjaStep = matchPath('/connections/vikunja/:id/:step', sub);
+  if (vikunjaStep?.step === 'test' && req.method === 'POST') {
+    personOnly(actor, 'Vikunja');
+    // A read of Vikunja: nothing is saved, so nothing is audited.
+    return await testVikunja(db, adultId(db, vikunjaStep.id), addressAndToken(await body<unknown>()));
+  }
+  if (vikunjaStep?.step === 'projects' && req.method === 'GET') {
+    personOnly(actor, 'Vikunja');
+    return await projectChoices(db, adultId(db, vikunjaStep.id));
+  }
+  if (vikunjaStep?.step === 'projects' && req.method === 'PUT') {
+    const user = personOnly(actor, 'Vikunja');
+    const id = adultId(db, vikunjaStep.id);
+    const sent = await body<unknown>();
+    if (!plainObject(sent) || !exactKeys(sent, ['projects', 'new_project'])) throw badRequest('send projects and new_project');
+    const saved = await chooseProjects(db, id, { projects: sent.projects, new_project: sent.new_project }, user.id);
+    if (saved.ok) audit(db, actor, 'tasks.vikunja.projects', id, { projects: saved.count, new_tasks: sent.new_project !== null });
+    return saved;
+  }
+  const vikunjaPerson = matchPath('/connections/vikunja/:id', sub);
+  if (vikunjaPerson && req.method === 'PUT') {
+    const user = personOnly(actor, 'Vikunja');
+    const id = adultId(db, vikunjaPerson.id);
+    const sent = addressAndToken(await body<unknown>());
+    const saved = await connectVikunja(db, id, sent, user.id);
+    if (saved.ok) {
+      forgetVikunjaAnswer(id);
+      audit(db, actor, 'tasks.vikunja.connect', id, { host: hostOf(vikunjaRow(db, id)!.url), ...('token' in sent ? { token: 'replaced' } : {}) });
+    }
+    return saved;
+  }
+  if (vikunjaPerson && req.method === 'DELETE') {
+    personOnly(actor, 'Vikunja');
+    // Anyone's, an adult still or not: a connection left behind can always be taken away.
+    const id = vikunjaPerson.id!;
+    const gone = vikunjaRow(db, id);
+    if (!gone) throw notFound('no Vikunja connection');
+    removeVikunja(db, id);
+    forgetVikunjaAnswer(id);
+    audit(db, actor, 'tasks.vikunja.remove', id, { host: hostOf(gone.url) });
     return { ok: true };
   }
 

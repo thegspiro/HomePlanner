@@ -502,7 +502,9 @@ export const tasks: BurrowModule = { id: 'tasks', title: 'Tasks', nav: { label: 
   seedTasks(db);
 } }, { name: 'tasks/002_zone_mode.sql', sql: readFileSync(join(import.meta.dir, 'zone-schema.sql'), 'utf8') }, { name: 'tasks/003_zone_lock.sql', sql: readFileSync(join(import.meta.dir, 'zone-lock-schema.sql'), 'utf8') },
   // Burrow Koin (wall beats F9): the name held for it in server/modules/reserved-migrations.ts.
-  { name: 'tasks/005_koin.sql', sql: readFileSync(join(import.meta.dir, 'koin-schema.sql'), 'utf8') }],
+  { name: 'tasks/005_koin.sql', sql: readFileSync(join(import.meta.dir, 'koin-schema.sql'), 'utf8') },
+  // Each adult's own Vikunja connection (vikunja/connection.ts).
+  { name: 'tasks/006_vikunja.sql', sql: readFileSync(join(import.meta.dir, 'vikunja', 'schema.sql'), 'utf8') }],
   // Burrow Koin's phone routes are served beside these but are not in `routes`, the list the wall's
   // proxy above searches, so none of them answers through /api/panel (koin-routes.ts, lock 1).
   routes: [...routes, ...koinRoutes], widget: ({ db, userId, today }) => {

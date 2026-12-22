@@ -66,7 +66,7 @@ export type AdminPrinterPerson = {
 export type AdminPrinter = { zone: string; pending: number; people: AdminPrinterPerson[] };
 export type AdminPrinterPatch = Partial<{ enabled: boolean; fallback_time: string; ha_entity: string; sections: PrintSection[] }>;
 /** The Connections tab (server/connections.ts). Never a value from .env: names with set or not set, addresses as scheme, host and port. */
-export type AdminConnectionId = 'calendar' | 'immich' | 'home-assistant' | 'music' | 'printer' | 'tasks';
+export type AdminConnectionId = 'calendar' | 'immich' | 'home-assistant' | 'music' | 'printer' | 'tasks' | 'vikunja';
 export type AdminConnectionState = 'live' | 'demo' | 'off' | 'problem' | 'waiting' | 'house';
 export type AdminConnection = {
   id: AdminConnectionId;
@@ -77,9 +77,22 @@ export type AdminConnection = {
   vars: { name: string; set: boolean }[];
   /** On an Immich card, which server it is (one card per server). */
   server?: AdminImmichServer;
+  /** On a Vikunja card: whose it is (one card per adult). */
+  vikunja?: AdminVikunja;
   /** On the calendar's card: signing in and choosing calendars here. */
   page?: AdminCalendarPage;
 };
+/** One adult's Vikunja (server/modules/tasks/vikunja/connection.ts). Never the token. */
+export type AdminVikunja = {
+  user_id: string; name: string; connected: boolean;
+  /** Another adult's address, to start the form from. */
+  suggested: { url: string; from: string } | null;
+  needs_token: boolean;
+  trouble?: 'offline' | 'refused' | 'other';
+};
+export type AdminVikunjaTest = { ok: true; account: string; projects: number } | { ok: false; problem: string };
+export type AdminVikunjaProject = { id: number; title: string; writable: boolean; on: boolean; shared_with: string[] };
+export type AdminVikunjaProjects = { ok: true; projects: AdminVikunjaProject[]; new_project: number | null } | { ok: false; problem: string };
 /** The colors a parent can give a calendar. */
 export const CALENDAR_COLORS: readonly CalendarColor[] = ['green', 'plum', 'blue', 'ochre'];
 /** The calendar card's own part (server/modules/calendar/connect.ts): never a token, a code or a calendar's Google id. */
@@ -4212,6 +4225,17 @@ export const api = {
     call<{ ok: true }>(`/api/admin/connections/immich/${encodeURIComponent(id)}/key`, { method: 'PUT', body: JSON.stringify({ key }) }),
   adminImmichRemove: (id: string) =>
     call<{ ok: true }>(`/api/admin/connections/immich/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  /** With no `token`, the saved one is used, and only at the address it was entered for. */
+  adminVikunjaTest: (person: string, input: { url: string; token?: string }) =>
+    call<AdminVikunjaTest>(`/api/admin/connections/vikunja/${encodeURIComponent(person)}/test`, { method: 'POST', body: JSON.stringify(input) }),
+  adminVikunjaSave: (person: string, input: { url: string; token?: string }) =>
+    call<AdminVikunjaTest>(`/api/admin/connections/vikunja/${encodeURIComponent(person)}`, { method: 'PUT', body: JSON.stringify(input) }),
+  adminVikunjaProjects: (person: string) =>
+    call<AdminVikunjaProjects>(`/api/admin/connections/vikunja/${encodeURIComponent(person)}/projects`),
+  adminVikunjaChoose: (person: string, input: { projects: number[]; new_project: number | null }) =>
+    call<{ ok: true; count: number } | { ok: false; problem: string }>(`/api/admin/connections/vikunja/${encodeURIComponent(person)}/projects`, { method: 'PUT', body: JSON.stringify(input) }),
+  adminVikunjaRemove: (person: string) =>
+    call<{ ok: true }>(`/api/admin/connections/vikunja/${encodeURIComponent(person)}`, { method: 'DELETE' }),
   adminPrinterPatch: (id: string, patch: AdminPrinterPatch) =>
     call<Omit<AdminPrinterPerson, 'name' | 'glyph' | 'effective'>>(`/api/admin/printer/people/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(patch) }),
   adminPrinterTest: (id: string) =>
