@@ -10,6 +10,7 @@
 import type { ZoneModeView } from './api.ts';
 import type { TaskItem } from './api.ts';
 import { houseTimeZone } from './wall/home/header.ts';
+import { byKids } from './words.ts';
 
 export type ZoneSession = NonNullable<ZoneModeView['session']>;
 export type ZoneLast = NonNullable<ZoneModeView['last']>;
@@ -326,11 +327,11 @@ export function zoneStartedLine(session: Pick<ZoneSession, 'started_at' | 'start
   return `started ${at} by ${who}${from && !(session.via === 'voice' && /\(voice\)$/i.test(who)) ? `, ${from}` : ''}`;
 }
 
-/** The team line: how many kids are done and how many zones are still open. */
+/** The team line: how many kids (or people, with the kids switch off) are done and how many zones are still open. */
 export function zoneTeam(session: Pick<ZoneSession, 'girls'>) {
   const done = session.girls.filter(g => g.finished_at).length;
   const zones = session.girls.reduce((n, g) => n + g.open.length, 0);
-  return { done, of: session.girls.length, zones, words: `${done} of ${session.girls.length} kid${session.girls.length === 1 ? '' : 's'} done`, rest: `${zones} zone${zones === 1 ? '' : 's'} to go` };
+  return { done, of: session.girls.length, zones, words: `${done} of ${session.girls.length}${byKids(` kid${session.girls.length === 1 ? '' : 's'}`, '')} done`, rest: `${zones} zone${zones === 1 ? '' : 's'} to go` };
 }
 
 /** The ending in words, for the wall's end screen and the home card's roll call. */
@@ -341,21 +342,21 @@ export function zoneEnding(last: ZoneLast) {
   if (last.outcome === 'swept') return {
     title: 'Every zone is done!',
     line: `Zone mode is over · swept at ${at}`,
-    sub: `${finished} of ${of} kids finished${early >= 1 ? ` · ${early} minute${early === 1 ? '' : 's'} early` : ''}`,
+    sub: `${finished} of ${of}${byKids(' kids', '')} finished${early >= 1 ? ` · ${early} minute${early === 1 ? '' : 's'} early` : ''}`,
     head: `Swept at ${zoneTime(last.ended_at, false)}`,
     more: 'every zone done',
   };
   if (last.outcome === 'buzzer') return {
     title: 'Time!',
     line: `Zone mode is over · the buzzer went at ${at}`,
-    sub: `${finished} of ${of} kids finished`,
+    sub: `${finished} of ${of}${byKids(' kids', '')} finished`,
     head: `Time ran out at ${zoneTime(last.ended_at, false)}`,
     more: `${finished} of ${of} finished`,
   };
   return {
     title: 'Zone mode is off',
     line: `Zone mode stopped at ${at}`,
-    sub: `${finished} of ${of} kids finished`,
+    sub: `${finished} of ${of}${byKids(' kids', '')} finished`,
     head: `Stopped at ${zoneTime(last.ended_at, false)}`,
     more: last.ended_by_name ? `by ${last.ended_by_name}` : `${finished} of ${of} finished`,
   };

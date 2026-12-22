@@ -96,3 +96,8 @@ With kids off, adults can earn Koin too. Open `/wall-settings`, switch each pers
 on under **Who earns Koin**, set what tasks pay under **What jobs pay**, and add
 rewards under **The shop**. Spend them on a phone: **Tasks**, then **My Koin**. The
 wall can only set a reward aside; the person finishes it on their phone.
+
+Zone Mode, the timed clean-up on the wall, includes everyone who has an unfinished
+task whose name ends in "zone", such as "Kitchen zone". A Keeper starts it from the
+home page or from the wall with their own PIN. Its built-in spoken lines stop saying
+"Kids"; a line you have rewritten stays as you wrote it.

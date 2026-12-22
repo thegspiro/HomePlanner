@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ZoneSettings } from '../api.ts';
 import type { TaskTransport } from '../tasks-client.ts';
+import { byKids } from '../words.ts';
 
 /**
  * ZONE MODE settings in the Tasks Keeper's desk (Phase 48, C25): how long a
@@ -84,9 +85,9 @@ export function ZoneSettingsSection({ request }: { request: TaskTransport }) {
         </label>
         <fieldset className="tasks-field">
           <legend className="label">What Pat says</legend>
-          <p className="tasks-meta">{'{name}'} is the kid who finished, {'{minutes}'} the minutes, {'{open}'} who still has which zones.</p>
+          <p className="tasks-meta">{'{name}'} is the {byKids('kid', 'person')} who finished, {'{minutes}'} the minutes, {'{open}'} who still has which zones.</p>
           {ZONE_LINE_LABELS.map(([key, label]) => (
-            <label className="tasks-field" key={key}>{label}
+            <label className="tasks-field" key={key}>{key === 'finished' ? byKids(label, 'When someone finishes') : label}
               <input type="text" maxLength={400} required value={draft.lines[key]} disabled={busy}
                 onChange={e => { const value = e.currentTarget.value; setDraft(d => d && { ...d, lines: { ...d.lines, [key]: value } }); }} />
             </label>

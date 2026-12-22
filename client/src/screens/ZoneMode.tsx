@@ -12,6 +12,7 @@ import {
 import { onTasksTicked, useTasksToday } from './useTasks.ts';
 import { TaskPictureMark } from './TaskMarks.tsx';
 import { tapPoint, type TapPoint } from '../tick.ts';
+import { byKids } from '../words.ts';
 import { footprint, recordFootprint, forgetFootprint } from '../kept.ts';
 import '../zone.css';
 
@@ -320,7 +321,7 @@ export function ZoneHomeCard({ me, view, skew, onView, act = api.zoneControl, un
         </div>
       </div>
       <ZoneTrack session={session} serverNow={serverNow} variant="zm" />
-      <ul className="zm-faces" aria-label="The kids">
+      <ul className="zm-faces" aria-label={byKids('The kids', 'Who is taking part')}>
         {session.girls.map(girl => {
           const open = girl.open.length;
           return (
@@ -451,7 +452,7 @@ export function ZoneGirlView({ me, session, serverNow, today, problem = '', savi
           <div className="zg-head"><h2 id="zg-mine-h">Your zones</h2><span className="c"><b>{open.length} left</b> of {rows.length}</span></div>
           <div className="zg-boxes" aria-hidden="true">{[...rows].sort((a, b) => Number(b.done) - Number(a.done)).map(r => <i key={`${r.id}:${r.part}`} className={r.done ? 'done' : ''}>{r.done ? '✓' : ''}</i>)}</div>
           {rows.map(item => <ZoneRow key={`${item.id}:${item.part}`} item={item} saving={saving(item)} onMark={onMark} />)}
-          <p className="zg-tip">Tick a box when the room is done. A parent can send it back.</p>
+          <p className="zg-tip">Tick a box when the room is done.{byKids(' A parent can send it back.', '')}</p>
         </section>
       )}
       <p className="zg-toast" role="status">{toast}</p>

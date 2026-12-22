@@ -340,9 +340,10 @@ const routes: BurrowModule['routes'] = [
       return taskAudio(ctx.db, task.id,user);
     } },
 ];
-// `kids: 'off'` tells a wall nobody is signed in at that the kids switch is off; with kids on the answer is as it was.
+// `kids: 'off'` tells a wall nobody is signed in at that the kids switch is off, and `keeper` marks whose PIN works
+// Zone Mode's controls there; with kids on the answer is as it was.
 // Each list carries her Burrow Koin for the home board (koin-wall.ts): her balance and her newest row only when it is an earn.
-function board(db: DB, at = Date.now()) { const day = dayOf(at), onBoard = takesPart(db); return { day, current_part: currentPart(at), lists: namePeople(db, family(db), null).filter(onBoard).map(({ id, name, glyph }) => ({ id, name, glyph, items: listFor(db, id, day, at, true), koin: koinBoardOf(db, id) })), ...(kidsOff(db) ? { kids: 'off' as const } : {}) }; }
+function board(db: DB, at = Date.now()) { const day = dayOf(at), onBoard = takesPart(db), off = kidsOff(db); return { day, current_part: currentPart(at), lists: namePeople(db, family(db), null).filter(onBoard).map(({ id, name, glyph, role }) => ({ id, name, glyph, items: listFor(db, id, day, at, true), koin: koinBoardOf(db, id), ...(off && role === 'admin' ? { keeper: true as const } : {}) })), ...(off ? { kids: 'off' as const } : {}) }; }
 async function panelApi(ctx: PanelApiCtx): Promise<Response | null> {
   if (ctx.method === 'GET' && ctx.subPath === '/today')
     return json(board(ctx.db));
@@ -365,7 +366,7 @@ async function panelApi(ctx: PanelApiCtx): Promise<Response | null> {
   if (zone && ctx.method === 'POST' && zone[1]) {
     const action = zone[1] as ZoneAction | 'unlock', wall = wallActor(ctx.db, ctx.req);
     if (!wall.parent || wall.actor.kind !== 'user' || wall.actor.user.role !== 'admin')
-      throw forbidden('a parent opens zone mode on the wall');
+      throw forbidden(kidsOff(ctx.db) ? 'a Keeper opens zone mode on the wall' : 'a parent opens zone mode on the wall');
     const caller = zoneCaller(wall.actor, wall.actor.user.id, wall.actor.user.name, undefined, true);
     const result = action === 'unlock' ? zoneUnlock(ctx.db, caller) : zoneControl(ctx.db, action, caller);
     audit(ctx.db, wall.actor, `tasks.zone.${action}`, result.ok ? result.session_id : null, { via: 'wall', label: caller.label, result: result.ok ? 'ok' : result.result });
@@ -379,7 +380,7 @@ async function panelApi(ctx: PanelApiCtx): Promise<Response | null> {
   if (girlDone && ctx.method === 'POST') {
     const wall = wallActor(ctx.db, ctx.req);
     if (!wall.parent || wall.actor.kind !== 'user' || wall.actor.user.role !== 'admin')
-      throw forbidden('a parent opens zone mode on the wall');
+      throw forbidden(kidsOff(ctx.db) ? 'a Keeper opens zone mode on the wall' : 'a parent opens zone mode on the wall');
     const b = objectBody(await ctx.body({ optional: true }));
     if (Object.keys(b).length)
       throw badRequest('a child is marked done with no other choice');
