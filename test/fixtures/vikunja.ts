@@ -6,7 +6,7 @@ export type FakeAccount = { id: number; username: string; token: string; /** `ME
 
 export type FakeTask = {
   id: number; project_id: number; title: string; done: boolean; done_at: string; due_date: string; updated: string; repeat_after: number; repeat_mode: number;
-  assignees: { id: number }[]; description: string; trashed?: boolean;
+  assignees: { id: number }[]; description: string; created_by: { id: number }; trashed?: boolean;
 };
 const NEVER = '0001-01-01T00:00:00Z';
 const seconds = (at = Date.now()) => new Date(at).toISOString().replace(/\.\d+Z$/, 'Z');
@@ -15,7 +15,7 @@ export function fakeVikunja(init: { accounts: FakeAccount[]; projects: FakeProje
   const tasks: FakeTask[] = [];
   /** Adds a task as Vikunja would hold it, last changed an hour ago. */
   const add = (project_id: number, title: string, over: Partial<FakeTask> = {}): FakeTask => {
-    const task: FakeTask = { id: tasks.length + 1, project_id, title, done: false, done_at: NEVER, due_date: NEVER, updated: seconds(Date.now() - 3_600_000), repeat_after: 0, repeat_mode: 0, assignees: [], description: 'kept', ...over };
+    const task: FakeTask = { id: tasks.length + 1, project_id, title, done: false, done_at: NEVER, due_date: NEVER, updated: seconds(Date.now() - 3_600_000), repeat_after: 0, repeat_mode: 0, assignees: [], description: 'kept', created_by: { id: 1 }, ...over };
     tasks.push(task);
     return task;
   };
@@ -35,7 +35,7 @@ export function fakeVikunja(init: { accounts: FakeAccount[]; projects: FakeProje
     } else if (patch.done === false) task.done_at = NEVER;
     return task;
   };
-  const state = { ...init, tasks, seen: [] as { method: string; path: string; token: string }[], down: null as number | null };
+  const state = { ...init, tasks, seen: [] as { method: string; path: string; token: string }[], down: null as number | null, /** Answers this many new tasks with nothing, after making them. */ loseAnswers: 0 };
   const json = (status: number, body: unknown) =>
     new Response(JSON.stringify(body), { status, headers: { 'content-type': status < 400 ? 'application/json' : 'application/problem+json' } });
   const server = Bun.serve({
@@ -72,6 +72,15 @@ export function fakeVikunja(init: { accounts: FakeAccount[]; projects: FakeProje
         const page = Number(url.searchParams.get('page') ?? 1);
         const items = open.slice((page - 1) * 2, page * 2).map(({ trashed: _trashed, ...t }) => ({ ...t, assignees: t.assignees.length ? t.assignees : null }));
         return json(200, { items, total: open.length, page, per_page: 2, total_pages: Math.ceil(open.length / 2) });
+      }
+      if (list && req.method === 'POST' && list[1] !== '0') {
+        const project = Number(list[1]);
+        if (!state.projects.some((p) => p.id === project)) return json(404, { title: 'Not Found', status: 404, code: 3001 });
+        if (!((may(project) ?? 0) >= 1)) return json(403, { title: 'Forbidden', status: 403, code: 7003 });
+        const body = await req.json() as { title: string; due_date: string | null; assignees?: { id: number }[] };
+        const made = add(project, body.title, { due_date: body.due_date ?? NEVER, assignees: body.assignees ?? [], created_by: { id: me.id }, description: '', updated: seconds() });
+        if (state.loseAnswers > 0) { state.loseAnswers--; return new Response('gateway', { status: 502 }); }
+        return json(201, made);
       }
       const one = /^\/tasks\/(\d+)$/.exec(path);
       const task = one ? tasks.find((t) => t.id === Number(one[1])) : undefined;
