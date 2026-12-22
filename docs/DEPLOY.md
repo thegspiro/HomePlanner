@@ -60,7 +60,8 @@ Docker network setups rewrite the source address; if that happens, go back to
 
 Integration keys (Google Calendar, Home Assistant, Immich, Music Assistant) go
 in the same file. Each one is optional and switches only its own module from
-demo data to live data. Google Calendar is walked through step by step in
+demo data to live data. Google Calendar needs three settings here and
+the rest happens on the Connections page; see
 [`CALENDAR-SETUP.md`](CALENDAR-SETUP.md). After editing `.env`, run
 `docker compose up -d`: it recreates the container with the new values and
 leaves the data volume alone.
