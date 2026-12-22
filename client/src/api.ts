@@ -3310,6 +3310,7 @@ export const api = {
       `/api/m/owlery/chest${filter ? `?with=${encodeURIComponent(filter)}` : ''}`,
     ),
   letter: (id: string) => call<Letter>(`/api/m/owlery/letters/${id}`),
+  owlerySlips: () => call<{ people: NotePerson[] }>('/api/m/owlery/slips'),
   sendLetter: (body: {
     audience: string;
     body_text?: string;
@@ -3318,6 +3319,8 @@ export const api = {
     objects_json?: string;
     voice_media_id?: string;
     voice_seconds?: number;
+    /** Print it on the reader's next slip as well. */
+    print?: true;
   }) =>
     call<{ id: string }>('/api/m/owlery/letters', {
       method: 'POST',

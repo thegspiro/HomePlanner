@@ -14,6 +14,8 @@ import { dayKey } from '../scriptorium/day.ts';
 import { careFor, feedOwl, preenOwl } from './care.ts';
 import { inkPoints } from './ink.ts';
 import { exportNote, NOTE_ROUTES, notePanelApi, noteView, restoreNote } from './note.ts';
+import { homeAssistantHelper } from '../../printer/schedule.ts';
+import { notePeople, printLetter } from '../../printer/notes.ts';
 import { notifyOwlFlight } from './sound.ts';
 
 export type Owl = {
@@ -511,6 +513,17 @@ export function sendLetter(
     objects.json,
   );
   return id;
+}
+
+/** Put a letter just sent on its reader's next slip too, its drawing where the writer moved it. */
+function printSent(db: DB, id: string, at: Date): void {
+  const row = db
+    .query<Pick<LetterRow, 'sender' | 'audience' | 'body_text' | 'ink_json'>, [string]>('SELECT sender, audience, body_text, ink_json FROM owlery_letters WHERE id = ?')
+    .get(id)!;
+  const ink = storedJson<LetterInk>(row.ink_json);
+  const [dx, dy] = ink?.offset ?? [0, 0];
+  const strokes = (ink?.strokes ?? []).map(({ p }) => ({ p: p.map(([x, y]): [number, number] => [x + dx, y + dy]) }));
+  printLetter(db, { id, sender: row.sender, audience: row.audience, words: row.body_text, strokes }, at);
 }
 
 export function openLetter(db: DB, userId: string, letterId: string, at = new Date()): boolean {
@@ -1250,13 +1263,33 @@ export const owlery: BurrowModule = {
       },
     },
     {
+      // When each reader's next slip prints, for the composer's "print it too". A guest has no owl and is told of nobody.
+      method: 'GET',
+      path: '/slips',
+      scope: 'owlery:read',
+      handler: async (ctx) => {
+        const me = mine(ctx);
+        // guests: returns no other person's name: identity or authorization lookup
+        const role = ctx.db.query<{ role: string }, [string]>('SELECT role FROM users WHERE id = ?').get(me)?.role;
+        if (!role || role === 'guest') return { people: [] };
+        return { people: (await notePeople(ctx.db, new Date(), homeAssistantHelper)).filter((person) => person.user_id !== me) };
+      },
+    },
+    {
       method: 'POST',
       path: '/letters',
       scope: 'owlery:write',
       handler: async (ctx) => {
         const me = mine(ctx);
-        const id = sendLetter(ctx.db, me, await ctx.body<NewLetter>());
-        audit(ctx.db, ctx.actor, 'owlery.letter.send', id, { sender: me });
+        const { print, ...letter } = (await ctx.body<NewLetter & { print?: unknown }>()) ?? {};
+        if (print !== undefined && typeof print !== 'boolean') throw badRequest('print is true or false');
+        const at = new Date();
+        const id = ctx.db.transaction(() => {
+          const sent = sendLetter(ctx.db, me, letter, at);
+          if (print) printSent(ctx.db, sent, at);
+          audit(ctx.db, ctx.actor, 'owlery.letter.send', sent, { sender: me, ...(print ? { print: true } : {}) });
+          return sent;
+        }).immediate();
         notifyOwlFlight(me);
         return { id };
       },

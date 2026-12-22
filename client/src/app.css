@@ -3466,6 +3466,11 @@ body > .tasks-family-modal > .tasks-overlay {
   color: var(--ink-2);
   font-size: 12px;
 }
+/* Print it too: the whole line is the target, at least 44px tall. */
+.ow-print { display: flex; align-items: flex-start; gap: 12px; min-height: 44px; color: var(--ink); cursor: pointer; }
+.ow-print input { flex: none; width: 24px; height: 24px; margin: 2px 0 0; accent-color: var(--accent); }
+.ow-print b { display: block; font-size: 16px; font-weight: 600; }
+.ow-print small { display: block; margin-top: 2px; color: var(--ink-2); font-size: 14px; line-height: 1.4; }
 .ow-disclosure {
   margin: 0;
   color: var(--ink-2);

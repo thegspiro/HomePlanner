@@ -6,17 +6,19 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { createApp } from '../server/app.ts';
+import { COOKIE } from '../server/auth.ts';
 import { coreMigrations, openDb } from '../server/db.ts';
 import { collectExport } from '../server/export.ts';
-import { rid } from '../server/lib/ids.ts';
+import { rid, sha256 } from '../server/lib/ids.ts';
 import { allMigrations } from '../server/modules/index.ts';
+import { claimOwl } from '../server/modules/owlery/index.ts';
 import { addStroke } from '../server/modules/owlery/note.ts';
 import { inkImage, type InkImage } from '../server/printer/ink-raster.ts';
 import {
-  MAX_WAITING_NOTES, notePeople, printNoteNow, printNotesExport, restorePrintNotes, sendNote, takeNoteBack, takeNotes, timeLabel, waitingNotes,
+  MAX_WAITING_NOTES, notePeople, printLetter, printNoteNow, printNotesExport, restorePrintNotes, sendNote, takeNoteBack, takeNotes, timeLabel, waitingNotes,
 } from '../server/printer/notes.ts';
 import { receiptBytes, receiptText, RECEIPT_COLUMNS, RECEIPT_DOTS } from '../server/printer/receipt.ts';
-import { dailySheet, noteSheet } from '../server/printer/sheet.ts';
+import { dailySheet, MAX_WORD_LINES, noteSheet } from '../server/printer/sheet.ts';
 import { claimNext, CLAIM_TIMEOUT_MS, enqueue, job, JOB_TTL_MS, markPrinted, pendingJobs, setPrintPerson, sweepJobs } from '../server/printer/store.ts';
 import { restore } from '../server/restore-drill.ts';
 import { seedUsers, userId } from '../server/seed.ts';
@@ -276,11 +278,72 @@ describe('the wall\'s routes', () => {
   });
 });
 
+describe('a letter printed too', () => {
+  const data = { house: 'The Burrow', person: 'Sam', dateLine: 'Wednesday, December 23, 2026', weather: [], unit: 'F', events: [], tasks: [] };
+  const letter = (over: Partial<Parameters<typeof printLetter>[1]> = {}) => ({ id: rid('ow'), sender: ALEX, audience: SAM, words: 'Home by six.\n\nLove you', strokes: [], ...over });
+
+  test('its words print under its writer\'s name, line breaks kept, with its drawing after them', () => {
+    const db = written();
+    printLetter(db, letter({ strokes: [{ p: LINE.p }] }), AT);
+    expect(receiptText(noteSheet(data, waitingNotes(db, SAM))).split('\n').slice(5, -2)).toEqual([
+      'LETTER FROM ALEX', ' Tuesday 3:00 PM', ' Home by six.', '', ' Love you', ' (handwriting)',
+    ]);
+  });
+
+  test('a very long letter stops and says where the rest is; every line fits the paper', () => {
+    const db = written();
+    printLetter(db, letter({ words: 'word after word after word '.repeat(300) }), AT);
+    const lines = receiptText(noteSheet(data, waitingNotes(db, SAM))).split('\n');
+    expect(lines).toContain(' (the rest is in the Owlery)');
+    expect(lines.length).toBeLessThan(MAX_WORD_LINES + 12);
+    expect(lines.every((line) => line.length <= RECEIPT_COLUMNS)).toBe(true);
+  });
+
+  test('everyone is a copy each, never the writer; a voice alone is refused', () => {
+    const db = written();
+    printLetter(db, letter({ audience: 'everyone' }), AT);
+    expect(waitingNotes(db, SAM)).toHaveLength(1);
+    expect(waitingNotes(db, ALEX)).toEqual([]);
+    expect(() => printLetter(db, letter({ words: null }), AT)).toThrow('a voice cannot be printed');
+  });
+
+  test('the route prints only when asked, and a letter refused by the printer does not fly', async () => {
+    const app = createApp(join(tmp, `${rid('app')}.sqlite`));
+    const { db } = app;
+    seedUsers(db);
+    claimOwl(db, ALEX, 1, 'Hedy');
+    const raw = `${rid('testsid')}${crypto.randomUUID().replaceAll('-', '')}`;
+    db.query('INSERT INTO sessions (id, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)').run(sha256(raw), ALEX, new Date().toISOString(), '2099-01-01T00:00:00Z');
+    const call = (path: string, body?: unknown) => app.fetch(new Request(`http://burrow.local/api/m/owlery/${path}`, {
+      method: body === undefined ? 'GET' : 'POST',
+      headers: { origin: 'http://burrow.local', host: 'burrow.local', 'content-type': 'application/json', cookie: `${COOKIE}=${raw}` },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }), '203.0.113.9');
+    const landed = () => db.exec("UPDATE owlery_letters SET deliver_at = '2020-01-01T00:00:00.000Z'");
+    const { people } = await (await call('slips')).json() as { people: { user_id: string }[] };
+    expect(people.map((p) => p.user_id)).toContain(SAM);
+    expect(people.map((p) => p.user_id)).not.toContain(ALEX);
+    expect((await call('letters', { audience: SAM, body_text: 'Plain' })).status).toBe(200);
+    expect(waitingNotes(db, SAM)).toEqual([]);
+    landed();
+    expect((await call('letters', { audience: SAM, body_text: 'On paper', print: 'yes' })).status).toBe(400);
+    expect((await call('letters', { audience: SAM, body_text: 'On paper', print: true, ink_json: JSON.stringify({ strokes: [{ p: [[0, 0], [100, 100]] }], offset: [200, 300] }) })).status).toBe(200);
+    expect(waitingNotes(db, SAM).map((note) => [note.title, note.words])).toEqual([['LETTER FROM ALEX', 'On paper']]);
+    expect(JSON.parse(db.query<{ ink: string }, []>('SELECT ink FROM print_notes').get()!.ink)[0].p).toEqual([[200, 300], [300, 400]]);
+    landed();
+    for (let i = 1; i < MAX_WAITING_NOTES; i++) printLetter(db, letter(), AT);
+    const before = db.query<{ n: number }, []>('SELECT COUNT(*) AS n FROM owlery_letters').get()!.n;
+    expect((await call('letters', { audience: SAM, body_text: 'One too many', print: true })).status).toBe(400);
+    expect(db.query<{ n: number }, []>('SELECT COUNT(*) AS n FROM owlery_letters').get()!.n).toBe(before);
+  });
+});
+
 describe('export, restore and upgrade', () => {
   test('a waiting note survives a restore, and waits for the next slip', () => {
     const live = written(join(tmp, `${rid('live')}.sqlite`));
     send(live, SAM);
     send(live, ALEX, true);
+    printLetter(live, { id: 'ow_letter01', sender: ALEX, audience: SAM, words: 'Two\nlines', strokes: [{ p: LINE.p }] }, AT);
     const files = collectExport(live);
     const before = printNotesExport(live);
     const dir = join(tmp, rid('export'));
@@ -293,7 +356,7 @@ describe('export, restore and upgrade', () => {
     restore(dir, target, join(tmp, rid('media')));
     const back = openDb(target, allMigrations());
     expect(printNotesExport(back)).toBe(before);
-    expect(back.query<{ n: number }, []>('SELECT COUNT(*) AS n FROM print_notes WHERE job_id IS NULL').get()!.n).toBe(2);
+    expect(back.query<{ n: number }, []>('SELECT COUNT(*) AS n FROM print_notes WHERE job_id IS NULL').get()!.n).toBe(3);
     back.close();
     live.close();
   });
@@ -305,7 +368,12 @@ describe('export, restore and upgrade', () => {
     const good = JSON.parse(printNotesExport(db)!) as { notes: Record<string, unknown>[] };
     db.exec('DELETE FROM print_notes');
     const row = good.notes[0]!;
-    for (const bad of [{ notes: 1 }, { notes: [{ ...row, extra: 1 }] }, { notes: [{ ...row, to: 'nobody' }] }, { notes: [{ ...row, sent_at: 'today' }] }, { notes: [{ ...row, ink: [{ p: [[5000, 1]], c: 'blue', w: 2 }] }] }]) {
+    // An export made before letters could be printed names no writer and no words.
+    const { from: _from, words: _words, ...older } = row;
+    restorePrintNotes(db, JSON.stringify({ notes: [older] }));
+    expect(JSON.parse(printNotesExport(db)!)).toEqual(good);
+    db.exec('DELETE FROM print_notes');
+    for (const bad of [{ notes: 1 }, { notes: [{ ...row, extra: 1 }] }, { notes: [{ ...row, to: 'nobody' }] }, { notes: [{ ...row, from: 'nobody' }] }, { notes: [{ ...row, words: ' ' }] }, { notes: [{ ...row, sent_at: 'today' }] }, { notes: [{ ...row, ink: [{ p: [[5000, 1]], c: 'blue', w: 2 }] }] }]) {
       expect(() => restorePrintNotes(db, JSON.stringify(bad))).toThrow();
     }
   });

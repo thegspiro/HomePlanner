@@ -30,8 +30,11 @@ export type SheetData = {
   tasks: { name: string; done: boolean; part?: TaskPart }[];
 };
 
-/** A note sent to this person: when, in words, and its handwriting. */
-export type SheetNote = { when: string; image: InkImage };
+/** A note or letter sent to this person: whose it is, when it was sent, its words and its drawing. */
+export type SheetNote = { title: string; when: string; words: string | null; image: InkImage | null };
+
+/** The most lines of one letter's words a slip prints: a long letter would run to metres of paper. */
+export const MAX_WORD_LINES = 60;
 
 export type TaskPart = 'morning' | 'afternoon' | 'evening' | 'anytime';
 const PART_ORDER: readonly TaskPart[] = ['morning', 'afternoon', 'evening', 'anytime'];
@@ -123,13 +126,21 @@ function headLines(data: SheetHead): ReceiptLine[] {
   ];
 }
 
+/** A letter's words, its own line breaks kept; past MAX_WORD_LINES it says where the rest is. */
+function wordLines(words: string): ReceiptLine[] {
+  const lines = words.split(/\r?\n/).flatMap((part) => (part.trim() ? wrap(part, RECEIPT_COLUMNS - 1).map((text) => ` ${text}`) : ['']));
+  const kept = lines.length > MAX_WORD_LINES ? [...lines.slice(0, MAX_WORD_LINES), ' (the rest is in the Owlery)'] : lines;
+  return kept.map((text) => (text ? { kind: 'text', text } : { kind: 'blank' }));
+}
+
 /** The notes, one after another, each with when it was sent. */
 function noteLines(notes: readonly SheetNote[]): ReceiptLine[] {
   return notes.flatMap((note, i): ReceiptLine[] => [
     ...(i > 0 ? [{ kind: 'rule', char: '-' } as const] : []),
-    { kind: 'text', text: 'NOTE FROM THE WALL', bold: true },
+    ...wrap(note.title).map((text) => ({ kind: 'text', text, bold: true }) as const),
     { kind: 'text', text: ` ${note.when}` },
-    { kind: 'image', image: note.image, alt: ' (handwriting)' },
+    ...(note.words ? wordLines(note.words) : []),
+    ...(note.image ? [{ kind: 'image', image: note.image, alt: ' (handwriting)' } as const] : []),
   ]);
 }
 
