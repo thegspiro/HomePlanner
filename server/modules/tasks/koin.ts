@@ -21,6 +21,7 @@
 import type { DB } from '../../db.ts';
 import type { Ctx } from '../../module.ts';
 import { getUser } from '../../actor.ts';
+import { kidsOff, partaker } from '../../lib/kids.ts';
 import { forbidden } from '../../lib/http.ts';
 import { now } from '../../lib/ids.ts';
 import { eventsFor, folded, taskParts, type Part, type Task } from './model.ts';
@@ -52,6 +53,19 @@ export function phoneParent(ctx: Pick<Ctx, 'actor' | 'req' | 'db'>): string {
   const live = getUser(ctx.db, ctx.actor.user.id);
   if (!live || live.disabled_at || live.role !== 'admin') throw forbidden('that one is for grown-ups');
   return live.id;
+}
+
+/**
+ * The gate on spending one's own Koin (the kids switch off): the person themselves, signed in on a
+ * phone, right now. Refused as `phoneParent` refuses: an agent of any scope, anyone viewing as someone
+ * else, the wall, a guest. With kids on nobody passes: a parent answers every request, as always.
+ */
+export function phoneSelf(ctx: Pick<Ctx, 'actor' | 'req' | 'db'>): string {
+  if (ctx.actor.kind !== 'user' || koinVia(ctx) !== 'phone') throw forbidden('Koin are spent by the person who has them, signed in on a phone');
+  if (ctx.actor.via) throw forbidden('stop viewing as someone else first');
+  if (!kidsOff(ctx.db)) throw forbidden('a parent answers what the kids ask for');
+  if (!partaker(ctx.db, ctx.actor.user.id)) throw forbidden('only the household has Koin');
+  return ctx.actor.user.id;
 }
 
 /** Her balance: the sum of her rows, read fresh every time. */

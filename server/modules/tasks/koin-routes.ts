@@ -19,13 +19,14 @@ import type { BurrowModule, Ctx } from '../../module.ts';
 import type { DB } from '../../db.ts';
 import { audit } from '../../audit.ts';
 import { actorRef, getUser, keeperPerson } from '../../actor.ts';
-import { badRequest, forbidden, HttpError } from '../../lib/http.ts';
+import { badRequest, forbidden, HttpError, notFound } from '../../lib/http.ts';
+import { kidsOff, partaker, takesPart } from '../../lib/kids.ts';
 import { isProvidedHabit } from '../../daily-habits.ts';
 import { ruleSignature } from '../../../shared/tasks-words.ts';
 import { family, objectBody, person, saveTask, taskById, taskParts, tasksIn, type Task } from './model.ts';
-import { addKoinRow, balanceOf, historyOf, koinVia, phoneParent } from './koin.ts';
+import { addKoinRow, balanceOf, historyOf, koinVia, phoneParent, phoneSelf } from './koin.ts';
 import { earnsKoin, payOf, validPay } from './koin-pay.ts';
-import { addItem, answerRequest, changeItem, itemFields, parentAsks, shopItems, takeOutItem, type ShopItem } from './koin-shop.ts';
+import { addItem, answerRequest, changeItem, itemFields, parentAsks, redeemItem, requestOwner, shopItems, takeOutItem, wallShop, type ShopItem } from './koin-shop.ts';
 
 /** The most a parent gives or takes in one hand entry. */
 export const KOIN_MOST_BY_HAND = 1000;
@@ -39,10 +40,10 @@ function koinReader(ctx: Ctx): string {
   return id;
 }
 
-/** A household member, read live: only the kids have Koin (never a parent or a guest). */
+/** Someone who can have Koin, read live: only the kids, or with the kids switch off anyone but a guest. */
 function girl(db: DB, id: unknown): string {
-  const user = person(db, id), live = getUser(db, user);
-  if (!live || live.disabled_at || live.role !== 'member') throw badRequest('only the kids earn Burrow Koin');
+  const user = person(db, id);
+  if (!partaker(db, user)) throw badRequest(kidsOff(db) ? 'only the household earns Koin' : 'only the kids earn Burrow Koin');
   return user;
 }
 
@@ -50,9 +51,12 @@ function exactly(b: Record<string, unknown>, keys: readonly string[]): void {
   if (Object.keys(b).some((k) => !keys.includes(k)) || keys.some((k) => !(k in b))) throw badRequest(`send exactly ${keys.join(', ')}`);
 }
 
-/** The parents' page: each girl in family order (never sorted by amount), and what each task pays. */
-export function koinFamily(db: DB) {
-  const girls = family(db).filter((p) => p.role === 'member');
+/**
+ * The parents' page: each girl in family order (never sorted by amount), and what each task pays.
+ * With the kids switch off each adult finishes their own requests, so `reader` sees only theirs.
+ */
+export function koinFamily(db: DB, reader: string) {
+  const girls = family(db).filter(takesPart(db));
   return {
     people: girls.map(({ id, name, glyph }) => ({ id, name, glyph, earns: earnsKoin(db, id), balance: balanceOf(db, id), history: historyOf(db, id) })),
     tasks: tasksIn(db).filter((t) => !t.archived_at && !isProvidedHabit(t.id)).map((t) => ({
@@ -62,7 +66,7 @@ export function koinFamily(db: DB) {
     })),
     // The shop's price list and the girls' requests (release G4, ISC-81, ISC-83).
     shop: shopItems(db),
-    asks: parentAsks(db),
+    asks: parentAsks(db, Date.now(), kidsOff(db) ? reader : null),
   };
 }
 
@@ -81,9 +85,27 @@ function answerRoute(yes: boolean): BurrowModule['routes'][number] {
     if (Object.keys(b).length) throw badRequest('a yes or a no takes nothing else');
     return ctx.db.transaction(() => {
       const by = phoneParent(ctx);
+      // Kids off, everyone spends their own: one adult never answers another's request.
+      if (kidsOff(ctx.db) && requestOwner(ctx.db, seq) !== by) throw forbidden('everyone finishes their own');
       const result = answerRequest(ctx.db, seq, yes, { by, actor: actorRef(ctx.actor) });
       audit(ctx.db, ctx.actor, `tasks.koin.${yes ? 'yes' : 'no'}`, String(seq), { for: result.user_id, seq, result: result.state === 'done' ? 'ok' : `already_${result.outcome}` });
       return result;
+    }).immediate();
+  } };
+}
+
+/** Finishing or putting back one's own set-aside request, one tap. Someone else's is not found. */
+function ownRoute(yes: boolean): BurrowModule['routes'][number] {
+  return { method: 'POST', path: `/koin/mine/:seq/${yes ? 'finish' : 'put-back'}`, scope: 'tasks:write', handler: async (ctx) => {
+    phoneSelf(ctx);
+    const seq = requestSeq(ctx.params.seq);
+    if (Object.keys(objectBody(await ctx.body({ optional: true }))).length) throw badRequest('this takes nothing else');
+    return ctx.db.transaction(() => {
+      const user = phoneSelf(ctx);
+      if (requestOwner(ctx.db, seq) !== user) throw notFound('no such request');
+      const result = answerRequest(ctx.db, seq, yes, { by: user, actor: actorRef(ctx.actor) });
+      audit(ctx.db, ctx.actor, `tasks.koin.${yes ? 'finish' : 'put_back'}`, String(seq), { for: user, seq, result: result.state === 'done' ? 'ok' : `already_${result.outcome}` });
+      return { state: result.state, outcome: result.outcome, shop: wallShop(ctx.db, user) };
     }).immediate();
   } };
 }
@@ -101,7 +123,7 @@ function handOf(b: Record<string, unknown>): Omit<Hand, 'user'> & { user_id: unk
 }
 
 export const koinRoutes: BurrowModule['routes'] = [
-  { method: 'GET', path: '/koin/family', scope: 'tasks:read', admin: true, handler: (ctx) => { koinReader(ctx); return koinFamily(ctx.db); } },
+  { method: 'GET', path: '/koin/family', scope: 'tasks:read', admin: true, handler: (ctx) => koinFamily(ctx.db, koinReader(ctx)) },
 
   // What a task or a zone pays, in whole Koin (ISC-76). A new version of the task, so a tick
   // already made keeps what it paid and only later ticks pay the new amount (ISC-121).
@@ -122,7 +144,7 @@ export const koinRoutes: BurrowModule['routes'] = [
     }).immediate();
   } },
 
-  // Who earns (ISC-139): a girl only; a parent and a guest never do.
+  // Who earns (ISC-139): a girl only, or with the kids switch off a Keeper too; a guest never does.
   { method: 'PUT', path: '/koin/people/:id', scope: 'tasks:write', admin: true, handler: async (ctx) => {
     phoneParent(ctx);
     const b = objectBody(await ctx.body());
@@ -199,6 +221,29 @@ export const koinRoutes: BurrowModule['routes'] = [
   } },
   answerRoute(true),
   answerRoute(false),
+
+  // One's own shop on a phone (the kids switch off): what is there, spending in one tap, and
+  // finishing or putting back what was set aside at the wall. Each reaches only the caller's own rows.
+  { method: 'GET', path: '/koin/mine', scope: 'tasks:read', handler: (ctx) => {
+    const user = phoneSelf(ctx);
+    return { earns: earnsKoin(ctx.db, user), ...wallShop(ctx.db, user) };
+  } },
+  { method: 'POST', path: '/koin/mine/redeem', scope: 'tasks:write', handler: async (ctx) => {
+    phoneSelf(ctx);
+    const b = objectBody(await ctx.body());
+    exactly(b, ['item_id', 'request_key', 'price', 'name']);
+    const { item_id, request_key, price, name } = b;
+    if (typeof item_id !== 'string' || typeof name !== 'string' || typeof request_key !== 'string' || !/^[A-Za-z0-9_-]{8,80}$/.test(request_key)
+      || typeof price !== 'number' || !Number.isInteger(price) || price < 1) throw badRequest('send the item, the price and name you saw and a key for this request');
+    return ctx.db.transaction(() => {
+      const user = phoneSelf(ctx);
+      const answer = redeemItem(ctx.db, { user, item_id, key: request_key, price, name, actor: actorRef(ctx.actor) });
+      audit(ctx.db, ctx.actor, 'tasks.koin.redeem', user, { for: user, item: item_id, ...('seq' in answer ? { seq: answer.seq } : {}), result: answer.state });
+      return { ...answer, shop: wallShop(ctx.db, user) };
+    }).immediate();
+  } },
+  ownRoute(true),
+  ownRoute(false),
 ];
 
 /** The shape of a task that pays, which no agent may change (ISC-147): its parts, schedule, roster, turns and steps. */
