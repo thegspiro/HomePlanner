@@ -58,6 +58,14 @@ test('only the wall’s own networks reach it, never a proxy', async () => {
   const { tick, events } = await adults();
   expect((await tick({}, '203.0.113.9')).status).toBe(404);
   expect((await tick({}, '127.0.0.1', { 'x-forwarded-for': '203.0.113.9' })).status).toBe(404);
+  // A trusted proxy that names its client only in x-forwarded-for reaches the server with a LAN address of its own.
+  const trust = process.env.BURROW_TRUST_PROXY;
+  process.env.BURROW_TRUST_PROXY = '1';
+  try {
+    for (const header of ['x-forwarded-for', 'x-real-ip', 'forwarded', 'cf-connecting-ip', 'true-client-ip']) expect((await tick({}, '127.0.0.1', { [header]: '203.0.113.9' })).status).toBe(404);
+  } finally {
+    if (trust === undefined) delete process.env.BURROW_TRUST_PROXY; else process.env.BURROW_TRUST_PROXY = trust;
+  }
   delete process.env.BURROW_WALL_NETS;
   expect((await tick()).status).toBe(404);
   expect(events()).toBe(0);
@@ -83,4 +91,13 @@ test('nothing else on the wall opens without a PIN', async () => {
     const res = await h.app.fetch(new Request(`http://burrow.local/api/panel/m/tasks${path}`, { method, headers: { host: 'burrow.local', 'content-type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) }), '127.0.0.1');
     expect(res.status).toBe(403);
   }
+});
+
+test('the panel says taps only to a wall whose tick would be taken', async () => {
+  const { h } = await adults();
+  const taps = async (ip: string) => (await (await h.app.fetch(new Request('http://burrow.local/api/panel'), ip)).json() as { taps?: true }).taps;
+  expect(await taps('127.0.0.1')).toBe(true);
+  expect(await taps('203.0.113.9')).toBeUndefined();
+  setHouseSettings(h.db, { pin: 'on' });
+  expect(await taps('127.0.0.1')).toBeUndefined();
 });

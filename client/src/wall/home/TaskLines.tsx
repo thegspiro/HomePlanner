@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, type MouseEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { TaskMark, TasksBoard } from '../../api.ts';
-import { tapPoint, TickGuard, type TapPoint } from '../../tick.ts';
-import { TASK_LINES_MOST, taskLines, type TaskLine, type TaskRing } from './tasks.ts';
+import { TickGuard } from '../../tick.ts';
+import { coinLetters, TASK_LINES_MOST, taskLines, type TaskLine, type TaskRing } from './tasks.ts';
 
 /** Saves a tick made with no PIN and shows the board it answers with; rejects when it did not save. */
 export type WallTick = (tick: Required<TaskMark>) => Promise<void>;
@@ -11,36 +11,36 @@ export const LINES_REST_MS = 15_000;
 /** A second tap this soon after a tick is the same finger, not a wish to reset. */
 const SAME_FINGER_MS = 1_000;
 
-/** Whose task it is: a small round initial, gray until everything of theirs today is done, then gold. */
-function Coin({ ring }: { ring: TaskRing }) {
-  return <span className="wall-task-coin" data-done={ring.finished ? 'true' : 'false'} aria-hidden="true">{ring.initial}</span>;
+/** Whose task it is: a small round initial (coinLetters), gray until everything of theirs today is done, then gold. */
+function Coin({ ring, letters }: { ring: TaskRing; letters: string | undefined }) {
+  return <span className="wall-task-coin" data-done={ring.finished ? 'true' : 'false'} aria-hidden="true">{letters ?? ring.initial}</span>;
 }
 
 /** Everyone on the board, in the card's corner: someone with nothing today is there too, already gold. */
 export function TaskPeople({ board, rings, koin }: { board: TasksBoard; rings: readonly TaskRing[]; koin: boolean }) {
+  const letters = coinLetters(rings);
   return (
     <span className="wall-task-people">
       {rings.map((ring) => {
         const purse = koin ? board.lists.find((list) => list.id === ring.id)?.koin : null;
         const said = `${ring.name}: ${ring.finished ? 'all done' : `${ring.words} done`}${purse ? `, ${purse.balance} to spend` : ''}`;
-        return <span key={ring.id} className="wall-task-person" role="img" aria-label={said}><Coin ring={ring} />{purse ? purse.balance : null}</span>;
+        return <span key={ring.id} className="wall-task-person" role="img" aria-label={said}><Coin ring={ring} letters={letters.get(ring.id)} />{purse ? purse.balance : null}</span>;
       })}
     </span>
   );
 }
 
-function Line({ line, ring, saving, onTap }: { line: TaskLine; ring: TaskRing; saving: boolean; onTap?: (at: TapPoint | undefined) => void }) {
+function Line({ line, ring, letters, saving, onTap }: { line: TaskLine; ring: TaskRing; letters: string | undefined; saving: boolean; onTap?: () => void }) {
   const inside = (
     <>
       <span className="wall-task-box" aria-hidden="true">{line.done ? <svg viewBox="0 0 20 20"><path d="M3 10l5 5 9-11" /></svg> : null}</span>
       <span className="wall-task-name">{line.name}</span>
-      <Coin ring={ring} />
+      <Coin ring={ring} letters={letters} />
     </>
   );
   const said = `${line.name}, ${line.who}, ${line.done ? 'done' : 'to do'}`;
   if (!onTap) return <div className="wall-task-line" data-done={line.done ? 'true' : 'false'} role="img" aria-label={`${said}, ticks itself`}>{inside}</div>;
-  const tap = (event: MouseEvent) => onTap(tapPoint(event));
-  return <button type="button" className="wall-task-line" data-done={line.done ? 'true' : 'false'} data-saving={saving ? '' : undefined} aria-label={said} onClick={tap}>{inside}</button>;
+  return <button type="button" className="wall-task-line" data-done={line.done ? 'true' : 'false'} data-saving={saving ? '' : undefined} aria-label={said} onClick={onTap}>{inside}</button>;
 }
 
 /**
@@ -66,12 +66,15 @@ export function TaskLines({ board, rings, onOpen, onTick }: { board: TasksBoard;
   if (!lines.length) return <p className="wall-tasks-none">Nothing on the list today</p>;
   const pages = Math.ceil(lines.length / TASK_LINES_MOST), at = Math.min(page, pages - 1);
   const shown = lines.slice(at * TASK_LINES_MOST, (at + 1) * TASK_LINES_MOST);
+  const letters = coinLetters(rings);
   const ringOf = (id: string) => rings.find((ring) => ring.id === id)!;
 
-  const save = (line: TaskLine, done: boolean, point: TapPoint | undefined) => {
+  // No tap point goes to the guard: a ticked line keeps its place, so no other line slides under a double tap, and on
+  // a small screen the next line is nearer than the guard's same spot.
+  const save = (line: TaskLine, done: boolean) => {
     if (!onTick) return;
     void guard.run({
-      key: line.key, type: 'wall-task', at: point,
+      key: line.key, type: 'wall-task',
       write: () => {
         setProblem('');
         ticked.current = { key: line.key, at: Date.now() };
@@ -81,18 +84,18 @@ export function TaskLines({ board, rings, onOpen, onTick }: { board: TasksBoard;
       failed: setProblem,
     });
   };
-  const tap = (line: TaskLine, point: TapPoint | undefined) => {
+  const tap = (line: TaskLine) => {
     setTaps((n) => n + 1);
     if (!onTick) { onOpen(line.user_id); return; }
     if (guard.saving(line.key)) return;
-    if (!line.done) { setAsking(null); save(line, true, point); return; }
+    if (!line.done) { setAsking(null); save(line, true); return; }
     if (ticked.current?.key === line.key && Date.now() - ticked.current.at < SAME_FINGER_MS) return;
     setAsking(line.key);
   };
-  const answer = (line: TaskLine, reset: boolean, point: TapPoint | undefined) => {
+  const answer = (line: TaskLine, reset: boolean) => {
     setTaps((n) => n + 1);
     setAsking(null);
-    if (reset) save(line, false, point);
+    if (reset) save(line, false);
   };
 
   const after = lines.length - (at + 1) * TASK_LINES_MOST;
@@ -104,10 +107,10 @@ export function TaskLines({ board, rings, onOpen, onTick }: { board: TasksBoard;
             {onTick && asking === line.key && line.done ? (
               <div className="wall-task-ask" role="group" aria-label={`Reset ${line.name}?`}>
                 <span className="wall-task-name">Reset {line.name}?</span>
-                <button type="button" className="wall-task-choice" data-go="" onClick={(event) => answer(line, true, tapPoint(event))}>Reset</button>
-                <button type="button" className="wall-task-choice" onClick={(event) => answer(line, false, tapPoint(event))}>Keep</button>
+                <button type="button" className="wall-task-choice" data-go="" onClick={() => answer(line, true)}>Reset</button>
+                <button type="button" className="wall-task-choice" onClick={() => answer(line, false)}>Keep</button>
               </div>
-            ) : <Line line={line} ring={ringOf(line.user_id)} saving={guard.saving(line.key)} onTap={onTick && line.ticksItself ? undefined : (point) => tap(line, point)} />}
+            ) : <Line line={line} ring={ringOf(line.user_id)} letters={letters.get(line.user_id)} saving={guard.saving(line.key)} onTap={onTick && line.ticksItself ? undefined : () => tap(line)} />}
           </li>
         ))}
         {pages > 1 && !problem ? (

@@ -25,6 +25,15 @@ const PROXY_HEADERS = [
   'true-client-ip',
 ] as const;
 
+/**
+ * Whether a request came to the wall itself: from one of its networks, straight and not through any proxy, trusted or
+ * not. A proxy that names its client only in `x-forwarded-for` reaches the server with the proxy's own LAN address, so
+ * a write that nobody proves who made is never taken from one.
+ */
+export function atTheWall(req: Request, ip: string): boolean {
+  return !PROXY_HEADERS.some((header) => req.headers.has(header)) && inNets(ip, process.env.BURROW_WALL_NETS);
+}
+
 /** True when a request carries a reverse-proxy or tunnel header without `BURROW_TRUST_PROXY=1`. */
 export function hasUntrustedProxyHeader(req: Request): boolean {
   if (process.env.BURROW_TRUST_PROXY?.trim() === '1') return false;

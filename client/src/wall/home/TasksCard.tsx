@@ -28,7 +28,7 @@ export function TasksCard({ board, onRing, onTick, pinOff = false, countdowns, n
   onRing: (id: string) => void;
   /** Save a tick made with no PIN, and put the board it answers with on screen. */
   onTick?: WallTick;
-  /** The house has the wall's PIN switched off. */
+  /** The house has the wall's PIN switched off, and this wall may tick without one (GET /api/panel's `taps`). */
   pinOff?: boolean;
   /** The calendar block's countdowns, for the countdown place. */
   countdowns?: CalendarCountdown[];

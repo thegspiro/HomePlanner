@@ -22,7 +22,7 @@ import { koinRoutes, refuseAgentKoinArchive, refuseAgentKoinEdit, refuseAgentPin
 import { koinBoardOf, koinStory } from './koin-wall.ts';
 import { askForItem, parentAsks, wallShop } from './koin-shop.ts';
 import { earnsKoin } from './koin-pay.ts';
-import { inNets } from '../../lib/nets.ts';
+import { atTheWall, inNets } from '../../lib/nets.ts';
 import { kidsOff, partaker, takesPart, wallPinOff } from '../../lib/kids.ts';
 import { saveZoneSettings, startZoneClock, zoneAfterMark, zoneBriefly, zoneCaller, zoneControl, zoneGirlOpen, zoneNow, zoneSettings, zoneUnlock, zoneView, type ZoneAction, type ZoneCaller, type ZoneControlResponse, type ZoneGirlOpen } from './zone.ts';
 const ZONE_ACTIONS: readonly ZoneAction[] = ['start', 'stop', 'restart', 'extend'];
@@ -355,10 +355,10 @@ async function panelApi(ctx: PanelApiCtx): Promise<Response | null> {
     return json(opened);
   }
   // A tick or a reset with no PIN, while the house has the PIN switched off (house setting `pin`, kids off).
-  // Only from the wall's own networks, only whole tasks, only today, only on the list of the person named: the
+  // Only straight from the wall's own networks (no proxy, even a trusted one), only whole tasks, only today, only on the list of the person named: the
   // tick counts as theirs, and the audit row says that nobody proved who tapped.
   if (ctx.method === 'POST' && ctx.subPath === '/tick') {
-    if (!inNets(ctx.ip, process.env.BURROW_WALL_NETS)) throw notFound();
+    if (!atTheWall(ctx.req, ctx.ip)) throw notFound();
     const b = objectBody(await ctx.body());
     if (Object.keys(b).some(k => !['task_id', 'user_id', 'day', 'part', 'done'].includes(k)) || typeof b.task_id !== 'string' || typeof b.user_id !== 'string' || typeof b.day !== 'string' || typeof b.part !== 'string')
       throw badRequest('send the task, whose it is, the day, the part and done');

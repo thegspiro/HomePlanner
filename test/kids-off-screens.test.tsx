@@ -9,7 +9,7 @@ import { familyLine } from '../client/src/screens/Family.tsx';
 import { TasksBoardView } from '../client/src/screens/TasksBoard.tsx';
 import { TasksFamilyView } from '../client/src/screens/TasksFamily.tsx';
 import { TasksWallList } from '../client/src/screens/TasksWallList.tsx';
-import { taskLines, taskRings } from '../client/src/wall/home/tasks.ts';
+import { coinLetters, taskLines, taskRings } from '../client/src/wall/home/tasks.ts';
 import { TasksCard } from '../client/src/wall/home/TasksCard.tsx';
 import { byKids, kidsOff, setWords } from '../client/src/words.ts';
 
@@ -41,6 +41,13 @@ describe('the wall card', () => {
     expect(html).toContain('aria-label="Ada: 1 of 2 done"><span class="wall-task-coin" data-done="false"');
     expect(html).toContain('aria-label="Ben: all done"><span class="wall-task-coin" data-done="true"');
     expect(html.match(/wall-task-coin" data-done="true"/g)).toHaveLength(2);
+  });
+
+  test('two people who share an initial get a few letters each, on their lines too', () => {
+    expect([...coinLetters([{ id: 'a', name: 'Alex' }, { id: 'b', name: 'Avery' }, { id: 'c', name: 'Ben' }]).values()]).toEqual(['Al', 'Av', 'B']);
+    const html = card(boardOf(person('Alex', ['Plants']), person('Avery', ['Plants'])), true);
+    expect(html.match(/>Al<\/span>/g)).toHaveLength(3);
+    expect(html.match(/>Av<\/span>/g)).toHaveLength(3);
   });
 
   test('seven lines, then the way to the rest', () => {

@@ -3855,6 +3855,8 @@ export const api = {
       season?: SeasonPayload;
       branding?: HouseBranding;
       house?: HouseSettings;
+      /** This wall may tick a task with no PIN. */
+      taps?: true;
       blocks: {
         christmas?: ChristmasPanelBlock;
         scriptorium?: { people: PanelProgress[]; verse: { reference: string; text: string } | null };

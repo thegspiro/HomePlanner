@@ -57,7 +57,6 @@ export type TaskLine = {
   name: string;
   /** Whose it is. */
   who: string;
-  initial: string;
   done: boolean;
   /** Another module ticks this one when its work is done (the Remembrall task): no tap does. */
   ticksItself: boolean;
@@ -75,7 +74,7 @@ export function taskLines(board: TasksBoard, held: readonly string[] = []): Task
     return {
       key: `${list.id}:${taskKey(item)}`, task_id: item.id, user_id: list.id, part: item.part, day: item.day,
       name: again ? `${item.name} · ${TASK_PART_LABEL[item.part].toLowerCase()}` : item.name,
-      who: list.name, initial: (Array.from(list.name.trim())[0] ?? '?').toUpperCase(),
+      who: list.name,
       done: item.done, ticksItself: typeof item.href === 'string',
     };
   }));
@@ -90,4 +89,17 @@ export const TASK_LINES_MOST = 7;
 export function taskLinesLeft(lines: readonly TaskLine[]): string {
   const left = lines.filter((line) => !line.done).length;
   return left ? `${left} left today` : 'all done today';
+}
+
+/** What each person's small circle says, by id: their initial, or a few letters more where two people share one ("Al", "Av"). */
+export function coinLetters(people: readonly { id: string; name: string }[]): Map<string, string> {
+  const start = (name: string, n: number) => {
+    const [first = '?', ...rest] = Array.from(name.trim());
+    return first.toUpperCase() + rest.slice(0, n - 1).join('');
+  };
+  return new Map(people.map((person) => {
+    const others = people.filter((other) => other.id !== person.id);
+    const n = [1, 2, 3].find((size) => !others.some((other) => start(other.name, size) === start(person.name, size))) ?? 4;
+    return [person.id, start(person.name, n)];
+  }));
 }

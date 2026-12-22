@@ -67,7 +67,7 @@ The existing LAN-only panel boundary applies to `/api/panel/m/tasks`. No cookie 
 |---|---|
 | `GET /today` | Board `{ day, current_part, lists }`, six member lists, each `{ id, name, glyph, items }` |
 | `POST /open` | `{ user_id, pin }` → `{ state: 'open', wall_session, expires_in: 60, parent, user_id }`, or `{ state: 'wrong_pin' | 'wait', wait_seconds }` |
-| `POST /tick` | No session: `{ task_id, user_id, day, part, done }` ticks or resets a whole task and answers the board. Only from `BURROW_WALL_NETS` (404 elsewhere), and only while the house settings are kids off and PIN off (403 otherwise). The tick counts as the named person's; its audit row is anonymous and carries `pin: 'off'` |
+| `POST /tick` | No session: `{ task_id, user_id, day, part, done }` ticks or resets a whole task and answers the board. Only straight from `BURROW_WALL_NETS` (404 elsewhere, and through any proxy); `GET /api/panel` carries `taps: true` to a caller it would accept, and only while the house settings are kids off and PIN off (403 otherwise). The tick counts as the named person's; its audit row is anonymous and carries `pin: 'off'` |
 | `GET /list` | Opened person's `Today` plus `parent` |
 | `POST /touch` | Refreshes server idle expiry; `{ expires_in: 60 }` |
 | `DELETE /close` | Revokes the wall session |
