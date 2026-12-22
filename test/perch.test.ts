@@ -356,6 +356,7 @@ describe('the Perch letter half and schema', () => {
       'pensieve_wall_mode',
       'pensieve_wall_sources',
       'print_jobs',
+      'print_notes',
       'print_people',
       'review_state',
       'reviews',

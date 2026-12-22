@@ -21,6 +21,7 @@ import { assertNoAnkiRuntime } from '../tools/lib/anki-export-safety.ts';
 import { carriedAnkiManifest, publishAnkiManifest } from './lib/anki-manifest.ts';
 import { sidecarExportPath } from './lib/export-differences.ts';
 import { HOUSE_EXPORT_PATH, houseSettingsExport } from './house-settings.ts';
+import { PRINT_NOTES_EXPORT_PATH, printNotesExport } from './printer/notes.ts';
 import { PRINTER_EXPORT_PATH, printerExport } from './printer/store.ts';
 
 const EXPORT_DIR = process.env.BURROW_EXPORT ?? join(import.meta.dir, '..', 'export');
@@ -73,6 +74,9 @@ export function collectExport(db: DB, mods = MODULES, priorDir?: string): Export
   // The daily printout's people, only when someone has printout settings (server/printer/store.ts).
   const printer = printerExport(db);
   if (printer !== null) files.push({ path: PRINTER_EXPORT_PATH, content: printer });
+  // Notes sent to someone's slip, only when there are any (server/printer/notes.ts).
+  const printNotes = printNotesExport(db);
+  if (printNotes !== null) files.push({ path: PRINT_NOTES_EXPORT_PATH, content: printNotes });
 
   for (const m of mods) files.push(...m.exportContent(db, text));
 

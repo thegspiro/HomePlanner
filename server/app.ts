@@ -66,7 +66,9 @@ import type { BurrowModule, Ctx, SeasonCtx } from './module.ts';
 import { dressSeason, seasonForDay } from '../shared/christmas.ts';
 import { houseSettings } from './house-settings.ts';
 import { claimNext, DEFAULT_SECTIONS, enqueue, markPrinted, pendingJobs, printPerson } from './printer/store.ts';
-import { dailySheet, gatherSheet } from './printer/sheet.ts';
+import { dailySheet, gatherSheet, noteSheet } from './printer/sheet.ts';
+import { notePeople, printNoteNow, sendNote, takeNoteBack, takeNotes } from './printer/notes.ts';
+import { homeAssistantHelper } from './printer/schedule.ts';
 import { receiptBytes } from './printer/receipt.ts';
 
 /** What every surface paints: the season's name and the `data-theme` word. */
@@ -406,13 +408,42 @@ async function api(db: DB, req: Request, url: URL, ip: string, secure: boolean):
     return json(queued);
   }
 
+  // The wall's note, sent to a person's slip (server/printer/notes.ts). Each answer is everyone it could go to, as they now stand.
+  if (path === '/api/panel/print/notes' && (req.method === 'GET' || req.method === 'POST')) {
+    if (!inNets(ip, process.env.BURROW_WALL_NETS)) throw forbidden('a note is sent from the kitchen wall');
+    if (req.method === 'POST') {
+      const input = await body<unknown>();
+      db.transaction(() => {
+        const sent = sendNote(db, input, new Date());
+        if (sent) audit(db, { kind: 'anon', scopes: [] }, 'printer.note.send', sent.id, { for: sent.to, now: sent.now, via: 'wall' });
+      }).immediate();
+    }
+    return json({ people: await notePeople(db, new Date(), homeAssistantHelper) });
+  }
+
+  const noteMatch = /^\/api\/panel\/print\/notes\/([A-Za-z0-9_-]{8,64})\/(now|back)$/.exec(path);
+  if (noteMatch && req.method === 'POST') {
+    if (!inNets(ip, process.env.BURROW_WALL_NETS)) throw forbidden('a note is sent from the kitchen wall');
+    const id = noteMatch[1]!;
+    db.transaction(() => {
+      if (noteMatch[2] === 'back') takeNoteBack(db, id);
+      else if (!printNoteNow(db, id, new Date())) return;
+      audit(db, { kind: 'anon', scopes: [] }, `printer.note.${noteMatch[2]!}`, id, { via: 'wall' });
+    }).immediate();
+    return json({ ok: true });
+  }
+
   if (path === '/api/panel/print/claim' && req.method === 'POST') {
     if (!inNets(ip, process.env.BURROW_WALL_NETS)) throw forbidden('the printer is on the house network');
     const at = new Date();
-    const claimed = claimNext(db, at);
+    const { claimed, notes } = db.transaction(() => {
+      const next = claimNext(db, at);
+      return { claimed: next, notes: next ? takeNotes(db, next) : [] };
+    }).immediate();
     if (!claimed) return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
     const sections = printPerson(db, claimed.user_id)?.sections ?? [...DEFAULT_SECTIONS];
-    const bytes = receiptBytes(dailySheet(gatherSheet(db, claimed.user_id, claimed.day, at), sections));
+    const data = gatherSheet(db, claimed.user_id, claimed.day, at);
+    const bytes = receiptBytes(claimed.reason === 'note' ? noteSheet(data, notes) : dailySheet(data, sections, notes));
     audit(db, { kind: 'anon', scopes: [] }, 'printer.claim', claimed.id, { for: claimed.user_id, reason: claimed.reason });
     return new Response(bytes, {
       status: 200,

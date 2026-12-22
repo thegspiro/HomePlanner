@@ -41,6 +41,13 @@ export function clearWords(state: Pick<NoteBoardState, 'strokes'>): { sub: strin
   return state.strokes.length ? { sub: 'undo for 10 seconds', can: true } : { sub: 'nothing to clear', can: false };
 }
 
+/** The bar's Send: the house sends the note it holds, so a line still on its way goes first. */
+export function sendWords(state: Pick<NoteBoardState, 'strokes' | 'owed'>): { sub: string; can: boolean } {
+  if (state.strokes.length === 0) return { sub: 'nothing to send', can: false };
+  if (state.owed > 0) return { sub: 'saving first', can: false };
+  return { sub: 'print it for someone', can: true };
+}
+
 /** "Undo for 6 more seconds." while a clear can still be undone here. */
 export function undoLeftWords(until: number, now: number): string {
   const left = Math.max(0, Math.ceil((until - now) / 1000));

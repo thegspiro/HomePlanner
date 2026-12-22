@@ -36,6 +36,7 @@ import { houseSettings, houseSettingsPatch, setHouseSettings } from './house-set
 import { houseWords } from './lib/house-words.ts';
 import { DEFAULT_PRINT_TIME, DEFAULT_SECTIONS, enqueue, pendingJobs, printPeople, printPerson, printPersonPatch, setPrintPerson } from './printer/store.ts';
 import { dailySheet, gatherSheet } from './printer/sheet.ts';
+import { waitingNotes } from './printer/notes.ts';
 import { receiptText } from './printer/receipt.ts';
 import { dayOf, tz } from './modules/calendar/time.ts';
 import { homeAssistantHelper, printTimes, type HelperReader } from './printer/schedule.ts';
@@ -736,7 +737,7 @@ export async function handleAdmin(
     personOrThrow(db, id);
     const at = new Date();
     const sections = printPerson(db, id)?.sections ?? [...DEFAULT_SECTIONS];
-    return { text: receiptText(dailySheet(gatherSheet(db, id, dayOf(at.getTime()), at), sections)), sections };
+    return { text: receiptText(dailySheet(gatherSheet(db, id, dayOf(at.getTime()), at), sections, waitingNotes(db, id))), sections };
   }
 
   if (sub === '/illuminator' && req.method === 'PATCH') {

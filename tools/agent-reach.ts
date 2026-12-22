@@ -182,8 +182,11 @@ export function panelRoutes(): RouteProbe[] {
       klass: 'panel' as const,
       note: 'no login, LAN only, not a token route',
     },
-    // The daily printout (server/printer): the wall's Print button and the Pi's print agent.
-    ...[['POST', '/api/panel/print/request'], ['POST', '/api/panel/print/claim'], ['POST', '/api/panel/print/:id/done']].map(([method, path]) => ({
+    // The daily printout (server/printer): the wall's Print button, its notes sent to a slip, and the Pi's print agent.
+    ...[
+      ['POST', '/api/panel/print/request'], ['POST', '/api/panel/print/claim'], ['POST', '/api/panel/print/:id/done'],
+      ['GET', '/api/panel/print/notes'], ['POST', '/api/panel/print/notes'], ['POST', '/api/panel/print/notes/:id/now'], ['POST', '/api/panel/print/notes/:id/back'],
+    ].map(([method, path]) => ({
       group: 'core',
       method: method!,
       path: path!,

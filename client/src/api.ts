@@ -138,8 +138,10 @@ export type AdminConnections = {
 export type AdminImmichTest =
   | { ok: true; version: string; albums: number; tags: number | null; people: number }
   | { ok: false; problem: string };
+/** Someone the wall's note can be sent to, and when their next slip prints; `next` is null while their slip is off (server/printer/notes.ts). */
+export type NotePerson = { user_id: string; name: string; next: { day: 'today' | 'tomorrow'; time: string } | { day: 'waiting'; time: null } | null };
 /** A print job as the server keeps it (server/printer/store.ts PrintJob). */
-export type PrintJob = { id: string; user_id: string; reason: 'daily' | 'button' | 'test'; day: string; requested_at: string; claimed_at: string | null; printed_at: string | null };
+export type PrintJob = { id: string; user_id: string; reason: 'daily' | 'button' | 'test' | 'note'; day: string; requested_at: string; claimed_at: string | null; printed_at: string | null };
 export type { GuidedView, TaskView as GuidedTask } from '../../server/modules/scriptorium/guided/store.ts';
 export type { Answer as GuidedAnswer } from '../../server/modules/scriptorium/guided/rules.ts';
 export type Person = {
