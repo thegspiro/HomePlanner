@@ -396,6 +396,7 @@ describe('the Perch letter half and schema', () => {
       'tasks_tasks',
       'tasks_versions',
       'tasks_vikunja',
+      'tasks_vikunja_links',
       'tasks_vikunja_projects',
       'tasks_wall_sessions',
       'tasks_zone_girls',

@@ -23,4 +23,5 @@ export const RESERVED_MIGRATIONS = {
   'tasks/004_pin_wait.sql': 'held: the PIN wait (ISC-125), until Alex decides how it behaves',
   'tasks/005_koin.sql': 'lane G: Burrow Koin (F9)',
   'tasks/006_vikunja.sql': "each adult's own Vikunja connection",
+  'tasks/007_vikunja_links.sql': 'which task here is which task in Vikunja',
 } as const;

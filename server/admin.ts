@@ -48,6 +48,7 @@ import { forgetServerVerdicts } from './modules/pensieve/bytes.ts';
 import { exactKeys } from './lib/restore.ts';
 import { isAdult } from './modules/tasks/ahead.ts';
 import { chooseProjects, connectVikunja, projectChoices, removeVikunja, testVikunja, vikunjaRow } from './modules/tasks/vikunja/connection.ts';
+import { nudgeVikunja } from './modules/tasks/vikunja/sync.ts';
 import { secretsReady } from './secrets.ts';
 import {
   addServer, editServer, editServerWithKey, MAX_SERVERS, PRIMARY_SERVER, removeServer, replaceKey, serverParam, serverRows,
@@ -734,7 +735,10 @@ export async function handleAdmin(
     const sent = await body<unknown>();
     if (!plainObject(sent) || !exactKeys(sent, ['projects', 'new_project'])) throw badRequest('send projects and new_project');
     const saved = await chooseProjects(db, id, { projects: sent.projects, new_project: sent.new_project }, user.id);
-    if (saved.ok) audit(db, actor, 'tasks.vikunja.projects', id, { projects: saved.count, new_tasks: sent.new_project !== null });
+    if (saved.ok) {
+      audit(db, actor, 'tasks.vikunja.projects', id, { projects: saved.count, new_tasks: sent.new_project !== null });
+      nudgeVikunja(db);
+    }
     return saved;
   }
   const vikunjaPerson = matchPath('/connections/vikunja/:id', sub);
@@ -746,6 +750,7 @@ export async function handleAdmin(
     if (saved.ok) {
       forgetVikunjaAnswer(id);
       audit(db, actor, 'tasks.vikunja.connect', id, { host: hostOf(vikunjaRow(db, id)!.url), ...('token' in sent ? { token: 'replaced' } : {}) });
+      nudgeVikunja(db);
     }
     return saved;
   }

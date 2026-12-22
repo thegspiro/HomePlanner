@@ -17,6 +17,7 @@ import type { ExportFile } from '../../../module.ts';
 import {
   dropSecret, encryptSecret, openSealed, readSealed, sameSealed, secretsReady, secretState, writeSealed, type SealedSecret,
 } from '../../../secrets.ts';
+import { exportLinks, restoreLink } from './links-export.ts';
 import {
   missingPermissions, vikunjaAccount, vikunjaId, vikunjaProblem, vikunjaProjects, type VikunjaConfig, type VikunjaProject,
 } from './client.ts';
@@ -279,17 +280,19 @@ export async function chooseProjects(db: DB, user: string, input: { projects: un
 export const VIKUNJA_EXPORT_PATH = 'tasks/vikunja.json';
 const KEYS = ['person', 'url', 'server', 'account_id', 'account', 'new_project', 'set_by', 'set_at', 'projects'];
 
-/** `tasks/vikunja.json`: every connection and its ticked projects, people by name, never a token. Absent until one exists. */
+/** `tasks/vikunja.json`: every connection and its ticked projects, and which task is which, people by name, never a token. Absent until one exists. */
 export function exportVikunja(db: DB, name: (id: string) => string): ExportFile | null {
   const rows = vikunjaRows(db);
-  if (!rows.length) return null;
+  const links = exportLinks(db, name);
+  if (!rows.length && !links.length) return null;
   const connections = rows.map(({ user_id, set_by, problem: _problem, ...rest }) => ({ person: name(user_id), ...rest, set_by: name(set_by) }));
-  return { path: VIKUNJA_EXPORT_PATH, content: `${JSON.stringify({ connections }, null, 2)}\n` };
+  return { path: VIKUNJA_EXPORT_PATH, content: `${JSON.stringify({ connections, links }, null, 2)}\n` };
 }
 
 /** Clears what is here; called inside the Tasks restore's transaction before its rows go back in. */
 export function clearVikunja(db: DB): void {
   db.query("DELETE FROM connection_secrets WHERE kind = 'vikunja'").run();
+  db.query('DELETE FROM tasks_vikunja_links').run();
   db.query('DELETE FROM tasks_vikunja_projects').run();
   db.query('DELETE FROM tasks_vikunja').run();
 }
@@ -304,7 +307,7 @@ export function restoreVikunja(db: DB, content: string, person: (value: unknown)
     throw new Error(`${VIKUNJA_EXPORT_PATH} must contain valid JSON`);
   }
   const file = parsed as Record<string, unknown> | null;
-  if (!file || typeof file !== 'object' || !exactKeys(file, ['connections']) || !Array.isArray(file.connections)) return fail();
+  if (!file || typeof file !== 'object' || !exactKeys(file, ['connections', 'links']) || !Array.isArray(file.connections) || !Array.isArray(file.links)) return fail();
   const seen = new Set<string>();
   for (const one of file.connections as unknown[]) {
     if (!one || typeof one !== 'object' || Array.isArray(one) || !exactKeys(one as Record<string, unknown>, KEYS)) return fail();
@@ -331,4 +334,5 @@ export function restoreVikunja(db: DB, content: string, person: (value: unknown)
       .run(user, url, r.server, r.account_id as number, r.account, r.new_project as number | null, setBy, r.set_at as string);
     for (const p of projects) db.query('INSERT INTO tasks_vikunja_projects (user_id, project_id, title, created) VALUES (?, ?, ?, ?)').run(user, p.id, p.title, p.created);
   }
+  for (const one of file.links as unknown[]) if (!restoreLink(db, one, person)) return fail();
 }

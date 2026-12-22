@@ -4,14 +4,44 @@
 export type FakeProject = { created?: string; id: number; title: string; members: Record<string, 0 | 1 | 2>; archived?: boolean };
 export type FakeAccount = { id: number; username: string; token: string; /** `METHOD /path` starts it may not use. */ lacks?: string[] };
 
+export type FakeTask = {
+  id: number; project_id: number; title: string; done: boolean; done_at: string; due_date: string; updated: string; repeat_after: number; repeat_mode: number;
+  assignees: { id: number }[]; description: string; trashed?: boolean;
+};
+const NEVER = '0001-01-01T00:00:00Z';
+const seconds = (at = Date.now()) => new Date(at).toISOString().replace(/\.\d+Z$/, 'Z');
+
 export function fakeVikunja(init: { accounts: FakeAccount[]; projects: FakeProject[] }) {
-  const state = { ...init, seen: [] as { method: string; path: string; token: string }[], down: null as number | null };
+  const tasks: FakeTask[] = [];
+  /** Adds a task as Vikunja would hold it, last changed an hour ago. */
+  const add = (project_id: number, title: string, over: Partial<FakeTask> = {}): FakeTask => {
+    const task: FakeTask = { id: tasks.length + 1, project_id, title, done: false, done_at: NEVER, due_date: NEVER, updated: seconds(Date.now() - 3_600_000), repeat_after: 0, repeat_mode: 0, assignees: [], description: 'kept', ...over };
+    tasks.push(task);
+    return task;
+  };
+  /** A person's own change in Vikunja: now, unless told otherwise. A repeating task finished opens again on its next date. */
+  const change = (task: FakeTask, patch: Partial<FakeTask>, at = Date.now()): FakeTask => {
+    Object.assign(task, patch, { updated: seconds(at) });
+    if (patch.done === true) {
+      task.done_at = new Date(at).toISOString();
+      if (task.repeat_after || task.repeat_mode) {
+        task.done = false;
+        if (task.due_date !== NEVER) {
+          let due = Date.parse(task.due_date);
+          while (due <= at) due += (task.repeat_after || 30 * 86_400) * 1000;
+          task.due_date = seconds(due === Date.parse(task.due_date) ? due + (task.repeat_after || 30 * 86_400) * 1000 : due);
+        }
+      }
+    } else if (patch.done === false) task.done_at = NEVER;
+    return task;
+  };
+  const state = { ...init, tasks, seen: [] as { method: string; path: string; token: string }[], down: null as number | null };
   const json = (status: number, body: unknown) =>
     new Response(JSON.stringify(body), { status, headers: { 'content-type': status < 400 ? 'application/json' : 'application/problem+json' } });
   const server = Bun.serve({
     port: 0,
     hostname: '127.0.0.1',
-    fetch(req) {
+    async fetch(req) {
       const url = new URL(req.url);
       const token = (req.headers.get('authorization') ?? '').replace(/^Bearer /, '');
       state.seen.push({ method: req.method, path: url.pathname + url.search, token });
@@ -32,9 +62,36 @@ export function fakeVikunja(init: { accounts: FakeAccount[]; projects: FakeProje
         return json(200, { items: all.slice((page - 1) * size, page * size), total: all.length, page, per_page: size, total_pages: Math.ceil(all.length / size) });
       }
       if (path === '/tasks') return json(200, { items: [], total: 0, page: 1, per_page: 50, total_pages: 0 });
+      const may = (project: number) => state.projects.find((p) => p.id === project)?.members[me.username];
+      const list = /^\/projects\/(\d+)\/tasks$/.exec(path);
+      if (list && req.method === 'GET') {
+        const project = Number(list[1]);
+        if (!state.projects.some((p) => p.id === project)) return json(404, { title: 'Not Found', status: 404, code: 3001 });
+        if (may(project) === undefined) return json(403, { title: 'Forbidden', status: 403, code: 7003 });
+        const open = tasks.filter((t) => t.project_id === project && !t.trashed && !(url.searchParams.get('filter') === 'done = false' && t.done));
+        const page = Number(url.searchParams.get('page') ?? 1);
+        const items = open.slice((page - 1) * 2, page * 2).map(({ trashed: _trashed, ...t }) => ({ ...t, assignees: t.assignees.length ? t.assignees : null }));
+        return json(200, { items, total: open.length, page, per_page: 2, total_pages: Math.ceil(open.length / 2) });
+      }
+      const one = /^\/tasks\/(\d+)$/.exec(path);
+      const task = one ? tasks.find((t) => t.id === Number(one[1])) : undefined;
+      if (task) {
+        if (task.trashed) return json(404, { title: 'Not Found', status: 404, code: 4040 });
+        const level = may(task.project_id);
+        if (level === undefined || (req.method !== 'GET' && level < 1)) return json(403, { title: 'Forbidden', status: 403 });
+        if (req.method === 'DELETE') { task.trashed = true; return new Response(null, { status: 204 }); }
+        if (req.method === 'PATCH') {
+          const patch = await req.json() as Record<string, unknown>;
+          if ('due_date' in patch) patch.due_date = patch.due_date ?? NEVER;
+          if (Object.entries(patch).every(([k, v]) => (task as Record<string, unknown>)[k] === v)) return new Response(null, { status: 304 });
+          change(task, patch as Partial<FakeTask>);
+        }
+        const { trashed: _trashed, ...shown } = task;
+        return json(200, shown);
+      }
       if (path === '/projects/0/tasks') return json(403, { title: 'Forbidden', status: 403 });
       return json(404, { title: 'Not Found', status: 404, code: 4002 });
     },
   });
-  return { state, accounts: state.accounts, url: `http://127.0.0.1:${server.port}`, stop: () => server.stop(true) };
+  return { state, add, change, accounts: state.accounts, url: `http://127.0.0.1:${server.port}`, stop: () => server.stop(true) };
 }

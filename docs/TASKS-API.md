@@ -45,6 +45,8 @@ Items sort unfinished first, then the current part first. All today's parts rema
 
 An adult's own `Today` also has `ahead: { tomorrow, later, no_date }`, each a list of `{ id, name, picture, date, repeat, once, part }`. None of them is in `items`. `tomorrow` includes repeating tasks due tomorrow that are not on today. An adult can mark a one-time task from `ahead` before its day when `part` is not null; it then counts on the day it was ticked. An overdue one-time item in `items` carries `overdue_since`. A child's `Today` has neither `ahead` nor this early tick.
 
+An item, or an item in `ahead`, whose task follows one in Vikunja carries `from`, such as `"Vikunja, Home"`. The login-free board never does.
+
 `week` holds seven `{ day, items }` rows starting today. The record's `tasks` hold `{ id, name, picture, habit, streak, cells }`; each cell has `{ day, state, parts, pardon? }`. States are `done`, `not_done`, `pardoned`, `sent_back`, `not_due`. Parts contain effective step states and the send-back note. Not-due cells have empty parts. Current-day open work is `not_done`, with no overdue label.
 
 ## Task input

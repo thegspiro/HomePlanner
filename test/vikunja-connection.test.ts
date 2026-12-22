@@ -104,7 +104,8 @@ describe('connecting', () => {
 
     const [mine] = await cards(app, alex);
     expect(mine!.state).toBe('live');
-    expect(mine!.facts).toEqual([{ label: 'Address', value: fake.url }, { label: 'Account', value: 'alex' }, { label: 'Shows', value: 'Home, Recipes' }, { label: 'New tasks go to', value: 'Home' }]);
+    expect(mine!.facts).toEqual([{ label: 'Address', value: fake.url }, { label: 'Account', value: 'alex' }, { label: 'Shows', value: 'Home, Recipes' }, { label: 'New tasks go to', value: 'Home' },
+      { label: 'Last sync', value: 'Not since the server started' }, { label: 'Waiting', value: 'Nothing' }]);
     expect(await openConnection(app.db, ALEX)).toMatchObject({ user_id: ALEX, account_id: 1, base: fake.url, token: ALEX_TOKEN });
 
     answers.push((await call(app, alex, 'GET', '')).text, offers.text);
@@ -305,7 +306,7 @@ describe('the card and the export', () => {
 
     // A malformed file refuses the whole restore, and an export from before Vikunja still restores.
     for (const change of [{ url: 'nope' }, { person: 'Nobody' }, { new_project: 99 }, { account_id: 0 }, { projects: [{ id: 3 }] }, { token: 'x' }]) {
-      const bad = files.map((f) => (f === file ? { ...f, content: JSON.stringify({ connections: [{ ...JSON.parse(file.content!).connections[0], ...change }] }) } : f));
+      const bad = files.map((f) => (f === file ? { ...f, content: JSON.stringify({ connections: [{ ...JSON.parse(file.content!).connections[0], ...change }], links: [] }) } : f));
       expect(() => restoreTasks(back.db, bad, people, new TextNormalization())).toThrow('tasks/vikunja.json');
     }
     restoreTasks(back.db, files.filter((f) => f !== file), people, new TextNormalization());

@@ -137,3 +137,49 @@ export function vikunjaProblem(error: unknown): string {
     : status === 404 || (status >= 200 && status < 300) ? 'That address answered, but not as Vikunja 2.4 or newer. Check the address and the version.'
     : `Vikunja answered ${status}.`;
 }
+
+/** One Vikunja task as the sync reads it. `due` is Vikunja's own instant, null for none; `title` is as Vikunja has it. */
+export type VikunjaTask = { id: number; project_id: number; title: string; done: boolean; done_at: string | null; due: string | null; updated: string; assignees: number[] };
+
+/** Vikunja writes an unset date as the year 1. */
+const instant = (v: unknown): string | null => (typeof v === 'string' && !v.startsWith('0001-') && !Number.isNaN(Date.parse(v)) ? v : null);
+
+function vikunjaTask(row: unknown, named: string): VikunjaTask {
+  if (!record(row) || !vikunjaId(row.id) || !vikunjaId(row.project_id) || typeof row.title !== 'string' || typeof row.done !== 'boolean') {
+    throw new VikunjaError(200, `Vikunja sent an unknown task for ${named}`);
+  }
+  return {
+    id: row.id, project_id: row.project_id, title: row.title, done: row.done, done_at: instant(row.done_at), due: instant(row.due_date),
+    updated: instant(row.updated) ?? new Date(0).toISOString(),
+    assignees: Array.isArray(row.assignees) ? row.assignees.flatMap((a: unknown) => (record(a) && vikunjaId(a.id) ? [a.id] : [])) : [],
+  };
+}
+
+/** A project's open tasks, oldest first. */
+export async function openTasks(cfg: VikunjaConfig, project: number, signal?: AbortSignal): Promise<VikunjaTask[]> {
+  const query = new URLSearchParams({ filter: 'done = false', sort_by: 'id', order_by: 'asc' });
+  const path = `/projects/${project}/tasks`;
+  return (await vikunjaList(cfg, `${path}?${query}`, signal)).map((row) => vikunjaTask(row, path));
+}
+
+export async function readTask(cfg: VikunjaConfig, id: number, signal?: AbortSignal): Promise<VikunjaTask> {
+  return vikunjaTask(await vikunja(cfg, 'GET', `/tasks/${id}`, undefined, signal), '/tasks');
+}
+
+export type VikunjaPatch = { title?: string; done?: boolean; due_date?: string | null };
+
+/** Changes only the fields named; Vikunja keeps the rest. Answers the task as it then stands. */
+export async function patchTask(cfg: VikunjaConfig, id: number, patch: VikunjaPatch, signal?: AbortSignal): Promise<VikunjaTask> {
+  // 304 with no body: Vikunja already had exactly this.
+  const answer = await vikunja(cfg, 'PATCH', `/tasks/${id}`, patch, signal);
+  return answer === null ? readTask(cfg, id, signal) : vikunjaTask(answer, '/tasks');
+}
+
+/** Moves a task to Vikunja's trash. One already gone is as good. */
+export async function trashTask(cfg: VikunjaConfig, id: number, signal?: AbortSignal): Promise<void> {
+  try {
+    await vikunja(cfg, 'DELETE', `/tasks/${id}`, undefined, signal);
+  } catch (error) {
+    if (!(error instanceof VikunjaError) || error.status !== 404) throw error;
+  }
+}

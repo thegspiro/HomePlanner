@@ -4,8 +4,9 @@ Each adult in the house connects their own Vikunja account, on the same server o
 on different ones. Everything is set on the Keeper's Desk, under **Connections**
 (`/admin#connections`), with no restart.
 
-This release saves the connections and the project choices. Moving tasks between
-the two comes in the next ones, and uses what you choose here.
+Tasks from the projects you tick show in the planner, and finishing, renaming or
+moving one on either side reaches the other. Tasks made in the planner stay in the
+planner for now; copying them to Vikunja comes in the next release.
 
 ## Before you start
 
@@ -47,7 +48,7 @@ Do this once for each person, **signed in to Vikunja as that person**.
 
 ## 2. Enter it and choose projects
 
-Paste the token and select **Next: choose projects**. The planner checks the token
+Paste the token and select **Next: choose projects**, then **Start syncing**. The planner checks the token
 with Vikunja first and names any permission it lacks.
 
 Tick the projects whose tasks should show, and pick the one new tasks go to. A
@@ -55,11 +56,36 @@ project that is not ticked never shows in the planner. Any parent who can open t
 Connections page can also open this list, so they can see the names of every
 project that account can read.
 
+## How tasks move
+
+The planner asks Vikunja every two minutes, and moments after something changes in
+the planner. Vikunja never needs to reach the planner.
+
+- **Which day.** A task due today or earlier is on today. Tomorrow, Later and No date
+  hold the rest. A Vikunja task with no due date is never on your day until you move it.
+- **Shared projects.** A task assigned to one of you shows for that person. One
+  assigned to nobody shows for each of you who ticked the project. It is one task, so
+  either of you finishing it finishes it.
+- **Both changed.** If a name or a date changed on both sides, the newer change wins.
+  Different things changed on one task are both kept.
+- **Repeating in Vikunja.** Ticking it here finishes that round, and it moves to the
+  next date Vikunja gives it. If you make a task repeat in the planner instead, it
+  follows the planner's schedule.
+- **Deleting.** A task archived here goes to Vikunja's trash, where Vikunja can restore
+  it. One deleted in Vikunja is archived here.
+- **Read-only projects.** Changes made here stay here, and that task stops following
+  Vikunja.
+- Descriptions, labels, priorities, comments and subtask links stay in Vikunja and are
+  never changed. Steps, points and streaks stay in the planner.
+- Tasks finished more than 14 days ago are archived here. Their record is kept, and
+  Vikunja keeps them finished.
+
 ## Changing or removing it
 
 - **Choose projects** and **Edit** change it later. Moving to another server needs
   the token again, and a different account or a different Vikunja starts with nothing ticked.
-- **Remove** forgets the token and the choices. No task is deleted on either side.
+- **Remove** forgets the token and the choices. No task is deleted on either side, and
+  connecting the same account again carries on with the same tasks.
 - The nightly export carries the address, the account name and the choices, never
   the token. After a restore, each person's token is entered again.
 
@@ -67,6 +93,7 @@ project that account can read.
 
 | The card says | What to do |
 |---|---|
+| A project can no longer be read | It was deleted or is no longer shared. Its tasks stay in the planner. Untick it with **Choose projects** |
 | Vikunja could not be reached | Check the address from the planner's server: `curl http://<address>/api/v2/info` |
 | Not as Vikunja 2.4 or newer | Update Vikunja, or remove anything after the host that is not part of its address |
 | Vikunja refused the token | It expired or was deleted. Make a new one |

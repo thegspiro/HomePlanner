@@ -11,6 +11,7 @@ import { shiftDay } from '../calendar/time.ts';
 import { ruleWords } from '../../../shared/tasks-words.ts';
 import { assigned, dueFor, eventsFor, folded, onceDoneBefore, taskParts, tasksIn, type Part, type Task } from './model.ts';
 import { isDue } from './rules.ts';
+import { vikunjaLabels } from './vikunja/labels.ts';
 
 export type AheadItem = {
   id: string;
@@ -23,6 +24,8 @@ export type AheadItem = {
   once: boolean;
   /** The part a tick marks when it can be finished early; null when it cannot be ticked from here. */
   part: Part | null;
+  /** "Vikunja, Home", when the task follows one in Vikunja. */
+  from?: string;
 };
 export type TasksAhead = { tomorrow: AheadItem[]; later: AheadItem[]; no_date: AheadItem[] };
 
@@ -39,13 +42,14 @@ export function canTickEarly(db: DB, task: Task, user: string, day: string): boo
 
 export function aheadFor(db: DB, user: string, day: string): TasksAhead {
   const tomorrow = shiftDay(day, 1);
+  const following = vikunjaLabels(db);
   const out: TasksAhead = { tomorrow: [], later: [], no_date: [] };
   for (const task of tasksIn(db)) {
     if (task.archived_at) continue;
     const parts = taskParts(task);
     const once = task.rule.freq === 'once';
     const item = (date: string | null): AheadItem => ({ id: task.id, name: task.name, picture: task.picture, date, repeat: ruleWords(task.rule), once,
-      part: once && parts.length === 1 ? parts[0]! : null });
+      part: once && parts.length === 1 ? parts[0]! : null, ...(following.has(task.id) ? { from: following.get(task.id)! } : {}) });
     if (task.rule.freq !== 'once') {
       const today = isDue(task.rule, task.anchor, day) && assigned(task, user, day);
       if (!today && isDue(task.rule, task.anchor, tomorrow) && assigned(task, user, tomorrow)) out.tomorrow.push(item(tomorrow));

@@ -82,7 +82,6 @@ export function VikunjaHomeView(p: VikunjaHomeProps) {
       {p.problem ? <Problem problem={p.problem} /> : null}
       {p.trouble ? <Problem problem={p.trouble} /> : null}
       {p.blocked && whose.needs_token ? <Problem title="Still needed" problem={`${p.blocked} Restart ${houseWords().house.name} after you change it.`} /> : null}
-      {p.state === 'live' ? <p className="cn-how">Connected. Tasks start moving between the two in the next update of {houseWords().house.name}.</p> : null}
       {p.removing ? (
         <div className="cn-confirm" role="alertdialog" aria-label={`Remove ${whose.name}'s Vikunja?`}>
           <span><b>Remove {whose.name}&rsquo;s Vikunja?</b><br />The token and the project choices are forgotten. No task is deleted, here or in Vikunja.</span>
@@ -228,7 +227,7 @@ export function VikunjaProjectsView(p: VikunjaProjectsProps) {
       ) : null}
       {p.trouble ? <Problem problem={p.trouble} /> : null}
       <div className="cn-actions">
-        <button className="btn" type="submit" disabled={p.busy || p.draft.on.length === 0}>{p.busy ? 'Saving…' : 'Save projects'}</button>
+        <button className="btn" type="submit" disabled={p.busy || p.draft.on.length === 0}>{p.busy ? 'Saving…' : 'Start syncing'}</button>
         <button className="btn btn-quiet" type="button" disabled={p.busy} onClick={() => p.onBack()}>Back</button>
       </div>
     </form>
