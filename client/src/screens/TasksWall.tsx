@@ -18,6 +18,7 @@ import { KoinShopPage } from '../wall/koin/KoinShop.tsx';
 import { TasksWallList } from './TasksWallList.tsx';
 import { TaskPersonMark } from './TaskMarks.tsx';
 import { houseTimeZone } from '../wall/home/header.ts';
+import { byKids, kidsOff } from '../words.ts';
 import '../tasks.css';
 type WallSession={token:string;parent:boolean;user:string};
 
@@ -185,12 +186,13 @@ export function TasksWall({initial,initialAsked=0,compact=false,onZoneScreen,hos
   const state={chosen:!!chosen,session:!!session,zoneParent},layer=wallLayer(state);
   // A face always leads to that person's own PIN prompt, then her list (C27): a parent's unlocked footer yields to her.
   const onFace=(person:TaskPerson)=>{const tap=wallAfterFace(state);if(tap.endSession)yieldSession();setZoneParent(tap.next.zoneParent);setParentEntry(undefined);setChosen(person);};
-  const onParent=(person:TaskPerson)=>{const first=board?.lists[0];if(first){setParentEntry(person);setChosen(first);}};
+  // With the kids switch off a Keeper's own PIN works the controls, so it opens on their own list, not the first child's.
+  const onParent=(person:TaskPerson)=>{const first=kidsOff()?board?.lists.find(list=>list.id===person.id):board?.lists[0];if(first){setParentEntry(person);setChosen(first);}};
   const overlay=layer==='list';
   return <div className={hosted?'tasks-wall-hosted':compact?'tasks-panel-block':'app tasks-wall-page'}>
     <div className="tasks-board-base" inert={layer==='pin'||overlay} onPointerDownCapture={touch} onPointerUpCapture={touch} onTouchEndCapture={touch} onKeyDownCapture={touch}>
       {screen.kind!=='normal'?<ZoneWall screen={screen} serverNow={Date.now()+zone.skew} onFace={onFace}
-        foot={{parent:zoneParent&&session?.parent?{name:parentEntry?.name??'A parent',left}:null,controls:zoneControls(zone.view,!!(zoneParent&&session?.parent)),busy:zoneBusy,problem:zoneProblem||(board?'':'Parent PINs open once the Tasks board answers.'),onAct:action=>{void zoneAct(action);},onParent,canUnlock:!!(zoneParent&&session?.parent&&zoneHouseLocked(zone.view)),onUnlock:()=>{void zoneAct('unlock');},canDone:!!(zoneParent&&session?.parent),onDone:id=>{void zoneAct({done:id});}}}/>
+        foot={{parent:zoneParent&&session?.parent?{name:parentEntry?.name??byKids('A parent','A Keeper'),left}:null,controls:zoneControls(zone.view,!!(zoneParent&&session?.parent)),busy:zoneBusy,problem:zoneProblem||(board?'':byKids('Parent PINs open once the Tasks board answers.','Keepers’ PINs open once the Tasks board answers.')),onAct:action=>{void zoneAct(action);},onParent,keepers:board?.lists.filter(list=>list.keeper),canUnlock:!!(zoneParent&&session?.parent&&zoneHouseLocked(zone.view)),onUnlock:()=>{void zoneAct('unlock');},canDone:!!(zoneParent&&session?.parent),onDone:id=>{void zoneAct({done:id});}}}/>
         :<TasksBoardView board={board!} compact={compact} clock={clock} onFace={onFace} onParent={onParent} fit={hosted}/>}
     </div>
     {layer==='pin'&&chosen?<TaskPin key={`${chosen.id}:${parentEntry?.id??''}`} person={chosen} parentEntry={parentEntry} onBack={()=>setChosen(null)} onOpened={opened=>{current.current=opened;setSession(opened);const next=wallAfterPin(state,{parentEntry:!!parentEntry,parentSession:opened.parent,zoneOn});setZoneParent(next.zoneParent);if(next.zoneParent)setEdit(false);else setEdit(!!parentEntry);}}/>:null}

@@ -1636,7 +1636,7 @@ export type TasksToday = { day: string; current_part: TaskPart; user_id: string;
  */
 export type TasksKoinBoard = { balance: number; waiting: number; newest: { seq: number; kind: 'earn'; amount: number } | null };
 /** `koin` is lane G's: absent until it ships, null for someone who does not earn. */
-export type TasksBoard = { day: string; current_part: TaskPart; lists: { id: string; name: string; glyph: string; items: (Omit<TaskItem, 'streak'> & { flame: boolean })[]; koin?: TasksKoinBoard | null }[]; /** Present only while the kids switch is off. */ kids?: 'off' };
+export type TasksBoard = { day: string; current_part: TaskPart; lists: { id: string; name: string; glyph: string; items: (Omit<TaskItem, 'streak'> & { flame: boolean })[]; koin?: TasksKoinBoard | null; /** A Keeper; present only while the kids switch is off. */ keeper?: true }[]; /** Present only while the kids switch is off. */ kids?: 'off' };
 export type TaskInput = { name: string; picture?: string; parts?: number; rule?: TaskRule | string; who?: string[]; mode?: 'each' | 'turns'; steps?: (string | { id: string; name: string })[]; habit?: boolean; worth?: number | null; start_person?: string };
 export type TaskMark = { task_id: string; user_id?: string; part?: TaskPart; day?: string; done: boolean };
 export type TaskPardon = { task_id: string; user_id: string; day: string };

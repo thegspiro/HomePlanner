@@ -58,9 +58,9 @@ function buzzer(lock: ZoneLock | undefined, can_control = true): ZoneModeView {
     last: {
       id: 'zone_1', ended_at: iso(END), ends_at: iso(END), outcome: 'buzzer', ended_by_name: null,
       girls: [
-        { name: 'Leo', glyph: '🦡', finished_at: iso(T0 + 4 * MIN), open: [] },
-        { name: 'Maya', glyph: '🐝', finished_at: null, open: [{ task_id: 't1', name: 'Shoe Closet zone' }] },
-        { name: 'Eli', glyph: '🌸', finished_at: null, open: [{ task_id: 't2', name: 'Stairs zone' }, { task_id: 't3', name: 'Hallway zone' }] },
+        { user_id: 'u-leo', name: 'Leo', glyph: '🦡', finished_at: iso(T0 + 4 * MIN), open: [] },
+        { user_id: 'u-maya', name: 'Maya', glyph: '🐝', finished_at: null, open: [{ task_id: 't1', name: 'Shoe Closet zone' }] },
+        { user_id: 'u-eli', name: 'Eli', glyph: '🌸', finished_at: null, open: [{ task_id: 't2', name: 'Stairs zone' }, { task_id: 't3', name: 'Hallway zone' }] },
       ],
     },
   };

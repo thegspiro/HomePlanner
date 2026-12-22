@@ -18,6 +18,7 @@ import type { Actor } from '../../auth.ts';
 import { actorPerson } from '../../actor.ts';
 import { audit } from '../../audit.ts';
 import { badRequest } from '../../lib/http.ts';
+import { kidsOff, takesPart } from '../../lib/kids.ts';
 import { rid } from '../../lib/ids.ts';
 import { sharedHomeAssistant, type HomeAssistantClient } from '../../ha.ts';
 import { dayOf } from '../calendar/time.ts';
@@ -91,7 +92,8 @@ export type ZoneModeView = {
    */
   last: null | {
     id: string; ended_at: string; ends_at: string; outcome: ZoneOutcome; ended_by_name: string | null;
-    girls: { name: string; glyph: string; finished_at: string | null; open: { task_id: string; name: string }[] }[];
+    /** `user_id` tells two people of one name apart. Always sent by the server; optional in the type only so older literal views still type-check. */
+    girls: { user_id?: string; name: string; glyph: string; finished_at: string | null; open: { task_id: string; name: string }[] }[];
   };
   can_control: boolean;
   /** The house lock (F6). Always sent by the server; optional in the type only so older literal views still type-check. */
@@ -114,6 +116,20 @@ export const DEFAULT_ZONE_LINES: ZoneLines = {
   stop: 'Zone mode is off.',
   restart: 'Zone mode is starting over. Kids, get your zones done. {minutes} minutes.',
 };
+/** The shipped lines that name the kids, as a house with the kids switch off hears them. */
+const ADULT_ZONE_LINES: Partial<ZoneLines> = {
+  start: 'Zone mode is starting. Get your zones done. {minutes} minutes.',
+  restart: 'Zone mode is starting over. Get your zones done. {minutes} minutes.',
+};
+/**
+ * One set of lines with the shipped words in `from` swapped for those in `to`.
+ * Only a line nobody rewrote matches, so the house's own words always stay.
+ */
+function swapLines(lines: ZoneLines, from: Partial<ZoneLines>, to: Partial<ZoneLines>): ZoneLines {
+  const next = { ...lines };
+  for (const key of Object.keys(ADULT_ZONE_LINES) as ZoneCue[]) if (next[key] === from[key]) next[key] = to[key]!;
+  return next;
+}
 
 /** Read on each call, so configuring the house does not require a restart. */
 export function zoneScript(): string | null {
@@ -297,7 +313,7 @@ function running(db: DB): ZoneSessionRow | null {
   return db.query<ZoneSessionRow, []>('SELECT * FROM tasks_zone_sessions WHERE ended_at IS NULL').get() ?? null;
 }
 function girlsOf(db: DB, id: string): GirlRow[] {
-  // guests: already filters guests: session girls are chosen only from family() (members, no guests) at start.
+  // guests: already filters guests: session girls are chosen only from family() (whoever takes part, no guests) at start.
   return db.query<GirlRow, [string]>(`SELECT g.* FROM tasks_zone_girls g JOIN users u ON u.id=g.user_id
     WHERE g.session_id=? ORDER BY u.sort,u.name`).all(id);
 }
@@ -313,8 +329,8 @@ function claim(db: DB, id: string, key: string, cue: HouseCue, dueAt: number, re
 
 export function zoneSettings(db: DB): ZoneSettings {
   const row = db.query<{ minutes: number; music: string | null; lines: string }, []>('SELECT minutes,music,lines FROM tasks_zone_settings WHERE id=1').get();
-  if (!row) return { minutes: DEFAULT_ZONE_MINUTES, music: null, lines: { ...DEFAULT_ZONE_LINES } };
-  return { minutes: row.minutes, music: row.music, lines: { ...DEFAULT_ZONE_LINES, ...JSON.parse(row.lines) } };
+  const lines: ZoneLines = { ...DEFAULT_ZONE_LINES, ...(row ? JSON.parse(row.lines) : {}) };
+  return { minutes: row?.minutes ?? DEFAULT_ZONE_MINUTES, music: row?.music ?? null, lines: kidsOff(db) ? swapLines(lines, DEFAULT_ZONE_LINES, ADULT_ZONE_LINES) : lines };
 }
 
 const PLACEHOLDER = /\{([^}]*)\}/g;
@@ -348,9 +364,11 @@ export function saveZoneSettings(db: DB, body: Record<string, unknown>, at: numb
       next.lines[key as ZoneCue] = value.trim();
     }
   }
+  // A line left at the adults' words is stored as the shipped one, so it follows the kids switch back.
+  const stored = kidsOff(db) ? swapLines(next.lines, ADULT_ZONE_LINES, DEFAULT_ZONE_LINES) : next.lines;
   db.query(`INSERT INTO tasks_zone_settings(id,minutes,music,lines,updated_at) VALUES (1,?,?,?,?)
     ON CONFLICT(id) DO UPDATE SET minutes=excluded.minutes,music=excluded.music,lines=excluded.lines,updated_at=excluded.updated_at`)
-    .run(next.minutes, next.music, JSON.stringify(next.lines), iso(at));
+    .run(next.minutes, next.music, JSON.stringify(stored), iso(at));
   return next;
 }
 
@@ -737,7 +755,7 @@ export function zoneControl(db: DB, action: ZoneAction, caller: ZoneCaller): Zon
     if (action === 'start') {
       if (s) return refuse('already_running');
       const part = sessionPart(at), day = dayOf(at);
-      const girls = family(db).filter(p => p.role === 'member')
+      const girls = family(db).filter(takesPart(db))
         .filter(p => zoneItems(db, p.id, day, part, at).some(i => !i.done));
       if (!girls.length) return refuse('no_zones');
       const id = rid('zone'), script = zoneScript();
@@ -822,7 +840,7 @@ export function zoneGirlOpen(db: DB, user: string): ZoneGirlOpen {
     .filter((s): s is ZoneSessionRow => !!s);
   if (!sessions.length) return { ok: false, result: 'not_running', message: REFUSALS.not_running };
   const s = sessions.find(s => girlsOf(db, s.id).some(g => g.user_id === user));
-  if (!s) throw badRequest('she is not in this zone mode');
+  if (!s) throw badRequest(kidsOff(db) ? 'that person is not in this zone mode' : 'she is not in this zone mode');
   const open = zoneItems(db, user, s.day, s.part, at).filter(i => !i.done).map(i => ({ task_id: i.id, part: i.part }));
   return { ok: true, session_id: s.id, day: s.day, open };
 }
@@ -889,6 +907,7 @@ export function zoneView(db: DB, canControl: boolean): ZoneModeView {
   const last: ZoneModeView['last'] = ended ? {
     id: ended.id, ended_at: ended.ended_at!, ends_at: ended.ends_at, outcome: ended.outcome!, ended_by_name: ended.ended_label,
     girls: girlsOf(db, ended.id).map(g => ({
+      user_id: g.user_id,
       name: who.get(g.user_id)?.name ?? '', glyph: who.get(g.user_id)?.glyph ?? '', finished_at: g.finished_at,
       open: zoneItems(db, g.user_id, ended.day, ended.part, at).filter(i => !i.done).map(i => ({ task_id: i.id, name: i.name })),
     })),

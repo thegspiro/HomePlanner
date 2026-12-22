@@ -9,6 +9,7 @@ import {
 } from '../zone-mode.ts';
 import { ZoneDoneButton, ZoneGlyph, ZoneTrack } from './ZoneMode.tsx';
 import { TaskPersonMark, TaskPictureMark } from './TaskMarks.tsx';
+import { byKids, kidsOff } from '../words.ts';
 
 /**
  * ZONE MODE on the kitchen wall (Phase 48, C27; mockup zone-mode-wall.html,
@@ -61,6 +62,8 @@ export type ZoneWallFoot = {
   problem: string;
   onAct: (action: ZoneAction) => void;
   onParent: (person: TaskPerson) => void;
+  /** The Keepers by name, whose PINs work the controls while the kids switch is off; with it on the parents' doors are drawn. */
+  keepers?: TaskPerson[];
   /** The house lock (F6): a parent who is in may lift it; Unlock asks once. */
   canUnlock?: boolean;
   onUnlock?: () => void;
@@ -143,7 +146,7 @@ export function ZoneScoreboard({ session, serverNow, onFace, done = null }: { se
         </div>
       </div>
 
-      <div className={`zw-grid zw-rows-${rows}`}>
+      <div className={`zw-grid zw-rows-${rows}${kidsOff() && session.girls.length < 3 ? ` zw-cols-${session.girls.length}` : ''}`}>
         {session.girls.map(g => {
           const person = { id: g.user_id, name: g.name, glyph: g.glyph };
           const leftCount = g.total - g.done_count;
@@ -222,9 +225,9 @@ export function ZoneWallLocked({ lock, onFace, done = null }: { lock: ZoneLock; 
 export function ZoneWallEnd({ last, until, lock = null, done = null }: { last: ZoneLast; until: number; lock?: ZoneLock | null; done?: ZoneWallDone }) {
   const swept = last.outcome === 'swept';
   const ending = zoneEnding(last);
-  // The roll call names a girl, not her id; the lock names both, so a Done finds her there (C47).
-  const doneButton = (name: string) => {
-    const target = done && lock ? lock.open.find(o => o.name === name && done.ids.includes(o.user_id)) : undefined;
+  // A Done acts on the person of its own row, found in the lock by id: two people may share a name (C47).
+  const doneButton = ({ user_id, name }: ZoneLast['girls'][number]) => {
+    const target = done && lock ? lock.open.find(o => o.user_id === user_id && done.ids.includes(o.user_id)) : undefined;
     return target && done ? <ZoneDoneButton name={name} busy={done.busy} onDone={() => done.onDone(target.user_id)} wall /> : null;
   };
   return (
@@ -238,14 +241,14 @@ export function ZoneWallEnd({ last, until, lock = null, done = null }: { last: Z
       <p className="s2">{ending.sub}</p>
       <ul className={`zw-roll zw-roll-${Math.min(3, Math.max(1, last.girls.length))}`}>
         {last.girls.map(g => (
-          <li key={g.name} className={g.finished_at ? 'done' : 'not'}>
-            <span className="g" aria-hidden="true"><TaskPersonMark id={lock?.open.find(o => o.name === g.name)?.user_id ?? ''} name={g.name} size={96} /></span>
+          <li key={g.user_id ?? g.name} className={g.finished_at ? 'done' : 'not'}>
+            <span className="g" aria-hidden="true"><TaskPersonMark id={g.user_id ?? ''} name={g.name} size={96} /></span>
             <span className="n">{g.name}</span>
             {g.finished_at
               ? <span className="st"><Seal />done {zoneTime(g.finished_at, false)}</span>
               : <span className="st"><span className="ring" aria-hidden="true" />not finished</span>}
             {!g.finished_at && g.open.length ? <p className="open">still open: {g.open.map(z => zoneRoom(z.name)).join(', ')}</p> : null}
-            {doneButton(g.name)}
+            {doneButton(g)}
           </li>
         ))}
       </ul>
@@ -262,19 +265,20 @@ function ZoneFoot({ foot, kind }: { foot: ZoneWallFoot; kind: ZoneWallScreen['ki
   const unlocking = ask === 'unlock' && !!foot.parent && !!foot.canUnlock;
   const confirm = ask && ask !== 'unlock' && foot.parent && foot.controls.includes(ask) ? zoneConfirm(ask, 0) : null;
   const unlockConfirm = zoneUnlockConfirm();
+  const doors = kidsOff() ? foot.keepers ?? [] : PARENTS;
   return (
     <footer className="zw-foot">
       <div className="zw-foot-l">
         {foot.parent
           ? <p><b>{foot.parent.name}</b> is in · <span className="zw-lock">locks in {foot.parent.left} s</span></p>
-          : <p>{kind === 'running' || kind === 'locked' ? 'Tap your face, then your PIN, to tick a zone.' : 'Well done, kids.'}</p>}
+          : <p>{kind === 'running' || kind === 'locked' ? 'Tap your face, then your PIN, to tick a zone.' : byKids('Well done, kids.', 'Well done, everyone.')}</p>}
         {foot.problem ? <p className="zw-problem" role="alert">{foot.problem}</p> : null}
       </div>
       <div className="zw-parents">
         {!foot.parent ? (
           <>
-            <span className="lab">Parent</span>
-            {PARENTS.map(p => <button key={p.id} className="zw-face" type="button" aria-label={`Open with ${p.name}’s PIN`} onClick={() => foot.onParent(p)}><TaskPersonMark id={p.id} name={p.name} size={56} /><span className="zw-face-name">{p.name}</span></button>)}
+            {doors.length ? <span className="lab">{byKids('Parent', 'Keeper')}</span> : null}
+            {doors.map(p => <button key={p.id} className="zw-face" type="button" aria-label={`Open with ${p.name}’s PIN`} onClick={() => foot.onParent(p)}><TaskPersonMark id={p.id} name={p.name} size={56} /><span className="zw-face-name">{p.name}</span></button>)}
           </>
         ) : unlocking ? (
           <div className="zw-confirm" role="group" aria-label={unlockConfirm.question}>
