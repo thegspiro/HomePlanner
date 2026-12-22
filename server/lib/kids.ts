@@ -8,6 +8,7 @@
  */
 import type { DB } from '../db.ts';
 import { houseSettings } from '../house-settings.ts';
+import { getUser } from '../actor.ts';
 import { HttpError } from './http.ts';
 
 export function kidsOff(db: DB): boolean {
@@ -18,6 +19,12 @@ export function kidsOff(db: DB): boolean {
 export function takesPart(db: DB): (person: { role: string }) => boolean {
   const off = kidsOff(db);
   return (person) => person.role === 'member' || (off && person.role === 'admin');
+}
+
+/** Whether this one person takes part right now, read live: never a guest, nobody disabled. */
+export function partaker(db: DB, id: string): boolean {
+  const live = getUser(db, id);
+  return !!live && !live.disabled_at && takesPart(db)(live);
 }
 
 /** A refusal in the house's words: "for grown-ups" says nothing in a house of adults, so it names the Keepers. */

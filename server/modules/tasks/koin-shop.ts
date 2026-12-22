@@ -24,7 +24,7 @@ import { nameFor, namePeople } from '../../lib/guests.ts';
 import { dayOf } from '../calendar/time.ts';
 import { isShopPicture, SHOP_MOST_PRICE, SHOP_MOST_WAITING } from '../../../shared/koin-shop.ts';
 import { family } from './model.ts';
-import { addKoinRow, balanceOf } from './koin.ts';
+import { addKoinRow, balanceOf, type KoinVia } from './koin.ts';
 
 export type ShopItem = { id: string; name: string; picture: string; price: number };
 type ItemRow = ShopItem & { archived_at: string | null };
@@ -130,7 +130,8 @@ export function wallShop(db: DB, user: string, at = Date.now()): WallShop {
 }
 
 export type AskAnswer =
-  | { state: 'asked' | 'already'; seq: number; balance: number }
+  | { state: 'asked'; seq: number; balance: number }
+  | { state: 'already'; seq: number; balance: number }
   | { state: 'cannot_afford'; balance: number; more: number }
   | { state: 'three_waiting'; balance: number }
   | { state: 'not_in_shop'; balance: number }
@@ -142,7 +143,7 @@ export type AskAnswer =
  * `name`, the name it showed: when either is not the item's now, nothing is held and she is told it
  * changed. Only her own PIN asks.
  */
-export function askForItem(db: DB, r: { user: string; item_id: string; key: string; price: number; name?: string; actor: string }): AskAnswer {
+export function askForItem(db: DB, r: { user: string; item_id: string; key: string; price: number; name?: string; actor: string; via?: KoinVia }): AskAnswer {
   const earlier = db.query<{ seq: number; user_id: string; kind: string; item_id: string | null }, [string]>('SELECT seq, user_id, kind, item_id FROM tasks_koin WHERE request_key = ?').get(r.key);
   if (earlier) {
     if (earlier.user_id !== r.user || earlier.kind !== 'hold' || earlier.item_id !== r.item_id) throw new HttpError(409, 'that request was already sent for something else', 'key_reused');
@@ -156,7 +157,7 @@ export function askForItem(db: DB, r: { user: string; item_id: string; key: stri
   if (waitingHolds(db, r.user).length >= SHOP_MOST_WAITING) return { state: 'three_waiting', balance };
   if (balance < item.price) return { state: 'cannot_afford', balance, more: item.price - balance };
   try {
-    const seq = addKoinRow(db, { user_id: r.user, kind: 'hold', amount: -item.price, item_id: item.id, item_name: item.name, request_key: r.key, by_person: r.user, actor: r.actor, via: 'wall' });
+    const seq = addKoinRow(db, { user_id: r.user, kind: 'hold', amount: -item.price, item_id: item.id, item_name: item.name, request_key: r.key, by_person: r.user, actor: r.actor, via: r.via ?? 'wall' });
     return { state: 'asked', seq, balance: balanceOf(db, r.user) };
   } catch (error) {
     // The table's own guards, if anything above was wrong: never a debt, never a fourth.
@@ -194,8 +195,30 @@ export function answerRequest(db: DB, seq: number, yes: boolean, r: { by: string
 export type ParentAsk = { seq: number; user_id: string; name: string; item_name: string; price: number; at: string; balance: number };
 export type ParentAnswered = { seq: number; user_id: string; name: string; item_name: string; price: number; outcome: Outcome; by: string | null; at: string };
 
-/** The parents' Asks page: every request waiting, and those answered on the family's today. */
-export function parentAsks(db: DB, at = Date.now()): { waiting: ParentAsk[]; answered_today: ParentAnswered[] } {
+export type RedeemAnswer = Exclude<AskAnswer, { state: 'asked' }> | { state: 'redeemed'; seq: number; balance: number };
+
+/**
+ * An adult spends their own Koin in one tap on a phone (the kids switch off): the same request and the
+ * same yes a kid's shop writes, together in the caller's transaction, so neither stands alone. A retry
+ * with the same key answers the first and never spends twice.
+ */
+export function redeemItem(db: DB, r: { user: string; item_id: string; key: string; price: number; name?: string; actor: string }): RedeemAnswer {
+  if (!db.inTransaction) throw new Error('a redeem writes its two rows in one transaction');
+  const asked = askForItem(db, { ...r, via: 'phone' });
+  if (asked.state !== 'asked') return asked;
+  answerRequest(db, asked.seq, true, { by: r.user, actor: r.actor });
+  return { state: 'redeemed', seq: asked.seq, balance: asked.balance };
+}
+
+/** Whose request this is; a number that names no request is not found. */
+export function requestOwner(db: DB, seq: number): string {
+  const hold = db.query<{ user_id: string }, [number]>("SELECT user_id FROM tasks_koin WHERE seq = ? AND kind = 'hold'").get(seq);
+  if (!hold) throw notFound('no such request');
+  return hold.user_id;
+}
+
+/** The parents' Asks page: every request waiting, and those answered on the family's today; only `own`'s when given. */
+export function parentAsks(db: DB, at = Date.now(), own: string | null = null): { waiting: ParentAsk[]; answered_today: ParentAnswered[] } {
   // guests: Keeper-only route: the parents' Asks page, read only by a parent or that parent's own agent (koinReader)
   const names = new Map(db.query<{ id: string; name: string }, []>('SELECT id, name FROM users').all().map((u) => [u.id, u.name]));
   const today = dayOf(at);
@@ -203,9 +226,9 @@ export function parentAsks(db: DB, at = Date.now()): { waiting: ParentAsk[]; ans
   const answered = db.query<Hold & Answer & { answer_at: string }, [string]>(
     `SELECT h.seq, h.user_id, h.amount, h.item_id, h.item_name, h.at, d.kind, d.reason, d.by_person, d.at AS answer_at
        FROM tasks_koin h JOIN tasks_koin d ON d.decides = h.seq WHERE h.kind = 'hold' AND d.at >= ? ORDER BY d.seq DESC`,
-  ).all(sinceIso).filter((r) => dayOf(Date.parse(r.answer_at)) === today);
+  ).all(sinceIso).filter((r) => dayOf(Date.parse(r.answer_at)) === today && (own === null || r.user_id === own));
   return {
-    waiting: waitingHolds(db, null).map((h) => ({ seq: h.seq, user_id: h.user_id, name: names.get(h.user_id) ?? '', item_name: h.item_name, price: -h.amount, at: h.at, balance: balanceOf(db, h.user_id) })),
+    waiting: waitingHolds(db, own).map((h) => ({ seq: h.seq, user_id: h.user_id, name: names.get(h.user_id) ?? '', item_name: h.item_name, price: -h.amount, at: h.at, balance: balanceOf(db, h.user_id) })),
     answered_today: answered.map((r) => ({ seq: r.seq, user_id: r.user_id, name: names.get(r.user_id) ?? '', item_name: r.item_name, price: -r.amount, outcome: outcomeOf(r), by: names.get(r.by_person) ?? null, at: r.answer_at })),
   };
 }

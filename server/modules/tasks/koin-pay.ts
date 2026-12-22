@@ -7,6 +7,7 @@
  * list never says it pays what the tick will not give (ISC-121).
  */
 import type { DB } from '../../db.ts';
+import { partaker } from '../../lib/kids.ts';
 import type { Part, Task } from './model.ts';
 
 /** The most one tick of one part can pay. */
@@ -27,13 +28,9 @@ export function validPay(value: unknown): value is number | null {
   return value === null || (typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= KOIN_MOST_PAY);
 }
 
-/** Whether she earns Koin right now: a parent switched her on, and she is a household member (never a parent, never a guest). */
+/** Whether she earns Koin right now: a parent switched her on, and she takes part (a household member; with the kids switch off, a Keeper too; never a guest). */
 export function earnsKoin(db: DB, user: string): boolean {
-  // guests: returns no other person's name: a yes or no, and only a household member (never a guest) can earn
-  return !!db.query<{ ok: number }, [string]>(
-    `SELECT 1 AS ok FROM tasks_koin_people k JOIN users u ON u.id = k.user_id
-      WHERE k.user_id = ? AND k.earns = 1 AND u.role = 'member' AND u.disabled_at IS NULL`,
-  ).get(user);
+  return !!db.query<{ ok: number }, [string]>('SELECT 1 AS ok FROM tasks_koin_people WHERE user_id = ? AND earns = 1').get(user) && partaker(db, user);
 }
 
 /** What is net-earned for one task, girl, day and part (0, or its latest earn: the table keeps it so), and how many take-backs it has had. */

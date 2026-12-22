@@ -9,13 +9,15 @@
  * row its section's name and the line its own page opens with.
  */
 import type { Person } from '../../api.ts';
-import { words as houseWords } from '../../words.ts';
+import { kidsOff, words as houseWords } from '../../words.ts';
 import { WALL_SETTINGS_PATH, WALL_SETTINGS_SECTIONS, type WallSettingsSection } from './sections.ts';
 import './wall-settings.css';
 
 export function WallSettings({ me, page, go }: { me: Person; page: string; go: (href: string) => void }) {
-  const on = WALL_SETTINGS_SECTIONS.filter((section) => section.ready);
-  const open = page === 'hub' ? null : on.find((section) => section.id === page);
+  const ready = WALL_SETTINGS_SECTIONS.filter((section) => section.ready);
+  // Kids off, nobody asks: everyone finishes their own on My Koin, so the hub has no Asks row.
+  const on = kidsOff() ? ready.filter((section) => section.id !== 'asks') : ready;
+  const open = page === 'hub' ? null : ready.find((section) => section.id === page);
   if (open) return <open.Section me={me} go={go} />;
   const groups: { id: WallSettingsSection['group']; head: string }[] = [
     { id: 'koin', head: houseWords().coinName },

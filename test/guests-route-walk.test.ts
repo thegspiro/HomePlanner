@@ -1,3 +1,4 @@
+import { setHouseSettings } from '../server/house-settings.ts';
 import { expect, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -209,6 +210,12 @@ test('ISC-377: registry GET route walk hides an active guest from family people 
           ['/api/m/tasks/steps', {task_id:'task_seed_bed',step_id:'missing',done:true}],
           ['/api/m/tasks/tasks/task_seed_bed/narration', {}],
         ] as const) await call(guest.id,path,body,'POST',403);
+        // Koin are never a guest's, with the kids switch on or off.
+        for (const kids of ['on', 'off'] as const) {
+          setHouseSettings(app.db, { kids });
+          for (const path of ['redeem', '1/finish', '1/put-back']) await call(guest.id, `/api/m/tasks/koin/mine/${path}`, {}, 'POST', 403);
+        }
+        setHouseSettings(app.db, { kids: 'on' });
       },
       map: async () => {
         await call(guest.id, '/api/m/map/dinner', {}, 'POST', 403);

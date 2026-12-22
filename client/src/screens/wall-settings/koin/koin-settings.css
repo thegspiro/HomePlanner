@@ -59,3 +59,15 @@
 .koin-ask-after { color: var(--ink-2); }
 .koin-answered-line { display: grid; gap: 2px; padding: 6px 0; border-bottom: 1px solid var(--line-soft); }
 .koin-answered-line span { color: var(--ink-2); }
+
+/* ---------- one's own Koin (MyKoin.tsx, the kids switch off) ---------- */
+.koin-mine-back { flex: none; white-space: nowrap; }
+.koin-mine-purse { display: flex; align-items: center; gap: 14px; }
+.koin-mine-purse p { margin: 0; font-size: 24px; }
+.koin-mine-purse b { font-size: 40px; }
+.koin-mine-shop { gap: 0; }
+.koin-mine-row { display: flex; align-items: center; gap: 12px; min-height: 84px; padding: 8px 0; border-bottom: 1px solid var(--line-soft); }
+.koin-mine-row:last-child { border-bottom: 0; }
+.koin-mine-what { flex: 1; min-width: 0; display: grid; overflow-wrap: anywhere; }
+.koin-mine-row > .btn { flex: none; }
+.koin-mine-why { flex: none; max-width: 40%; text-align: right; color: var(--ink-2); }

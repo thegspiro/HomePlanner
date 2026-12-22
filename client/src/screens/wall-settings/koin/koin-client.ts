@@ -4,6 +4,7 @@
  * the words the pages say. Lane G's file. Every call is to a route that answers
  * only a parent signed in on a phone (server/modules/tasks/koin-routes.ts).
  */
+import { byKids } from '../../../words.ts';
 import { call } from '../../../api.ts';
 import { houseTimeZone } from '../../../wall/home/header.ts';
 import { randomKoinKey } from '../../../wall/koin/koin-wall.ts';
@@ -83,7 +84,7 @@ export function handCheck(girl: KoinGirl, give: boolean, amount: number, reason:
   if (!reason.trim()) return { ok: false, why: 'Say why. They read the reason at the wall.' };
   if (reason.trim().length > 140) return { ok: false, why: 'Keep the reason under 140 letters.' };
   if (give && !girl.earns) return { ok: false, why: `${girl.name} is not earning Koin. Switch them on first.` };
-  if (!give && amount > girl.balance) return { ok: false, why: girl.balance > 0 ? `${girl.name} has ${girl.balance}. Taking can't put her below zero.` : `${girl.name} has none to take.` };
+  if (!give && amount > girl.balance) return { ok: false, why: girl.balance > 0 ? `${girl.name} has ${girl.balance}. Taking can't put ${byKids('her', 'them')} below zero.` : `${girl.name} has none to take.` };
   return { ok: true, label: give ? `Give ${girl.name} ${amount}` : `Take ${amount} from ${girl.name}`, after: girl.balance + (give ? amount : -amount) };
 }
 
@@ -95,9 +96,9 @@ export function entryWords(entry: KoinEntry): string {
     case 'take_back': return `-${n}, ${entry.task_name ?? 'a task'} unticked or sent back`;
     case 'give': return `+${n} by hand: ${entry.reason ?? ''}`;
     case 'take': return `-${n} by hand: ${entry.reason ?? ''}`;
-    case 'hold': return `-${n} set aside for a request`;
-    case 'refund': return `+${n} given back from a request`;
-    case 'spend': return 'A request said yes to';
+    case 'hold': return `-${n} set aside for ${byKids('a request', 'a reward')}`;
+    case 'refund': return `+${n} given back from ${byKids('a request', 'a reward')}`;
+    case 'spend': return byKids('A request said yes to', 'Redeemed');
   }
 }
 

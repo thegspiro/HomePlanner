@@ -8,6 +8,7 @@
  * sends it. A take never puts her below zero. The entry carries its own key,
  * kept until the server answers, so a retry never gives twice.
  */
+import { byKids } from '../../../words.ts';
 import { useRef, useState } from 'react';
 import type { WallSettingsSectionProps } from '../sections.ts';
 import { GirlPicker, KoinHead, KoinWaiting, useKoinFamily } from './KoinParts.tsx';
@@ -52,7 +53,7 @@ export function GiveView({ family, draft, saving, message, actions }: { family: 
             </details>
           ) : null}
         </section>
-      ) : <p className="koin-empty">Pick a kid to give or take Koin.</p>}
+      ) : <p className="koin-empty">{byKids('Pick a kid to give or take Koin.', 'Pick a person to give or take Koin.')}</p>}
       {message ? <p className="koin-message" role="status">{message}</p> : null}
     </>
   );
@@ -97,7 +98,7 @@ export function GiveSection({ go }: WallSettingsSectionProps) {
   return (
     <section className="koin-page" aria-label="Give or take Koin">
       <KoinHead title="Give or take" sub="Koin by hand" go={go} />
-      {family ? <GiveView family={family} draft={draft} saving={saving} message={message} actions={{ onDraft, onSend: () => void onSend() }} /> : <KoinWaiting problem={problem} message={message} opening="Opening the kids’ Koin…" />}
+      {family ? <GiveView family={family} draft={draft} saving={saving} message={message} actions={{ onDraft, onSend: () => void onSend() }} /> : <KoinWaiting problem={problem} message={message} opening={byKids('Opening the kids’ Koin…', 'Opening everyone’s Koin…')} />}
     </section>
   );
 }

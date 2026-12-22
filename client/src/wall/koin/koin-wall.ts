@@ -4,6 +4,7 @@
  * ISC-136). Lane G's file. The server's shapes are typed here, beside the words,
  * until the shared item type names them (server/modules/tasks/koin-wall.ts).
  */
+import { byKids, kidsOff } from '../../words.ts';
 import type { TasksKoinBoard } from '../../api.ts';
 import { taskPicture } from '../../../../shared/tasks-pictures.ts';
 import { houseTimeZone } from '../home/header.ts';
@@ -64,14 +65,14 @@ export function storyWords(row: KoinStoryRow): { what: string; detail: string | 
   const who = row.by ?? 'You';
   switch (row.kind) {
     case 'earn': return { what: row.task_name ?? 'A task', detail: null, word: 'earned', number: signed(row.amount) };
-    case 'take_back': return { what: row.task_name ?? 'A task', detail: row.sent_back ? `${row.by ?? 'A parent'} sent it back` : 'unticked', word: 'taken back', number: signed(row.amount) };
-    case 'give': return { what: `${who} gave you ${row.amount}`, detail: row.reason ? `“${row.reason}”` : null, word: 'given', number: signed(row.amount) };
-    case 'take': return { what: `${who} took ${-row.amount}`, detail: row.reason ? `“${row.reason}”` : null, word: 'taken', number: signed(row.amount) };
-    case 'hold': return { what: row.item_name ?? 'Something from the shop', detail: 'you asked', word: 'set aside', number: signed(row.amount) };
-    case 'spend': return { what: row.item_name ?? 'Something from the shop', detail: `${row.by ?? 'A parent'} said yes`, word: 'spent', number: null };
+    case 'take_back': return { what: row.task_name ?? 'A task', detail: row.sent_back ? `${row.by ?? byKids('A parent', 'A Keeper')} sent it back` : 'unticked', word: 'taken back', number: signed(row.amount) };
+    case 'give': return { what: row.by ? `${who} gave you ${row.amount}` : byKids(`${who} gave you ${row.amount}`, `You added ${row.amount}`), detail: row.reason ? `“${row.reason}”` : null, word: 'given', number: signed(row.amount) };
+    case 'take': return { what: row.by ? `${who} took ${-row.amount}` : byKids(`${who} took ${-row.amount}`, `You took off ${-row.amount}`), detail: row.reason ? `“${row.reason}”` : null, word: 'taken', number: signed(row.amount) };
+    case 'hold': return { what: row.item_name ?? 'Something from the shop', detail: byKids('you asked', 'you chose it'), word: 'set aside', number: signed(row.amount) };
+    case 'spend': return { what: row.item_name ?? 'Something from the shop', detail: row.by ? `${row.by} said yes` : byKids('A parent said yes', 'redeemed'), word: 'spent', number: null };
     case 'refund': return row.reason === 'released'
       ? { what: row.item_name ?? 'Something from the shop', detail: `given back when ${row.because_task ?? 'a task'} was taken back`, word: 'came back', number: signed(row.amount) }
-      : { what: row.item_name ?? 'Something from the shop', detail: `${row.by ?? 'A parent'} said not this time`, word: 'came back', number: signed(row.amount) };
+      : { what: row.item_name ?? 'Something from the shop', detail: row.by ? `${row.by} said not this time` : byKids('A parent said not this time', 'put back'), word: 'came back', number: signed(row.amount) };
   }
 }
 
@@ -79,7 +80,7 @@ export function storyWords(row: KoinStoryRow): { what: string; detail: string | 
 export function noticeWords(notice: KoinNotice | null): string | null {
   if (!notice) return null;
   const task = notice.task_name ?? 'a task';
-  const what = notice.sent_back ? `${notice.by ?? 'A parent'} sent back ${task}. It had paid ${notice.amount}.` : `${task} was unticked. It had paid ${notice.amount}.`;
+  const what = notice.sent_back ? `${notice.by ?? byKids('A parent', 'A Keeper')} sent back ${task}. It had paid ${notice.amount}.` : `${task} was unticked. It had paid ${notice.amount}.`;
   const released = notice.released.length
     ? ` So your newest ${notice.released.length === 1 ? 'ask' : 'asks'} came back first: ${notice.released.join(', ')}.`
     : '';
@@ -111,6 +112,8 @@ export type WallShop = {
   waiting: { seq: number; item_id: string; item_name: string; price: number; at: string }[];
   answered: { seq: number; item_name: string; price: number; outcome: ShopOutcome; by: string | null; at: string }[];
   items: WallShopItem[];
+  /** With the kids switch off: this list was opened with its owner's own PIN, so it may set things aside. */
+  own?: boolean;
 };
 export type AskAnswer = { state: 'asked' | 'already' | 'cannot_afford' | 'three_waiting' | 'not_in_shop' | 'price_changed' | 'name_changed'; balance: number; more?: number; seq?: number; price?: number; name?: string; shop: WallShop };
 
@@ -145,17 +148,18 @@ export function randomKoinKey(prefix: string, cryptoApi: Partial<Pick<Crypto, 'r
 /** The line at the top of the shop after she taps Ask for it. */
 export function askWords(answer: Pick<AskAnswer, 'state' | 'more' | 'price'>, item: string, most = 3): string {
   switch (answer.state) {
-    case 'asked': case 'already': return `You asked for ${item}. Mom and Dad can see it on their phones now.`;
+    case 'asked': case 'already': return byKids(`You asked for ${item}. Mom and Dad can see it on their phones now.`, `${item} is set aside. Finish it on your phone.`);
     case 'cannot_afford': return `${item} needs ${answer.more ?? 0} more Koin. Keep ticking your list.`;
-    case 'three_waiting': return `${most} things are waiting already. When Mom or Dad answers one, you can ask again.`;
+    case 'three_waiting': return byKids(`${most} things are waiting already. When Mom or Dad answers one, you can ask again.`, `${most} things are set aside already. Finish one or put it back on your phone first.`);
     case 'not_in_shop': return `${item} is not in the shop any more.`;
-    case 'price_changed': return `The price of ${item} changed to ${answer.price ?? 0} Koin. Nothing was set aside. Look again, and ask if you still want it.`;
-    case 'name_changed': return `${item} was changed in the shop. Nothing was set aside. Look again, and ask if you still want it.`;
+    case 'price_changed': return `The price of ${item} changed to ${answer.price ?? 0} Koin. Nothing was set aside. ${byKids('Look again, and ask if you still want it.', 'Look again before you choose it.')}`;
+    case 'name_changed': return `${item} was changed in the shop. Nothing was set aside. ${byKids('Look again, and ask if you still want it.', 'Look again before you choose it.')}`;
   }
 }
 
 /** A request's answer, as the wall says it (ISC-83): who said yes, who said not this time, or given back by a take-back. */
 export function answerWords(a: WallShop['answered'][number]): { title: string; line: string } {
+  if (kidsOff() && a.by === null && a.outcome !== 'released') return a.outcome === 'yes' ? { title: 'Redeemed', line: `The ${a.item_name} is yours.` } : { title: 'Put back', line: `Your ${a.price} Koin came back to you.` };
   const who = a.by ?? 'A parent';
   if (a.outcome === 'yes') return { title: `${who} said yes!`, line: `The ${a.item_name} is yours.` };
   if (a.outcome === 'no') return { title: `${who} said not this time`, line: `Your ${a.price} Koin came back to you.` };

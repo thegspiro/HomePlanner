@@ -396,7 +396,9 @@ async function panelApi(ctx: PanelApiCtx): Promise<Response | null> {
   if (ctx.subPath === '/koin/requests' && ctx.method === 'POST') {
     if (!inNets(ctx.ip, process.env.BURROW_WALL_NETS)) throw notFound();
     const wall = wallActor(ctx.db, ctx.req);
-    if (wall.parent || wall.actor.kind !== 'user' || wall.actor.user.id !== wall.user) throw forbidden('they ask with their own PIN');
+    // With the kids switch off a Keeper has a list and Koin too, and opens it with their own PIN.
+    const ownPin = (w: typeof wall) => w.actor.kind === 'user' && w.actor.user.id === w.user && (!w.parent || kidsOff(ctx.db));
+    if (!ownPin(wall)) throw forbidden('they ask with their own PIN');
     const b = objectBody(await ctx.body());
     // The ask carries the price she saw, so a price changed under her tap is never held (koin-shop.ts).
     // It carries the name she saw as well, so a thing renamed under her tap at the same price is never held either.
@@ -406,14 +408,16 @@ async function panelApi(ctx: PanelApiCtx): Promise<Response | null> {
     const asked = { user: wall.user, item_id: b.item_id, key: b.request_key, price: b.price, name: b.name as string | undefined, actor: actorRef(wall.actor) };
     return json(ctx.db.transaction(() => {
       const fresh = wallActor(ctx.db, ctx.req);
-      if (fresh.parent || fresh.user !== wall.user) throw forbidden('they ask with their own PIN');
+      if (!ownPin(fresh) || fresh.user !== wall.user) throw forbidden('they ask with their own PIN');
       const answer = askForItem(ctx.db, asked);
       audit(ctx.db, wall.actor, 'tasks.koin.request', wall.user, { for: wall.user, item: asked.item_id, ...('seq' in answer ? { seq: answer.seq } : {}), result: answer.state });
       return { ...answer, shop: wallShop(ctx.db, wall.user) };
     }).immediate());
   }
-  if (ctx.subPath === '/koin/shop' && ctx.method === 'GET')
-    return json(wallShop(ctx.db, wallActor(ctx.db, ctx.req).user));
+  if (ctx.subPath === '/koin/shop' && ctx.method === 'GET') {
+    const wall = wallActor(ctx.db, ctx.req);
+    return json({ ...wallShop(ctx.db, wall.user), ...(kidsOff(ctx.db) ? { own: wall.actor.kind === 'user' && wall.actor.user.id === wall.user } : {}) });
+  }
   const known = ctx.subPath === '/list' || ctx.subPath === '/touch' || ctx.subPath === '/close' || routes.some(r => r.method === ctx.method && matchPath(r.path, ctx.subPath));
   if (!known)
     return null;
@@ -466,7 +470,7 @@ export const tasks: BurrowModule = { id: 'tasks', title: 'Tasks', nav: { label: 
     const base = todayPayload(db, userId, today.getTime());
     const u = getUser(db, userId);
     const isParent = !!u && !u.disabled_at && u.role === 'admin';
-    return isParent ? { ...base, koin_asks_waiting: parentAsks(db, today.getTime()).waiting.length } : base;
+    return isParent ? { ...base, koin_asks_waiting: parentAsks(db, today.getTime(), kidsOff(db) ? userId : null).waiting.length } : base;
   }, panel: ({ db, today }) => board(db, today.getTime()), panelApi, exportContent: exportTasks, restore: restoreTasks,
   // Zone Mode's clock, rebuilt from the database (C15). Unref'd: it never holds the process open.
   start: (db: DB) => startZoneClock(db) };

@@ -68,12 +68,15 @@ const isPatAlone = (row: ReachRow): boolean => PAT_ALONE.includes(`${row.method}
  * the wall keeps the powers it has today (ISC-134). The shop's price list
  * (adding, changing and taking out a prize) and a parent's yes or no to a
  * request are closed the same way, under the same words (ISC-89, ISC-135;
- * Burrow Koin's shop and requests, joined 2026-11-22). Exactly these nine routes.
+ * Burrow Koin's shop and requests, joined 2026-11-22), and so is one's own Koin while the kids switch is off.
+ * Exactly these thirteen routes.
  */
 const KOIN_PHONE_ONLY = [
   'POST /api/m/tasks/koin/hand', 'PUT /api/m/tasks/koin/pay/:task_id', 'PUT /api/m/tasks/koin/people/:id', 'POST /api/m/tasks/people/:id/pin',
   'POST /api/m/tasks/koin/items', 'PATCH /api/m/tasks/koin/items/:id', 'POST /api/m/tasks/koin/items/:id/archive',
   'POST /api/m/tasks/koin/requests/:seq/yes', 'POST /api/m/tasks/koin/requests/:seq/no',
+  // One's own Koin (the kids switch off): only the person themselves, signed in on a phone.
+  'GET /api/m/tasks/koin/mine', 'POST /api/m/tasks/koin/mine/redeem', 'POST /api/m/tasks/koin/mine/:seq/finish', 'POST /api/m/tasks/koin/mine/:seq/put-back',
 ];
 const isKoinPhoneOnly = (row: { method: string; path: string }): boolean => KOIN_PHONE_ONLY.includes(`${row.method} ${row.path}`);
 
@@ -208,6 +211,7 @@ describe('the agent-reach audit', () => {
     expect(
       result.keeperBlocked.filter((row) => !isCoreAdmin(row)).map((row) => `${row.method} ${row.path}`).sort(),
     ).toEqual([
+      'GET /api/m/tasks/koin/mine',
       'PATCH /api/m/tasks/koin/items/:id',
       'POST /api/m/calendar/countdowns/voice',
       'POST /api/m/calendar/events/voice',
@@ -215,6 +219,9 @@ describe('the agent-reach audit', () => {
       'POST /api/m/tasks/koin/hand',
       'POST /api/m/tasks/koin/items',
       'POST /api/m/tasks/koin/items/:id/archive',
+      'POST /api/m/tasks/koin/mine/:seq/finish',
+      'POST /api/m/tasks/koin/mine/:seq/put-back',
+      'POST /api/m/tasks/koin/mine/redeem',
       'POST /api/m/tasks/koin/requests/:seq/no',
       'POST /api/m/tasks/koin/requests/:seq/yes',
       'POST /api/m/tasks/people/:id/pin',
@@ -227,6 +234,7 @@ describe('the agent-reach audit', () => {
         .map((row) => `${row.method} ${row.path} → ${row.keeper}`)
         .sort(),
     ).toEqual([
+      'GET /api/m/tasks/koin/mine → 403',
       'PATCH /api/m/tasks/koin/items/:id → 403',
       'POST /api/m/calendar/countdowns/voice → 403',
       'POST /api/m/calendar/events/voice → 403',
@@ -234,6 +242,9 @@ describe('the agent-reach audit', () => {
       'POST /api/m/tasks/koin/hand → 403',
       'POST /api/m/tasks/koin/items → 403',
       'POST /api/m/tasks/koin/items/:id/archive → 403',
+      'POST /api/m/tasks/koin/mine/:seq/finish → 403',
+      'POST /api/m/tasks/koin/mine/:seq/put-back → 403',
+      'POST /api/m/tasks/koin/mine/redeem → 403',
       'POST /api/m/tasks/koin/requests/:seq/no → 403',
       'POST /api/m/tasks/koin/requests/:seq/yes → 403',
       'POST /api/m/tasks/people/:id/pin → 403',

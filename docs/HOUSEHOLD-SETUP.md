@@ -91,3 +91,8 @@ not a guest then gets a list on the kitchen wall, and the screens drop the wordi
 meant for children. Each adult needs a wall PIN (Tasks admin screen) to tick their
 own list. Nothing is deleted: **Kids on** brings the children's features back as
 they were.
+
+With kids off, adults can earn Koin too. Open `/wall-settings`, switch each person
+on under **Who earns Koin**, set what tasks pay under **What jobs pay**, and add
+rewards under **The shop**. Spend them on a phone: **Tasks**, then **My Koin**. The
+wall can only set a reward aside; the person finishes it on their phone.
