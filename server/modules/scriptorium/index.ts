@@ -77,6 +77,7 @@ import { deckIdentity } from './deck-identity.ts';
 import { restoreNoteIdentities, restoreReviewIdentities } from './restore-identities.ts';
 import { exportStudy } from './study/export.ts';
 import { restoreStudy } from './study/restore.ts';
+import { reviewHabits } from './review-habit.ts';
 import { REMEMBRALL_HREF, remembrallHabits, remembrallWaiting } from './study/habit.ts';
 import { studySwitched } from './study/state.ts';
 import { retireAfterSwitch } from './study/retired.ts';
@@ -2653,8 +2654,9 @@ export const scriptorium: BurrowModule = {
     migrateVerseLadders(db);
   },
 
-  // The daily Remembrall task on her Tasks lists (tracked issue P9); nothing before the switch.
-  dailyHabits: remembrallHabits,
+  // The daily Remembrall task on her Tasks lists (tracked issue P9). Before the switch only a house
+  // with the kids switch off has one, on the cards it studies now.
+  dailyHabits: (ctx) => (studySwitched(ctx.db) ? remembrallHabits(ctx) : reviewHabits(ctx)),
 };
 
 /**

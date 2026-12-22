@@ -5,6 +5,7 @@ import { actorPerson, boundKeeper, getUser, keeperPerson } from '../../../actor.
 import { audit } from '../../../audit.ts';
 import { badRequest, forbidden, HttpError, notFound } from '../../../lib/http.ts';
 import { maskGuest } from '../../../lib/guests.ts';
+import { takesPart } from '../../../lib/kids.ts';
 import { hasLineBreak } from '../../../lib/text.ts';
 import { shiftDay, tz } from '../../calendar/time.ts';
 import { FAMILY, userId as seededId } from '../../../seed.ts';
@@ -398,10 +399,11 @@ function familyPayload(db: DB, viewer: string, clock: SchedClock) {
   const today = todayOf(clock);
   // guests: filtered by helper: the parents' page roster of girls, each name through maskGuest below
   const girls = db
-    .query<{ id: string; name: string }, []>(
-      `SELECT id, name FROM users WHERE role = 'member' AND disabled_at IS NULL ORDER BY sort, name`,
+    .query<{ id: string; name: string; role: string }, []>(
+      `SELECT id, name, role FROM users WHERE role IN ('member', 'admin') AND disabled_at IS NULL ORDER BY sort, name`,
     )
-    .all();
+    .all()
+    .filter(takesPart(db));
   return {
     days: Array.from({ length: FAMILY_DAYS }, (_, i) => shiftDay(today, i - (FAMILY_DAYS - 1))),
     girls: girls

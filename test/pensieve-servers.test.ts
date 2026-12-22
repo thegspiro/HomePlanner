@@ -339,8 +339,8 @@ describe("a server's key and address always travel together", () => {
       await Promise.resolve();
       const id = serverRows(db).find((r) => r.name === 'Family')!.id;
       const moving = editServerWithKey(db, id, { url: 'http://elsewhere.lan:2283', key: KEY2 }, ALEX);
+      await moving; // the move lands first; released together, the two encrypts could finish in either order
       hold.release();
-      await moving;
       expect((await adding)?.message).toBe(MOVED_WHILE_SAVING);
       const s = (await immichServers(db)).find((x) => x.id === id);
       expect(s && `${s.base}|${s.key}`).toBe(`http://elsewhere.lan:2283/api|${KEY2}`);
@@ -356,8 +356,8 @@ describe("a server's key and address always travel together", () => {
       const replacing = refusal(replaceKey(db, id, 'REPLACED-KEY-zzzzzzzz', ALEX));
       await Promise.resolve();
       const moving = editServerWithKey(db, id, { url: NEW, key: KEY2 }, ALEX);
+      await moving; // the move lands first; released together, the two encrypts could finish in either order
       hold.release();
-      await moving;
       const refused = await replacing;
       expect(refused?.status).toBe(400);
       expect(refused?.message).toBe(MOVED_WHILE_SAVING);
