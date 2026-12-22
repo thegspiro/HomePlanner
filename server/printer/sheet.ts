@@ -11,6 +11,7 @@ import { getUser } from '../actor.ts';
 import { houseWords } from '../lib/house-words.ts';
 import { dayView } from '../modules/calendar/view.ts';
 import { listFor } from '../modules/tasks/model.ts';
+import { aheadFor, isAdult } from '../modules/tasks/ahead.ts';
 import { MODULES } from '../modules/index.ts';
 import type { WeatherView } from '../modules/map/weather.ts';
 import { RECEIPT_COLUMNS, wrap, type ReceiptLine } from './receipt.ts';
@@ -27,7 +28,11 @@ export type SheetData = {
   events: { allDay: boolean; time: string | null; title: string }[];
   /** `part` is the time of day a task belongs to; missing counts as anytime. */
   tasks: { name: string; done: boolean; part?: TaskPart }[];
+  /** An adult's tasks for tomorrow, printed last on a sheet that has Tasks; missing or empty prints nothing. */
+  tomorrow?: string[];
 };
+/** How many of tomorrow's tasks the slip names before it counts the rest. */
+export const TOMORROW_MOST = 5;
 
 export type TaskPart = 'morning' | 'afternoon' | 'evening' | 'anytime';
 const PART_ORDER: readonly TaskPart[] = ['morning', 'afternoon', 'evening', 'anytime'];
@@ -101,6 +106,16 @@ function taskLines(data: SheetData): ReceiptLine[] {
   return lines;
 }
 
+/** Tomorrow's tasks, short: no boxes, since they are not for today. */
+function tomorrowLines(names: readonly string[]): ReceiptLine[] {
+  const lines: ReceiptLine[] = [{ kind: 'rule', char: '-' }, { kind: 'text', text: 'TOMORROW', bold: true }];
+  for (const name of names.slice(0, TOMORROW_MOST)) {
+    wrap(name, RECEIPT_COLUMNS - 3).forEach((piece, i) => lines.push({ kind: 'text', text: (i === 0 ? ' - ' : '   ') + piece.trimStart() }));
+  }
+  if (names.length > TOMORROW_MOST) lines.push({ kind: 'text', text: ` +${names.length - TOMORROW_MOST} more` });
+  return lines;
+}
+
 const SECTION_LINES: Record<PrintSection, (data: SheetData) => ReceiptLine[]> = {
   weather: weatherLines,
   calendar: calendarLines,
@@ -120,6 +135,7 @@ export function dailySheet(data: SheetData, sections: readonly PrintSection[] = 
     if (i > 0) lines.push({ kind: 'rule', char: '-' });
     lines.push(...SECTION_LINES[section](data));
   });
+  if (data.tomorrow?.length && sections.includes('tasks')) lines.push(...tomorrowLines(data.tomorrow));
   lines.push({ kind: 'rule', char: '=' });
   return lines;
 }
@@ -153,5 +169,6 @@ export function gatherSheet(db: DB, userId: string, day: string, at: Date): Shee
     unit,
     events: calendar.events.map((e) => ({ allDay: e.all_day, time: e.start_label, title: e.title })),
     tasks: listFor(db, userId, day, at.getTime()).map((item: { name: string; done: boolean; part: TaskPart }) => ({ name: item.name, done: item.done, part: item.part })),
+    ...(isAdult(db, userId) ? { tomorrow: aheadFor(db, userId, day).tomorrow.map((item) => item.name) } : {}),
   };
 }

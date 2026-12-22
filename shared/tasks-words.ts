@@ -1,6 +1,8 @@
 export type TaskRule = {
   freq: 'once';
   date?: string;
+  /** No date: on nobody's day until someone picks one. Never beside `date`. */
+  someday?: true;
 } | {
   freq: 'daily';
   interval: number;
@@ -25,13 +27,13 @@ export type TaskRule = {
 const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const ordinals = ['last', 'first', 'second', 'third', 'fourth', 'fifth'];
 export function ruleSignature(rule:TaskRule):string {
-  if(rule.freq==='once')return JSON.stringify(['once',rule.date??null]);
+  if(rule.freq==='once')return JSON.stringify(rule.someday?['once','someday']:['once',rule.date??null]);
   const details=rule.freq==='weekly'?[...rule.weekdays].sort():rule.freq==='monthly'?('monthday' in rule?[rule.monthday]:[rule.ordinal,rule.weekday]):[];
   return JSON.stringify([rule.freq,rule.interval,details,rule.until??null]);
 }
 export function ruleWords(rule: TaskRule): string {
   if (rule.freq === 'once')
-    return rule.date ? `once on ${rule.date}` : 'once';
+    return rule.someday ? 'no date' : rule.date ? `once on ${rule.date}` : 'once';
   let words: string;
   const n = rule.interval;
   if (rule.freq === 'daily')
@@ -58,6 +60,8 @@ export function parseRule(input: string): TaskRule {
   let m: RegExpMatchArray | null;
   if (body === 'once')
     rule = { freq: 'once' };
+  else if (body === 'no date')
+    rule = { freq: 'once', someday: true };
   else if ((m = body!.match(/^once on (\d{4}-\d{2}-\d{2})$/)))
     rule = { freq: 'once', date: m[1]! };
   else if (body === 'every day' || body === 'every other day' || (m = body!.match(/^every (\d+) days$/)))
@@ -90,7 +94,9 @@ export function validateRule(value: unknown): TaskRule {
   const r = value as Record<string, unknown>;
   let keys: string[];
   if (r.freq === 'once') {
-    keys = ['freq', 'date'];
+    keys = ['freq', 'date', 'someday'];
+    if (r.someday !== undefined && (r.someday !== true || r.date !== undefined))
+      throw new Error('choose a date or no date');
     if (r.date !== undefined && !validTaskDay(r.date))
       throw new Error('choose a real date');
   }
