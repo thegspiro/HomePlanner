@@ -902,7 +902,8 @@ export type MapWeather = {
   /** When the house gave the forecast, or null with none; the wall withholds a forecast held over two hours (ISC-32). */
   forecast_at: string | null;
 };
-export type MapPanelBlock = MapLiveState & { weather?: MapWeather };
+/** `closed`: this screen's address is not in BURROW_WALL_NETS, so the block holds nothing of the house but the weather. */
+export type MapPanelBlock = MapLiveState & { weather?: MapWeather; closed?: true };
 export type TrainingMeal = 'breakfast' | 'lunch' | 'dinner' | 'snack';
 export type TrainingTrackerSet = {
   id: string;

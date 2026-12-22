@@ -46,7 +46,7 @@ BURROW_EXPORT=/app/var/export
 ```
 
 `BURROW_WALL_NETS` controls which addresses may use the wall's login-free
-actions (notes, timers, calendar adds, lights) and see an uploaded floor plan. `docker-compose.yml` defaults it
+actions (notes, timers, calendar adds, lights) and see the house map and cameras. `docker-compose.yml` defaults it
 to `127.0.0.1,::1,private`, meaning any device on a private network. To allow only
 the Pi, give it a fixed IP in your router and set:
 

@@ -203,8 +203,8 @@ describe('the family Map', () => {
 });
 
 describe('the wall', () => {
-  const floor = (n: 1 | 2) => renderToStaticMarkup(WallMapFloor({
-    floor: n, state, busy: new Set(), ink: 'rest', width: 660, height: 820, onLamp: nothing, onSwitch: nothing, onCamera: nothing, onMedia: nothing,
+  const floor = (n: 1 | 2, shown: MapPanelBlock = state) => renderToStaticMarkup(WallMapFloor({
+    floor: n, state: shown, busy: new Set(), ink: 'rest', width: 660, height: 820, onLamp: nothing, onSwitch: nothing, onCamera: nothing, onMedia: nothing,
   }));
 
   test('draws the uploaded ink alone, and says when a floor has none', () => {
@@ -212,6 +212,18 @@ describe('the wall', () => {
     expect(floor(1)).not.toContain('src="/map/');
     expect(floor(1)).not.toContain('wmf-ink-lines');
     expect(floor(2)).toContain('No floor plan here yet');
+  });
+
+  test('a screen outside the wall\'s networks is told so, and is not shown the sample house', () => {
+    const closed: MapPanelBlock = {
+      closed: true, floors: [{ floor: 1, rooms: [] }, { floor: 2, rooms: [] }], roomArt: {}, housePlan: { 1: null, 2: null },
+      devices: [], spells: [], spellZones: [], dogs: { room: '', at: null, mode: 'den' },
+    };
+    for (const n of [1, 2] as const) {
+      expect(floor(n, closed)).toContain('BURROW_WALL_NETS');
+      expect(floor(n, closed)).not.toContain('src="/map/');
+      expect(floor(n, closed)).not.toContain('wmf-ink-lines');
+    }
   });
 
   for (const turn of ['upright', 'sideways'] as const) {

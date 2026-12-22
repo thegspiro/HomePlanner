@@ -871,6 +871,29 @@ function anonymousPanelState(
   };
 }
 
+/** May this address see the house on the login-free wall? The rule its controls already keep. */
+function onWallNets(ip: string | undefined): boolean {
+  return inNets(ip || '127.0.0.1', wallNets() ?? '127.0.0.1,::1');
+}
+
+/**
+ * What the wall is told from any other address: no room, device, spell, plan
+ * or sign of who is home. The empty `housePlan` keeps a page from drawing the
+ * sample house in its place.
+ */
+function closedPanelState(): ReturnType<typeof anonymousPanelState> & { closed: true } {
+  return {
+    closed: true,
+    floors: [{ floor: 1, rooms: [] }, { floor: 2, rooms: [] }],
+    roomArt: {},
+    housePlan: { 1: null, 2: null },
+    devices: [],
+    spells: [],
+    spellZones: [],
+    dogs: { room: '', at: null, mode: 'den' },
+  };
+}
+
 function mapping(db: DB, client: HomeAssistantClient | undefined) {
   const house = shownHouse(db);
   return {
@@ -1647,6 +1670,7 @@ function panelDevice(db: DB, entityId: unknown): void {
 
 async function panelApi(ctx: PanelApiCtx): Promise<Response | null> {
   if (ctx.method === 'GET' && ctx.subPath === '/state') {
+    if (!onWallNets(ctx.ip)) return json(closedPanelState());
     const client = await homeAssistant();
     return json(anonymousPanelState(ctx.db, client));
   }
@@ -1654,7 +1678,7 @@ async function panelApi(ctx: PanelApiCtx): Promise<Response | null> {
   // The uploaded floor plan's ink, for the wall that has no login. The untouched picture never leaves the Keeper's Desk.
   // It is a drawing of the family's home, so like the wall's controls it answers only the wall's own networks.
   if (ctx.method === 'GET' && ctx.subPath.startsWith('/plan/')) {
-    if (!inNets(ctx.ip || '127.0.0.1', wallNets() ?? '127.0.0.1,::1')) throw notFound();
+    if (!onWallNets(ctx.ip)) throw notFound();
     const id = ctx.subPath.slice('/plan/'.length);
     if (!isFloorPlanInk(ctx.db, id)) throw notFound('no such floor plan');
     const { row, bytes } = getMedia(ctx.db, id);
@@ -1733,6 +1757,7 @@ async function panelApi(ctx: PanelApiCtx): Promise<Response | null> {
   }
 
   if (ctx.method === 'GET' && ctx.subPath.startsWith('/snapshot/')) {
+    if (!onWallNets(ctx.ip)) throw notFound();
     const entityId = decodeURIComponent(ctx.subPath.slice('/snapshot/'.length));
     panelDevice(ctx.db, entityId);
     return snapshot(ctx.db, entityId);
@@ -2093,11 +2118,11 @@ export const map: BurrowModule = {
     warmHomeAssistant();
     const client = currentHomeAssistant();
     // The weather is lane D3's (`weather.ts`); while it is off the block is the house state alone.
-    return withLaneFields(anonymousPanelState(
+    return withLaneFields(onWallNets(ctx.ip) ? anonymousPanelState(
       ctx.db,
       client,
       ctx.today,
-    ), [['weather', weather, () => weather.panelWeather(ctx.db, client, ctx.today)]]);
+    ) : closedPanelState(), [['weather', weather, () => weather.panelWeather(ctx.db, client, ctx.today)]]);
   },
 
   panelApi,

@@ -237,7 +237,11 @@ export function WallMapFloor(props: WallMapFloorProps): ReactElement {
       <div className="wmf-paper" aria-hidden="true">
         {turned ? <div className="wmf-turn" data-wmf-turn="" style={turn}>{drawing}</div> : drawing}
       </div>
-      {state.housePlan && !uploaded ? <p className="wmf-undrawn">No floor plan here yet</p> : null}
+      {state.housePlan && !uploaded ? (
+        <p className="wmf-undrawn">{state.closed
+          ? 'This screen may not see the house. Add its address to BURROW_WALL_NETS on the server.'
+          : 'No floor plan here yet'}</p>
+      ) : null}
 
       <div className="wmf-names">
         {layout.labels.map((label, i) => {

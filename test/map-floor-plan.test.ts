@@ -220,19 +220,42 @@ describe('uploading a floor plan', () => {
     expect((await send(original)).status).toBe(200);
   });
 
-  test('the wall\'s ink answers only the wall\'s own networks', async () => {
+  test('the wall shows the house, its plan and its cameras only to the wall\'s own networks', async () => {
     await ok(upload(1));
+    const { room } = await addRoom({ label: 'Secret Study' });
+    seedDevice('camera.nursery', room);
+    app.db.query("UPDATE map_entities SET kind = 'camera' WHERE entity_id = 'camera.nursery'").run();
     const ink = (await ok<MapLiveState>(send('/api/panel/m/map/state', { as: null }))).housePlan![1]!;
-    const from = async (address: string) => (await app.fetch(
-      new Request(`http://burrow.local${ink}`, { headers: { host: 'burrow.local' } }),
-      address,
-    )).status;
+    const from = (address: string, path: string) => app.fetch(
+      new Request(`http://burrow.local${path}`, { headers: { host: 'burrow.local' } }), address,
+    );
+    const status = async (address: string, path: string) => (await from(address, path)).status;
     const before = process.env.BURROW_WALL_NETS;
     try {
       process.env.BURROW_WALL_NETS = '192.168.1.60';
-      expect([await from('192.168.1.60'), await from('192.168.1.61'), await from('203.0.113.9')]).toEqual([200, 404, 404]);
+      const wall = '192.168.1.60';
+      expect(await status(wall, ink)).toBe(200);
+      expect(await (await from(wall, '/api/panel/m/map/state')).text()).toContain('Secret Study');
+      expect(await (await from(wall, '/api/panel')).text()).toContain('Secret Study');
+      // With no Home Assistant the wall's snapshot fails later than the address check, with its own answer.
+      expect(await status(wall, '/api/panel/m/map/snapshot/camera.nursery')).not.toBe(404);
+      for (const other of ['192.168.1.61', '203.0.113.9']) {
+        expect(await status(other, ink)).toBe(404);
+        expect(await status(other, '/api/panel/m/map/snapshot/camera.nursery')).toBe(404);
+        const map = await (await from(other, '/api/panel/m/map/state')).json();
+        expect(map).toMatchObject({ closed: true, devices: [], spells: [], housePlan: { 1: null, 2: null } });
+        const whole = await from(other, '/api/panel');
+        expect(whole.status).toBe(200);
+        const text = await whole.text();
+        for (const secret of ['Secret Study', 'camera.nursery', ink]) {
+          expect(JSON.stringify(map)).not.toContain(secret);
+          expect(text).not.toContain(secret);
+        }
+      }
       delete process.env.BURROW_WALL_NETS;
-      expect([await from('127.0.0.1'), await from('192.168.1.60')]).toEqual([200, 404]);
+      expect([await status('127.0.0.1', ink), await status(wall, ink)]).toEqual([200, 404]);
+      process.env.BURROW_WALL_NETS = '127.0.0.1,::1,private';       // docker-compose.yml's default
+      expect([await status('172.17.0.1', ink), await status(wall, ink), await status('203.0.113.9', ink)]).toEqual([200, 200, 404]);
     } finally {
       if (before === undefined) delete process.env.BURROW_WALL_NETS;
       else process.env.BURROW_WALL_NETS = before;
