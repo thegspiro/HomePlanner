@@ -5,6 +5,7 @@ import { back, forgetOpened, initialOpened, useOpened } from '../navigation.ts';
 import { saysGone } from '../read-failure.ts';
 import { Masthead, plural } from '../ui.tsx';
 import { NoteEditor } from './NoteEditor.tsx';
+import { words as houseWords } from '../words.ts';
 
 /** The card editor's opened level (O19): the card's id, or the new-card marker. Never the card itself. */
 type DeckEditorLevel = string;
@@ -296,7 +297,7 @@ export function NoteDeleteControl({allowed,confirming,deleteEverywhere=false,onC
     <button className="pill btn btn-quiet" onClick={onKeep}>keep it</button>
   </>;
   return deleteEverywhere ? <div className="stack">
-    <p className="meta" style={{margin:0}}>This removes the verse from the Burrow and erases everyone’s Burrow history for it. The verse will be removed from everyone’s Anki, phones included, on their next sync. Anki keeps its old answers only in its stats.</p>
+    <p className="meta" style={{margin:0}}>This removes the verse from {houseWords().house.mid} and erases everyone’s {houseWords().house.bare} history for it. The verse will be removed from everyone’s Anki, phones included, on their next sync. Anki keeps its old answers only in its stats.</p>
     <div className="row">{buttons}</div>
   </div> : buttons;
 }

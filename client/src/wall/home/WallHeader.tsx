@@ -7,6 +7,7 @@ import { HeaderWeather } from '../weather/HeaderWeather.tsx';
 import { HeaderRoomGate, useHeaderRoom, type HeaderRoom } from '../weather/HeaderRoom.tsx';
 import { TimerControl } from '../timer-start/TimerControl.tsx';
 import { PrintControl } from '../print/PrintControl.tsx';
+import { words as houseWords } from '../../words.ts';
 
 export type WallHeaderProps = {
   now: Date;
@@ -16,6 +17,16 @@ export type WallHeaderProps = {
   /** The board's places that are on. */
   places?: readonly WallPlaceId[];
 };
+
+/** How many letters the header's first corner was drawn for: THE BURROW. */
+const NAME_ROOM = 10;
+
+/** The house's name in its corner. A longer one is set smaller to take the same room, so the row beside it keeps its own. */
+function HouseName() {
+  const name = houseWords().house.name.toUpperCase();
+  return name.length <= NAME_ROOM ? name
+    : <span className="wall-word-long" style={{ fontSize: `${Math.max(NAME_ROOM / name.length, .44).toFixed(3)}em` }}>{name}</span>;
+}
 
 /**
  * The Print button shares the header's row on the weather's terms (the daily printout spec §4): with no timer or one,
@@ -28,7 +39,7 @@ export function headerPrintOn(places: readonly WallPlaceId[], room: HeaderRoom, 
 }
 
 /**
- * The home board's header: THE BURROW, the house's date and a large clock, in
+ * The home board's header: the house's name, the house's date and a large clock, in
  * the house's own zone (ISC-27). When the Burrow has not answered for five
  * minutes the line under the name says so in words (ISC-92); it clears on the
  * next good read. While timers run, or a finished one's quiet notice stands,
@@ -70,7 +81,7 @@ function WallHeaderRow({ now, lost, weather, places = [] }: WallHeaderProps) {
   return (
     <header className="wall-header" data-wall-card="header">
       <div className="wall-word">
-        THE BURROW
+        <HouseName />
         {lost
           ? <small className="wall-lost" role="alert"><span className="wall-lost-mark" aria-hidden="true">!</span>{lost}</small>
           : <small>{dateUnder ? clock.date : 'FAMILY PORTAL'}</small>}

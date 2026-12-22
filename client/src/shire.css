@@ -71,6 +71,7 @@
 
 /* The width the name takes in the everyday look, so the header's row keeps its room. */
 :root[data-theme^="shire-"] .wall .wall-word { width: 481px; font-size: 56px; line-height: .95; letter-spacing: .16em; }
+:root[data-theme^="shire-"] .wall .wall-word-long { letter-spacing: .16em; }
 :root[data-theme^="shire-"] .wall .wall-label { font-size: 26px; line-height: 26px; letter-spacing: .16em; }
 :root[data-theme^="shire-"] .wall .wall-view-name h1 { letter-spacing: .1em; }
 

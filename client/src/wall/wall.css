@@ -92,6 +92,8 @@ html.wall-doc #root { height: 100%; overflow: hidden; }
   background: linear-gradient(180deg, var(--wall-foil), var(--line) 55%, var(--gold));
   -webkit-background-clip: text; background-clip: text; color: transparent;
 }
+/* A house name longer than THE BURROW: set smaller (WallHeader.tsx), and past that cut short, in the same 481px. */
+.wall-word-long { display: block; letter-spacing: .34em; max-width: 481px; white-space: nowrap; overflow: clip; text-overflow: ellipsis; }
 .wall-word small {
   display: block; margin-top: 6px; font-size: 20px; font-weight: 400; letter-spacing: .3em;
   color: var(--on-bg-2); -webkit-text-fill-color: var(--on-bg-2);

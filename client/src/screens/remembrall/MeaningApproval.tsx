@@ -164,7 +164,7 @@ export function MeaningView(p: MeaningViewProps) {
       {verses.length === 0 && (
         <section className="card ma-empty" aria-label="Nothing waiting">
           <p>{EMPTY_LINE}</p>
-          <p className="meta">When someone adds a verse, the Burrow drafts two to four questions about what it means. They wait here for a parent.</p>
+          <p className="meta">When someone adds a verse, {houseWords().house.mid} drafts two to four questions about what it means. They wait here for a parent.</p>
           <a className="ak-btn" href={REMEMBRALL_PATHS.add(p.deck.slug)} onClick={goTo(p.go, REMEMBRALL_PATHS.add(p.deck.slug))}>Add a verse</a>
         </section>
       )}

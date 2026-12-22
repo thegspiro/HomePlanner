@@ -1,18 +1,28 @@
-import { lexicon, type LexiconInput, type Words } from '../../shared/lexicon.ts';
+import { DEFAULT_THEME, lexicon, type LexiconInput, type ThemeId, type Words } from '../../shared/lexicon.ts';
 
 /**
  * The house's words on this screen (see shared/lexicon.ts). `/api/session` and
  * `/api/panel` carry the branding; `api.ts` hands it here as each one lands.
- * Until then, and in any test that never sets it, the words are the shipped
- * defaults, so a first paint and a bare render read exactly as before.
+ * Until then the words are the stamped theme's defaults, and in any test that
+ * never sets them, the shipped ones.
  *
  * Read `words()` at render or display time, never at module load. The shell
  * repaints when the session lands (App's setBranding) and the wall when its
  * panel payload does, both after api.ts has called `setWords`.
  */
 
-let current: Words = lexicon();
-let currentKey = keyOf({});
+/**
+ * The theme the server stamped on the document, for the words before any answer lands (the sign-in page, and a first
+ * paint): the Shire is only ever worn by the Middle-earth theme. A name the household chose arrives with the session.
+ */
+export function stampedTheme(word: string | undefined): ThemeId {
+  return word?.startsWith('shire-') ? 'middle-earth' : DEFAULT_THEME;
+}
+
+const firstTheme = stampedTheme(typeof document === 'undefined' ? undefined : document.documentElement?.dataset?.theme);
+let current: Words = lexicon({ theme: firstTheme });
+let currentKey = keyOf({ theme: firstTheme });
+if (firstTheme !== DEFAULT_THEME) document.title = current.house.name;
 
 function keyOf(input: LexiconInput): string {
   const b = input.branding ?? {};
