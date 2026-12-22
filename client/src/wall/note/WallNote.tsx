@@ -5,7 +5,7 @@
  * The shell's `note` view, opened from the note on the home board
  * (NoteSlip.tsx). A finger writes on the sheet in one of five inks, each named
  * on its pen, at one of three widths, or rubs ink out with the eraser. Close,
- * Undo and Clear sit in the bar and the pens in their own panel, all outside
+ * Send (SendNote.tsx), Undo and Clear sit in the bar and the pens in their own panel, all outside
  * the sheet, so nothing drawn can cover a control (ISC-58).
  *
  * How it writes with no lag (ISC-53): the line under the finger is painted
@@ -59,6 +59,7 @@ import {
 } from './ink.ts';
 import { NoteMark } from './marks.tsx';
 import { fitCanvas, inkContext, tokenColours } from './NoteSheet.tsx';
+import { SendNote } from './SendNote.tsx';
 import { createNotePad, type NotePad } from './pad.ts';
 import { clearWords, HOLD_AFTER_LINE, noteHolds, savingWords, undoLeftWords, undoWords } from './words.ts';
 import { wallNoteUse, type NoteUse } from './use.ts';
@@ -251,9 +252,10 @@ export function WallNote({ panel, onHome, board: given, use: givenUse, kit }: Wa
           <span className="wall-note-name-mark" aria-hidden="true"><KitPicture place="mark" name="note" on="ground" size={64} kit={kit} /></span>
           <div>
             <h1>THE NOTE</h1>
-            <p>THE FAMILY&rsquo;S OWN · IT STAYS UNTIL IT IS CLEARED</p>
+            <p>IT STAYS UNTIL IT IS CLEARED</p>
           </div>
         </div>
+        <SendNote note={state} />
         <button type="button" className="wall-note-act" data-note-undo="" disabled={!undo.can} onClick={() => board.undo()}>
           <NoteMark kind="undo" />
           <span><b>UNDO</b><small>{undo.sub}</small></span>

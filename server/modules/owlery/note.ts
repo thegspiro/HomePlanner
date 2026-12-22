@@ -116,7 +116,7 @@ function opId(value: unknown, what: string): string {
 }
 
 /** A line's pen and points, checked; its stored text is always written by `strokeText`. */
-function strokeBody(raw: Record<string, unknown>): Omit<NoteStroke, 'id'> {
+export function strokeBody(raw: Record<string, unknown>): Omit<NoteStroke, 'id'> {
   const c = raw.c;
   if (typeof c !== 'string' || !(c === NOTE_ERASER || (NOTE_INKS as readonly string[]).includes(c))) {
     throw badRequest(`a line's ink is one of ${[...NOTE_INKS, NOTE_ERASER].join(', ')}`);

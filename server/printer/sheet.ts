@@ -13,6 +13,7 @@ import { dayView } from '../modules/calendar/view.ts';
 import { listFor } from '../modules/tasks/model.ts';
 import { MODULES } from '../modules/index.ts';
 import type { WeatherView } from '../modules/map/weather.ts';
+import type { InkImage } from './ink-raster.ts';
 import { RECEIPT_COLUMNS, wrap, type ReceiptLine } from './receipt.ts';
 import { DEFAULT_SECTIONS, type PrintSection } from './store.ts';
 
@@ -28,6 +29,9 @@ export type SheetData = {
   /** `part` is the time of day a task belongs to; missing counts as anytime. */
   tasks: { name: string; done: boolean; part?: TaskPart }[];
 };
+
+/** A note sent to this person: when, in words, and its handwriting. */
+export type SheetNote = { when: string; image: InkImage };
 
 export type TaskPart = 'morning' | 'afternoon' | 'evening' | 'anytime';
 const PART_ORDER: readonly TaskPart[] = ['morning', 'afternoon', 'evening', 'anytime'];
@@ -107,24 +111,46 @@ const SECTION_LINES: Record<PrintSection, (data: SheetData) => ReceiptLine[]> = 
   tasks: taskLines,
 };
 
-/** The sheet: a heading, then the chosen sections in the chosen order, each set off by a rule. */
-export function dailySheet(data: SheetData, sections: readonly PrintSection[] = DEFAULT_SECTIONS): ReceiptLine[] {
-  const lines: ReceiptLine[] = [
+type SheetHead = Pick<SheetData, 'house' | 'person' | 'dateLine'>;
+
+function headLines(data: SheetHead): ReceiptLine[] {
+  return [
     { kind: 'rule', char: '=' },
     { kind: 'text', text: data.house.toUpperCase(), align: 'center', bold: true, tall: true },
     { kind: 'text', text: `For ${data.person}`, align: 'center' },
     { kind: 'text', text: data.dateLine, align: 'center' },
     { kind: 'rule', char: '=' },
   ];
+}
+
+/** The notes, one after another, each with when it was sent. */
+function noteLines(notes: readonly SheetNote[]): ReceiptLine[] {
+  return notes.flatMap((note, i): ReceiptLine[] => [
+    ...(i > 0 ? [{ kind: 'rule', char: '-' } as const] : []),
+    { kind: 'text', text: 'NOTE FROM THE WALL', bold: true },
+    { kind: 'text', text: ` ${note.when}` },
+    { kind: 'image', image: note.image, alt: ' (handwriting)' },
+  ]);
+}
+
+/** A slip that holds only notes. */
+export function noteSheet(data: SheetHead, notes: readonly SheetNote[]): ReceiptLine[] {
+  return [...headLines(data), ...noteLines(notes), { kind: 'rule', char: '=' }];
+}
+
+/** The sheet: a heading, any notes, then the chosen sections in the chosen order, each set off by a rule. */
+export function dailySheet(data: SheetData, sections: readonly PrintSection[] = DEFAULT_SECTIONS, notes: readonly SheetNote[] = []): ReceiptLine[] {
+  const lines = [...headLines(data), ...noteLines(notes)];
   sections.forEach((section, i) => {
-    if (i > 0) lines.push({ kind: 'rule', char: '-' });
+    if (i > 0 || notes.length > 0) lines.push({ kind: 'rule', char: '-' });
     lines.push(...SECTION_LINES[section](data));
   });
   lines.push({ kind: 'rule', char: '=' });
   return lines;
 }
 
-function dateLine(day: string): string {
+/** "Wednesday, December 23, 2026" */
+export function dateLine(day: string): string {
   const [y, m, d] = day.split('-').map(Number) as [number, number, number];
   return new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
     .format(new Date(Date.UTC(y, m - 1, d)));

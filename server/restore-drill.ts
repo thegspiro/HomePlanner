@@ -15,6 +15,7 @@ import { MEDIA_DIR, restoreMediaFrom } from './media.ts';
 import { precheckExport } from './restore-precheck.ts';
 import { FAMILY_ONLY_MODULES, familyGrants, listGrants, setGrants, type Role } from './auth.ts';
 import { fillParentWords, PERSON_WORDS_MARKER } from './lib/person-words.ts';
+import { PRINT_NOTES_EXPORT_PATH, restorePrintNotes } from './printer/notes.ts';
 import { PRINTER_EXPORT_PATH, restorePrinter } from './printer/store.ts';
 
 /**
@@ -289,6 +290,10 @@ export const NOT_COMPARED_COLUMNS: Record<string, Record<string, string>> = {
   // Faces (wall beats Skylight F1): pensieve/faces.json names each row by its person.
   pensieve_faces: { user_id: 'an id; the row is named by its person' },
   print_people: { user_id: 'an id; the row is named by its person (username in printer.md)' },
+  print_notes: {
+    user_id: 'an id; the row is named by its person (username in printer-notes.json)',
+    job_id: 'the queued slip that carries it; the queue does not travel, so a note waits for the next slip',
+  },
   // The night hours (wall beats Skylight F5): one row for the house, always id 1, which pensieve/front.json does not write.
   pensieve_front: { id: 'always 1: the house has one pair of night hours' },
   // Immich servers: the id-sequence row, always id 1, which pensieve/servers.json does not write (it writes `last`).
@@ -437,6 +442,7 @@ const CARRIED_COLUMNS: Record<string, readonly string[]> = {
   ai_settings: ['key', 'value'],
   house_settings: ['key', 'value'],
   print_people: ['enabled', 'fallback_time', 'ha_entity', 'sections'],
+  print_notes: ['id', 'send_id', 'ink', 'sent_at', 'printed_at'],
   // Dinner, one line a day (wall beats Skylight F10): grocery/dinner.md carries every column, the setter by name.
   grocery_dinners: ['day', 'dish', 'via', 'set_by', 'set_at'],
   // Faces (wall beats Skylight F1): pensieve/faces.json carries the chosen face's server and id and the listed names.
@@ -697,6 +703,14 @@ function printPeopleOf(db: DB, columns: string[]): Map<string, Fields> {
   );
 }
 
+/** Notes sent to a slip (core migration 016), by person and the id the export writes. */
+function printNotesOf(db: DB, columns: string[]): Map<string, Fields> {
+  return keyed(
+    db.query<Row, []>(`SELECT u.username AS "@who", n.id AS "@id", ${selected('n', columns)} FROM print_notes n JOIN users u ON u.id = n.user_id ORDER BY n.id`).all(),
+    (row) => `${String(row['@who'])} ${String(row['@id'])}`,
+  );
+}
+
 /** House-wide settings (core migration 013), by key. */
 function houseSettingsOf(db: DB, columns: string[]): Map<string, Fields> {
   return keyed(
@@ -890,6 +904,7 @@ export function contentDifferences(a: DB, b: DB, sides: Sides = LIVE_AND_RESTORE
     ...both('ai_settings', aiSettingsOf),
     ...both('house_settings', houseSettingsOf),
     ...both('print_people', printPeopleOf),
+    ...both('print_notes', printNotesOf),
     ...both('grocery_dinners', dinnersOf),
     ...(hasTable(a, 'pensieve_faces') && hasTable(b, 'pensieve_faces') ? both('pensieve_faces', facesOf) : []),
     ...(hasTable(a, 'pensieve_front') && hasTable(b, 'pensieve_front') ? both('pensieve_front', frontOf) : []),
@@ -1045,6 +1060,8 @@ export function restore(exportDir: string, targetDbPath: string, mediaDir?: stri
   // The daily printout's people, by username, once the people are in (server/printer/store.ts).
   const printerPath = join(exportDir, PRINTER_EXPORT_PATH);
   if (existsSync(printerPath)) restorePrinter(db, readFileSync(printerPath, 'utf8'));
+  const printNotesPath = join(exportDir, PRINT_NOTES_EXPORT_PATH);
+  if (existsSync(printNotesPath)) restorePrintNotes(db, readFileSync(printNotesPath, 'utf8'));
 
   // Every module in registry order, through its own restore: the drill holds
   // no module's reader (#131). A module with no restore exports nothing (its

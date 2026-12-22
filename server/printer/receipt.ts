@@ -4,15 +4,22 @@
  * The Sunydog 58mm printers (and most 58mm printers) print 48mm at 203dpi:
  * 384 dots, 32 characters of the standard font. Only commands nearly every
  * ESC/POS-compatible printer honours are used: initialise, align, bold,
- * double height, line feed, feed n lines. There is no cut: these printers
+ * double height, line feed, feed n lines, and `GS v 0` for a picture in dots. There is no cut: these printers
  * have a tear bar. Text is plain printable ASCII, so no code page is assumed.
  */
+import type { InkImage } from './ink-raster.ts';
 
 export const RECEIPT_COLUMNS = 32;
+/** The paper's printable width in dots. */
+export const RECEIPT_DOTS = 384;
+/** A picture goes out in bands this tall, so a printer with little memory never holds a whole one. */
+const BAND_ROWS = 64;
 
 export type ReceiptLine =
   | { kind: 'text'; text: string; align?: 'left' | 'center'; bold?: boolean; tall?: boolean }
   | { kind: 'rule'; char: '=' | '-' }
+  /** A picture in dots, at most RECEIPT_DOTS across; `alt` stands in for it where only text can. */
+  | { kind: 'image'; image: InkImage; alt: string }
   | { kind: 'blank' };
 
 const ESC = 0x1b;
@@ -73,6 +80,7 @@ export function receiptText(lines: readonly ReceiptLine[]): string {
     .map((line) => {
       if (line.kind === 'blank') return '';
       if (line.kind === 'rule') return line.char.repeat(RECEIPT_COLUMNS);
+      if (line.kind === 'image') return asciiOnly(line.alt).slice(0, RECEIPT_COLUMNS);
       const text = asciiOnly(line.text).slice(0, RECEIPT_COLUMNS);
       if (line.align !== 'center') return text;
       const pad = Math.floor((RECEIPT_COLUMNS - text.length) / 2);
@@ -88,6 +96,16 @@ export function receiptBytes(lines: readonly ReceiptLine[], feed = 4): Uint8Arra
   for (const line of lines) {
     if (line.kind === 'blank') { out.push(LF); continue; }
     if (line.kind === 'rule') { ascii(line.char.repeat(RECEIPT_COLUMNS)); out.push(LF); continue; }
+    if (line.kind === 'image') {
+      const { width, height, rows } = line.image;
+      const across = Math.ceil(width / 8);
+      for (let y = 0; y < height; y += BAND_ROWS) {
+        const tall = Math.min(BAND_ROWS, height - y);
+        out.push(GS, 0x76, 0x30, 0, across & 0xff, across >> 8, tall & 0xff, tall >> 8);
+        for (const byte of rows.subarray(y * across, (y + tall) * across)) out.push(byte);
+      }
+      continue;
+    }
     const center = line.align === 'center';
     if (center) out.push(ESC, 0x61, 1);
     if (line.bold) out.push(ESC, 0x45, 1);

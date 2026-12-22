@@ -16,7 +16,8 @@ export type PrintSection = (typeof PRINT_SECTIONS)[number];
 export const DEFAULT_SECTIONS: readonly PrintSection[] = PRINT_SECTIONS;
 
 export type PrintPerson = { user_id: string; enabled: boolean; fallback_time: string; ha_entity: string | null; sections: PrintSection[] };
-export type PrintReason = 'daily' | 'button' | 'test';
+/** `note`: a slip that holds only notes sent to that person (server/printer/notes.ts). */
+export type PrintReason = 'daily' | 'button' | 'test' | 'note';
 export type PrintJob = { id: string; user_id: string; reason: PrintReason; day: string; requested_at: string; claimed_at: string | null; printed_at: string | null };
 
 export const DEFAULT_PRINT_TIME = '06:30';
@@ -145,29 +146,37 @@ export function pendingJobs(db: DB): PrintJob[] {
   return db.query<PrintJob, []>('SELECT id, user_id, reason, day, requested_at, claimed_at, printed_at FROM print_jobs WHERE printed_at IS NULL ORDER BY requested_at, id').all();
 }
 
+/** A job handed to the agent; `first` is false when it was handed over before and never reported printed. */
+export type ClaimedJob = PrintJob & { first: boolean };
+
 /** The oldest unprinted job that is unclaimed, or whose claim has lapsed; it is claimed as of `at`. Null when there is none. */
-export function claimNext(db: DB, at: Date): PrintJob | null {
+export function claimNext(db: DB, at: Date): ClaimedJob | null {
   return db.transaction(() => {
     const lapsed = new Date(at.getTime() - CLAIM_TIMEOUT_MS).toISOString();
     const next = db
-      .query<{ id: string }, [string]>(
-        `SELECT id FROM print_jobs
+      .query<Pick<PrintJob, 'id' | 'claimed_at'>, [string]>(
+        `SELECT id, claimed_at FROM print_jobs
           WHERE printed_at IS NULL AND (claimed_at IS NULL OR claimed_at <= ?)
           ORDER BY requested_at, id LIMIT 1`,
       )
       .get(lapsed);
     if (!next) return null;
     db.query('UPDATE print_jobs SET claimed_at = ? WHERE id = ?').run(at.toISOString(), next.id);
-    return job(db, next.id);
+    return { ...job(db, next.id)!, first: next.claimed_at === null };
   })();
 }
 
-/** Mark a claimed job printed. A job never claimed, or unknown, is refused. */
+/** Mark a claimed job, and the notes it carried, printed. A job never claimed, or unknown, is refused. */
 export function markPrinted(db: DB, id: string, at: Date): PrintJob {
   const found = job(db, id);
   if (!found) throw notFound('no such print job');
   if (found.claimed_at === null) throw badRequest('that print job was never claimed');
-  if (found.printed_at === null) db.query('UPDATE print_jobs SET printed_at = ? WHERE id = ?').run(at.toISOString(), id);
+  if (found.printed_at === null) {
+    db.transaction(() => {
+      db.query('UPDATE print_jobs SET printed_at = ? WHERE id = ?').run(at.toISOString(), id);
+      db.query('UPDATE print_notes SET printed_at = ? WHERE job_id = ? AND printed_at IS NULL').run(at.toISOString(), id);
+    })();
+  }
   return job(db, id)!;
 }
 
@@ -176,9 +185,16 @@ export function lastPrinted(db: DB): PrintJob | null {
   return db.query<PrintJob, []>('SELECT id, user_id, reason, day, requested_at, claimed_at, printed_at FROM print_jobs WHERE printed_at IS NOT NULL ORDER BY printed_at DESC, id DESC LIMIT 1').get() ?? null;
 }
 
-/** Drop jobs older than JOB_TTL_MS. */
+/** Drop jobs, and notes printed, longer than JOB_TTL_MS ago. A note whose job is dropped unprinted waits for the next daily slip. */
 export function sweepJobs(db: DB, at: Date): number {
-  return db.query('DELETE FROM print_jobs WHERE requested_at < ?').run(new Date(at.getTime() - JOB_TTL_MS).toISOString()).changes;
+  const before = new Date(at.getTime() - JOB_TTL_MS).toISOString();
+  return db.transaction(() => {
+    db.query('DELETE FROM print_notes WHERE printed_at < ?').run(before);
+    // Counted by hand: `changes` would also count the notes the foreign key lets go.
+    const old = db.query<{ n: number }, [string]>('SELECT COUNT(*) AS n FROM print_jobs WHERE requested_at < ?').get(before)!.n;
+    db.query('DELETE FROM print_jobs WHERE requested_at < ?').run(before);
+    return old;
+  })();
 }
 
 export const PRINTER_EXPORT_PATH = 'printer.md';

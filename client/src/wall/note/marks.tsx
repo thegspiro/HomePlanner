@@ -6,7 +6,7 @@
  */
 import type { ReactElement } from 'react';
 
-export type NoteMarkKind = 'close' | 'undo' | 'clear' | 'pen' | 'eraser' | 'tick' | 'saved' | 'owed' | 'plus' | 'arrow';
+export type NoteMarkKind = 'close' | 'undo' | 'clear' | 'pen' | 'eraser' | 'tick' | 'saved' | 'owed' | 'plus' | 'arrow' | 'send';
 
 const PATHS: Record<NoteMarkKind, ReactElement> = {
   close: <path d="M13 13l22 22M35 13L13 35" />,
@@ -18,6 +18,7 @@ const PATHS: Record<NoteMarkKind, ReactElement> = {
   saved: <path d="M10 25l9 9 19-20" />,
   owed: <><circle cx="24" cy="24" r="16" /><path d="M24 14v11l7 5" /></>,
   plus: <path d="M24 10v28M10 24h28" />,
+  send: <><path d="M6 23L42 7 32 41 22 28z" /><path d="M42 7L22 28" /></>,
   arrow: <path d="M8 24h30M28 14l10 10-10 10" />,
 };
 

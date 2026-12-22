@@ -4,7 +4,7 @@
    beats-1-home).
 
    The board fills the 1920 by 1080 stage like a door: a bar at the top
-   (Close, the name, Undo, Clear), then the paper on the left and the pens on
+   (Close, the name, Send, Undo, Clear), then the paper on the left and the pens on
    the right. The sheet a finger writes on sits inside the paper and every
    control sits outside it, so nothing drawn covers a control (ISC-58).
    Nothing scrolls; every box clips.
@@ -88,6 +88,8 @@
   user-select: none;
 }
 .wall-note-act[data-note-clear] { min-width: 316px; }
+/* Wide enough for its longest words, so the bar never shifts as they change. */
+.wall-note-act[data-note-send] { min-width: 296px; }
 .wall-note-act > .wall-note-mark { flex: none; width: 48px; height: 48px; stroke: var(--on-accent); }
 .wall-note-act b { display: block; font-size: 34px; font-weight: 600; letter-spacing: .12em; line-height: 1.05; }
 .wall-note-act small { display: block; margin-top: 4px; color: var(--on-bg-2); font-size: 22px; white-space: nowrap; }
@@ -394,3 +396,20 @@
   font-weight: 600;
 }
 .wall-note-slip-foot .wall-note-mark { width: 26px; height: 26px; stroke: var(--accent-ink); stroke-width: 4; }
+
+/* ---------- Send: the sheet over the board, in the Print sheet's style (print/wall-print.css) ---------- */
+.wall-note-send-sheet:focus { outline: none; }
+.wall-note-send-pick { flex: 1; display: grid; grid-template-columns: 396px minmax(0, 1fr); align-items: center; gap: 40px; min-height: 0; }
+.wall-note-send-pick[data-many] { grid-template-columns: minmax(0, 1fr); }
+.wall-note-send-copy > p { margin: 14px 0 0; color: var(--ink-2); font-size: 22px; text-align: center; }
+/* The board's sheet in proportion, 392 by 240 inside its line. */
+.wall-note-send-mini { position: relative; display: block; box-sizing: border-box; width: 396px; height: 244px; border: 2px solid var(--line-soft); border-radius: 8px; overflow: clip; }
+.wall-note-send-people { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+.wall-note-send-pick[data-many] .wall-note-send-people { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.wall-note-send-people .wall-pr-person { min-height: 196px; padding: 10px 6px; gap: 6px; }
+.wall-note-send-people .wall-pr-person > b { max-width: 100%; overflow: clip; text-overflow: ellipsis; white-space: nowrap; font-size: 28px; }
+.wall-note-send-people .wall-pr-person > small { color: var(--ink-2); font-size: 20px; line-height: 1.2; text-align: center; }
+.wall-note-send-people .wall-pr-face .wall-kring { --s: 88px; }
+.wall-note-send-people .wall-pr-face .wall-kring > b { font-size: 42px; }
+.wall-note-send-acts { display: flex; gap: 22px; }
+.wall-note-send-acts .wall-note-send-other { border: 3px solid var(--gold); background: var(--surface-2); color: var(--ink); }
