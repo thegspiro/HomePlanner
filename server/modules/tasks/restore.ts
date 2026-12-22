@@ -116,13 +116,14 @@ export function restoreTasks(db: DB, files: readonly ExportFile[], people: Resto
     return { ...row, who, steps } as Task;
   }
   db.transaction(() => {
+    // First: its pairs name the tasks deleted below.
+    clearVikunja(db);
     db.exec(`DELETE FROM tasks_zone_moments; DELETE FROM tasks_zone_girls;
     DELETE FROM tasks_zone_sessions; DELETE FROM tasks_zone_settings;
     DELETE FROM tasks_events; DELETE FROM tasks_pardons;
     DELETE FROM tasks_versions; DELETE FROM tasks_tasks; DELETE FROM tasks_people;
     DELETE FROM tasks_meta; DELETE FROM tasks_wall_sessions;
     DELETE FROM tasks_pin_attempts; DELETE FROM tasks_pins;`);
-    clearVikunja(db);
     const tasks = read('tasks').map(r => decodeTask(r, 'tasks'));
     const ids = new Set(tasks.map(t => t.id));
     if (ids.size !== tasks.length)

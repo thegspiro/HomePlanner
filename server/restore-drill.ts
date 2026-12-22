@@ -431,6 +431,7 @@ const CARRIED_COLUMNS: Record<string, readonly string[]> = {
   tasks_koin_items: ['id','name','picture','price','archived_at','created_at','updated_at'],
   // Each adult's Vikunja connection: tasks/vikunja.json carries every column but the token, which a restore asks for again; people by name.
   tasks_vikunja: ['user_id','url','server','account_id','account','new_project','set_by','set_at'],
+  tasks_vikunja_links: ['server','vikunja_id','project_id','task_id','user_id','state','agreed','due_at','local_at','changed_at'],
   tasks_vikunja_projects: ['user_id','project_id','title','created'],
   ...GUIDED_COLUMNS,
   users: ['name', 'role', 'auth_kind', 'glyph', 'birthday', 'blurb', 'username', 'disabled_at', 'pronoun', 'called'],
@@ -870,12 +871,15 @@ function taskRowsOf(db:DB,table:string,columns:string[]):Map<string,Fields> {
     for(const key of ['user_id','by_person','set_by'])if(typeof row[key]==='string')row[key]=name(row[key]);
     if(typeof row.actor==='string'&&row.actor.startsWith('user:'))row.actor=`person:${name(row.actor.slice(5))}`;
     if(typeof row.who==='string')row.who=JSON.stringify(JSON.parse(row.who).map(name));
+    if(typeof row.agreed==='string'){
+      const agreed=JSON.parse(row.agreed);agreed.who=agreed.who.map(name);row.agreed=JSON.stringify(agreed);
+    }
     if(typeof row.definition==='string'){
       const definition=JSON.parse(row.definition);definition.who=definition.who.map(name);row.definition=JSON.stringify(definition);
     }
     return row;
   });
-  return keyed(rows,row=>table==='tasks_tasks'||table==='tasks_koin_items'?String(row.id):table==='tasks_meta'?String(row.key):table==='tasks_people'||table==='tasks_koin_people'||table==='tasks_vikunja'?String(row.user_id):table==='tasks_vikunja_projects'?JSON.stringify([row.user_id,row.project_id]):table==='tasks_pardons'?JSON.stringify([row.task_id,row.user_id,row.day]):String(row.seq));
+  return keyed(rows,row=>table==='tasks_tasks'||table==='tasks_koin_items'?String(row.id):table==='tasks_meta'?String(row.key):table==='tasks_people'||table==='tasks_koin_people'||table==='tasks_vikunja'?String(row.user_id):table==='tasks_vikunja_links'?JSON.stringify([row.server,row.vikunja_id]):table==='tasks_vikunja_projects'?JSON.stringify([row.user_id,row.project_id]):table==='tasks_pardons'?JSON.stringify([row.task_id,row.user_id,row.day]):String(row.seq));
 }
 
 /** Decks, notes, people, reviews and each person's schedules, compared by every column the export carries. */
@@ -919,7 +923,7 @@ export function contentDifferences(a: DB, b: DB, sides: Sides = LIVE_AND_RESTORE
     ...both('calendar_countdowns', countdownsOf),
     ...both('calendar_countdown_hidden', countdownHidesOf),
     ...GUIDED_TABLES.flatMap(table => both(table, (db, columns) => guidedOf(db, table, columns))),
-    ...['tasks_tasks','tasks_versions','tasks_events','tasks_pardons','tasks_people','tasks_meta','tasks_koin','tasks_koin_people','tasks_koin_items','tasks_vikunja','tasks_vikunja_projects'].flatMap(table=>both(table,(db,columns)=>taskRowsOf(db,table,columns))),
+    ...['tasks_tasks','tasks_versions','tasks_events','tasks_pardons','tasks_people','tasks_meta','tasks_koin','tasks_koin_people','tasks_koin_items','tasks_vikunja','tasks_vikunja_projects','tasks_vikunja_links'].flatMap(table=>both(table,(db,columns)=>taskRowsOf(db,table,columns))),
     // The new Remembrall's tables, column by column (P10a). Before
     // the switch both sides hold none of their rows; a database older than
     // migration 014 has none of the tables, and is compared on the rest.

@@ -24,6 +24,8 @@ import { koinRoutes, refuseAgentKoinArchive, refuseAgentKoinEdit, refuseAgentPin
 import { koinBoardOf, koinStory } from './koin-wall.ts';
 import { askForItem, parentAsks, wallShop } from './koin-shop.ts';
 import { earnsKoin } from './koin-pay.ts';
+import { startVikunja } from './vikunja/sync.ts';
+import { touchVikunja } from './vikunja/touch.ts';
 import { atTheWall, inNets } from '../../lib/nets.ts';
 import { kidsOff, partaker, takesPart, wallPinOff } from '../../lib/kids.ts';
 import { saveZoneSettings, startZoneClock, zoneAfterMark, zoneBriefly, zoneCaller, zoneControl, zoneGirlOpen, zoneNow, zoneSettings, zoneUnlock, zoneView, type ZoneAction, type ZoneCaller, type ZoneControlResponse, type ZoneGirlOpen } from './zone.ts';
@@ -179,6 +181,7 @@ function mark(ctx: Ctx, b: Record<string, unknown>, kind: 'mark' | 'step' | 'sen
   const event = Number(ctx.db.query('INSERT INTO tasks_events(task_id,version_seq,user_id,day,part,kind,step_id,done,note,by_person,actor,at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)').run(task.id,version_seq, user, day, part, kind, typeof b.step_id === 'string' ? b.step_id : null, kind === 'send_back' ? 0 : Number(b.done), kind === 'send_back' && typeof b.note === 'string' ? b.note : null, by, actorRef(ctx.actor), now()).lastInsertRowid);
   // Burrow Koin rides the tick, in the same transaction (ISC-77): earned once, taken back exactly.
   settleKoin(ctx.db, { task, user, day, part, eventSeq: event, by, actor: actorRef(ctx.actor), via: koinVia(ctx) });
+  touchVikunja(ctx.db, task.id);
   return { user, task_id: task.id, ...todayPayload(ctx.db, user) };
 }
 /**
@@ -504,7 +507,9 @@ export const tasks: BurrowModule = { id: 'tasks', title: 'Tasks', nav: { label: 
   // Burrow Koin (wall beats F9): the name held for it in server/modules/reserved-migrations.ts.
   { name: 'tasks/005_koin.sql', sql: readFileSync(join(import.meta.dir, 'koin-schema.sql'), 'utf8') },
   // Each adult's own Vikunja connection (vikunja/connection.ts).
-  { name: 'tasks/006_vikunja.sql', sql: readFileSync(join(import.meta.dir, 'vikunja', 'schema.sql'), 'utf8') }],
+  { name: 'tasks/006_vikunja.sql', sql: readFileSync(join(import.meta.dir, 'vikunja', 'schema.sql'), 'utf8') },
+  // Which task here is which task there (vikunja/links.ts).
+  { name: 'tasks/007_vikunja_links.sql', sql: readFileSync(join(import.meta.dir, 'vikunja', 'links-schema.sql'), 'utf8') }],
   // Burrow Koin's phone routes are served beside these but are not in `routes`, the list the wall's
   // proxy above searches, so none of them answers through /api/panel (koin-routes.ts, lock 1).
   routes: [...routes, ...koinRoutes], widget: ({ db, userId, today }) => {
@@ -514,7 +519,8 @@ export const tasks: BurrowModule = { id: 'tasks', title: 'Tasks', nav: { label: 
     return isParent ? { ...base, koin_asks_waiting: parentAsks(db, today.getTime(), kidsOff(db) ? userId : null).waiting.length } : base;
   }, panel: ({ db, today }) => board(db, today.getTime()), panelApi, exportContent: exportTasks, restore: restoreTasks,
   // Zone Mode's clock, rebuilt from the database (C15). Unref'd: it never holds the process open.
-  start: (db: DB) => startZoneClock(db) };
+  // Then the Vikunja sync, for the adults who connected theirs (vikunja/sync.ts); its timer never does either.
+  start: (db: DB) => { startZoneClock(db); startVikunja(db); } };
 export type { ZoneModeView, ZoneSettings, ZoneControlResponse } from './zone.ts';
 export type TasksKeeperPayload = ReturnType<typeof keeperPayload>;
 export type TasksFamilyPayload = ReturnType<typeof familyPayload>;

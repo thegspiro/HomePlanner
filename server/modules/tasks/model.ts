@@ -7,6 +7,8 @@ import { pictureFor, taskPictureToStore } from '../../../shared/tasks-pictures.t
 import { isDue, dueDayCount } from './rules.ts';
 import { turnFor } from './turns.ts';
 import { providedHabits } from '../../daily-habits.ts';
+import { vikunjaLabels } from './vikunja/labels.ts';
+import { touchVikunja } from './vikunja/touch.ts';
 import { listedPays, partsKoin, validPay } from './koin-pay.ts';
 export const PARTS = ['morning', 'afternoon', 'evening'] as const;
 export type Part = typeof PARTS[number] | 'anytime';
@@ -108,6 +110,7 @@ export function occurrenceDefinition(db:DB,task:Task,user:string,day:string):Tas
 export function saveTask(db: DB, task: Task, day = todayKey()): void {
   db.query(`INSERT INTO tasks_tasks (id,name,picture,parts,rule,anchor,mode,who,steps,habit,worth,turn_anchor,turn_offset,archived_at,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,picture=excluded.picture,parts=excluded.parts,rule=excluded.rule,anchor=excluded.anchor,mode=excluded.mode,who=excluded.who,steps=excluded.steps,habit=excluded.habit,worth=excluded.worth,turn_anchor=excluded.turn_anchor,turn_offset=excluded.turn_offset,archived_at=excluded.archived_at`).run(task.id, task.name, task.picture, task.parts, JSON.stringify(task.rule), task.anchor, task.mode, JSON.stringify(task.who), JSON.stringify(task.steps), Number(task.habit), task.worth, task.turn_anchor, task.turn_offset, task.archived_at, task.created_at);
   db.query('INSERT INTO tasks_versions(task_id,day,definition) VALUES (?,?,?)').run(task.id, day, JSON.stringify(task));
+  touchVikunja(db, task.id);
 }
 export function objectBody(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value))
@@ -311,6 +314,8 @@ function providedItems(db: DB, user: string, day: string, at: number, board: boo
 }
 export function listFor(db: DB, user: string, day = todayKey(), at = Date.now(), board = false) {
   const current = currentPart(at);
+  // Which Vikunja project a task follows; on their own list only.
+  const following = board ? null : vikunjaLabels(db);
   // Her own list says what each row pays her in whole Burrow Koin (ISC-121), from the same question the
   // tick asks (`partsKoin`), so it never promises pay the tick will not give: an open row, what ticking
   // it pays; a done row, what its tick paid; null for nothing. The login-free board carries no pay
@@ -327,7 +332,7 @@ export function listFor(db: DB, user: string, day = todayKey(), at = Date.now(),
     return taskParts(version).map(part => {
       const state = folded(version, eventsFor(db, version, user, day, part));
       const pays = koin ? { pays: listedPays(koin.get(part)!, state.done) } : {};
-      return { id: task.id, name: version.name, picture: version.picture, part, day, done: state.done, state: state.done ? 'done' as const : state.sent_back ? 'sent_back' as const : 'to_do' as const, steps: state.steps, note: board ? null : state.note, habit: version.habit, ...(board ? { flame: version.habit && streak > 0 } : { streak: version.habit ? streak : null }), your_turn: version.mode === 'turns', repeat: ruleWords(version.rule), href: undefined as string | undefined, ...pays, ...late };
+      return { id: task.id, name: version.name, picture: version.picture, part, day, done: state.done, state: state.done ? 'done' as const : state.sent_back ? 'sent_back' as const : 'to_do' as const, steps: state.steps, note: board ? null : state.note, habit: version.habit, ...(board ? { flame: version.habit && streak > 0 } : { streak: version.habit ? streak : null }), your_turn: version.mode === 'turns', repeat: ruleWords(version.rule), href: undefined as string | undefined, ...pays, ...late, ...(following?.has(task.id) ? { from: following.get(task.id)! } : {}) };
     });
   }), ...providedItems(db, user, day, at, board).map(item => ({ ...item, ...(board ? {} : { pays: null }) }))].sort((a, b) => board
     ? Number(b.part === current) - Number(a.part === current) || Number(a.done) - Number(b.done)

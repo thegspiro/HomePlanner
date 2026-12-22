@@ -42,7 +42,7 @@ describe('the card at rest', () => {
   });
   test('connected: choose, edit, remove; a token to enter again offers that instead; removing says nothing is deleted', () => {
     const live = home();
-    for (const word of ['Choose projects', '>Edit<', '>Remove<', 'next update']) expect(live).toContain(word);
+    for (const word of ['Choose projects', '>Edit<', '>Remove<']) expect(live).toContain(word);
     const refused = home({ whose: { ...amber, needs_token: true }, state: 'problem', problem: 'Vikunja refused the token.' });
     expect(refused).toContain('Enter the token again');
     expect(refused).not.toContain('Choose projects');

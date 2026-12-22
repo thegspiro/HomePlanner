@@ -36,7 +36,8 @@ function PickDate({ item, day, busy, onMove }: { item: TaskAheadItem; day: strin
 
 function AheadRow({ item, group, day, saving, onFinish, onMove }: Actions & { item: TaskAheadItem; group: keyof TasksAhead }) {
   const busy = saving?.(item) ?? false;
-  const words = group === 'later' ? shortDate(item.date!, day) : group === 'tomorrow' && !item.once ? `Repeats ${item.repeat}` : null;
+  const when = group === 'later' ? shortDate(item.date!, day) : group === 'tomorrow' && !item.once ? `Repeats ${item.repeat}` : null;
+  const words = [when, item.from].filter(Boolean).join(' · ') || null;
   return (
     <div className="tasks-entry">
       <div className="tasks-row tasks-ahead-row">

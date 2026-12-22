@@ -37,6 +37,8 @@ import { family, tasksIn } from './modules/tasks/model.ts';
 import { isAdult } from './modules/tasks/ahead.ts';
 import { troubleWith, vikunjaAccount, vikunjaProblem, type VikunjaConfig } from './modules/tasks/vikunja/client.ts';
 import { openConnection, vikunjaRows, type VikunjaRow } from './modules/tasks/vikunja/connection.ts';
+import { waitingFor } from './modules/tasks/vikunja/links.ts';
+import { syncStatus } from './modules/tasks/vikunja/sync.ts';
 import { earnsKoin } from './modules/tasks/koin-pay.ts';
 import { parentAsks } from './modules/tasks/koin-shop.ts';
 import { isProvidedHabit } from './daily-habits.ts';
@@ -518,12 +520,15 @@ async function vikunjaCards(db: DB, deps: ConnectionDeps, at: Date, fresh: boole
       const other = people.find((p) => rows.has(p.id));
       return card('vikunja', 'off', { vikunja: { ...whose, suggested: other ? { url: rows.get(other.id)!.url, from: other.name } : null } });
     }
-    const facts = vikunjaFacts(r);
+    const status = syncStatus(db, person.id);
+    const facts = [...vikunjaFacts(r), ...(r.projects.length ? syncFacts(db, r, status?.at ?? null, at) : [])];
     const failed = (problem: string, trouble: Trouble, needs_token: boolean) =>
       card('vikunja', 'problem', { address: r.url, facts, problem, vikunja: { ...whose, needs_token, trouble } });
     if (r.problem) return failed(r.problem === 'no_token' ? TOKEN_GONE : TOKEN_UNREADABLE, 'refused', true);
     const answer = await probeVikunja(db, deps, r, at, fresh);
     if (answer) return failed(answer.problem, answer.trouble, answer.trouble === 'refused');
+    // Vikunja answers now, but the last round found something of its own wrong: a project gone, or an error.
+    if (status?.trouble === 'other' && status.problem) return failed(status.problem, 'other', false);
     return card('vikunja', r.projects.length ? 'live' : 'waiting', { address: r.url, facts, vikunja: whose });
   }));
 }
@@ -535,6 +540,14 @@ function vikunjaFacts(r: VikunjaRow): ConnectionFact[] {
     { label: 'Account', value: r.account },
     { label: 'Shows', value: r.projects.length ? r.projects.map((p) => p.title).join(', ') : 'Nothing until you choose projects' },
     ...(r.projects.length ? [{ label: 'New tasks go to', value: target?.title ?? 'Nowhere, these projects are read only' }] : []),
+  ];
+}
+
+function syncFacts(db: DB, r: VikunjaRow, last: string | null, at: Date): ConnectionFact[] {
+  const waiting = waitingFor(db, r);
+  return [
+    { label: 'Last sync', value: last ? ago(last, at) : 'Not since the server started' },
+    { label: 'Waiting', value: waiting ? `${waiting} ${waiting === 1 ? 'change' : 'changes'} to send` : 'Nothing' },
   ];
 }
 

@@ -1660,9 +1660,11 @@ export type TaskItem = {
   href?: string;
   /** The day an overdue one-time task was for. Her own list only, never the board. */
   overdue_since?: string;
+  /** "Vikunja, Home", when it follows a task in Vikunja. Their own list only, never the board. */
+  from?: string;
 };
 /** A task that is not on today: tomorrow's, a later one, or one with no date (server/modules/tasks/ahead.ts). */
-export type TaskAheadItem = { id: string; name: string; picture: string; date: string | null; repeat: string; once: boolean; part: TaskPart | null };
+export type TaskAheadItem = { id: string; name: string; picture: string; date: string | null; repeat: string; once: boolean; part: TaskPart | null; from?: string };
 export type TasksAhead = { tomorrow: TaskAheadItem[]; later: TaskAheadItem[]; no_date: TaskAheadItem[] };
 /** `ahead` is on an adult's own list only. */
 export type TasksToday = { day: string; current_part: TaskPart; user_id: string; read_aloud: boolean; items: TaskItem[]; ahead?: TasksAhead };
