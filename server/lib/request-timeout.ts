@@ -41,6 +41,9 @@ export function requestTimeoutSeconds(method: string, pathname: string, listener
   // Google on the Connections page (calendar/connect.ts): up to two bounded calls of 20 s (a token, then who signed in
   // or the calendar list) and the first sync's bounded wait of 8 s, with room to send the answer.
   if (['/api/admin/connections/calendar/sign-in', '/api/admin/connections/calendar/sign-in/replace', '/api/admin/connections/calendar/calendars'].includes(pathname)) return 60;
+  // Vikunja on the Connections page (tasks/vikunja/connection.ts): who signed in, the permission checks, then the
+  // project list, each bounded at 8 s, with room to send the answer.
+  if (pathname.startsWith('/api/admin/connections/vikunja/')) return 60;
   if (method === 'POST' && pathname === '/api/m/devotions/narration/today') {
     return Math.ceil(TTS_PROVIDER_TIMEOUT_MS / 1000) + 15;
   }

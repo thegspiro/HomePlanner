@@ -34,13 +34,16 @@ import { badRequest, notFound } from './lib/http.ts';
 import { serverPeopleErrors, serverSyncState } from './modules/pensieve/sync.ts';
 import { secretsReady } from './secrets.ts';
 import { family, tasksIn } from './modules/tasks/model.ts';
+import { isAdult } from './modules/tasks/ahead.ts';
+import { troubleWith, vikunjaAccount, vikunjaProblem, type VikunjaConfig } from './modules/tasks/vikunja/client.ts';
+import { openConnection, vikunjaRows, type VikunjaRow } from './modules/tasks/vikunja/connection.ts';
 import { earnsKoin } from './modules/tasks/koin-pay.ts';
 import { parentAsks } from './modules/tasks/koin-shop.ts';
 import { isProvidedHabit } from './daily-habits.ts';
 import { CLAIM_TIMEOUT_MS, lastPrinted, pendingJobs, printPeople } from './printer/store.ts';
 import { homeAssistantHelper, printTimes, type HelperReader } from './printer/schedule.ts';
 
-export type ConnectionId = 'calendar' | 'immich' | 'home-assistant' | 'music' | 'printer' | 'tasks';
+export type ConnectionId = 'calendar' | 'immich' | 'home-assistant' | 'music' | 'printer' | 'tasks' | 'vikunja';
 export type ConnectionState = 'live' | 'demo' | 'off' | 'problem' | 'waiting' | 'house';
 export type ConnectionFact = { label: string; value: string };
 export type ConnectionVar = { name: string; set: boolean };
@@ -60,6 +63,15 @@ export type Connection = {
     /** The `.env` server only: the names that set it, where it is renamed or removed (the client names no Immich setting itself). */
     settings?: string[];
     /** On a problem card: Immich is not answering, refused the key, or something else is wrong. */
+    trouble?: 'offline' | 'refused' | 'other';
+  };
+  /** On a Vikunja card: whose it is. One card per adult, connected or not (server/modules/tasks/vikunja/connection.ts). */
+  vikunja?: {
+    user_id: string; name: string; connected: boolean;
+    /** Another adult's address, to start an unconnected person's form from. */
+    suggested: { url: string; from: string } | null;
+    /** A token is to be entered again: none is saved, it cannot be opened, or Vikunja refused it. */
+    needs_token: boolean;
     trouble?: 'offline' | 'refused' | 'other';
   };
   /** On the calendar's card: signing in and choosing calendars on the page (server/modules/calendar/connect.ts). */
@@ -86,6 +98,8 @@ export type ConnectionsOverview = {
 export type ConnectionDeps = {
   probeImmich: (cfg: ImmichConfig) => Promise<void>;
   homeAssistant: () => Promise<{ getSync(): HASync } | undefined>;
+  /** Resolves when Vikunja answers to the token. */
+  probeVikunja: (cfg: VikunjaConfig) => Promise<void>;
   /** Resolves when Home Assistant's Music Assistant integration answers a one-item library read. */
   probeMusic: () => Promise<void>;
   readHelper: HelperReader;
@@ -99,6 +113,7 @@ export const HELPER_DEADLINE_MS = 2_000;
 
 const DEFAULT_DEPS: ConnectionDeps = {
   probeImmich: async (cfg) => { await timelineBuckets(cfg, AbortSignal.timeout(PROBE_TIMEOUT_MS)); },
+  probeVikunja: async (cfg) => { await vikunjaAccount(cfg, AbortSignal.timeout(PROBE_TIMEOUT_MS)); },
   homeAssistant: () => sharedHomeAssistant(AbortSignal.timeout(PROBE_TIMEOUT_MS)),
   probeMusic: async () => {
     const client = await sharedHomeAssistant(AbortSignal.timeout(PROBE_TIMEOUT_MS));
@@ -213,8 +228,12 @@ function envCalendar(db: DB, at: Date): Connection {
 type Trouble = 'offline' | 'refused' | 'other';
 type Answer = { problem: string; trouble: Trouble } | null;
 const immichAnswers = new Map<string, { at: number; base: string; answer: Answer }>();
-/** Forget the last Immich answers (tests). */
-export function resetConnectionsCache(): void { immichAnswers.clear(); }
+/** What each person's Vikunja last answered, and the address it was asked at. */
+const vikunjaAnswers = new Map<string, { at: number; base: string; answer: Answer }>();
+/** Forget the last Immich and Vikunja answers (tests). */
+export function resetConnectionsCache(): void { immichAnswers.clear(); vikunjaAnswers.clear(); }
+/** Forget what one person's Vikunja last answered: its address, token or account changed, or it is gone. */
+export function forgetVikunjaAnswer(user: string): void { vikunjaAnswers.delete(user); }
 /** Forget what one server last answered: its key, address or name changed, or it is gone, so the next read asks again. */
 export function forgetImmichAnswer(id: string): void { immichAnswers.delete(id); }
 
@@ -485,6 +504,56 @@ function tasks(db: DB, at: Date): Connection {
   return card('tasks', 'house', { facts });
 }
 
+const TOKEN_GONE = 'No token is saved for this connection. Enter it again.';
+const TOKEN_UNREADABLE = 'The token can\'t be read, because BURROW_SECRET_KEY changed. Enter it again.';
+
+/** One card per adult, in the family's order, then any connection left by someone who is no longer an adult here. */
+async function vikunjaCards(db: DB, deps: ConnectionDeps, at: Date, fresh: boolean): Promise<Connection[]> {
+  const rows = new Map(vikunjaRows(db).map((r) => [r.user_id, r]));
+  const people = family(db).filter((p) => isAdult(db, p.id) || rows.has(p.id));
+  return Promise.all(people.map(async (person): Promise<Connection> => {
+    const r = rows.get(person.id);
+    const whose = { user_id: person.id, name: person.name, connected: !!r, suggested: null, needs_token: false };
+    if (!r) {
+      const other = people.find((p) => rows.has(p.id));
+      return card('vikunja', 'off', { vikunja: { ...whose, suggested: other ? { url: rows.get(other.id)!.url, from: other.name } : null } });
+    }
+    const facts = vikunjaFacts(r);
+    const failed = (problem: string, trouble: Trouble, needs_token: boolean) =>
+      card('vikunja', 'problem', { address: r.url, facts, problem, vikunja: { ...whose, needs_token, trouble } });
+    if (r.problem) return failed(r.problem === 'no_token' ? TOKEN_GONE : TOKEN_UNREADABLE, 'refused', true);
+    const answer = await probeVikunja(db, deps, r, at, fresh);
+    if (answer) return failed(answer.problem, answer.trouble, answer.trouble === 'refused');
+    return card('vikunja', r.projects.length ? 'live' : 'waiting', { address: r.url, facts, vikunja: whose });
+  }));
+}
+
+function vikunjaFacts(r: VikunjaRow): ConnectionFact[] {
+  const target = r.projects.find((p) => p.id === r.new_project);
+  return [
+    addressFact(r.url),
+    { label: 'Account', value: r.account },
+    { label: 'Shows', value: r.projects.length ? r.projects.map((p) => p.title).join(', ') : 'Nothing until you choose projects' },
+    ...(r.projects.length ? [{ label: 'New tasks go to', value: target?.title ?? 'Nowhere, these projects are read only' }] : []),
+  ];
+}
+
+async function probeVikunja(db: DB, deps: ConnectionDeps, r: VikunjaRow, at: Date, fresh: boolean): Promise<Answer> {
+  const last = vikunjaAnswers.get(r.user_id);
+  if (!fresh && last && last.base === r.url && at.getTime() - last.at < IMMICH_PROBE_TTL_MS) return last.answer;
+  const cfg = await openConnection(db, r.user_id);
+  // A key check that matches over a damaged ciphertext: the token is there and will not open.
+  if (!cfg) return { problem: TOKEN_UNREADABLE, trouble: 'refused' };
+  let answer: Answer = null;
+  try {
+    await deps.probeVikunja(cfg);
+  } catch (error) {
+    answer = { problem: vikunjaProblem(error), trouble: troubleWith(error) };
+  }
+  vikunjaAnswers.set(r.user_id, { at: at.getTime(), base: r.url, answer });
+  return answer;
+}
+
 /** The Connections tab's one read. `fresh` asks Immich again even inside IMMICH_PROBE_TTL_MS. */
 export async function connectionsOverview(
   db: DB,
@@ -498,11 +567,13 @@ export async function connectionsOverview(
     const [tunes, slips] = await Promise.all([music(deps, house.client, house.card.state), printer(db, deps, at, house.card.state === 'live')]);
     return { house, tunes, slips };
   });
-  const [dates, photos, { house, tunes, slips }] = await Promise.all([calendar(db, at), immichCards(db, deps, at, fresh), houseSide]);
+  const [dates, photos, { house, tunes, slips }, lists] = await Promise.all([
+    calendar(db, at), immichCards(db, deps, at, fresh), houseSide, vikunjaCards(db, deps, at, fresh),
+  ]);
   return {
     checked_at: at.toISOString(),
     me: actor.kind === 'user' ? { user_id: actor.user.id, name: actor.user.name } : null,
-    connections: [dates, ...photos, house.card, tunes, slips, tasks(db, at)],
+    connections: [dates, ...photos, house.card, tunes, slips, tasks(db, at), ...lists],
     immichSetup: immichSetup(db),
   };
 }

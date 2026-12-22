@@ -10,6 +10,8 @@
  * Immich has one card per server (approved mockup var/mockup-multi-server.html, Connections frames A to F): the
  * `.env` one, named and changed in `.env`, and up to three a parent adds here with a key that is sealed on the server
  * and never sent back. Add, Edit, Test, Replace and Remove all live on the cards.
+ *
+ * Vikunja has one card per adult (VikunjaConnection.tsx).
  */
 import { Fragment, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import {
@@ -18,6 +20,7 @@ import {
 import { kept } from '../kept.ts';
 import { words as houseWords } from '../words.ts';
 import { CalendarConnection } from './CalendarConnection.tsx';
+import { VikunjaConnection } from './VikunjaConnection.tsx';
 import './connections-keeper.css';
 
 /** The Keeper's Desk tabs a card can switch to in place. */
@@ -34,6 +37,7 @@ const ICON: Record<AdminConnectionId, ReactNode> = {
   music: <><path d="M9 18V6l11-2v12" /><circle cx="6.5" cy="18" r="2.5" /><circle cx="17.5" cy="16" r="2.5" /></>,
   printer: <><path d="M7 9V3.5h10V9" /><rect x="3.5" y="9" width="17" height="7.5" rx="1.5" /><path d="M7 14h10v6.5H7z" /><path d="M9.5 17h5" /></>,
   tasks: <><path d="M19 3l-7 9" /><path d="M12 12c-3 0-6 2-7 8 4 0 8-1 10-4z" /></>,
+  vikunja: <><path d="M4 7l1.5 1.5L8.5 5M4 16l1.5 1.5L8.5 14" /><path d="M12 7h8M12 16h8" /></>,
 };
 
 const demoLine = () => `Running on built-in demo data, so nothing is lost. To connect, set the variables below in the server\u2019s .env and restart ${houseWords().house.name}.`;
@@ -103,6 +107,8 @@ const COPY: Record<AdminConnectionId, { name: string; powers: string; links: Car
     ],
     how: {},
   },
+  // Its card has steps of its own, in place of links and how (VikunjaConnection.tsx).
+  vikunja: { name: 'Vikunja', powers: 'Tasks, both ways', links: [], how: {} },
 };
 
 const PILL: Record<AdminConnection['state'], string> = {
@@ -278,7 +284,8 @@ export function ConnectionCardView({ connection, me, busy, note, onOpenArea, onP
   // A page server's card never points at .env: it is set up here.
   const how = page ? undefined : copy.how[connection.state];
   const printer = connection.id === 'printer';
-  const headingId = server ? `cn-immich-${server.id}` : `cn-${connection.id}`;
+  const whose = connection.vikunja;
+  const headingId = server ? `cn-immich-${server.id}` : whose ? `cn-vikunja-${whose.user_id}` : `cn-${connection.id}`;
   const links = page ? [] : copy.links.map((link) => (
     <a
       key={link.label}
@@ -309,7 +316,7 @@ export function ConnectionCardView({ connection, me, busy, note, onOpenArea, onP
           <svg viewBox="0 0 24 24" focusable="false">{ICON[connection.id]}</svg>
         </span>
         <div className="cn-title">
-          <h2 id={headingId}>{server ? `Immich \u00b7 ${server.name}` : copy.name}</h2>
+          <h2 id={headingId}>{server ? `Immich \u00b7 ${server.name}` : whose ? `${copy.name} \u00b7 ${whose.name}` : copy.name}</h2>
           <p>{server ? 'Photos and faces' : copy.powers}</p>
         </div>
         <span className="cn-pill" data-state={connection.state}>{pill ?? pillWords(connection)}</span>
@@ -588,6 +595,17 @@ export function ConnectionsKeeperArea({ active, onOpenArea }: { active: boolean;
                       onOpenArea={onOpenArea} onPrintMine={() => {}} pill={parts.pill} body={parts.body} />
                   )}
                 </CalendarConnection>
+              )];
+            }
+            if (connection.vikunja && read.immichSetup) {
+              return [(
+                <VikunjaConnection key={`vikunja-${connection.vikunja.user_id}`} connection={{ ...connection, vikunja: connection.vikunja }}
+                  secrets={read.immichSetup} onChanged={() => load(false)}>
+                  {(parts) => (
+                    <ConnectionCardView connection={parts.state ? { ...connection, state: parts.state, facts: parts.facts ?? connection.facts } : connection} me={read.me} busy={false} note={null}
+                      onOpenArea={onOpenArea} onPrintMine={() => {}} pill={parts.pill} body={parts.body} />
+                  )}
+                </VikunjaConnection>
               )];
             }
             const cards = [(
