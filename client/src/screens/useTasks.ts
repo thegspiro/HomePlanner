@@ -1,6 +1,6 @@
 import { byKids } from '../words.ts';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { api, isRefusal, type TaskItem, type TasksToday } from '../api.ts';
+import { api, isRefusal, type TaskAheadItem, type TaskItem, type TasksToday } from '../api.ts';
 import { kept } from '../kept.ts';
 import { createTaskSpeaker, type TaskTransport } from '../tasks-client.ts';
 import { TICK_TIMED_OUT, TickGuard, type TapPoint } from '../tick.ts';
@@ -54,5 +54,15 @@ export function useTasksToday(initial?:TasksToday) {
     if(typeof window!=='undefined')window.dispatchEvent(new CustomEvent<Ticked>(TICKED,{detail:{source:self.current,today:value}}));
     return value;
   };
-  return {today,problem,saving,mark};
+  /** An adult's Tomorrow, Later and No date: finish a one-time task early, or move it to a day (null: no date). */
+  const aheadCall=async(item:TaskAheadItem,write:()=>Promise<TasksToday>)=>{
+    const value=await guard.run({key:`ahead:${item.id}`,type:'task',write:()=>{revision.current++;if(mounted.current)setProblem('');return write();},
+      failed:message=>{if(!mounted.current)return;setProblem(message);reload.current();},
+      landed:saved=>{if(mounted.current){setToday(saved);setProblem(shown=>shown===TICK_TIMED_OUT?'':shown);}}});
+    if(value&&typeof window!=='undefined')window.dispatchEvent(new CustomEvent<Ticked>(TICKED,{detail:{source:self.current,today:value}}));
+  };
+  const finish=(item:TaskAheadItem)=>today?aheadCall(item,()=>api.tasksRequest<TasksToday>('/marks','POST',{task_id:item.id,part:item.part,day:today.day,done:true})):Promise.resolve();
+  const move=(item:TaskAheadItem,date:string|null)=>aheadCall(item,()=>api.tasksRequest<TasksToday>(`/tasks/${encodeURIComponent(item.id)}/when`,'POST',{date}));
+  const savingAhead=(item:TaskAheadItem)=>guard.saving(`ahead:${item.id}`);
+  return {today,problem,saving,mark,finish,move,savingAhead};
 }

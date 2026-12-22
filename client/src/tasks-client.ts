@@ -57,6 +57,17 @@ export function taskWeekday(day:string,short=false):string {
 export function taskDayLabel(day: string, short=false): string {
   return new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US',{timeZone:'UTC',weekday:short?'short':'long',month:short?undefined:'long',day:'numeric'});
 }
+/** When a row is for: its part of the day, or the day an overdue one was for ("From Sunday", "From December 3"). */
+export function taskWhenWords(item: Pick<TaskItem,'part'|'overdue_since'>, today: string): string {
+  if(!item.overdue_since)return TASK_PART_LABEL[item.part];
+  const days=Math.round((Date.parse(today)-Date.parse(item.overdue_since))/86_400_000);
+  const from=`From ${days<7?taskWeekday(item.overdue_since):new Date(`${item.overdue_since}T12:00:00Z`).toLocaleDateString('en-US',{timeZone:'UTC',month:'long',day:'numeric'})}`;
+  return item.part==='anytime'?from:`${from} · ${TASK_PART_LABEL[item.part]}`;
+}
+/** The day after a house day, as a day. */
+export function nextDay(day: string): string {
+  return new Date(Date.parse(`${day}T12:00:00Z`)+86_400_000).toISOString().slice(0,10);
+}
 export function taskDraft(user: string, saved?: SavedTask) {
   return {name:saved?.name??'',picture:saved?.picture??'',parts:saved?.parts??0,
     rule:saved?.rule??{freq:'daily',interval:1} as TaskRule,who:saved?[...saved.who]:[user],

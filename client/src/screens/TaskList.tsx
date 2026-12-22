@@ -1,6 +1,7 @@
+import type { ReactNode } from 'react';
 import { byKids } from '../words.ts';
 import type { TaskItem, TasksToday } from '../api.ts';
-import { TASK_PART_LABEL, taskPays, taskWeekday, taskKey, taskSections } from '../tasks-client.ts';
+import { TASK_PART_LABEL, taskPays, taskWeekday, taskWhenWords, taskKey, taskSections } from '../tasks-client.ts';
 import { tapPoint, type TapPoint } from '../tick.ts';
 import { KitPicture } from '../wall/kit/KitPicture.tsx';
 import { TaskPictureMark } from './TaskMarks.tsx';
@@ -44,7 +45,7 @@ export function TaskRow({item,readAloud,actions,links=true}:{item:TaskItem;readA
     <div className="tasks-row">
       {ticksItself(item)?<KeptBox item={item} links={links}/>:<button className="btn btn-quiet tasks-check" aria-label={`${item.done?'Untick':'Tick'} ${item.name} · ${TASK_PART_LABEL[item.part]}`} aria-pressed={item.done} data-saving={savingMark(actions,item)} onClick={event=>actions.onMark(item,undefined,tapPoint(event))}><span className="tasks-box" data-tick={item.done?'':undefined} aria-hidden="true"/></button>}
       <TaskPicture item={item} enabled={readAloud&&!ticksItself(item)} onHear={actions.onHear}/>
-      <div className="tasks-text"><span className="tasks-name">{item.name}</span><span className="tasks-meta">{item.done?'Done · ':''}{TASK_PART_LABEL[item.part]}{item.your_turn?' · your turn':''}{links&&taskPays(item)!==null?` · ${item.done?'earned':'pays'} ${taskPays(item)} Koin`:''}</span></div>
+      <div className="tasks-text"><span className="tasks-name">{item.name}</span><span className="tasks-meta">{item.done?'Done · ':''}{taskWhenWords(item,item.day)}{item.your_turn?' · your turn':''}{links&&taskPays(item)!==null?` · ${item.done?'earned':'pays'} ${taskPays(item)} Koin`:''}</span></div>
       <TaskStreak item={item} drawn={!links}/>
       {/* At the wall (no links) what it pays stands beside the box, large, as the approved mockup draws it (beats-6). */}
       {!links&&taskPays(item)!==null?<span className="tasks-pays" aria-label={`${item.done?'earned':'pays'} ${taskPays(item)} Burrow Koin`}><small>{item.done?'earned':'pays'}</small><span className="tasks-pays-mark" data-picture="koin" aria-hidden="true"><KitPicture place="root" name="koin" on="card" size={40}/></span><b>{taskPays(item)}</b></span>:null}
@@ -53,7 +54,7 @@ export function TaskRow({item,readAloud,actions,links=true}:{item:TaskItem;readA
     <TaskSteps item={item} actions={actions}/>
   </div>;
 }
-export function TasksListView({today,actions,title='Yours today',phoneTitle,deskHead=false}:{today:TasksToday;actions:TaskListActions;title?:string;phoneTitle?:string;deskHead?:boolean}) {
+export function TasksListView({today,actions,title='Yours today',phoneTitle,deskHead=false,ahead}:{today:TasksToday;actions:TaskListActions;title?:string;phoneTitle?:string;deskHead?:boolean;/** Tomorrow, Later and No date, between what is left and what is done. */ahead?:ReactNode}) {
   const {next,todo,done}=taskSections(today);
   // deskHead: the page's shared masthead carries this title at desk width, and the
   // phone title is the page's h1. Embedded (Today's right column) the list is a
@@ -67,7 +68,7 @@ export function TasksListView({today,actions,title='Yours today',phoneTitle,desk
   return <section className="tasks-list" aria-label={twoWords ? undefined : title} aria-labelledby={twoWords ? 'tasks-list-title' : undefined}>
     <header className="tasks-bar"><Title id={twoWords ? 'tasks-list-title' : undefined} className={deskHead?'page-title touch-only':'page-title'}>{twoWords ? <><span className="desk-only">{title}</span><span className="touch-only">{phoneTitle}</span></> : title}</Title><span className="tasks-sub">{taskWeekday(today.day)} · {today.items.filter(item=>!item.done).length} left</span></header>
     {next?<section className="card tasks-next" aria-label="Up next">
-      <p className="label">Up next · {TASK_PART_LABEL[next.part]}{next.part===today.current_part?' · now':''}</p>
+      <p className="label">Up next · {taskWhenWords(next,today.day)}{next.part===today.current_part?' · now':''}</p>
       <TaskPicture item={next} enabled={today.read_aloud&&!ticksItself(next)} onHear={actions.onHear}/>
       <h2 className="page-title">{next.name}</h2><TaskStreak item={next}/>
       {next.your_turn?<span className="chip">Your turn</span>:null}
@@ -76,6 +77,7 @@ export function TasksListView({today,actions,title='Yours today',phoneTitle,desk
       {ticksItself(next)?<a className="btn tasks-main" href={next.href}>Open the {next.name}</a>:<button className="btn tasks-main" data-saving={savingMark(actions,next)} onClick={event=>actions.onMark(next,undefined,tapPoint(event))}>Done ✓</button>}
     </section>:<section className="card tasks-next tasks-all-done"><h2 className="page-title">All done for today.</h2><span aria-hidden="true">✓</span></section>}
     <section className="card"><h2 className="label">Still to do</h2>{todo.length?todo.map(item=><TaskRow key={taskKey(item)} item={item} readAloud={today.read_aloud} actions={actions}/>):<p className="tasks-meta">Nothing else for now.</p>}</section>
+    {ahead}
     <details className="card tasks-done"><summary className="label">Done today</summary>{done.length?done.map(item=><TaskRow key={taskKey(item)} item={item} readAloud={today.read_aloud} actions={actions}/>):<p className="tasks-meta">Finished tasks will be here.</p>}</details>
   </section>;
 }

@@ -7,7 +7,7 @@ export function isDue(rule: TaskRule, anchor: string, day: string): boolean {
   if (day < anchor)
     return false;
   if (rule.freq === 'once')
-    return day >= (rule.date ?? anchor);
+    return !rule.someday && day >= (rule.date ?? anchor);
   if (rule.until && day > rule.until)
     return false;
   if (rule.freq === 'daily')
@@ -44,7 +44,7 @@ export function dueDayCount(rule:TaskRule,anchor:string,from:string,to:string):n
   const end=rule.freq!=='once'&&rule.until&&rule.until<to?rule.until:to;
   if(start>end)return 0;
   const series=(first:string,period:number)=>Math.max(0,Math.floor((daySpan(first,end)-1)/period)-Math.max(0,Math.ceil((daySpan(first,start)-1)/period))+1);
-  if(rule.freq==='once')return Math.max(0,daySpan(rule.date&&rule.date>start?rule.date:start,end));
+  if(rule.freq==='once')return rule.someday?0:Math.max(0,daySpan(rule.date&&rule.date>start?rule.date:start,end));
   if(rule.freq==='daily')return series(anchor,rule.interval);
   if(rule.freq==='weekly')return rule.weekdays.reduce((count,day)=>count+series(shiftDay(monday(anchor),(day+6)%7),rule.interval*7),0);
 

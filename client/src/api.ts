@@ -1645,8 +1645,14 @@ export type TaskItem = {
   pays?: number | null;
   /** A habit another module keeps (the Remembrall task): it ticks itself, and tapping it opens this page. */
   href?: string;
+  /** The day an overdue one-time task was for. Her own list only, never the board. */
+  overdue_since?: string;
 };
-export type TasksToday = { day: string; current_part: TaskPart; user_id: string; read_aloud: boolean; items: TaskItem[] };
+/** A task that is not on today: tomorrow's, a later one, or one with no date (server/modules/tasks/ahead.ts). */
+export type TaskAheadItem = { id: string; name: string; picture: string; date: string | null; repeat: string; once: boolean; part: TaskPart | null };
+export type TasksAhead = { tomorrow: TaskAheadItem[]; later: TaskAheadItem[]; no_date: TaskAheadItem[] };
+/** `ahead` is on an adult's own list only. */
+export type TasksToday = { day: string; current_part: TaskPart; user_id: string; read_aloud: boolean; items: TaskItem[]; ahead?: TasksAhead };
 /**
  * A child's Burrow Koin on the wall's board (run ISA wall-kit F9, ISC-79, ISC-80, ISC-88, ISC-152):
  * her balance (below zero when she owes), what her open requests hold, and her newest row only when it is an earn.

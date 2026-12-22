@@ -17,6 +17,7 @@ All signed-in routes use `/api/m/tasks`. `tasks:read` reads the person's list; `
 | `PATCH /tasks/:id` | Parent: partial task input → saved task |
 | `POST /tasks/:id/assign` | Parent: `{ who, mode?, start_person? }` → saved task |
 | `POST /tasks/:id/archive` | Parent: archives it without erasing its record |
+| `POST /tasks/:id/when` | Parent: `{ date: 'YYYY-MM-DD' }` (today or later) or `{ date: null }` for no date; one-time tasks only → refreshed `Today` |
 | `POST /marks` | `{ task_id, user_id?, part?, day?, done }` → refreshed `Today` plus `user` and `task_id` |
 | `POST /steps` | Same, with `step_id` → refreshed `Today` |
 | `POST /send-backs` | Parent: `{ task_id, user_id, day?, part?, step_id?, note? }`; day may be within the two-week record → refreshed `Today` |
@@ -42,6 +43,8 @@ All signed-in routes use `/api/m/tasks`. `tasks:read` reads the person's list; `
 
 Items sort unfinished first, then the current part first. All today's parts remain tickable until the next Chicago day. Ordinary marking of another date is refused; a parent may send back a day within the two-week record. A big check marks every step; unchecking appends an undo decision. Completing the last step finishes that part. The server supplies the streak; clients never calculate it.
 
+An adult's own `Today` also has `ahead: { tomorrow, later, no_date }`, each a list of `{ id, name, picture, date, repeat, once, part }`. None of them is in `items`. `tomorrow` includes repeating tasks due tomorrow that are not on today. An adult can mark a one-time task from `ahead` before its day when `part` is not null; it then counts on the day it was ticked. An overdue one-time item in `items` carries `overdue_since`. A child's `Today` has neither `ahead` nor this early tick.
+
 `week` holds seven `{ day, items }` rows starting today. The record's `tasks` hold `{ id, name, picture, habit, streak, cells }`; each cell has `{ day, state, parts, pardon? }`. States are `done`, `not_done`, `pardoned`, `sent_back`, `not_due`. Parts contain effective step states and the send-back note. Not-due cells have empty parts. Current-day open work is `not_done`, with no overdue label.
 
 ## Task input
@@ -50,7 +53,7 @@ Items sort unfinished first, then the current part first. All today's parts rema
 
 - `name`: 1–120 characters; picture defaults by keyword with an emoji fallback.
 - `parts`: bitmask morning=1, afternoon=2, evening=4; zero means `anytime`.
-- `rule`: plain words or a validated `TaskRule` from `shared/tasks-words.ts`. Default `every day`. Daily interval, weekly weekdays/interval, monthly day or ordinal weekday/interval, optional end date, and once with an optional date are supported. Weekly intervals use Monday-based weeks. Monthly day 31 falls to the last day of short months.
+- `rule`: plain words or a validated `TaskRule` from `shared/tasks-words.ts`. Default `every day`. Daily interval, weekly weekdays/interval, monthly day or ordinal weekday/interval, optional end date, and once with an optional date are supported. `no date` (`{ freq: 'once', someday: true }`) is a one-time task that is never due until it is given a day. Weekly intervals use Monday-based weeks. Monthly day 31 falls to the last day of short months.
 - `who`: ordered unique family person IDs; empty stays on the parent page only.
 - `mode`: `each` (default) or `turns`. One turn covers all parts of a due day. `start_person` names the first person. A roster edit reanchors today, retaining today's due person if still on the roster. On a non-due day it advances past the last served turn, so that person does not get the next due day again. Before the first due day the chosen starting person remains first; if the old person was removed, the new roster's first person starts.
 - `steps`: ordered strings, or existing `{ id, name }` objects to preserve identity while editing. Maximum 30; no nesting. A step ID returned by the server is sent to `/steps`.

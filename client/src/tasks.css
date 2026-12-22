@@ -39,6 +39,22 @@
 .tasks-message:where(:not(.page-notice)) { color: var(--on-bg); font-size: 16px; margin: 0; overflow-wrap: anywhere; }
 .tasks-message:empty { display: none; }
 .tasks-done > summary { margin: 0; }
+/* Tomorrow, Later and No date (TasksAhead.tsx): a folded card each, its count at the end of the line. */
+.tasks-ahead > summary { display: flex; align-items: baseline; gap: 10px; margin: 0; }
+/* The flex line drops the browser's own marker, so the open and shut triangle is drawn. */
+.tasks-ahead > summary::before { content: ''; flex: none; width: .5em; height: .64em; background-color: currentColor; clip-path: polygon(0 0, 100% 50%, 0 100%); }
+.tasks-ahead[open] > summary::before { width: .64em; height: .5em; clip-path: polygon(0 0, 100% 0, 50% 100%); }
+.tasks-ahead > summary small { flex: 1; min-width: 0; color: var(--ink-2); font: 14px/1.3 var(--body); letter-spacing: 0; text-transform: none; overflow-wrap: anywhere; }
+.tasks-ahead > summary b { flex: none; color: var(--ink); font: 400 20px/1 var(--display); letter-spacing: 0; }
+.tasks-ahead-moves { flex: none; justify-content: end; }
+.tasks-ahead-moves .btn { min-height: 44px; }
+.tasks-ahead-date { display: flex; flex-wrap: wrap; gap: 6px; }
+.tasks-ahead-date input { min-height: 44px; padding: 6px 10px; border: var(--border) solid var(--line); border-radius: var(--radius); background-color: var(--surface); color: var(--ink); font: 16px/1.2 var(--body); }
+@media (max-width: 560px) {
+  .tasks-ahead-row { flex-wrap: wrap; }
+  .tasks-ahead-row .tasks-text { flex-basis: calc(100% - 60px); }
+  .tasks-ahead-moves { flex-basis: 100%; }
+}
 /* The Keeper's faces are circles (square boxes) and the chosen face's ✓
    sits under its ring, never on it; the week chips read at 12 px and their
    choice wears the shared .seg pressed state (below, with the editor's

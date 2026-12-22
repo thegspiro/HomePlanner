@@ -11,7 +11,9 @@ import { isProvidedHabit } from '../../daily-habits.ts';
 import { now, sha256 } from '../../lib/ids.ts';
 import { dayOf, shiftDay } from '../calendar/time.ts';
 import { validTaskDay } from './rules.ts';
-import { assigned, currentPart, definitionOn, occurrenceDefinition, occurrenceVersion, dueFor, editedTask, eventsFor, family, folded, listFor, objectBody, person, saveTask, streakFor, taskById, taskParts, tasksIn, todayKey, type Part } from './model.ts';
+import { assigned, currentPart, definitionOn, occurrenceDefinition, occurrenceVersion, dueFor, editedTask, eventsFor, family, folded, listFor, moveTask, objectBody, person, saveTask, streakFor, taskById, taskParts, tasksIn, todayKey, type Part } from './model.ts';
+import type { TaskRule } from '../../../shared/tasks-words.ts';
+import { aheadFor, canTickEarly, isAdult } from './ahead.ts';
 import { seedTasks } from './seed.ts';
 import { openWall, setPin, wallActor } from './pin.ts';
 import { readAloud } from './prefs.ts';
@@ -64,7 +66,8 @@ function publicTask(task: ReturnType<typeof taskById>) {
 function shopCount(db: DB, user: string): { shop_can_get?: number } {
   return earnsKoin(db, user) ? { shop_can_get: wallShop(db, user).items.filter((item) => item.can).length } : {};
 }
-function todayPayload(db: DB, user: string, at = Date.now()) { const day = dayOf(at); return { day, current_part: currentPart(at), user_id: user, read_aloud: readAloud(db, user), items: listFor(db, user, day, at) }; }
+// `ahead` (Tomorrow, Later, No date) is an adult's own; a child's answer has never carried it.
+function todayPayload(db: DB, user: string, at = Date.now()) { const day = dayOf(at); return { day, current_part: currentPart(at), user_id: user, read_aloud: readAloud(db, user), items: listFor(db, user, day, at), ...(isAdult(db, user) ? { ahead: aheadFor(db, user, day) } : {}) }; }
 function keeperPayload(ctx: Ctx) {
   const keeper = parent(ctx);
   // A household with no children (every person an admin, or the kids switch off) opens the Keeper's own list, not a child's.
@@ -142,7 +145,7 @@ function refuseProvided(id: unknown): void {
   if (isProvidedHabit(id))
     throw new HttpError(409, 'this one ticks itself when its work is done', 'ticks_itself');
 }
-function markTarget(ctx: Ctx, b: Record<string, unknown>, allowPast = false) {
+function markTarget(ctx: Ctx, b: Record<string, unknown>, allowPast = false, early = false) {
   refuseProvided(b.task_id);
   const user = viewer(ctx, b.user_id), day = b.day ?? todayKey();
   if (!validTaskDay(day) || day > todayKey() || (!allowPast && day !== todayKey()) || (allowPast && day < shiftDay(todayKey(), -13)))
@@ -156,7 +159,7 @@ function markTarget(ctx: Ctx, b: Record<string, unknown>, allowPast = false) {
   // A send-back also reaches a part that was paid Burrow Koin under an earlier shape of
   // the task, so that earn can always be taken back (ISC-149).
   const paidPart = allowPast && typeof part === 'string' && paidNet(ctx.db, task.id, user, day, part as Part) > 0;
-  if (!(taskParts(task).includes(part as Part) || paidPart) || !dueFor(ctx.db, task, user, day))
+  if (!(taskParts(task).includes(part as Part) || paidPart) || !(dueFor(ctx.db, task, user, day) || (early && canTickEarly(ctx.db, task, user, day))))
     throw badRequest('that task is not on their list today');
   const by = actorPerson(ctx.actor)!;
   if (b.step_id !== undefined && !task.steps.some(s => s.id === b.step_id))
@@ -166,7 +169,7 @@ function markTarget(ctx: Ctx, b: Record<string, unknown>, allowPast = false) {
 function mark(ctx: Ctx, b: Record<string, unknown>, kind: 'mark' | 'step' | 'send_back') {
   if (kind === 'send_back')
     parent(ctx);
-  const { task, version_seq, user, day, part, by } = markTarget(ctx, b, kind === 'send_back');
+  const { task, version_seq, user, day, part, by } = markTarget(ctx, b, kind === 'send_back', kind === 'mark');
   if (kind === 'step' && typeof b.step_id !== 'string')
     throw badRequest('choose a task step');
   if (kind !== 'send_back' && typeof b.done !== 'boolean')
@@ -237,6 +240,18 @@ const routes: BurrowModule['routes'] = [
       if (Object.keys(b).some(k => !['who', 'mode', 'start_person'].includes(k)))
         throw badRequest('choose who does it');
       return ctx.db.transaction(() => { parent(ctx); const old = taskById(ctx.db, ctx.params.id!), task = editedTask(ctx.db, b, old); refuseAgentKoinEdit(ctx, b, old, task); saveTask(ctx.db, task); audit(ctx.db, ctx.actor, 'tasks.assign', task.id, {}); return publicTask(task); }).immediate();
+    } },
+  // Today, Tomorrow, Pick a date or No date for a one-time task, from the Tasks page's groups.
+  { method: 'POST', path: '/tasks/:id/when', scope: 'tasks:write', admin: true, handler: async (ctx) => {
+      parent(ctx);
+      const b = objectBody(await ctx.body());
+      if (Object.keys(b).some(k => k !== 'date') || (b.date !== null && (!validTaskDay(b.date) || b.date < todayKey())))
+        throw badRequest('choose today, a later date or no date');
+      const rule: TaskRule = b.date === null ? { freq: 'once', someday: true } : { freq: 'once', date: b.date };
+      const user = viewer(ctx);
+      return ctx.db.transaction(() => { parent(ctx); const old = taskById(ctx.db, ctx.params.id!);
+        if (old.archived_at || old.rule.freq !== 'once') throw badRequest('only an open one-time task can move to another day');
+        const task = moveTask(ctx.db, old, rule, user, actorRef(ctx.actor)); refuseAgentKoinEdit(ctx, { rule }, old, task); audit(ctx.db, ctx.actor, 'tasks.when', task.id, { date: b.date }); return todayPayload(ctx.db, user); }).immediate();
     } },
   { method: 'POST', path: '/tasks/:id/archive', scope: 'tasks:write', admin: true, handler: ctx => {
       parent(ctx);

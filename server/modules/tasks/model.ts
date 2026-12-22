@@ -231,23 +231,49 @@ export function folded(task: Task, events: readonly Event[]) {
   return { done, sent_back, note, steps: task.steps.map(s => ({ ...s, done: steps.has(s.id) })) };
 }
 export function assigned(task: Task, user: string, day: string): boolean { return task.mode === 'each' ? task.who.includes(user) : turnFor(task, day) === user; }
+/** Whether this person finished this one-time task, as it now stands, on a day before `day`. */
+export function onceDoneBefore(db: DB, task: Task, user: string, day: string): boolean {
+  return db.query<{
+    day: string;
+  }, [
+    string,
+    string,
+    string
+  ]>('SELECT DISTINCT day FROM tasks_events WHERE task_id=? AND user_id=? AND day < ?').all(task.id, user, day).some(d => {
+    if(d.day<task.anchor)return false;
+    const version=occurrenceVersion(db,task,user,d.day,true)?.task;
+    return version?.rule.freq==='once'&&version.anchor===task.anchor&&ruleSignature(version.rule)===ruleSignature(task.rule)&&taskParts(version).every(p=>folded(version,eventsFor(db,version,user,d.day,p)).done);
+  });
+}
+/**
+ * Moves a one-time task to another day for those who still have it. An edit of the day starts a new round for everyone;
+ * a move does not: someone other than the mover who has finished it stays finished, on the day they finished it, by a
+ * mark under the new day that pays nothing. Call it inside a transaction.
+ */
+export function moveTask(db: DB, old: Task, rule: TaskRule, by: string, actor: string): Task {
+  const moved = editedTask(db, { rule }, old);
+  const tomorrow = shiftDay(todayKey(), 1);
+  const finished = ruleSignature(moved.rule) === ruleSignature(old.rule) ? [] : old.who.filter(p => p !== by && onceDoneBefore(db, old, p, tomorrow));
+  const days = finished.map(user => ({ user, day: db.query<{ day: string }, [string, string, string]>('SELECT DISTINCT day FROM tasks_events WHERE task_id=? AND user_id=? AND day>=? ORDER BY day DESC')
+    .all(old.id, user, old.anchor).map(d => d.day).find(day => onceDoneBefore(db, old, user, shiftDay(day, 1)) && !onceDoneBefore(db, old, user, day))! }));
+  // The day they finished it on is part of the same round, so the round keeps its start.
+  const task = days.length ? { ...moved, anchor: old.anchor } : moved;
+  saveTask(db, task);
+  const seq = db.query<{ seq: number }, [string]>('SELECT MAX(seq) AS seq FROM tasks_versions WHERE task_id=?').get(task.id)!.seq;
+  for (const { user, day } of days) for (const part of taskParts(task))
+    db.query('INSERT INTO tasks_events(task_id,version_seq,user_id,day,part,kind,step_id,done,note,by_person,actor,at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)').run(task.id, seq, user, day, part, 'mark', null, 1, null, by, actor, new Date().toISOString());
+  return task;
+}
 export function dueFor(db: DB, task: Task, user: string, day: string): boolean {
-  if ((task.archived_at && day>dayOf(Date.parse(task.archived_at))) || !isDue(task.rule, task.anchor, day) || !assigned(task, user, day))
+  if ((task.archived_at && day>dayOf(Date.parse(task.archived_at))) || !assigned(task, user, day))
     return false;
+  // A one-time task ticked before its day (or with no date) belongs to the day it was ticked, and stays there when it
+  // is sent back, so the note is read. A plain untick returns it to its group.
+  if (!isDue(task.rule, task.anchor, day))
+    return task.rule.freq === 'once' && day >= task.anchor && taskParts(task).some(part => { const state = folded(task, eventsFor(db, task, user, day, part)); return state.done || state.sent_back; });
   if (task.rule.freq === 'once') {
     // One-off completion belongs to its completion day; earlier days stay in the record.
-    const days = db.query<{
-      day: string;
-    }, [
-      string,
-      string,
-      string
-    ]>('SELECT DISTINCT day FROM tasks_events WHERE task_id=? AND user_id=? AND day < ?').all(task.id, user, day);
-    if (days.some(d => {
-      if(d.day<task.anchor)return false;
-      const version=occurrenceVersion(db,task,user,d.day,true)?.task;
-      return version?.rule.freq==='once'&&version.anchor===task.anchor&&ruleSignature(version.rule)===ruleSignature(task.rule)&&taskParts(version).every(p=>folded(version,eventsFor(db,version,user,d.day,p)).done);
-    }))
+    if (onceDoneBefore(db, task, user, day))
       return false;
   }
   return true;
@@ -295,11 +321,13 @@ export function listFor(db: DB, user: string, day = todayKey(), at = Date.now(),
     if (!version || !dueFor(db, version, user, day))
       return [];
     const streak = streakFor(db, task, user, dayOf(at));
+    // Her own list says which day an overdue one-time task was for; the login-free board does not.
+    const late = !board && version.rule.freq === 'once' && version.rule.date && version.rule.date < day ? { overdue_since: version.rule.date } : {};
     const koin = board ? null : partsKoin(db, version, taskParts(version), user, day, part => folded(version, eventsFor(db, version, user, day, part)).done);
     return taskParts(version).map(part => {
       const state = folded(version, eventsFor(db, version, user, day, part));
       const pays = koin ? { pays: listedPays(koin.get(part)!, state.done) } : {};
-      return { id: task.id, name: version.name, picture: version.picture, part, day, done: state.done, state: state.done ? 'done' as const : state.sent_back ? 'sent_back' as const : 'to_do' as const, steps: state.steps, note: board ? null : state.note, habit: version.habit, ...(board ? { flame: version.habit && streak > 0 } : { streak: version.habit ? streak : null }), your_turn: version.mode === 'turns', repeat: ruleWords(version.rule), href: undefined as string | undefined, ...pays };
+      return { id: task.id, name: version.name, picture: version.picture, part, day, done: state.done, state: state.done ? 'done' as const : state.sent_back ? 'sent_back' as const : 'to_do' as const, steps: state.steps, note: board ? null : state.note, habit: version.habit, ...(board ? { flame: version.habit && streak > 0 } : { streak: version.habit ? streak : null }), your_turn: version.mode === 'turns', repeat: ruleWords(version.rule), href: undefined as string | undefined, ...pays, ...late };
     });
   }), ...providedItems(db, user, day, at, board).map(item => ({ ...item, ...(board ? {} : { pays: null }) }))].sort((a, b) => board
     ? Number(b.part === current) - Number(a.part === current) || Number(a.done) - Number(b.done)
