@@ -11,6 +11,7 @@
  * kit's `task/any` as the fallback) or the coin; a kit without it leaves the box
  * empty, never a glyph.
  */
+import { byKids } from '../../words.ts';
 import { useEffect, useRef, useState } from 'react';
 import type { TaskTransport } from '../../tasks-client.ts';
 import { KitPicture } from '../kit/KitPicture.tsx';
@@ -38,7 +39,7 @@ export function KoinStoryView({ story, today, page, onNewer, onOlder, kit = KIT 
         <div className="koin-week">
           <h3 className="label">This week <em>since Monday</em></h3>
           <p><span>Earned from tasks</span><b>{signed(story.week.earned)}</b></p>
-          <p><span>Mom and Dad gave</span><b>{signed(story.week.given)}</b></p>
+          <p><span>{byKids('Mom and Dad gave', 'Given by hand')}</span><b>{signed(story.week.given)}</b></p>
           <p><span>Spent in the shop</span><b>{signed(story.week.spent)}</b></p>
           <p><span>Taken back</span><b>{signed(story.week.taken)}</b></p>
         </div>

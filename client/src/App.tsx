@@ -45,6 +45,7 @@ import { TasksWall } from './screens/TasksWall.tsx';
 import { Grocery } from './screens/Grocery.tsx';
 import { Calendar } from './screens/Calendar.tsx';
 import { CalendarKeeper, canOpenCalendarKeeper } from './screens/CalendarKeeper.tsx';
+import { MY_KOIN_PATH, MyKoinPage } from './screens/MyKoin.tsx';
 import { WallSettings } from './screens/wall-settings/WallSettings.tsx';
 import { wallSettingsPage } from './screens/wall-settings/sections.ts';
 import { Music } from './screens/Music.tsx';
@@ -53,7 +54,7 @@ import './grocery.css';
 import './calendar.css';
 import { BASE_SEASON, seasonFromTheme, type SeasonPayload } from '../../shared/christmas.ts';
 import { usePaintedSeason } from './painted-season.ts';
-import { words as houseWords } from './words.ts';
+import { kidsOff, words as houseWords } from './words.ts';
 
 export function seasonFromDocument(): SeasonPayload {
   if (typeof document === 'undefined') return BASE_SEASON;
@@ -430,6 +431,8 @@ export function App() {
       <TasksKeeperArea key={new URLSearchParams(window.location.search).get('user') ?? ''} initialUser={new URLSearchParams(window.location.search).get('user') ?? ''} onLeave={() => back('/tasks/family', go)} />
     ) : wallSettings !== null ? (
       <WallSettings key={me.id} me={me} page={wallSettings} go={go} />
+    ) : path === MY_KOIN_PATH && kidsOff() && me.role !== 'guest' ? (
+      <MyKoinPage key={me.id} go={go} />
     ) : path === '/tasks' && me.role !== 'guest' ? (
       <Tasks me={me} go={go} />
     ) : path === '/grocery' ? (

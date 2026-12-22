@@ -414,8 +414,10 @@ async function panelApi(ctx: PanelApiCtx): Promise<Response | null> {
       return { ...answer, shop: wallShop(ctx.db, wall.user) };
     }).immediate());
   }
-  if (ctx.subPath === '/koin/shop' && ctx.method === 'GET')
-    return json(wallShop(ctx.db, wallActor(ctx.db, ctx.req).user));
+  if (ctx.subPath === '/koin/shop' && ctx.method === 'GET') {
+    const wall = wallActor(ctx.db, ctx.req);
+    return json({ ...wallShop(ctx.db, wall.user), ...(kidsOff(ctx.db) ? { own: wall.actor.kind === 'user' && wall.actor.user.id === wall.user } : {}) });
+  }
   const known = ctx.subPath === '/list' || ctx.subPath === '/touch' || ctx.subPath === '/close' || routes.some(r => r.method === ctx.method && matchPath(r.path, ctx.subPath));
   if (!known)
     return null;

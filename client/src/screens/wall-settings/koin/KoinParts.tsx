@@ -5,7 +5,7 @@
  * A girl's state is always said in words beside her name, never by colour alone.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { words as houseWords } from '../../../words.ts';
+import { byKids, words as houseWords } from '../../../words.ts';
 // The hub's address, written here rather than imported: sections.ts imports these pages, so importing it back would be a ring.
 const WALL_SETTINGS_PATH = '/wall-settings';
 import { koinWords, readKoinFamily, type KoinFamily, type KoinGirl } from './koin-client.ts';
@@ -25,7 +25,7 @@ export type GirlNote = 'balance' | 'none';
 
 export function GirlPicker({ girls, picked, onPick, note }: { girls: KoinGirl[]; picked: string | null; onPick: (id: string) => void; note: GirlNote }) {
   return (
-    <div className="card koin-girls" role="group" aria-label="Pick a kid">
+    <div className="card koin-girls" role="group" aria-label={byKids('Pick a kid', 'Pick a person')}>
       {girls.map((girl) => (
         <button type="button" key={girl.id} className="btn btn-quiet koin-girl" aria-pressed={girl.id === picked} data-koin-girl={girl.id} onClick={() => onPick(girl.id)}>
           <span className="koin-ring" aria-hidden="true">{girl.name.slice(0, 1)}</span>

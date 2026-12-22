@@ -8,6 +8,7 @@
  * lane's file says READY; while every one is off there is no such page and
  * both addresses are what any unknown address is today.
  */
+import { byKids } from '../../words.ts';
 import type { ComponentType } from 'react';
 import type { Person } from '../../api.ts';
 import * as asks from './koin/AsksSection.tsx';
@@ -45,8 +46,8 @@ export const WALL_SETTINGS_SECTIONS: readonly WallSettingsSection[] = [
   { id: 'asks', label: 'Asks', note: 'what the kids asked for', group: 'koin', lane: 'G', ready: asks.READY, Section: asks.AsksSection },
   { id: 'give', label: 'Give or take Koin', note: 'Koin by hand', group: 'koin', lane: 'G', ready: give.READY, Section: give.GiveSection },
   { id: 'pay', label: 'What jobs pay', note: 'in whole Koin', group: 'koin', lane: 'G', ready: pay.READY, Section: pay.PaySection },
-  { id: 'shop', label: 'The shop', note: 'the price list the kids see', group: 'koin', lane: 'G', ready: shop.READY, Section: shop.ShopSection },
-  { id: 'earners', label: 'Who earns Koin', note: 'the kids a parent switches on', group: 'koin', lane: 'G', ready: earners.READY, Section: earners.EarnersSection },
+  { id: 'shop', label: 'The shop', get note() { return byKids('the price list the kids see', 'the rewards and what they cost'); }, group: 'koin', lane: 'G', ready: shop.READY, Section: shop.ShopSection },
+  { id: 'earners', label: 'Who earns Koin', get note() { return byKids('the kids a parent switches on', 'everyone you switch on'); }, group: 'koin', lane: 'G', ready: earners.READY, Section: earners.EarnersSection },
   { id: 'faces', label: 'Faces', note: 'on every event and list', group: 'wall', lane: 'C', ready: faces.READY, Section: faces.FacesSection },
   { id: 'countdowns', label: 'Countdowns', note: 'nearest shows on the wall', group: 'wall', lane: 'D4', ready: countdowns.READY, Section: countdowns.CountdownsSection },
   { id: 'dinner', label: 'Dinner', note: 'one line a day', group: 'wall', lane: 'D10', ready: dinner.READY, Section: dinner.DinnerSection },

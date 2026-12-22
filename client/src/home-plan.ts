@@ -1,3 +1,4 @@
+import { byKids, kidsOff } from './words.ts';
 import type {
   CopyworkWidget,
   DevotionFace,
@@ -353,10 +354,10 @@ function keeperLines(
       key: 'keeper-wall',
       icon: 'door',
       title: 'The kitchen wall',
-      meta: `${asksWaiting} ${asksWaiting === 1 ? 'ask' : 'asks'} waiting in the shop`,
-      href: '/wall-settings/asks',
+      meta: kidsOff() ? `${asksWaiting} set aside, waiting for you to finish` : `${asksWaiting} ${asksWaiting === 1 ? 'ask' : 'asks'} waiting in the shop`,
+      href: kidsOff() ? '/tasks/koin' : '/wall-settings/asks',
       slot: 'any',
-      cta: 'Answer asks',
+      cta: byKids('Answer asks', 'Open My Koin'),
     });
   }
   return out;

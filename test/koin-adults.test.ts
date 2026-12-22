@@ -86,6 +86,8 @@ test('the wall only sets aside; the owner finishes or puts it back on a phone, a
 
 test('a Keeper’s PIN on someone else’s list, the wall, an agent and a guest never spend', async () => {
   const { h, db, item, redeem } = await adults();
+  const own = async (list: string, pin: string) => (await (await h.panel('/koin/shop', 'GET', undefined, await h.wall(list, pin))).json() as { own?: boolean }).own;
+  expect([await own('Sam', 'Sam'), await own('Alex', 'Sam')]).toEqual([true, false]);
   const other = await h.panel('/koin/requests', 'POST', { item_id: item, request_key: key(), price: 20 }, await h.wall('Alex', 'Sam'));
   expect(other.status).toBe(403);
   expect((await h.panel('/koin/mine', 'GET', undefined, await h.wall('Sam'))).status).toBe(404);

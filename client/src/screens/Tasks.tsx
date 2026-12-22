@@ -4,6 +4,8 @@ import { TasksListView } from './TaskList.tsx';
 import { useTasksToday, useTaskSpeaker } from './useTasks.ts';
 import { withoutZoneItems, type ZonePart } from '../zone-mode.ts';
 import { placeNotice } from '../notice.ts';
+import { kidsOff } from '../words.ts';
+import { MyKoinButton } from './MyKoin.tsx';
 import '../tasks.css';
 
 // hideZones: the part of a child's running Zone Mode countdown, whose card above already lists those zones.
@@ -18,7 +20,7 @@ export function TasksTodayCard({initial,deskHead=false,phoneTitle,hideZones=null
 export function Tasks({me,go}:{me:Person;go:(href:string)=>void}) {
   return <div className="tasks-page">
     <DeskMasthead heading="Yours today" title="Tasks" sub="Yours today"/>
-    {me.role==='admin'?<nav className="tasks-bar"><button className="btn btn-quiet" onClick={()=>go('/tasks/family')}>Family lists</button></nav>:null}
+    {me.role==='admin'||kidsOff()?<nav className="tasks-bar">{me.role==='admin'?<button className="btn btn-quiet" onClick={()=>go('/tasks/family')}>Family lists</button>:null}{kidsOff()?<MyKoinButton key={me.id} go={go}/>:null}</nav>:null}
     <TasksTodayCard key={me.id} deskHead/>
   </div>;
 }

@@ -8,6 +8,7 @@
  * same for every girl who does it; a change pays from the next tick on. One tap
  * sends it: there is no Save step.
  */
+import { byKids } from '../../../words.ts';
 import { useRef, useState } from 'react';
 import type { WallSettingsSectionProps } from '../sections.ts';
 import { GirlPicker, KoinHead, KoinWaiting, useKoinFamily } from './KoinParts.tsx';
@@ -44,7 +45,7 @@ export function PayView({ family, picked, saving, message, actions }: { family: 
           ))}
           <p className="koin-note">A change pays from their next tick on. What they have already earned stays as it was.</p>
         </section>
-      ) : <p className="koin-empty">Pick a kid to see what their jobs pay.</p>}
+      ) : <p className="koin-empty">{byKids('Pick a kid to see what their jobs pay.', 'Pick a person to see what their jobs pay.')}</p>}
       {message ? <p className="koin-message" role="status">{message}</p> : null}
     </>
   );
