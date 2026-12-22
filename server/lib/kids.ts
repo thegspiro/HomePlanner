@@ -15,6 +15,12 @@ export function kidsOff(db: DB): boolean {
   return houseSettings(db).kids === 'off';
 }
 
+/** Whether anyone at the wall may tick a task with no PIN: the house switched the PIN off, and kids are off too. */
+export function wallPinOff(db: DB): boolean {
+  const house = houseSettings(db);
+  return house.kids === 'off' && house.pin === 'off';
+}
+
 /** Who the children's features are for right now. Reads the switch once, for use over a list of people. */
 export function takesPart(db: DB): (person: { role: string }) => boolean {
   const off = kidsOff(db);

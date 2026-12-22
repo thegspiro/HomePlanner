@@ -26,7 +26,7 @@ import {
   prepareSessionRequest,
   type Actor,
 } from './auth.ts';
-import { refusalWords } from './lib/kids.ts';
+import { refusalWords, wallPinOff } from './lib/kids.ts';
 import { badRequest, errorResponse, forbidden, json, matchPath, notFound } from './lib/http.ts';
 import { now } from './lib/ids.ts';
 import { getMedia, storeMedia } from './media.ts';
@@ -34,7 +34,7 @@ import { markSeen, perchFor } from './perch.ts';
 import { mayHearVoice } from './modules/owlery/index.ts';
 import { maySeeCardMedia } from './modules/scriptorium/index.ts';
 import { readBranding } from './seed.ts';
-import { hasUntrustedProxyHeader, inNets } from './lib/nets.ts';
+import { atTheWall, hasUntrustedProxyHeader, inNets } from './lib/nets.ts';
 import { dayOf, houseTimeZone } from './modules/calendar/time.ts';
 import { maySeeFloorPlan } from './modules/map/floor-plan.ts';
 import { isDemoMode, isMapDemo, withRequestDemoMode } from './demo/index.ts';
@@ -387,9 +387,10 @@ async function api(db: DB, req: Request, url: URL, ip: string, secure: boolean):
     for (const m of MODULES) {
       if (m.panel) blocks[m.id] = await m.panel({ db, userId: '', today, ip });
     }
+    // `taps`: this caller may tick a task with no PIN (tasks' POST /tick); anyone else's tap still opens the PIN pad.
     // The wall belongs to the house, not a guest surface: it wears the house season.
     const season = houseSeason(db, { userId: null, family: true, today });
-    return json({ today: today.toISOString(), tz: houseTimeZone(), season, branding: readBranding(), house: houseSettings(db), blocks });
+    return json({ today: today.toISOString(), tz: houseTimeZone(), season, branding: readBranding(), house: houseSettings(db), ...(wallPinOff(db) && atTheWall(req, ip) ? { taps: true as const } : {}), blocks });
   }
 
   // ── the daily printout: the wall's Print button and the Pi's print agent (server/printer) ──

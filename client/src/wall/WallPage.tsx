@@ -15,6 +15,7 @@ import { WALL_H, WALL_W, type WallDoor, type WallPanel, type WallView, type Wall
 import { HomeBoard } from './home/HomeBoard.tsx';
 import { CLOCK_TICK_MS, houseDay, houseLostLine } from './home/header.ts';
 import { createPanelReader, todaysPanel } from './home/reader.ts';
+import type { WallTick } from './home/TaskLines.tsx';
 import { buildMark, createFreshWatch, documentBuildMark, FRESH_REQUEST_MS, type FreshReloaded } from './home/fresh.ts';
 import { WallViewHost, useWallAutoView } from './views/WallViewHost.tsx';
 import { PatButton, PatLayer, PatProvider, usePat, usePatNow } from './pat/Pat.tsx';
@@ -312,6 +313,13 @@ function WallStage() {
     reload,
   }), [reader, reload, moments]);
 
+  // A task ticked on the home board with the wall's PIN off: the board as saved goes on screen, and no read already out replaces it.
+  const onTick = useCallback<WallTick>(async (tick) => {
+    const tasks = await api.panelTickTask(tick);
+    reader.mark();
+    setBoard((current) => current && { ...current, panel: { ...current.panel, blocks: { ...current.panel.blocks, tasks } } });
+  }, [reader]);
+
   const lost = houseLostLine(heardAt, openedAt, now.getTime());
   // The home board's places whose lanes are on, less the dinner on a day with none and the weather
   // while there is no reading to say, the faces until one is chosen, and the countdown on a day with
@@ -342,6 +350,7 @@ function WallStage() {
               music={music}
               onDoor={(door: WallDoor) => setView(door)}
               onRing={(id) => setView('family', id)}
+              onTick={onTick}
               onMemories={openMemories}
               onNote={() => setView('note')}
               under={memories !== null}

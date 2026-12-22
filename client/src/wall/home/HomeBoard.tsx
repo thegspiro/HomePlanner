@@ -5,6 +5,7 @@ import { WallHeader } from './WallHeader.tsx';
 import { TodayCard } from './TodayCard.tsx';
 import { MusicCard } from './MusicCard.tsx';
 import { TasksCard } from './TasksCard.tsx';
+import type { WallTick } from './TaskLines.tsx';
 import { PhotoCard } from './PhotoCard.tsx';
 import { VerseCard } from './VerseCard.tsx';
 import { Dock } from './Dock.tsx';
@@ -36,6 +37,7 @@ export function HomeBoard({
   music,
   onDoor,
   onRing,
+  onTick,
   onMemories,
   onNote,
   under = false,
@@ -48,6 +50,8 @@ export function HomeBoard({
   music: { busy: boolean; problem: string; onMedia: (entityId: string, action: 'play' | 'pause') => void };
   onDoor: (door: WallDoor) => void;
   onRing: (id: string) => void;
+  /** Save a task ticked on the board with no PIN (the wall's PIN off). */
+  onTick?: WallTick;
   /** Open the memories viewer on the photo at this address. */
   onMemories?: (src: string) => void;
   /** Open the family's note board full screen (the note place). */
@@ -69,7 +73,7 @@ export function HomeBoard({
       <TodayCard calendar={blocks?.calendar} now={now} />
       {shown.includes('dinner') ? <div className="wall-place" data-place="dinner"><DinnerLine dinner={blocks?.grocery?.dinner} day={day} /></div> : null}
       <MusicCard map={blocks?.map} busy={music.busy} problem={music.problem} onMedia={music.onMedia} />
-      <TasksCard board={blocks?.tasks} onRing={onRing} countdowns={blocks?.calendar?.countdowns} now={now} places={shown} adults={panel?.house?.kids === 'off'} />
+      <TasksCard board={blocks?.tasks} onRing={onRing} onTick={onTick} pinOff={panel?.taps === true} countdowns={blocks?.calendar?.countdowns} now={now} places={shown} adults={panel?.house?.kids === 'off'} />
       {shown.includes('note') ? <div className="wall-place" data-place="note"><NoteSlip note={blocks?.owlery?.note} onOpen={() => onNote?.()} /></div> : null}
       <PhotoCard block={blocks?.pensieve} index={turn} onOpen={onMemories} />
       <VerseCard verse={blocks?.scriptorium?.verse} bread={blocks?.devotions} />

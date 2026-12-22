@@ -35,6 +35,7 @@ import { TasksKeeperArea } from './TasksKeeper.tsx';
 import { MusicKeeperArea } from './Music.tsx';
 import { PrinterKeeperArea } from './PrinterKeeper.tsx';
 import { ConnectionsKeeperArea } from './ConnectionsKeeper.tsx';
+import { PinChoice } from './HousePin.tsx';
 import { byKids, words as houseWords } from '../words.ts';
 
 type AdminView = 'people' | 'memory' | 'map' | 'tasks' | 'stats' | 'history' | 'keys' | 'music' | 'house' | 'printer' | 'connections';
@@ -1954,7 +1955,7 @@ export function KidsChoice({ kids, disabled, onChoose }: { kids: HouseSettings['
   );
 }
 
-/** House-wide settings (core migration 013): the site-wide theme and the kids switch. */
+/** House-wide settings (core migrations 013 and 017): the site-wide theme, the kids switch, and the wall's switch in HousePin.tsx. */
 const THEME_CHOICES: { id: HouseSettings['theme']; label: string }[] = [
   { id: 'wizarding', label: 'Wizarding (the original)' },
   { id: 'middle-earth', label: 'Middle-earth (the Shire, changing with the seasons)' },
@@ -2016,6 +2017,7 @@ function HouseArea() {
         </fieldset>
       ) : null}
       {house ? <KidsChoice kids={house.kids} disabled={pending} onChoose={(kids) => void choose({ kids })} /> : null}
+      {house?.kids === 'off' ? <PinChoice pin={house.pin} disabled={pending} onChoose={(pin) => void choose({ pin })} /> : null}
     </section>
   );
 }

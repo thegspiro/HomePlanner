@@ -56,19 +56,20 @@ function call(app: App, path: string, cookie: string | null, method = 'GET', bod
 describe('the store', () => {
   test('no rows means the defaults, and the table refuses unknown values', () => {
     const db = openDb(':memory:', allMigrations());
-    expect(houseSettings(db)).toEqual({ theme: 'wizarding', kids: 'on' });
-    expect(HOUSE_DEFAULTS).toEqual({ theme: 'wizarding', kids: 'on' });
+    expect(houseSettings(db)).toEqual({ theme: 'wizarding', kids: 'on', pin: 'on' });
+    expect(HOUSE_DEFAULTS).toEqual({ theme: 'wizarding', kids: 'on', pin: 'on' });
     expect(() => db.query("INSERT INTO house_settings (key, value) VALUES ('theme', 'narnia')").run()).toThrow();
     expect(() => db.query("INSERT INTO house_settings (key, value) VALUES ('kids', 'maybe')").run()).toThrow();
     expect(() => db.query("INSERT INTO house_settings (key, value) VALUES ('colour', 'red')").run()).toThrow();
+    expect(() => db.query("INSERT INTO house_settings (key, value) VALUES ('pin', '1234')").run()).toThrow();
     db.close();
   });
 
   test('a change writes a row; going back to the default removes it', () => {
     const db = openDb(':memory:', allMigrations());
-    expect(setHouseSettings(db, { theme: 'middle-earth', kids: 'off' })).toEqual({ theme: 'middle-earth', kids: 'off' });
+    expect(setHouseSettings(db, { theme: 'middle-earth', kids: 'off' })).toEqual({ theme: 'middle-earth', kids: 'off', pin: 'on' });
     expect(db.query<{ n: number }, []>('SELECT COUNT(*) AS n FROM house_settings').get()!.n).toBe(2);
-    expect(setHouseSettings(db, { theme: 'wizarding' })).toEqual({ theme: 'wizarding', kids: 'off' });
+    expect(setHouseSettings(db, { theme: 'wizarding' })).toEqual({ theme: 'wizarding', kids: 'off', pin: 'on' });
     expect(db.query<{ key: string }, []>('SELECT key FROM house_settings').all()).toEqual([{ key: 'kids' }]);
     db.close();
   });
@@ -76,8 +77,28 @@ describe('the store', () => {
   test('a patch holds only known keys with known values, and at least one', () => {
     expect(houseSettingsPatch({ theme: 'middle-earth' })).toEqual({ theme: 'middle-earth' });
     expect(houseSettingsPatch({ kids: 'off', theme: 'wizarding' })).toEqual({ kids: 'off', theme: 'wizarding' });
-    for (const bad of [null, [], 'theme', {}, { theme: 'narnia' }, { kids: true }, { colour: 'red' }]) {
+    expect(houseSettingsPatch({ pin: 'off' })).toEqual({ pin: 'off' });
+    for (const bad of [null, [], 'theme', {}, { theme: 'narnia' }, { kids: true }, { pin: 'maybe' }, { colour: 'red' }]) {
       expect(() => houseSettingsPatch(bad)).toThrow();
+    }
+  });
+});
+
+describe('the PIN migration', () => {
+  test('keeps every row a house already set, and runs once', () => {
+    const path = join(tmp, `${rid('older')}.sqlite`);
+    const older = openDb(path, allMigrations());
+    older.exec(`DROP TABLE house_settings; DELETE FROM _migrations WHERE name IN ('core/013_house_settings.sql', 'core/017_house_pin.sql');
+      ${readFileSync(join(import.meta.dir, '../server/migrations/013_house_settings.sql'), 'utf8')}
+      INSERT INTO _migrations (name, applied_at) VALUES ('core/013_house_settings.sql', '2026-12-03T00:00:00Z');
+      INSERT INTO house_settings (key, value) VALUES ('theme', 'middle-earth'), ('kids', 'off');`);
+    expect(() => older.query("INSERT INTO house_settings (key, value) VALUES ('pin', 'off')").run()).toThrow();
+    older.close();
+    for (const pin of ['on', 'off'] as const) {
+      const db = openDb(path, allMigrations());
+      expect(houseSettings(db)).toEqual({ theme: 'middle-earth', kids: 'off', pin });
+      setHouseSettings(db, { pin: 'off' });
+      db.close();
     }
   });
 });
@@ -86,11 +107,11 @@ describe('the Keeper\'s Desk route', () => {
   test('a Keeper reads and changes the settings, and each change is audited', async () => {
     const app = freshApp();
     const alex = cookieFor(app, 'Alex');
-    expect(await (await call(app, '/api/admin/house', alex)).json()).toEqual({ theme: 'wizarding', kids: 'on' });
+    expect(await (await call(app, '/api/admin/house', alex)).json()).toEqual({ theme: 'wizarding', kids: 'on', pin: 'on' });
 
     const changed = await call(app, '/api/admin/house', alex, 'PATCH', { theme: 'middle-earth' });
     expect(changed.status).toBe(200);
-    expect(await changed.json()).toEqual({ theme: 'middle-earth', kids: 'on' });
+    expect(await changed.json()).toEqual({ theme: 'middle-earth', kids: 'on', pin: 'on' });
     const audit = app.db
       .query<{ action: string; target: string }, []>("SELECT action, target FROM audit_log WHERE action = 'admin.house.set'")
       .all();
@@ -114,9 +135,9 @@ describe('the Keeper\'s Desk route', () => {
     const app = freshApp();
     setHouseSettings(app.db, { theme: 'middle-earth' });
     const session = (await (await call(app, '/api/session', cookieFor(app, 'Nora'))).json()) as { house?: unknown };
-    expect(session.house).toEqual({ theme: 'middle-earth', kids: 'on' });
+    expect(session.house).toEqual({ theme: 'middle-earth', kids: 'on', pin: 'on' });
     const panel = (await (await app.fetch(new Request('http://burrow.local/api/panel'), '127.0.0.1')).json()) as { house?: unknown };
-    expect(panel.house).toEqual({ theme: 'middle-earth', kids: 'on' });
+    expect(panel.house).toEqual({ theme: 'middle-earth', kids: 'on', pin: 'on' });
   });
 });
 
@@ -132,10 +153,10 @@ describe('export and restore', () => {
   test('a changed setting exports as house.md and restores exactly', () => {
     const live = openDb(join(tmp, `${rid('live')}.sqlite`), allMigrations());
     seedUsers(live);
-    setHouseSettings(live, { theme: 'middle-earth', kids: 'off' });
+    setHouseSettings(live, { theme: 'middle-earth', kids: 'off', pin: 'off' });
     const files = collectExport(live);
     const house = files.find((file) => file.path === 'house.md');
-    expect(house?.content).toBe('# House settings\n\n- kids: off\n- theme: middle-earth\n');
+    expect(house?.content).toBe('# House settings\n\n- kids: off\n- pin: off\n- theme: middle-earth\n');
     const manifest = JSON.parse(files.find((file) => file.path === 'manifest.json')!.content!) as { files: string[] };
     expect(manifest.files).toContain('house.md');
     live.close();
@@ -149,7 +170,7 @@ describe('export and restore', () => {
     const target = join(tmp, `${rid('restored')}.sqlite`);
     restore(dir, target, join(tmp, rid('restored-media')));
     const restored = openDb(target, allMigrations());
-    expect(houseSettings(restored)).toEqual({ theme: 'middle-earth', kids: 'off' });
+    expect(houseSettings(restored)).toEqual({ theme: 'middle-earth', kids: 'off', pin: 'off' });
     restored.close();
     expect(existsSync(join(dir, 'house.md'))).toBe(true);
     expect(readFileSync(join(dir, 'house.md'), 'utf8')).toBe(house!.content!);
