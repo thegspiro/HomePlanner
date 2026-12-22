@@ -11,7 +11,12 @@ import { NOTE_ERASER, type NoteStroke } from '../modules/owlery/note.ts';
 /** One bit a dot, rows top to bottom, the leftmost dot in each byte's high bit: the printer's own order. */
 export type InkImage = { width: number; height: number; rows: Uint8Array };
 
-const SHEET = { width: 1296, height: 792 } as const;
+/** The sheet a drawing was made on, in the pixels its pens are measured in. */
+export type InkSheet = { width: number; height: number };
+/** The wall's note board. */
+export const NOTE_SHEET: InkSheet = { width: 1296, height: 792 };
+/** A letter's parchment, as a phone shows it (its height grows a little with its words). */
+export const LETTER_SHEET: InkSheet = { width: 1000, height: 730 };
 const PEN: Record<number, number> = { 1: 5, 2: 10, 3: 20 };
 const ERASER: Record<number, number> = { 1: 28, 2: 56, 3: 104 };
 /** Dots per sheet pixel, at most. */
@@ -25,7 +30,7 @@ type Line = Pick<NoteStroke, 'p' | 'c' | 'w'>;
 type Place = { scale: number; left: number; top: number; width: number; height: number };
 
 /** Every line drawn in order, one byte a dot, no pen thinner than `thinnest` dots. */
-function draw(lines: readonly Line[], place: Place, thinnest: number): Uint8Array {
+function draw(lines: readonly Line[], sheet: InkSheet, place: Place, thinnest: number): Uint8Array {
   const { scale, left, top, width, height } = place;
   const dots = new Uint8Array(width * height);
   const segment = (ax: number, ay: number, bx: number, by: number, r: number, ink: 0 | 1) => {
@@ -51,7 +56,7 @@ function draw(lines: readonly Line[], place: Place, thinnest: number): Uint8Arra
     const rubs = line.c === NOTE_ERASER;
     const px = (rubs ? ERASER : PEN)[line.w]! * scale;
     const r = (rubs ? px : Math.max(thinnest, px)) / 2;
-    const at = line.p.map(([x, y]) => [(x / 1000) * SHEET.width * scale - left, (y / 1000) * SHEET.height * scale - top] as const);
+    const at = line.p.map(([x, y]) => [(x / 1000) * sheet.width * scale - left, (y / 1000) * sheet.height * scale - top] as const);
     at.forEach(([x, y], i) => {
       const [fromX, fromY] = at[Math.max(0, i - 1)]!;
       if (i > 0 || at.length === 1) segment(fromX, fromY, x, y, r, rubs ? 0 : 1);
@@ -60,10 +65,10 @@ function draw(lines: readonly Line[], place: Place, thinnest: number): Uint8Arra
   return dots;
 }
 
-/** The note as dots at most `width` across, or null when nothing written on it would print. */
-export function inkImage(lines: readonly Line[], width: number): InkImage | null {
-  const look = { scale: LOOK, left: 0, top: 0, width: Math.ceil(SHEET.width * LOOK), height: Math.ceil(SHEET.height * LOOK) };
-  const found = draw(lines, look, 0);
+/** The drawing as dots at most `width` across, or null when nothing written on it would print. */
+export function inkImage(lines: readonly Line[], width: number, sheet = NOTE_SHEET): InkImage | null {
+  const look = { scale: LOOK, left: 0, top: 0, width: Math.ceil(sheet.width * LOOK), height: Math.ceil(sheet.height * LOOK) };
+  const found = draw(lines, sheet, look, 0);
   let [x0, y0, x1, y1] = [Infinity, Infinity, -1, -1];
   for (let y = 0; y < look.height; y++) {
     for (let x = 0; x < look.width; x++) {
@@ -79,7 +84,7 @@ export function inkImage(lines: readonly Line[], width: number): InkImage | null
     scale, left: box.left * scale, top: box.top * scale,
     width: Math.min(width, Math.ceil((box.right - box.left) * scale)), height: Math.ceil((box.bottom - box.top) * scale),
   };
-  const dots = draw(lines, place, MIN_LINE);
+  const dots = draw(lines, sheet, place, MIN_LINE);
   // A sliver the eraser left can fall between the paper's dots.
   if (!dots.includes(1)) return null;
   const across = Math.ceil(place.width / 8);

@@ -8,9 +8,12 @@
  * the agent first claims it, and they count as printed when the agent reports it
  * printed (`markPrinted`), so a slip offered again carries the same notes and no more.
  *
+ * A letter from the Owlery can go the same way (`printLetter`), under its writer's name.
+ *
  * Sending twice under one id is one send. A copy can be taken back, or moved to a
  * slip of its own, until a slip carrying it is claimed.
  */
+import { getUser } from '../actor.ts';
 import { listUsers } from '../auth.ts';
 import type { DB } from '../db.ts';
 import { badRequest, HttpError, notFound } from '../lib/http.ts';
@@ -18,7 +21,7 @@ import { rid } from '../lib/ids.ts';
 import { exactKeys } from '../lib/restore.ts';
 import { clockLabel, dayOf, tz } from '../modules/calendar/time.ts';
 import { noteView, strokeBody, type NoteStroke } from '../modules/owlery/note.ts';
-import { inkImage } from './ink-raster.ts';
+import { inkImage, LETTER_SHEET, NOTE_SHEET } from './ink-raster.ts';
 import { RECEIPT_DOTS } from './receipt.ts';
 import { houseClock, printTimes, type HelperReader } from './schedule.ts';
 import { dailyDue, enqueue, printPerson, type ClaimedJob, type PrintJob } from './store.ts';
@@ -31,7 +34,7 @@ const conflict = (message: string) => new HttpError(409, message, 'conflict');
 const SEND_ID = /^[A-Za-z0-9_-]{8,64}$/;
 
 type Line = Omit<NoteStroke, 'id'>;
-type NoteRow = { id: string; send_id: string; user_id: string; ink: string; sent_at: string; job_id: string | null; printed_at: string | null };
+type NoteRow = { id: string; send_id: string; user_id: string; ink: string; sent_at: string; job_id: string | null; printed_at: string | null; sender: string | null; words: string | null };
 
 /**
  * When a person's next daily slip prints: at `time` today or tomorrow, or with
@@ -68,8 +71,9 @@ export async function notePeople(db: DB, at: Date, readHelper: HelperReader): Pr
     });
 }
 
+/** A wall send's waiting notes. Never a letter's: the wall signs nobody in, so it can neither cancel nor hurry one. */
 const waiting = (db: DB, sendId: string): NoteRow[] =>
-  db.query<NoteRow, [string]>('SELECT * FROM print_notes WHERE send_id = ? AND printed_at IS NULL ORDER BY user_id').all(sendId);
+  db.query<NoteRow, [string]>('SELECT * FROM print_notes WHERE send_id = ? AND sender IS NULL AND printed_at IS NULL ORDER BY user_id').all(sendId);
 
 /** Whether the slip carrying this note has gone to the printer. */
 function gone(db: DB, note: NoteRow): boolean {
@@ -91,6 +95,32 @@ function sendId(value: unknown): string {
   return value;
 }
 
+/** One waiting row a person, all of them or none (the caller's transaction). */
+function keep(db: DB, people: readonly { id: string; name: string }[], note: Pick<NoteRow, 'send_id' | 'ink' | 'sender' | 'words'>, at: Date): void {
+  for (const person of people) {
+    const held = db.query<{ n: number }, [string]>('SELECT COUNT(*) AS n FROM print_notes WHERE user_id = ? AND printed_at IS NULL').get(person.id)!.n;
+    if (held >= MAX_WAITING_NOTES) throw badRequest(`${MAX_WAITING_NOTES} notes are already waiting for ${person.name}`);
+    db.query('INSERT INTO print_notes (id, send_id, user_id, ink, sent_at, job_id, printed_at, sender, words) VALUES (?, ?, ?, ?, ?, NULL, NULL, ?, ?)')
+      .run(rid('pnote'), note.send_id, person.id, note.ink, at.toISOString(), note.sender, note.words);
+  }
+}
+
+/** A letter as its slip needs it: its strokes already moved to where they lie on the parchment. */
+export type PrintLetter = { id: string; sender: string; audience: string; words: string | null; strokes: readonly { p: [number, number][] }[] };
+
+/**
+ * Print a letter on its reader's next daily slip as well: a copy for each of them
+ * when it is for everyone, never for its writer. Refused when it has neither words
+ * nor a drawing, since a voice cannot be printed.
+ */
+export function printLetter(db: DB, letter: PrintLetter, at: Date): void {
+  if (!letter.words && letter.strokes.length === 0) throw badRequest('a voice cannot be printed: add words or a drawing');
+  const people = listUsers(db).filter((user) =>
+    user.role !== 'guest' && !user.disabled_at && user.id !== letter.sender && (letter.audience === EVERYONE || user.id === letter.audience));
+  const lines: Line[] = letter.strokes.map(({ p }) => ({ p, c: 'black', w: 2 }));
+  keep(db, people, { send_id: letter.id, ink: JSON.stringify(lines), sender: letter.sender, words: letter.words }, at);
+}
+
 /**
  * Send the wall's note, as the house holds it now, to a person or to everyone.
  * Returns who it went to, or null when this send already landed.
@@ -110,12 +140,7 @@ export function sendNote(db: DB, input: unknown, at: Date): { id: string; to: st
     const lines: Line[] = (noteView(db)?.ink.strokes ?? []).map(({ p, c, w }) => ({ p, c, w }));
     if (!inkImage(lines, RECEIPT_DOTS)) throw badRequest('there is nothing written on the note');
     const ink = JSON.stringify(lines);
-    for (const person of people) {
-      const held = db.query<{ n: number }, [string]>('SELECT COUNT(*) AS n FROM print_notes WHERE user_id = ? AND printed_at IS NULL').get(person.id)!.n;
-      if (held >= MAX_WAITING_NOTES) throw badRequest(`${MAX_WAITING_NOTES} notes are already waiting for ${person.name}`);
-      db.query('INSERT INTO print_notes (id, send_id, user_id, ink, sent_at, job_id, printed_at) VALUES (?, ?, ?, ?, ?, NULL, NULL)')
-        .run(rid('pnote'), id, person.id, ink, at.toISOString());
-    }
+    keep(db, people, { send_id: id, ink, sender: null, words: null }, at);
     if (now) ownSlips(db, id, at);
     return { id, to, now };
   }).immediate();
@@ -125,7 +150,7 @@ export function sendNote(db: DB, input: unknown, at: Date): { id: string; to: st
 function changeable(db: DB, id: string): NoteRow[] {
   const notes = waiting(db, id);
   if (notes.length === 0) {
-    if (db.query('SELECT 1 FROM print_notes WHERE send_id = ?').get(id)) throw conflict('the note has already printed');
+    if (db.query('SELECT 1 FROM print_notes WHERE send_id = ? AND sender IS NULL').get(id)) throw conflict('the note has already printed');
     throw notFound('no such note');
   }
   if (notes.some((note) => gone(db, note))) throw conflict('the note is already at the printer');
@@ -159,16 +184,18 @@ function whenLabel(iso: string): string {
   return `${new Intl.DateTimeFormat('en-US', { weekday: 'long', timeZone: tz() }).format(at)} ${clockLabel(at)}`;
 }
 
-function onSheet(rows: readonly NoteRow[]): SheetNote[] {
-  return rows.flatMap((row) => {
-    const image = inkImage(JSON.parse(row.ink) as Line[], RECEIPT_DOTS);
-    return image ? [{ when: whenLabel(row.sent_at), image }] : [];
-  });
+function onSheet(db: DB, rows: readonly NoteRow[]): SheetNote[] {
+  return rows.map((row) => ({
+    title: row.sender ? `LETTER FROM ${(getUser(db, row.sender)?.name ?? 'the house').toUpperCase()}` : 'NOTE FROM THE WALL',
+    when: whenLabel(row.sent_at),
+    words: row.words,
+    image: inkImage(JSON.parse(row.ink) as Line[], RECEIPT_DOTS, row.sender ? LETTER_SHEET : NOTE_SHEET),
+  }));
 }
 
 /** The notes the next daily slip will carry, for a preview. */
 export function waitingNotes(db: DB, userId: string): SheetNote[] {
-  return onSheet(db
+  return onSheet(db, db
     .query<NoteRow, [string]>('SELECT * FROM print_notes WHERE user_id = ? AND printed_at IS NULL AND job_id IS NULL ORDER BY sent_at, id')
     .all(userId));
 }
@@ -182,21 +209,23 @@ export function takeNotes(db: DB, job: ClaimedJob): SheetNote[] {
   if (job.reason === 'daily' && job.first && printPerson(db, job.user_id)?.enabled) {
     db.query('UPDATE print_notes SET job_id = ? WHERE user_id = ? AND printed_at IS NULL AND job_id IS NULL').run(job.id, job.user_id);
   }
-  return onSheet(db.query<NoteRow, [string]>('SELECT * FROM print_notes WHERE job_id = ? ORDER BY sent_at, id').all(job.id));
+  return onSheet(db, db.query<NoteRow, [string]>('SELECT * FROM print_notes WHERE job_id = ? ORDER BY sent_at, id').all(job.id));
 }
 
 // ── export and restore ────────────────────────────────────────────────────────
 
 export const PRINT_NOTES_EXPORT_PATH = 'printer-notes.json';
-const FIELDS = ['id', 'ink', 'printed_at', 'send_id', 'sent_at', 'to'];
+const FIELDS = ['from', 'id', 'ink', 'printed_at', 'send_id', 'sent_at', 'to', 'words'];
+/** As exported before letters could be printed: every row is the wall's note. */
+const WALL_FIELDS = FIELDS.filter((field) => field !== 'from' && field !== 'words');
 
 /** printer-notes.json, people by username, or null when no note was sent lately. Which slip carries a note does not travel. */
 export function printNotesExport(db: DB): string | null {
   // guests: export/restore/migration: printer-notes.json names people by username
   const rows = db
-    .query<Omit<NoteRow, 'user_id' | 'job_id'> & { to: string }, []>(
-      `SELECT n.id, n.send_id, u.username AS "to", n.ink, n.sent_at, n.printed_at
-         FROM print_notes n JOIN users u ON u.id = n.user_id ORDER BY n.sent_at, n.id`,
+    .query<Omit<NoteRow, 'user_id' | 'job_id' | 'sender'> & { to: string; from: string | null }, []>(
+      `SELECT n.id, n.send_id, u.username AS "to", w.username AS "from", n.words, n.ink, n.sent_at, n.printed_at
+         FROM print_notes n JOIN users u ON u.id = n.user_id LEFT JOIN users w ON w.id = n.sender ORDER BY n.sent_at, n.id`,
     )
     .all();
   if (rows.length === 0) return null;
@@ -212,11 +241,12 @@ export function restorePrintNotes(db: DB, content: string): void {
   if (!parsed || !Array.isArray(parsed.notes)) throw new Error(`${PRINT_NOTES_EXPORT_PATH} must hold { notes: [...] }`);
   for (const [i, value] of parsed.notes.entries()) {
     const where = `${PRINT_NOTES_EXPORT_PATH} note ${i}`;
-    if (!value || typeof value !== 'object' || !exactKeys(value as Record<string, unknown>, FIELDS)) {
+    if (!value || typeof value !== 'object' || ![FIELDS, WALL_FIELDS].some((fields) => exactKeys(value as Record<string, unknown>, fields))) {
       throw new Error(`${where} must contain exactly ${FIELDS.join(', ')}`);
     }
-    const row = value as Record<string, unknown>;
+    const row: Record<string, unknown> = { from: null, words: null, ...value };
     if (
+      !(row.from === null || typeof row.from === 'string') || !(row.words === null || (typeof row.words === 'string' && row.words.trim())) ||
       typeof row.id !== 'string' || !row.id || typeof row.send_id !== 'string' || !SEND_ID.test(row.send_id) ||
       typeof row.to !== 'string' || !isIso(row.sent_at) || !(row.printed_at === null || isIso(row.printed_at)) || !Array.isArray(row.ink)
     ) {
@@ -226,10 +256,14 @@ export function restorePrintNotes(db: DB, content: string): void {
       if (!line || typeof line !== 'object' || !exactKeys(line as Record<string, unknown>, ['c', 'p', 'w'])) throw new Error(`${where} has a malformed line`);
       return strokeBody(line as Record<string, unknown>);
     });
-    // guests: export/restore/migration: printer-notes.json finds people by username
-    const user = db.query<{ id: string }, [string]>('SELECT id FROM users WHERE username = ?').get(row.to);
-    if (!user) throw new Error(`${where}: nobody is called ${row.to}`);
-    db.query('INSERT INTO print_notes (id, send_id, user_id, ink, sent_at, job_id, printed_at) VALUES (?, ?, ?, ?, ?, NULL, ?)')
-      .run(row.id, row.send_id, user.id, JSON.stringify(ink), row.sent_at, row.printed_at as string | null);
+    const named = (username: string): string => {
+      // guests: export/restore/migration: printer-notes.json finds people by username
+      const user = db.query<{ id: string }, [string]>('SELECT id FROM users WHERE username = ?').get(username);
+      if (!user) throw new Error(`${where}: nobody is called ${username}`);
+      return user.id;
+    };
+    db.query('INSERT INTO print_notes (id, send_id, user_id, ink, sent_at, job_id, printed_at, sender, words) VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?)')
+      .run(row.id, row.send_id, named(row.to), JSON.stringify(ink), row.sent_at, row.printed_at as string | null,
+        row.from === null ? null : named(row.from as string), row.words as string | null);
   }
 }

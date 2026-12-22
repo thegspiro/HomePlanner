@@ -39,6 +39,8 @@ const SWAPS: [RegExp, string][] = [
   [/[Æ]/g, 'AE'],
   [/[ø]/g, 'o'],
   [/[Ø]/g, 'O'],
+  // An emoji's invisible parts: how it is drawn, and what joins two into one.
+  [/[\u200d\ufe0e\ufe0f]/g, ''],
 ];
 
 /** Printable ASCII only: accents dropped, typographic marks swapped, anything else becomes '?'. Tabs and newlines become spaces. */
@@ -48,6 +50,12 @@ export function asciiOnly(text: string): string {
   out = out.replace(/[\t\r\n]+/g, ' ');
   // Emoji and other astral characters are one '?' each, not two.
   return [...out].map((ch) => (ch >= ' ' && ch <= '~' ? ch : '?')).join('');
+}
+
+/** Whether some of a text has no letters on paper, and prints as '?'. */
+export function losesLetters(text: string): boolean {
+  const marks = (s: string) => s.split('?').length;
+  return marks(asciiOnly(text)) > marks(text.normalize('NFKD'));
 }
 
 /**

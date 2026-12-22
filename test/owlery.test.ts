@@ -184,6 +184,7 @@ describe('owlery registry and schema', () => {
       { method: 'GET', path: '/outbox', scope: 'owlery:read', admin: undefined },
       { method: 'GET', path: '/chest', scope: 'owlery:read', admin: undefined },
       { method: 'GET', path: '/letters/:id', scope: 'owlery:read', admin: undefined },
+      { method: 'GET', path: '/slips', scope: 'owlery:read', admin: undefined },
       { method: 'POST', path: '/letters', scope: 'owlery:write', admin: undefined },
       { method: 'POST', path: '/letters/:id/open', scope: 'owlery:write', admin: undefined },
       { method: 'POST', path: '/owl', scope: 'owlery:write', admin: undefined },

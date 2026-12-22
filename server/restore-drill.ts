@@ -292,6 +292,7 @@ export const NOT_COMPARED_COLUMNS: Record<string, Record<string, string>> = {
   print_people: { user_id: 'an id; the row is named by its person (username in printer.md)' },
   print_notes: {
     user_id: 'an id; the row is named by its person (username in printer-notes.json)',
+    sender: 'an id; printer-notes.json names the writer by username',
     job_id: 'the queued slip that carries it; the queue does not travel, so a note waits for the next slip',
   },
   // The night hours (wall beats Skylight F5): one row for the house, always id 1, which pensieve/front.json does not write.
@@ -445,7 +446,7 @@ const CARRIED_COLUMNS: Record<string, readonly string[]> = {
   ai_settings: ['key', 'value'],
   house_settings: ['key', 'value'],
   print_people: ['enabled', 'fallback_time', 'ha_entity', 'sections'],
-  print_notes: ['id', 'send_id', 'ink', 'sent_at', 'printed_at'],
+  print_notes: ['id', 'send_id', 'words', 'ink', 'sent_at', 'printed_at'],
   // Dinner, one line a day (wall beats Skylight F10): grocery/dinner.md carries every column, the setter by name.
   grocery_dinners: ['day', 'dish', 'via', 'set_by', 'set_at'],
   // Faces (wall beats Skylight F1): pensieve/faces.json carries the chosen face's server and id and the listed names.
@@ -709,8 +710,8 @@ function printPeopleOf(db: DB, columns: string[]): Map<string, Fields> {
 /** Notes sent to a slip (core migration 016), by person and the id the export writes. */
 function printNotesOf(db: DB, columns: string[]): Map<string, Fields> {
   return keyed(
-    db.query<Row, []>(`SELECT u.username AS "@who", n.id AS "@id", ${selected('n', columns)} FROM print_notes n JOIN users u ON u.id = n.user_id ORDER BY n.id`).all(),
-    (row) => `${String(row['@who'])} ${String(row['@id'])}`,
+    db.query<Row, []>(`SELECT u.username AS "@who", w.username AS "@from", n.id AS "@id", ${selected('n', columns)} FROM print_notes n JOIN users u ON u.id = n.user_id LEFT JOIN users w ON w.id = n.sender ORDER BY n.id`).all(),
+    (row) => `${String(row['@from'] ?? 'the wall')} to ${String(row['@who'])} ${String(row['@id'])}`,
   );
 }
 

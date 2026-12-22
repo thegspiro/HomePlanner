@@ -17,6 +17,7 @@ import {
   type Letter,
   type LetterObject,
   type LetterStamp,
+  type NotePerson,
   type Mailbox,
   type Owl,
   type OwlCare,
@@ -460,6 +461,7 @@ export function composePayload(
   voice: DraftVoice | null,
   objects: readonly LetterObject[] = [],
   inkOffset: [number, number] = [0, 0],
+  print = false,
 ): Parameters<typeof api.sendLetter>[0] {
   const payload: Parameters<typeof api.sendLetter>[0] = { audience };
   const serializedObjects = objects.flatMap((object): LetterObject[] => {
@@ -486,7 +488,38 @@ export function composePayload(
     payload.voice_media_id = voice.media_id;
     payload.voice_seconds = voice.seconds;
   }
+  // A voice alone cannot be printed, however the box was left.
+  if (print && canPrintDraft(words, strokes)) payload.print = true;
   return payload;
+}
+
+/** Whether a draft holds anything paper can: words or a drawing. */
+export function canPrintDraft(text: string, strokes: readonly InkStroke[]): boolean {
+  return !!text.trim() || strokes.length > 0;
+}
+
+/** What the slip's printer has letters for, once accents are dropped (server/printer/receipt.ts `asciiOnly`). */
+const NO_PRINT = /[^\t\r\n -~\u0300-\u036f\u200d\ufe0e\ufe0f‘’‚′“”„″–—−…·•°\u00a0ßæÆøØ]/u;
+
+/** The line under "Print it too": `line` is printWords' own; the rest is what this draft would lose on paper. */
+export function printHint(line: string, text: string, strokes: readonly InkStroke[], voice: DraftVoice | null): string {
+  if (voice && !canPrintDraft(text, strokes)) return "A voice can't be printed. Add words or a drawing to print this letter.";
+  return [
+    line,
+    'Anyone at the printer can read it.',
+    ...(NO_PRINT.test(text.normalize('NFKD')) ? ['Emoji and some alphabets print as ?, and can be read in the Owlery.'] : []),
+    ...(voice ? ['Your voice stays in the Owlery.'] : []),
+  ].join(' ');
+}
+
+/** Under "Print it too": when the reader's slip prints, or what happens while it is off. Null when nobody it is for can be printed for. */
+export function printWords(audience: string, slips: readonly NotePerson[]): string | null {
+  if (audience === 'everyone') return slips.length ? 'A copy for each of them, on their next morning slip.' : null;
+  const reader = slips.find((person) => person.user_id === audience);
+  if (!reader) return null;
+  if (!reader.next) return `${reader.name}'s morning slip is off, so it waits for the first one after it's turned on.`;
+  if (reader.next.day === 'waiting') return `${reader.name}'s slip is waiting for the printer now, and it prints on that one.`;
+  return `${reader.name}'s next one prints ${reader.next.day} at ${reader.next.time}.`;
 }
 
 export function voiceCountdown(elapsedSeconds: number): string | null {
@@ -962,6 +995,15 @@ function ComposeView({
   const [sentAwaitingMailbox, setSentAwaitingMailbox] = useState(false);
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [slips, setSlips] = useState<readonly NotePerson[]>([]);
+  const [print, setPrint] = useState(false);
+  // Without an answer the letter still flies; it is only not offered on paper.
+  useEffect(() => {
+    let here = true;
+    api.owlerySlips().then((answer) => { if (here) setSlips(answer.people); }, () => {});
+    return () => { here = false; };
+  }, []);
+  const printLine = printWords(audience, slips);
   const draftLocked = pending || sentAwaitingMailbox;
   const text = positionedTextBodyText(textBoxes);
   const [voiceSupported] = useState(
@@ -1575,6 +1617,7 @@ function ComposeView({
             voice,
             [...stamps, ...textBoxes],
             inkOffset,
+            print && printLine !== null,
           ),
         );
         letterSentRef.current = true;
@@ -1612,6 +1655,7 @@ function ComposeView({
         zIndex: canvasLayer('ink'),
       }
     : null;
+  const voiceOnly = voice !== null && !canPrintDraft(text, strokes);
   const ready =
     (sentAwaitingMailbox && !pending) ||
     (!pending &&
@@ -1973,6 +2017,21 @@ function ComposeView({
               onRemove={() => stopRecording(true)}
               removeDisabled={draftLocked}
             />
+          ) : null}
+
+          {printLine ? (
+            <label className="ow-print">
+              <input
+                type="checkbox"
+                checked={print && !voiceOnly}
+                disabled={draftLocked || voiceOnly}
+                onChange={(event) => setPrint(event.currentTarget.checked)}
+              />
+              <span>
+                <b>Print it on their morning slip too</b>
+                <small>{printHint(printLine, text, strokes, voice)}</small>
+              </span>
+            </label>
           ) : null}
 
           <p className="ow-disclosure">
