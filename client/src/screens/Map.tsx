@@ -21,6 +21,7 @@ import {
   type MapLiveState,
   type MapRemote,
   type MapRemoteCommand,
+  type MapRoom,
   type MapRoomCrop,
   type MapSpell,
   type MapSpellVerb,
@@ -613,6 +614,24 @@ export const MAP_SCRIBBLES: Record<1 | 2, readonly MapScribble[]> = {
 export const MAP_ROOM_LABEL_OVERRIDES: Record<string, { x: number; y: number; rotate?: number; size?: 'tight' | 'tiny'; lines?: readonly string[] }> =
   Object.fromEntries(Object.entries(HOUSE_LABEL_HINTS).map(([id, { at, ...rest }]) => [id, { ...scribbleSpot(at ?? { room: id }), ...rest }]));
 
+/** A name on an uploaded plan, sized and broken onto two lines to stay inside the box the Keeper drew. */
+export function uploadedRoomLabel(
+  label: string,
+  crop: MapRoomCrop,
+): { x: number; y: number; rotate?: number; size?: 'tight' | 'tiny'; lines?: readonly string[] } {
+  const at = { x: crop.x + crop.w / 2, y: crop.y + crop.h / 2 };
+  const words = label.split(' ');
+  const splits = words.slice(1).map((_, i) => [words.slice(0, i + 1).join(' '), words.slice(i + 1).join(' ')]);
+  const longest = (lines: readonly string[]) => Math.max(...lines.map((line) => line.length));
+  const halves = splits.toSorted((left, right) => longest(left) - longest(right))[0];
+  // How wide one capital is at each size, in canvas pixels (app.css .map-room-label).
+  for (const [size, width] of [[undefined, label.length > 9 ? 15 : 22], ['tight', 12], ['tiny', 9]] as const) {
+    if (label.length * width <= crop.w) return { ...at, size };
+    if (halves && longest(halves) * width <= crop.w && crop.h >= width * 4) return { ...at, size, lines: halves };
+  }
+  return { ...at, size: 'tiny', ...(halves ? { lines: halves } : {}) };
+}
+
 const position = (x: number, y: number): MapPosition => ({
   '--map-x': x,
   '--map-y': y,
@@ -943,6 +962,7 @@ export function FloorPlan({
   dogs,
   floors,
   roomArt,
+  housePlan,
   assetSources,
   renderLabelsAsHtml,
   busyDevices,
@@ -960,6 +980,7 @@ export function FloorPlan({
   dogs: MapLiveState['dogs'];
   floors: MapLiveState['floors'];
   roomArt: MapLiveState['roomArt'];
+  housePlan?: MapLiveState['housePlan'];
   assetSources?: Partial<Record<1 | 2, string>>;
   renderLabelsAsHtml: boolean;
   busyDevices: ReadonlySet<string>;
@@ -990,6 +1011,12 @@ export function FloorPlan({
     };
   });
   const fans = (pinBounds ? fitMapPins(pins, pinBounds) : null) ?? fanMapPins(pins, MAP_FLOOR_PIN_GAP);
+  // The printed-name hints and the scribbles belong to the built-in house; an uploaded one writes its own names.
+  const scribbles = housePlan ? [] : MAP_SCRIBBLES[floor.floor];
+  const labelHint = (room: MapRoom) => {
+    const crop = housePlan ? roomArt[room.id]?.crop : undefined;
+    return crop ? uploadedRoomLabel(room.label, crop) : MAP_ROOM_LABEL_OVERRIDES[room.id];
+  };
   const roomLabels = floor.rooms.filter(
     (room) => room.id !== 'entry' && room.id !== 'hallway',
   );
@@ -1005,7 +1032,7 @@ export function FloorPlan({
         <div ref={pinRef} className="map-plan-canvas" style={houseCanvasStyle(canvas)}>
         <img
           className="map-floor-art"
-          src={assetSources?.[floor.floor] ?? MAP_PLAN.floors[floor.floor].image}
+          src={housePlan?.[floor.floor] ?? assetSources?.[floor.floor] ?? MAP_PLAN.floors[floor.floor].image}
           alt={`Illustrated ${floor.floor === 1 ? 'first' : 'second'} floor plan. Rooms: ${floor.rooms.map((room) => room.label).join(', ')}.`}
           width={canvas.width}
           height={canvas.height}
@@ -1034,7 +1061,7 @@ export function FloorPlan({
         {renderLabelsAsHtml ? (
           <div className="map-label-layer map-html-label-layer" aria-hidden="true">
             {roomLabels.map((room) => {
-              const label = MAP_ROOM_LABEL_OVERRIDES[room.id];
+              const label = labelHint(room);
               return (
                 <span
                   key={room.id}
@@ -1055,7 +1082,7 @@ export function FloorPlan({
                 </span>
               );
             })}
-            {MAP_SCRIBBLES[floor.floor].map((scribble) => (
+            {scribbles.map((scribble) => (
               <span
                 key={scribble.text}
                 className={`map-scribble${scribble.onParch ? ' map-on-parch' : ''}`}
@@ -1076,7 +1103,7 @@ export function FloorPlan({
             aria-hidden="true"
           >
             {roomLabels.map((room) => {
-              const label = MAP_ROOM_LABEL_OVERRIDES[room.id];
+              const label = labelHint(room);
               const x = label?.x ?? mapPixelX(room.cx);
               const y = label?.y ?? mapPixelY(room.cy);
               return (
@@ -1102,7 +1129,7 @@ export function FloorPlan({
                 </text>
               );
             })}
-            {MAP_SCRIBBLES[floor.floor].map((scribble) => (
+            {scribbles.map((scribble) => (
               <text
                 key={scribble.text}
                 className={`map-scribble${scribble.onParch ? ' map-on-parch' : ''}`}
@@ -1430,6 +1457,7 @@ function MapCameraModal({
 export function MapRoomFlapShell({
   roomLabel,
   art,
+  crop,
   still = false,
   planClassName = '',
   planFineTuneId,
@@ -1441,6 +1469,8 @@ export function MapRoomFlapShell({
 }: {
   roomLabel: string;
   art: string;
+  /** Given when `art` is a whole floor: the box of it, in canvas pixels, this room shows. */
+  crop?: MapRoomCrop;
   still?: boolean;
   planClassName?: string;
   planFineTuneId?: string;
@@ -1501,8 +1531,18 @@ export function MapRoomFlapShell({
           className={`map-room-flap-plan${planClassName ? ` ${planClassName}` : ''}`}
           data-map-room-art={art}
           data-map-room-fine-tune={planFineTuneId}
+          style={crop ? { maxWidth: `max(240px, ${(66 * crop.w / crop.h).toFixed(2)}dvh)` } : undefined}
         >
-          <img src={art} alt={`Illustrated plan of ${roomLabel}`} />
+          {crop ? (
+            <div className="map-room-flap-crop" style={{ aspectRatio: `${crop.w} / ${crop.h}` }}>
+              <img src={art} alt={`Floor plan of ${roomLabel}`} style={{
+                width: `${canvas.width / crop.w * 100}%`,
+                height: `${canvas.height / crop.h * 100}%`,
+                left: `${-crop.x / crop.w * 100}%`,
+                top: `${-crop.y / crop.h * 100}%`,
+              }} />
+            </div>
+          ) : <img src={art} alt={`Illustrated plan of ${roomLabel}`} />}
           {planChildren}
         </div>
         {children}
@@ -1808,6 +1848,7 @@ export function MapRoomFlap({
     <MapRoomFlapShell
       roomLabel={room.label}
       art={roomArt.art}
+      crop={roomArt.wholeFloor ? roomArt.crop : undefined}
       still={still}
       onClose={onClose}
       planRef={pinRef}
@@ -2022,7 +2063,9 @@ export function MapPresentation({
   const floors = state.floors.map((floor) => ({
     ...floor,
     devices: state.devices.filter((device) => device.floor === floor.floor),
-  }));
+  })).filter((floor) => !state.housePlan || state.housePlan[floor.floor]);
+  // A one-storey house uploads one plan: there is nothing to switch to.
+  const shownFloor = floors.some(({ floor }) => floor === selectedFloor) ? selectedFloor : floors[0]?.floor;
   const cardRoomId = state.devices.find((device) => (
     device.entity_id === (snapshotCard?.entityId ?? activeMediaId)
   ))?.room ?? null;
@@ -2059,24 +2102,25 @@ export function MapPresentation({
       <div className="map-parchment">
         {stickerSpots?.parchment}
         {dinnerControl}
-        <div ref={floorSwitchRef} className="map-floor-switch" role="group" aria-label="Map floor">
+        {floors.length > 1 ? <div ref={floorSwitchRef} className="map-floor-switch" role="group" aria-label="Map floor">
           <button type="button" aria-pressed={selectedFloor === 1} onClick={() => chooseFloor(1)}>First floor</button>
           <span aria-hidden="true">·</span>
           <button type="button" aria-pressed={selectedFloor === 2} onClick={() => chooseFloor(2)}>Second floor</button>
-        </div>
+        </div> : null}
         <div ref={floorsRef} className="map-floors">
           {floors.map((floor) => (
             <div
               key={floor.floor}
               className="map-floor-slot"
-              data-selected={selectedFloor === floor.floor}
-              data-switching={hasSwitched && selectedFloor === floor.floor}
+              data-selected={shownFloor === floor.floor}
+              data-switching={hasSwitched && shownFloor === floor.floor}
             >
               <ResponsiveFloorPlan
                 floor={floor}
                 dogs={state.dogs}
                 floors={state.floors}
                 roomArt={state.roomArt}
+                housePlan={state.housePlan}
                 assetSources={assetSources}
                 renderLabelsAsHtml={renderLabelsAsHtml}
                 busyDevices={busyDevices}

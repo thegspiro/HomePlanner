@@ -24,7 +24,7 @@ To prevent accidental exposure of the login-free wall over a public tunnel or un
 
 ### 2. Trusted Wall Subnets (`BURROW_WALL_NETS`)
 
-`BURROW_WALL_NETS` enforces the source-address fence across **all login-free wall writes** — including Note pad saves (`POST /api/panel/m/owlery/note`), Timers (`POST /api/panel/m/map/timers/*`), Burrow Koin requests (`POST /api/panel/m/tasks/koin/requests`), Calendar wall adds, Map/Music device controls, and Pat voice webhooks — as well as full photo memories (`/api/panel/m/pensieve/memories`) and motion clips:
+`BURROW_WALL_NETS` enforces the source-address fence across **all login-free wall writes** — including Note pad saves (`POST /api/panel/m/owlery/note`), Timers (`POST /api/panel/m/map/timers/*`), Burrow Koin requests (`POST /api/panel/m/tasks/koin/requests`), Calendar wall adds, Map/Music device controls, and Pat voice webhooks — as well as full photo memories (`/api/panel/m/pensieve/memories`) and motion clips. It also fences the wall's house map: rooms, devices, who is about, the uploaded floor plan and camera snapshots:
 
 - When `BURROW_WALL_NETS` is unset, it defaults to loopback (`127.0.0.1,::1`) so a local browser on the host machine works out of the box while requests from other network addresses are refused until configured.
 - To allow a physical kitchen wall tablet or Raspberry Pi on your home LAN to perform wall writes and browse full photo memories, set `BURROW_WALL_NETS` to a comma-separated list of trusted LAN IPv4 addresses or CIDR blocks (for example, `127.0.0.1,::1,192.168.1.1/24`).

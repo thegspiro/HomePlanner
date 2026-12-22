@@ -245,6 +245,9 @@ export class MusicServiceError extends Error {
   constructor(readonly status: number) { super('Speaker did not accept the music command.'); }
 }
 
+/** Home Assistant's areas, and the area each entity belongs to (its own, else its device's). */
+export type HomeAreas = { areas: { id: string; name: string }[]; entities: Map<string, string> };
+
 export class HomeAssistantClient {
   private readonly authority: string;
   private readonly token: string;
@@ -592,7 +595,42 @@ export class HomeAssistantClient {
     try { return await this.pairingRead; } finally { this.pairingRead = undefined; }
   }
 
-  private async registryRequest(type: 'config/entity_registry/list_for_display' | 'config/device_registry/list'): Promise<unknown> {
+  /** The house's own areas, read when a Keeper asks; nothing polls them. */
+  async homeAreas(): Promise<HomeAreas> {
+    const [rawAreas, rawEntities, rawDevices] = await Promise.all([
+      this.registryRequest('config/area_registry/list'),
+      this.registryRequest('config/entity_registry/list_for_display'),
+      this.registryRequest('config/device_registry/list'),
+    ]);
+    const entries = Array.isArray(rawEntities) ? rawEntities : (rawEntities as { entities?: unknown } | null)?.entities;
+    if (!Array.isArray(rawAreas) || !Array.isArray(entries) || !Array.isArray(rawDevices)) {
+      throw new Error('House registries were refused or malformed.');
+    }
+    const areas = rawAreas.flatMap((area) => (
+      typeof area?.area_id === 'string' && area.area_id && typeof area.name === 'string' && area.name
+        ? [{ id: area.area_id as string, name: area.name as string }]
+        : []
+    ));
+    const known = new Set(areas.map(({ id }) => id));
+    const devices = new Map<string, { area?: unknown; parent?: unknown }>();
+    for (const device of rawDevices) {
+      if (typeof device?.id === 'string') devices.set(device.id, { area: device.area_id, parent: device.parent_device_id });
+    }
+    const entities = new Map<string, string>();
+    for (const entry of entries) {
+      // The display registry's compact keys: ei entity, ai area, di device.
+      const entityId = entry?.ei ?? entry?.entity_id;
+      if (typeof entityId !== 'string') continue;
+      const device = devices.get(entry.di ?? entry.device_id);
+      // Since Core 2026.9 a child device without an area sits in its parent's.
+      const area = entry.ai ?? entry.area_id ?? device?.area
+        ?? (typeof device?.parent === 'string' ? devices.get(device.parent)?.area : undefined);
+      if (typeof area === 'string' && known.has(area)) entities.set(entityId, area);
+    }
+    return { areas, entities };
+  }
+
+  private async registryRequest(type: 'config/area_registry/list' | 'config/entity_registry/list_for_display' | 'config/device_registry/list'): Promise<unknown> {
     // Bootstrap may have returned just before the socket's subscription acknowledgement.
     for (let n = 0; n < 50 && this.activeSubscriptionId === undefined && !this.stopped; n++) await new Promise(resolve => setTimeout(resolve, 20));
     if (!this.socket || this.activeSubscriptionId === undefined || this.stopped) throw new Error('House registries need the connected house socket.');

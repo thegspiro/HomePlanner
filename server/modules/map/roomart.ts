@@ -3,6 +3,8 @@ export type RoomCrop = { x: number; y: number; w: number; h: number };
 export type RoomArt = {
   crop: RoomCrop;
   art: string;
+  /** `art` is the whole floor on the Map's canvas, and the close-up is its `crop` (floor-plan.ts). */
+  wholeFloor?: true;
 };
 
 import { MAP_PLAN } from './plan.ts';

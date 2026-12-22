@@ -407,7 +407,7 @@ and LAN only; requests carrying untrusted reverse-proxy headers (`cf-connecting-
 | `GET /api/panel/m/pensieve/asset/:id/preview` | a photo of today's wall slide set; LAN only. For networks named in `BURROW_WALL_NETS` it also answers any photo of today's stored set |
 | `GET /api/panel/m/pensieve/memories` | the kitchen wall's memories viewer: today's stored photos by year; answers only networks named in `BURROW_WALL_NETS`, 404 anywhere else |
 | `ANY /api/panel/m/tasks/…` | Tasks board and PIN-session API prefix; LAN only |
-| `ANY /api/panel/m/map/…` | Map and Timer panel API prefix; LAN only |
+| `ANY /api/panel/m/map/…` | Map and Timer panel API prefix; LAN only. Outside `BURROW_WALL_NETS`, `state` (and the map block of `GET /api/panel`) answers `closed: true` with no rooms, devices or spells, and `plan` and `snapshot` answer 404 |
 | `ANY /api/panel/m/owlery/…` | Wall Note Board read/write API prefix; writes gated by `BURROW_WALL_NETS` |
 | `ANY /api/panel/m/music/…` | Wall Music player state and controls; LAN only |
 

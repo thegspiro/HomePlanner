@@ -32,7 +32,7 @@ export function populateEveryModule(db: DB, exportDir: string): void {
   populateMusic(db);
   populatePensieve(db);
   populateTasks(db);
-  populateMap(db);
+  populateMap(db, media.picture, media.plate);
   populateCalendarWall(db);
 }
 
@@ -181,7 +181,7 @@ function populateTasks(db: DB): void {
   db.query('UPDATE tasks_tasks SET worth=7 WHERE id=?').run(task);
 }
 
-function populateMap(db: DB): void {
+function populateMap(db: DB, picture: string, ink: string): void {
   db.query(
     `INSERT INTO map_entities
        (entity_id, room, floor, x, y, kind, display_name, hidden, placed_by, updated_at, hero, room_x, room_y)
@@ -191,4 +191,6 @@ function populateMap(db: DB): void {
     `INSERT INTO map_spells (entity_id, display_name, glyph, sort, cast_by) VALUES (?, ?, ?, ?, ?)`,
   ).run('scene.zz_fixture_spell', 'Zz Fixture Spell', '✦', 0, 'all');
   db.query('INSERT INTO map_dog_sightings (room, at) VALUES (?, ?)').run('kitchen', '2026-08-03T18:30:00.000Z');
+  db.query('INSERT INTO map_plans (floor, picture_media_id, ink_media_id, added_by, updated_at) VALUES (1, ?, ?, ?, ?)').run(picture, ink, alex(), AT);
+  db.query("INSERT INTO map_rooms (id, floor, label, x, y, w, h, ha_area, updated_at) VALUES ('r-zz-fixture', 1, 'Zz Fixture Room', 150, 160.5, 200, 220, 'zz_fixture', ?)").run(AT);
 }

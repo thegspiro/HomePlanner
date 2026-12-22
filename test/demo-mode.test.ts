@@ -222,6 +222,48 @@ describe('Zero-Key Demo Mode & Sample Data (ISC-14..20)', () => {
     }
   });
 
+  test("demo map: the Keeper's changes hold in memory, and nothing from the sample house is ever stored", async () => {
+    const app = createApp(join(tmp, 'map-keeper.sqlite'));
+    seed(app.db);
+    const cookie = sessionCookie(app, 'Alex');
+    const call = (method: string, path: string, body?: unknown) => app.fetch(
+      new Request(`http://burrow.local/api/m/map${path}`, {
+        method,
+        headers: { host: 'burrow.local', origin: 'http://burrow.local', cookie, 'content-type': 'application/json' },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      }),
+    );
+    type Mark = { entity_id: string; kind: string; x: number | null; y: number | null; hidden: boolean };
+    const mark = async (id: string) => (
+      ((await (await call('GET', '/mapping')).json()) as { devices: Mark[] }).devices.find((d) => d.entity_id === id)!
+    );
+    const id = 'light.dining_room_chandelier';
+    const before = await mark(id);
+    try {
+      const moved = await call('POST', '/mapping', { entity_id: id, x: 21, y: 22, hidden: true });
+      expect(moved.status).toBe(200);
+      expect(await moved.json()).toMatchObject({ x: 21, y: 22, hidden: true });
+      expect(await mark(id)).toMatchObject({ x: 21, y: 22, hidden: true });
+
+      const spells = ((await (await call('GET', '/mapping')).json()) as { spells: { id: number }[] }).spells;
+      for (const refused of [
+        await call('POST', '/mapping/refresh', {}),
+        await call('POST', '/spells', { entity_id: 'scene.anything' }),
+        await call('PATCH', `/spells/${spells[0]!.id}`, { display_name: 'Renamed' }),
+        await call('DELETE', `/spells/${spells[0]!.id}`),
+      ]) {
+        expect(refused.status).toBe(400);
+        expect(await refused.text()).toContain('sample house');
+      }
+      for (const table of ['map_entities', 'map_spells']) {
+        expect(app.db.query<{ n: number }, []>(`SELECT COUNT(*) AS n FROM ${table}`).get()!.n, table).toBe(0);
+      }
+    } finally {
+      await call('POST', '/mapping', { entity_id: id, x: before.x, y: before.y, hidden: before.hidden });
+      app.db.close();
+    }
+  });
+
   test('no durable pollution: reading demo endpoints and toggling demo devices writes zero rows to cache tables or exports', async () => {
     const app = createApp(join(tmp, 'clean.sqlite'));
     seed(app.db);

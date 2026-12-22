@@ -341,6 +341,8 @@ describe('The core media door keeps its own promise (ISC-533)', () => {
       'owlery_letters.voice_media_id': 'owlery',
       'notes.media': 'scriptorium',
       'scriptorium_note_media.media_id': 'scriptorium',
+      'map_plans.picture_media_id': 'map',
+      'map_plans.ink_media_id': 'map',
     };
     expect(found.slice().sort()).toEqual(Object.keys(ANSWERED_BY).sort());
 
@@ -364,6 +366,8 @@ describe('The core media door keeps its own promise (ISC-533)', () => {
       'owlery_letters.voice_media_id': rid('owlery-media'),
       'notes.media': rid('scriptorium-media'),
       'scriptorium_note_media.media_id': rid('study-media'),
+      'map_plans.picture_media_id': rid('map-picture'),
+      'map_plans.ink_media_id': rid('map-ink'),
     };
     const draftIllustrationId = rid('draft-media');
     const plantedIds = [...Object.values(referenceIds), draftIllustrationId];
@@ -420,6 +424,9 @@ describe('The core media door keeps its own promise (ISC-533)', () => {
       );
 
     plantStudyNoteMedia(app.db, referenceIds['scriptorium_note_media.media_id']!, 'door-corpus');
+    app.db
+      .query('INSERT INTO map_plans (floor, picture_media_id, ink_media_id, updated_at) VALUES (1, ?, ?, ?)')
+      .run(referenceIds['map_plans.picture_media_id']!, referenceIds['map_plans.ink_media_id']!, at);
 
     const everyReference = new Set(referencedMedia(app.db));
     for (const [column, module] of Object.entries(ANSWERED_BY)) {

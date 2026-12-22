@@ -1,11 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { audit } from '../../audit.ts';
-import { agentPerson, isAdmin } from '../../actor.ts';
+import { actorPerson, agentPerson, isAdmin } from '../../actor.ts';
 import type { Actor } from '../../auth.ts';
 import type { DB } from '../../db.ts';
 import { badRequest, forbidden, json, notFound } from '../../lib/http.ts';
 import { now } from '../../lib/ids.ts';
+import { readRequestBody } from '../../lib/request-body.ts';
+import { getMedia } from '../../media.ts';
 import { inNets, wallNets } from '../../lib/nets.ts';
 import { exactKeys, fileText, jsonArray, validIso } from '../../lib/restore.ts';
 import type {
@@ -21,15 +23,34 @@ import {
   type HACommandRefusal,
   type HACommandResult,
   type HAState,
+  type HomeAreas,
 } from '../../ha.ts';
 import {
   currentMapHomeAssistant as currentHomeAssistant,
   demoMapEntities,
+  updateDemoMapEntity,
   demoMapSpells,
   isMapDemo,
   sharedMapHomeAssistant as homeAssistant,
 } from '../../demo/index.ts';
 import { ROOM_ART } from './roomart.ts';
+import {
+  addPlanRoom,
+  areaChoices,
+  editPlanRoom,
+  exportFloorPlan,
+  floorPlanArt,
+  floorPlanHouse,
+  floorPlanUrls,
+  isFloorPlanInk,
+  type AreaPlacement,
+  placeByArea,
+  planFloor,
+  removeFloorPlan,
+  removePlanRoom,
+  restoreFloorPlan,
+  saveFloorPlan,
+} from './floor-plan.ts';
 import {
   MAP_LAYOUT_VERSION,
   MAP_LAYOUT_VERSION_V1,
@@ -175,7 +196,26 @@ function demoRows(db: DB, visibleOnly: boolean): MapEntityRow[] {
   return kidsOff(db) && isSampleHouse() ? rows.map((row) => ({ ...row, display_name: adultName(row.display_name) })) : rows;
 }
 
+/**
+ * A mark as this house shows it. The Map's rooms change when a floor plan is
+ * added or taken away; a mark in a room that is not on the Map now reads as
+ * waiting for a spot, and its row keeps the old one for when the room is back.
+ */
+function shownRow(row: MapEntityRow, rooms: ReadonlySet<string>): MapEntityRow {
+  return row.room === null || rooms.has(row.room)
+    ? row
+    : { ...row, room: null, floor: null, x: null, y: null, room_x: null, room_y: null };
+}
+
+const shownRoomIds = (db: DB): ReadonlySet<string> => new Set(shownHouse(db).rooms.map((room) => room.id));
+
 function mapEntities(db: DB, visibleOnly = false): MapEntityRow[] {
+  const rooms = shownRoomIds(db);
+  const rows = everyMapEntity(db, visibleOnly).map((row) => shownRow(row, rooms));
+  return visibleOnly ? rows.filter((row) => row.room !== null) : rows;
+}
+
+function everyMapEntity(db: DB, visibleOnly: boolean): MapEntityRow[] {
   const rows = db
     .query<MapEntityRow, []>(
       `SELECT entity_id, room, floor, x, y, kind, display_name,
@@ -213,13 +253,32 @@ export const SPELL_ZONES = spellZonesOf(ROOMS);
 const SHIPPED_HOUSE = { rooms: ROOMS, floors: floorsOf(ROOMS), spellZones: SPELL_ZONES };
 const HOUSE_WITHOUT_KIDS = { rooms: ROOMS_WITHOUT_KIDS, floors: floorsOf(ROOMS_WITHOUT_KIDS), spellZones: spellZonesOf(ROOMS_WITHOUT_KIDS) };
 /** The rooms, floors and spell zones as this house names them right now (the kids switch, read live). */
-const shownHouse = (db: DB) => (kidsOff(db) ? HOUSE_WITHOUT_KIDS : SHIPPED_HOUSE);
+const packHouse = (db: DB) => (kidsOff(db) ? HOUSE_WITHOUT_KIDS : SHIPPED_HOUSE);
 
-const SPELL_ZONE_IDS = new Set(SPELL_ZONES.map((zone) => zone.id));
+/** The house on the Map: the uploaded floor plan's rooms once there is one (floor-plan.ts), else the house pack's. */
+function shownHouse(db: DB) {
+  const plan = floorPlanHouse(db);
+  return plan
+    ? { plan, rooms: plan.rooms, floors: floorsOf(plan.rooms), spellZones: spellZonesOf(plan.rooms) }
+    : { plan: null, ...packHouse(db) };
+}
 
-function spellZone(value: unknown): string | null {
+// The signed-in screens read the pictures through the media door, the login-free wall through its own route.
+const mediaUrl = (id: string) => `/api/media/${id}`;
+const panelInkUrl = (id: string) => `/api/panel/m/map/plan/${id}`;
+
+/** What the drawing itself is, for a screen that reaches its pictures at `url`. */
+function houseArt(house: ReturnType<typeof shownHouse>, url: (id: string) => string) {
+  return house.plan
+    ? { roomArt: floorPlanArt(house.plan, url), housePlan: floorPlanUrls(house.plan, url) }
+    : { roomArt: ROOM_ART };
+}
+
+const hasSpellZone = (db: DB, zone: string): boolean => shownHouse(db).spellZones.some(({ id }) => id === zone);
+
+function spellZone(db: DB, value: unknown): string | null {
   if (value === null) return null;
-  if (typeof value === 'string' && SPELL_ZONE_IDS.has(value)) return value;
+  if (typeof value === 'string' && hasSpellZone(db, value)) return value;
   throw badRequest('that is not a room or area of this house');
 }
 
@@ -237,8 +296,14 @@ function mapSpells(db: DB): MapSpellRow[] {
   return rows;
 }
 
+/** The spells with each zone as the Map can show it: a zone it does not have now reads as the whole house. */
+function shownSpells(db: DB): MapSpellRow[] {
+  const zones = new Set(shownHouse(db).spellZones.map(({ id }) => id));
+  return mapSpells(db).map((spell) => (spell.zone === null || zones.has(spell.zone) ? spell : { ...spell, zone: null }));
+}
+
 function visibleMapSpells(db: DB, includeAdults: boolean): MapSpellRow[] {
-  return mapSpells(db).filter((spell) => !isDinnerScript(spell.entity_id)
+  return shownSpells(db).filter((spell) => !isDinnerScript(spell.entity_id)
     && (includeAdults || spell.cast_by === 'all'));
 }
 
@@ -297,6 +362,7 @@ function exportMap(db: DB): ExportFile[] {
       path: 'map/dog-sightings.json',
       content: JSON.stringify(dogSightings, null, 2) + '\n',
     },
+    exportFloorPlan(db),
   ];
 }
 
@@ -386,6 +452,7 @@ function restoreMap(db: DB, files: readonly ExportFile[]): void {
   const roomFloors = new Map<string, 1 | 2>(
     ROOMS.map(({ id, floor }) => [id, floor] as const),
   );
+  const packRooms = new Set(roomFloors.keys());
   const nullableString = (value: unknown) =>
     value === null || (typeof value === 'string' && value.length > 0);
   const nullableCoordinate = (value: unknown) =>
@@ -397,6 +464,7 @@ function restoreMap(db: DB, files: readonly ExportFile[]): void {
       && value <= 100
     );
   db.transaction(() => {
+    for (const { id, floor } of restoreFloorPlan(db, files)) roomFloors.set(id, floor);
     for (const [i, value] of entities.entries()) {
       if (!value || typeof value !== 'object' || Array.isArray(value)) {
         throw new Error(`map/entities.json row ${i} is malformed`);
@@ -497,7 +565,7 @@ function restoreMap(db: DB, files: readonly ExportFile[]): void {
     const spellEntities = new Set<string>();
     const spellZoneIds = new Set<string>([
       ...AREAS.map((area) => area.id),
-      ...ROOMS.map((room) => room.id),
+      ...roomFloors.keys(),
     ]);
     for (const [i, value] of spells.entries()) {
       if (!value || typeof value !== 'object' || Array.isArray(value)) {
@@ -569,7 +637,7 @@ function restoreMap(db: DB, files: readonly ExportFile[]): void {
       if (
         !exactKeys(row, ['at', 'room'])
         || typeof row.room !== 'string'
-        || !roomFloors.has(row.room)
+        || !packRooms.has(row.room)
         || dogRooms.has(row.room)
         || !validIso(row.at)
       ) {
@@ -733,6 +801,7 @@ function state(
   client: HomeAssistantClient | undefined,
   at = new Date(),
   includeAdultSpells = false,
+  urls: (id: string) => string = mediaUrl,
 ) {
   const entities = mapEntities(db, true);
   const byRoom = new Map<string, MapEntityRow[]>();
@@ -764,7 +833,7 @@ function state(
 
   return {
     floors,
-    roomArt: ROOM_ART,
+    ...houseArt(house, urls),
     devices: entities.map((entity) => mapDevice(
       entity,
       client?.getState(entity.entity_id),
@@ -788,7 +857,7 @@ function anonymousPanelState(
   client: HomeAssistantClient | undefined,
   at = new Date(),
 ) {
-  const shown = state(db, client, at);
+  const shown = state(db, client, at, false, panelInkUrl);
   const someone = roomsWithSomeone(
     mapEntities(db, true).filter((entity) => entity.kind === 'motion'),
     client,
@@ -802,16 +871,49 @@ function anonymousPanelState(
   };
 }
 
+/** May this address see the house on the login-free wall? The rule its controls already keep. */
+function onWallNets(ip: string | undefined): boolean {
+  return inNets(ip || '127.0.0.1', wallNets() ?? '127.0.0.1,::1');
+}
+
+/**
+ * What the wall is told from any other address: no room, device, spell, plan
+ * or sign of who is home. The empty `housePlan` keeps a page from drawing the
+ * sample house in its place. A read is also when the house remembers where the
+ * dogs are, so that is still kept, for the signed-in Map; it is not told here.
+ */
+function closedPanelState(
+  db: DB,
+  client: HomeAssistantClient | undefined,
+  at = new Date(),
+): ReturnType<typeof anonymousPanelState> & { closed: true } {
+  dogPresence(db, client, at);
+  return {
+    closed: true,
+    floors: [{ floor: 1, rooms: [] }, { floor: 2, rooms: [] }],
+    roomArt: {},
+    housePlan: { 1: null, 2: null },
+    devices: [],
+    spells: [],
+    spellZones: [],
+    dogs: { room: '', at: null, mode: 'den' },
+  };
+}
+
 function mapping(db: DB, client: HomeAssistantClient | undefined) {
   const house = shownHouse(db);
   return {
     floors: house.floors,
-    roomArt: ROOM_ART,
+    ...houseArt(house, mediaUrl),
+    ...(house.plan ? {
+      planPictures: house.plan.plans.map(({ floor, picture_media_id }) => ({ floor, url: mediaUrl(picture_media_id) })),
+      planRooms: house.plan.boxes.map(({ updated_at: _updatedAt, ...box }) => box),
+    } : {}),
     devices: mapEntities(db).map((entity) => ({
       ...entity,
       hidden: entity.hidden === 1,
     })),
-    spells: mapSpells(db).filter(spell => !isDinnerScript(spell.entity_id)),
+    spells: shownSpells(db).filter(spell => !isDinnerScript(spell.entity_id)),
     spellZones: house.spellZones,
     spellEntities: spellCandidates(client),
   };
@@ -956,6 +1058,21 @@ function spellInput(
   return body;
 }
 
+const SAMPLE_HOUSE_REFUSAL =
+  'This is the sample house. Connect Home Assistant to bring in your own devices and spells.';
+
+/** True while the Map shows the in-memory sample marks, which are never written to the database. */
+function showsSampleEntities(db: DB): boolean {
+  return isMapDemo()
+    && !db.query<{ one: number }, []>('SELECT 1 AS one FROM map_entities LIMIT 1').get();
+}
+
+function refuseSampleSpells(db: DB): void {
+  if (isMapDemo() && !db.query<{ one: number }, []>('SELECT 1 AS one FROM map_spells LIMIT 1').get()) {
+    throw badRequest(SAMPLE_HOUSE_REFUSAL);
+  }
+}
+
 async function addSpell(db: DB, input: unknown): Promise<MapSpellRow> {
   const body = spellInput(
     input,
@@ -965,6 +1082,7 @@ async function addSpell(db: DB, input: unknown): Promise<MapSpellRow> {
     throw badRequest('entity_id must be a scene, script, or automation');
   }
   if (isDinnerScript(body.entity_id)) throw badRequest('dinner call uses its own parent control');
+  if (isMapDemo()) throw badRequest(SAMPLE_HOUSE_REFUSAL);
   const client = await requiredHomeAssistant();
   const candidate = client.getState(body.entity_id);
   if (!candidate) throw badRequest('that spell is not in the house');
@@ -982,7 +1100,7 @@ async function addSpell(db: DB, input: unknown): Promise<MapSpellRow> {
   const castBy = body.cast_by === undefined
     ? 'adults'
     : spellAudience(body.cast_by);
-  const zone = body.zone === undefined ? null : spellZone(body.zone);
+  const zone = body.zone === undefined ? null : spellZone(db, body.zone);
   const sort = db
     .query<{ sort: number }, []>(
       'SELECT COALESCE(MAX(sort), -1) + 1 AS sort FROM map_spells',
@@ -1023,7 +1141,9 @@ function editSpell(
     if (next.cast_by !== current.cast_by) changed.cast_by = next.cast_by;
   }
   if ('zone' in body) {
-    next.zone = spellZone(body.zone);
+    const zone = spellZone(db, body.zone);
+    // A zone off the Map now was shown as the whole house: saving that back is no change.
+    if (zone !== null || current.zone === null || hasSpellZone(db, current.zone)) next.zone = zone;
     if (next.zone !== current.zone) changed.zone = next.zone;
   }
   let requestedSort: number | undefined;
@@ -1036,6 +1156,7 @@ function editSpell(
     requestedSort = body.sort;
   }
   if (!Object.keys(body).length) throw badRequest('say what should change');
+  refuseSampleSpells(db);
 
   db.transaction(() => {
     db.query(
@@ -1057,6 +1178,7 @@ function editSpell(
 
 function removeSpell(db: DB, id: number): MapSpellRow {
   const current = mapSpell(db, id);
+  refuseSampleSpells(db);
   db.transaction(() => {
     db.query('DELETE FROM map_spells WHERE id = ?').run(id);
     const updateSort = db.query('UPDATE map_spells SET sort = ? WHERE id = ?');
@@ -1076,10 +1198,10 @@ function entity(db: DB, entityId: unknown): MapEntityRow {
         WHERE entity_id = ?`,
     )
     .get(entityId);
-  if (row) return row;
+  if (row) return shownRow(row, shownRoomIds(db));
   if (isMapDemo() && !db.query<{ one: number }, []>('SELECT 1 AS one FROM map_entities LIMIT 1').get()) {
     const demo = demoRows(db, false).find((e) => e.entity_id === entityId);
-    if (demo) return demo;
+    if (demo) return shownRow(demo, shownRoomIds(db));
   }
   throw notFound('no such map device');
 }
@@ -1305,7 +1427,7 @@ function mappingValue(
   const nextRoom = 'room' in input ? input.room : current.room;
   const nextFloor = 'floor' in input ? input.floor : current.floor;
   const roomDefinition = typeof nextRoom === 'string'
-    ? ROOMS.find((room) => room.id === nextRoom)
+    ? shownHouse(db).rooms.find((room) => room.id === nextRoom)
     : undefined;
 
   if ('room' in input) {
@@ -1323,7 +1445,7 @@ function mappingValue(
       throw badRequest('floor must be 1, 2, or null');
     }
     if (roomDefinition && input.floor !== roomDefinition.floor) {
-      throw badRequest(`${shownHouse(db).rooms.find((room) => room.id === roomDefinition.id)!.label} belongs on floor ${roomDefinition.floor}`);
+      throw badRequest(`${roomDefinition.label} belongs on floor ${roomDefinition.floor}`);
     }
     next.floor = input.floor;
   } else if (roomDefinition && nextFloor !== roomDefinition.floor) {
@@ -1391,8 +1513,20 @@ function mappingValue(
     }
   }
 
+  // A mark coming back from a room that is no longer on the Map leaves that room's coordinates behind.
+  if (typeof changed.room === 'string' && !everyMapEntity(db, false).some((row) => row.entity_id === current.entity_id && row.room === current.room)) {
+    for (const coordinate of ['x', 'y', 'room_x', 'room_y'] as const) changed[coordinate] = next[coordinate] ?? null;
+  }
+
   const changedKeys = Object.keys(changed) as (keyof MapMappingChange)[];
-  if (changedKeys.length) {
+  if (changedKeys.length && showsSampleEntities(db)) {
+    const { hidden, ...rest } = changed;
+    updateDemoMapEntity(current.entity_id, {
+      ...rest,
+      ...(hidden === undefined ? {} : { hidden: hidden ? 1 : 0 }),
+      updated_at: now(),
+    } as Parameters<typeof updateDemoMapEntity>[1]);
+  } else if (changedKeys.length) {
     const assignments = changedKeys.map((key) => `${key} = ?`);
     const values = changedKeys.map((key) =>
       key === 'hidden' ? (changed.hidden ? 1 : 0) : changed[key] ?? null
@@ -1427,6 +1561,30 @@ function mappingValue(
   };
 }
 
+async function readAreas(client: HomeAssistantClient): Promise<HomeAreas | null> {
+  try {
+    return await client.homeAreas();
+  } catch (error) {
+    console.warn('[map] Home Assistant areas could not be read:', error instanceof Error ? error.message : 'unknown error');
+    return null;
+  }
+}
+
+/** The areas a room can stand for. `connected` is false when there is no house to ask or it did not answer. */
+async function areaList(): Promise<{ connected: boolean; areas: ReturnType<typeof areaChoices> }> {
+  const client = isMapDemo() ? undefined : await homeAssistant();
+  const areas = client ? await readAreas(client) : null;
+  return client && areas ? { connected: true, areas: areaChoices(client.getStates(), areas) } : { connected: false, areas: [] };
+}
+
+/** Bring a room's Home Assistant area onto the plan. A house that cannot be reached leaves the room saved and empty. */
+async function placeRoomArea(db: DB, roomId: string): Promise<AreaPlacement> {
+  if (isMapDemo()) return { placed: 0, kept: 0 };
+  const client = await homeAssistant();
+  const areas = client ? await readAreas(client) : null;
+  return client && areas ? placeByArea(db, client.getStates(), areas, roomId) : { placed: 0, kept: 0 };
+}
+
 /**
  * Ask the running Home Assistant client for every state the house knows:
  * insert the new eligible entities (existing rows byte-untouched), correct
@@ -1434,11 +1592,18 @@ function mappingValue(
  * marks the house no longer answers for. Nothing is ever deleted or re-placed.
  */
 async function refreshMapping(db: DB): Promise<MapRefreshReport> {
+  // The sample client's devices must never become durable marks.
+  if (isMapDemo()) throw badRequest(SAMPLE_HOUSE_REFUSAL);
   const client = await requiredHomeAssistant();
   const states = client.getStates();
   if (!states.length) throw badRequest('the house has nothing to report');
 
   const seeded = seedMapEntities(db, states, mapSeedAreas());
+  // Without the areas the devices still arrive; they wait for a spot.
+  if (floorPlanHouse(db)?.boxes.some((box) => box.ha_area !== null)) {
+    const areas = await readAreas(client);
+    if (areas) placeByArea(db, states, areas);
+  }
   const byId = new Map(states.map((state) => [state.entity_id, state]));
   const rows = db
     .query<{ entity_id: string; display_name: string; named_by: string | null }, []>(
@@ -1512,7 +1677,21 @@ function panelDevice(db: DB, entityId: unknown): void {
 async function panelApi(ctx: PanelApiCtx): Promise<Response | null> {
   if (ctx.method === 'GET' && ctx.subPath === '/state') {
     const client = await homeAssistant();
+    if (!onWallNets(ctx.ip)) return json(closedPanelState(ctx.db, client));
     return json(anonymousPanelState(ctx.db, client));
+  }
+
+  // The uploaded floor plan's ink, for the wall that has no login. The untouched picture never leaves the Keeper's Desk.
+  // It is a drawing of the family's home, so like the wall's controls it answers only the wall's own networks.
+  if (ctx.method === 'GET' && ctx.subPath.startsWith('/plan/')) {
+    if (!onWallNets(ctx.ip)) throw notFound();
+    const id = ctx.subPath.slice('/plan/'.length);
+    if (!isFloorPlanInk(ctx.db, id)) throw notFound('no such floor plan');
+    const { row, bytes } = getMedia(ctx.db, id);
+    return new Response(new Uint8Array(bytes), {
+      // The id is the sha256 of these bytes, so it can never go stale.
+      headers: { 'content-type': row.mime, 'cache-control': 'private, max-age=31536000, immutable' },
+    });
   }
 
   if (ctx.method === 'POST' && ctx.subPath === '/toggle') {
@@ -1584,6 +1763,7 @@ async function panelApi(ctx: PanelApiCtx): Promise<Response | null> {
   }
 
   if (ctx.method === 'GET' && ctx.subPath.startsWith('/snapshot/')) {
+    if (!onWallNets(ctx.ip)) throw notFound();
     const entityId = decodeURIComponent(ctx.subPath.slice('/snapshot/'.length));
     panelDevice(ctx.db, entityId);
     return snapshot(ctx.db, entityId);
@@ -1670,6 +1850,10 @@ export const map: BurrowModule = {
       name: 'map/012_wall_expansion',
       sql: 'SELECT 1;', // Wall expansion placement runs in this ledger transaction.
       run: migrateWallExpansionPlacements,
+    },
+    {
+      name: 'map/013_floor_plan.sql',
+      sql: readFileSync(join(import.meta.dir, 'migrations', '013_floor_plan.sql'), 'utf8'),
     },
   ],
 
@@ -1798,6 +1982,73 @@ export const map: BurrowModule = {
       },
     },
     {
+      method: 'GET',
+      path: '/plan/areas',
+      scope: 'map:read',
+      admin: true,
+      handler: () => areaList(),
+    },
+    {
+      method: 'POST',
+      path: '/plan/pictures/:floor',
+      scope: 'map:write',
+      admin: true,
+      handler: async (ctx) => {
+        const floor = planFloor(ctx.params.floor);
+        const form = await readRequestBody(ctx.req, { format: 'multipart' });
+        await saveFloorPlan(ctx.db, floor, form, actorPerson(ctx.actor), placedBy(ctx.actor));
+        audit(ctx.db, ctx.actor, 'map.plan.picture', String(floor));
+        return mapping(ctx.db, currentHomeAssistant());
+      },
+    },
+    {
+      method: 'DELETE',
+      path: '/plan/pictures/:floor',
+      scope: 'map:write',
+      admin: true,
+      handler: (ctx) => {
+        const floor = planFloor(ctx.params.floor);
+        removeFloorPlan(ctx.db, floor);
+        audit(ctx.db, ctx.actor, 'map.plan.remove', String(floor));
+        return mapping(ctx.db, currentHomeAssistant());
+      },
+    },
+    {
+      method: 'POST',
+      path: '/plan/rooms',
+      scope: 'map:write',
+      admin: true,
+      handler: async (ctx) => {
+        const room = addPlanRoom(ctx.db, await ctx.body<unknown>());
+        const { placed, kept } = room.ha_area === null ? { placed: 0, kept: 0 } : await placeRoomArea(ctx.db, room.id);
+        audit(ctx.db, ctx.actor, 'map.plan.room.add', room.id, { label: room.label, placed });
+        return { room: room.id, placed, kept, mapping: mapping(ctx.db, currentHomeAssistant()) };
+      },
+    },
+    {
+      method: 'PATCH',
+      path: '/plan/rooms/:id',
+      scope: 'map:write',
+      admin: true,
+      handler: async (ctx) => {
+        const { room, changed } = editPlanRoom(ctx.db, ctx.params.id, await ctx.body<unknown>());
+        const { placed, kept } = 'ha_area' in changed && room.ha_area !== null ? await placeRoomArea(ctx.db, room.id) : { placed: 0, kept: 0 };
+        audit(ctx.db, ctx.actor, 'map.plan.room.edit', room.id, { ...changed, placed });
+        return { room: room.id, placed, kept, mapping: mapping(ctx.db, currentHomeAssistant()) };
+      },
+    },
+    {
+      method: 'DELETE',
+      path: '/plan/rooms/:id',
+      scope: 'map:write',
+      admin: true,
+      handler: (ctx) => {
+        const room = removePlanRoom(ctx.db, ctx.params.id);
+        audit(ctx.db, ctx.actor, 'map.plan.room.remove', room.id, { label: room.label });
+        return { room: room.id, placed: 0, kept: 0, mapping: mapping(ctx.db, currentHomeAssistant()) };
+      },
+    },
+    {
       method: 'POST',
       path: '/spells',
       scope: 'map:write',
@@ -1873,11 +2124,11 @@ export const map: BurrowModule = {
     warmHomeAssistant();
     const client = currentHomeAssistant();
     // The weather is lane D3's (`weather.ts`); while it is off the block is the house state alone.
-    return withLaneFields(anonymousPanelState(
+    return withLaneFields(onWallNets(ctx.ip) ? anonymousPanelState(
       ctx.db,
       client,
       ctx.today,
-    ), [['weather', weather, () => weather.panelWeather(ctx.db, client, ctx.today)]]);
+    ) : closedPanelState(ctx.db, client, ctx.today), [['weather', weather, () => weather.panelWeather(ctx.db, client, ctx.today)]]);
   },
 
   panelApi,

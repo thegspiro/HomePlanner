@@ -5,6 +5,27 @@ house**. Your real floorplan is private: it lives in a gitignored folder on
 your server and is laid over the sample only **inside the Docker build**, so it
 never reaches GitHub.
 
+## Most homes do not need a pack
+
+The Keeper's Desk, under *The Map*, can take a picture of each floor, with no files to edit and no
+rebuild:
+
+1. **Add your floor plan.** One PNG, JPG or WebP for each floor. A photo of a
+   drawing works. The Map draws it in brown ink on the parchment, and keeps your
+   picture too.
+2. **Box each room.** Drag a box across it, name it, and pick its Home Assistant
+   area. That area's devices start in the room.
+3. **Place your devices.** Drag each one to its real spot.
+
+The pictures and rooms live in the database and the media folder, never in the
+repository, and they are part of `bun run export`. While any floor has a picture,
+the Map uses your rooms and leaves out the packed house. Remove the last picture
+and the packed house comes back. Devices you moved into your own rooms then wait
+for a new spot.
+
+Use a house pack when you want hand-drawn art: a separate drawing for each room,
+walls that are inked stroke by stroke on the wall, furniture and scribbles.
+
 ## What a house pack is
 
 These files, and only these, describe a house:

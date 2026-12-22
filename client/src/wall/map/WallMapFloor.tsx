@@ -207,8 +207,12 @@ export function WallMapFloor(props: WallMapFloorProps): ReactElement {
 
   // the house's drawn detail, flat etched ink on the old painting's canvas (ISC-17), never wavered, then the strokes.
   // Kept between renders: a poll, a press or a busy candle never rebuilds 600 plan shapes.
+  // An uploaded floor plan is one picture of ink, coming and going the way the traced drawing does.
+  const uploaded = state.housePlan?.[floor];
   const drawKey = `${floor}|${ink}|${side}|${canvas.left}|${canvas.top}`;
-  const drawing = DRAWINGS.get(drawKey) ?? remember(drawKey, [
+  const drawing = state.housePlan
+    ? (uploaded ? [<img key="etch" className="wmf-etch" src={uploaded} alt="" draggable={false} style={canvas} data-wmf-uploaded="" />] : [])
+    : DRAWINGS.get(drawKey) ?? remember(drawKey, [
         <img key="etch" className="wmf-etch" src={`/map/ink-f${floor}.webp`} alt="" draggable={false} style={canvas} />,
         // The furniture's hair lines and the stair rails: one picture, painted once, coming in with the
         // etch (ISC-22; Alex, 2026-11-23: "it is slow to open and it's not smooth"). plan-still.ts.
@@ -233,6 +237,11 @@ export function WallMapFloor(props: WallMapFloorProps): ReactElement {
       <div className="wmf-paper" aria-hidden="true">
         {turned ? <div className="wmf-turn" data-wmf-turn="" style={turn}>{drawing}</div> : drawing}
       </div>
+      {state.housePlan && !uploaded ? (
+        <p className="wmf-undrawn">{state.closed
+          ? 'This screen may not see the house. Add its address to BURROW_WALL_NETS on the server.'
+          : 'No floor plan here yet'}</p>
+      ) : null}
 
       <div className="wmf-names">
         {layout.labels.map((label, i) => {

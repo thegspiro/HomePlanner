@@ -5912,6 +5912,7 @@ header.kd-section-head { display: grid; justify-content: start; gap: var(--sp-1)
 .map-room-flap-plan {
   position: relative;
   width: 100%;
+  margin-inline: auto;
   overflow: hidden;
   background-color: var(--surface-2);
   border: 1px solid var(--line-soft);
@@ -5921,6 +5922,8 @@ header.kd-section-head { display: grid; justify-content: start; gap: var(--sp-1)
   width: 100%;
   height: auto;
 }
+.map-room-flap-crop { position: relative; width: 100%; overflow: hidden; }
+.map-room-flap-crop > img { position: absolute; display: block; max-width: none; }
 .map-room-flap-plan .map-device { z-index: 2; }
 .map-room-flap-card {
   display: flex;
@@ -6361,44 +6364,11 @@ header.kd-section-head { display: grid; justify-content: start; gap: var(--sp-1)
   cursor: wait;
   opacity: .65;
 }
-.kd-map-marker-hero-toggle {
-  position: absolute;
-  z-index: 4;
-  left: clamp(22px, calc(var(--map-x) * 1%), calc(100% - 22px));
-  top: clamp(22px, calc(var(--map-y) * 1%), calc(100% - 22px));
-  width: 44px;
-  height: 44px;
-  min-width: 44px;
-  min-height: 44px;
-  padding: 0;
-  cursor: pointer;
-  touch-action: manipulation;
-  background-color: var(--surface-2);
-  border: 1px dashed var(--gold-ink);
-  border-radius: 50%;
-  color: var(--gold-ink);
-  font-family: var(--display);
-  font-size: 11px;
-  letter-spacing: .04em;
-  text-transform: uppercase;
-}
-.kd-map-marker-hero-right {
-  transform: translate(calc(-50% + 46px), -50%);
-}
-.kd-map-marker-hero-left {
-  transform: translate(calc(-50% - 46px), -50%);
-}
-.kd-map-marker-hero-toggle[aria-pressed='true'] {
+.kd-map-marker-picked {
+  z-index: 3;
   background-color: var(--accent);
+  border-color: var(--accent);
   color: var(--surface);
-  border-style: solid;
-  text-decoration: underline;
-  text-underline-offset: .2em;
-  font-weight: 700;
-}
-.kd-map-marker-hero-toggle:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
 }
 .kd-map-marker svg,
 .kd-map-kind svg {
@@ -6463,6 +6433,118 @@ header.kd-section-head { display: grid; justify-content: start; gap: var(--sp-1)
 .kd-map-marker-dim {
   opacity: .22;
 }
+.kd-map-board-grid,
+.kd-plan-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-4);
+  align-items: start;
+}
+@media (min-width: 981px) {
+  .kd-map-board-grid,
+  .kd-plan-grid:not(.is-empty) { grid-template-columns: minmax(0, 1.8fr) minmax(260px, 1fr); }
+}
+.kd-map-picked,
+.kd-plan-side {
+  display: grid;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+.kd-map-picked h3,
+.kd-plan-side h3 {
+  margin: 0;
+  color: var(--ink);
+  font-family: var(--display);
+  font-size: 17px;
+  font-weight: 400;
+}
+.kd-map-picked-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.kd-map-picked-facts { margin: 0; }
+.kd-map-picked-facts dt { color: var(--ink-2); font-size: 13px; }
+.kd-map-picked-facts dd { margin: 2px 0 0; overflow-wrap: anywhere; color: var(--ink); font-size: 15px; }
+.kd-map-waiting { display: grid; gap: 8px; padding-top: var(--sp-3); border-top: 1px solid var(--line-soft); }
+.kd-map-waiting h3 { display: flex; justify-content: space-between; }
+.kd-map-waiting-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.kd-map-waiting-row > span { min-width: 0; }
+.kd-map-waiting-row strong,
+.kd-map-waiting-row small { display: block; overflow-wrap: anywhere; }
+.kd-map-waiting-row strong { color: var(--ink); font-size: 15px; font-weight: 400; }
+.kd-map-waiting-row small { color: var(--ink-2); font-size: 12px; }
+.kd-map-room-name {
+  position: absolute;
+  left: calc(var(--map-x) * 1%);
+  top: calc(var(--map-y) * 1%);
+  max-width: 24%;
+  padding: 1px 6px;
+  background-color: var(--surface);
+  border-radius: var(--radius-sm);
+  color: var(--ink-2);
+  font-size: 13px;
+  text-align: center;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+/* The house's own floor plan: its picture, and a box over each room (KeeperFloorPlan.tsx). */
+.kd-plan { gap: var(--sp-3); padding: var(--sp-3); }
+.kd-plan-floors { min-width: 240px; }
+.kd-plan-floors button { color: var(--ink-2); border-color: var(--line); }
+.kd-plan-file { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.kd-plan-side p { margin: 0; color: var(--ink-2); font-size: 15px; line-height: 1.5; }
+.kd-plan-side .kd-plan-hint { font-size: 13px; }
+.kd-plan-form { display: grid; gap: var(--sp-3); }
+.kd-plan-ask { display: grid; gap: 8px; padding: var(--sp-3); background-color: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.kd-plan-ask p { color: var(--ink); }
+.kd-map-plan-canvas > .kd-plan-picture { inset: auto; object-fit: contain; }
+.kd-plan-undrawn { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: var(--sp-4); color: var(--ink-2); text-align: center; }
+.kd-plan-board { cursor: crosshair; touch-action: none; user-select: none; }
+.kd-plan-room {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 0;
+  cursor: pointer;
+  background-color: transparent;
+  border: 2px dashed var(--gold-ink);
+  border-radius: 0;
+  color: var(--ink);
+  font-family: var(--body);
+  font-size: 15px;
+  touch-action: none;
+}
+.kd-plan-room::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-color: var(--gold);
+  opacity: .16;
+}
+.kd-plan-room > span:first-child {
+  position: relative;
+  max-width: 100%;
+  padding: 1px 6px;
+  overflow-wrap: anywhere;
+  background-color: var(--surface);
+  border-radius: var(--radius-sm);
+  line-height: 1.2;
+  text-align: center;
+}
+.kd-plan-room.is-picked { z-index: 2; cursor: move; border: 3px solid var(--accent); }
+.kd-plan-room.is-picked::before { background-color: var(--accent); }
+.kd-plan-room:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+/* a 44 px corner to grab, with a small knob drawn in its middle */
+.kd-plan-corner { position: absolute; width: 44px; height: 44px; display: grid; place-items: center; touch-action: none; }
+.kd-plan-corner::after { content: ''; width: 16px; height: 16px; background-color: var(--surface); border: 3px solid var(--accent); border-radius: 50%; }
+.kd-plan-corner.is-nw { left: -23px; top: -23px; cursor: nwse-resize; }
+.kd-plan-corner.is-ne { right: -23px; top: -23px; cursor: nesw-resize; }
+.kd-plan-corner.is-sw { left: -23px; bottom: -23px; cursor: nesw-resize; }
+.kd-plan-corner.is-se { right: -23px; bottom: -23px; cursor: nwse-resize; }
 .kd-map-placed {
   gap: var(--sp-3);
 }
