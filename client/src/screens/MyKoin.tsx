@@ -38,26 +38,23 @@ export function redeemWords(reply: RedeemReply, item: string): string {
   }
 }
 
-/** The keys of redeems the house has not clearly answered, by thing; kept here only while the browser's storage will not take them. */
-const unansweredHere = new Map<string, Record<string, string>>();
-const storeName = (user: string) => `burrow.koin.redeem.${user}`;
-function unanswered(user: string): Record<string, string> {
-  // What storage refused is newer than what it still holds.
-  const here = unansweredHere.get(user);
-  if (here) return here;
-  try {
-    const raw = globalThis.localStorage?.getItem(storeName(user));
-    if (raw) return Object.fromEntries(Object.entries(JSON.parse(raw) as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === 'string'));
-  } catch { /* storage off or unreadable: nothing is kept there */ }
-  return {};
+/**
+ * The key of a redeem the house has not clearly answered: one storage entry for each person and thing, so
+ * no tab ever writes over another's. What storage refuses (a key, or its removal) this page remembers.
+ */
+const refused = new Map<string, string | null>();
+const entryName = (user: string, item: string) => `burrow.koin.redeem.${user}.${item}`;
+function unansweredKey(user: string, item: string): string | null {
+  const name = entryName(user, item), here = refused.get(name);
+  if (here !== undefined) return here;
+  try { return globalThis.localStorage.getItem(name); } catch { return null; }
 }
 function keepKey(user: string, item: string, key: string | null): void {
-  const { [item]: _was, ...rest } = unanswered(user);
-  const next = key === null ? rest : { ...rest, [item]: key };
+  const name = entryName(user, item);
   try {
-    globalThis.localStorage.setItem(storeName(user), JSON.stringify(next));
-    unansweredHere.delete(user);
-  } catch { unansweredHere.set(user, next); }
+    if (key === null) globalThis.localStorage.removeItem(name); else globalThis.localStorage.setItem(name, key);
+    refused.delete(name);
+  } catch { refused.set(name, key); }
 }
 
 /**
@@ -65,7 +62,7 @@ function keepKey(user: string, item: string, key: string | null): void {
  * house clearly answers, so a second tap after a lost answer is told of the first and never spends twice.
  */
 export async function sendRedeem(user: string, item: Pick<WallShopItem, 'id' | 'price' | 'name'>): Promise<RedeemReply> {
-  const key = unanswered(user)[item.id] ?? randomKoinKey('redeem');
+  const key = unansweredKey(user, item.id) ?? randomKoinKey('redeem');
   keepKey(user, item.id, key);
   try {
     const reply = await call<RedeemReply>(`${BASE}/redeem`, { method: 'POST', body: JSON.stringify({ item_id: item.id, request_key: key, price: item.price, name: item.name }) });

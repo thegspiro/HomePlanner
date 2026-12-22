@@ -42,7 +42,7 @@ test('a redeem whose answer was lost keeps its key across a reload, for that per
   const kept = new Map<string, string>(), real = globalThis.fetch, had = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
   const sent: string[] = [];
   let answer: () => Response = () => { throw new TypeError('lost'); };
-  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) } });
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) } });
   globalThis.fetch = (async (_url: string, init: RequestInit) => { sent.push((JSON.parse(String(init.body)) as { request_key: string }).request_key); return answer(); }) as unknown as typeof fetch;
   const [a, b] = shop.items as [typeof shop.items[0], typeof shop.items[0]];
   try {
@@ -59,6 +59,7 @@ test('a redeem whose answer was lost keeps its key across a reload, for that per
     // Storage that still reads an older record but takes no more: this page keeps the key, and its removal, itself.
     const store = globalThis.localStorage as unknown as { setItem: (k: string, v: string) => void }, takes = store.setItem;
     store.setItem = () => { throw new Error('full'); };
+    kept.set('burrow.koin.redeem.u_ada.other', 'another-tab');
     answer = () => { throw new TypeError('lost'); };
     await expect(sendRedeem('u_ada', a)).rejects.toThrow();
     answer = () => Response.json({ state: 'already', balance: 30, shop });
@@ -66,6 +67,9 @@ test('a redeem whose answer was lost keeps its key across a reload, for that per
     await sendRedeem('u_ada', a);
     expect([sent[6] === sent[5], sent[7] === sent[5]]).toEqual([true, false]);
     store.setItem = takes;
+    await sendRedeem('u_ada', a);
+    expect(kept.get('burrow.koin.redeem.u_ada.other')).toBe('another-tab');
+    expect(kept.has('burrow.koin.redeem.u_ada.a')).toBe(false);
   } finally {
     globalThis.fetch = real;
     if (had) Object.defineProperty(globalThis, 'localStorage', had); else delete (globalThis as { localStorage?: unknown }).localStorage;
