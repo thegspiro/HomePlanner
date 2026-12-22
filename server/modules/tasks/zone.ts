@@ -92,7 +92,8 @@ export type ZoneModeView = {
    */
   last: null | {
     id: string; ended_at: string; ends_at: string; outcome: ZoneOutcome; ended_by_name: string | null;
-    girls: { name: string; glyph: string; finished_at: string | null; open: { task_id: string; name: string }[] }[];
+    /** `user_id` tells two people of one name apart. Always sent by the server; optional in the type only so older literal views still type-check. */
+    girls: { user_id?: string; name: string; glyph: string; finished_at: string | null; open: { task_id: string; name: string }[] }[];
   };
   can_control: boolean;
   /** The house lock (F6). Always sent by the server; optional in the type only so older literal views still type-check. */
@@ -906,6 +907,7 @@ export function zoneView(db: DB, canControl: boolean): ZoneModeView {
   const last: ZoneModeView['last'] = ended ? {
     id: ended.id, ended_at: ended.ended_at!, ends_at: ended.ends_at, outcome: ended.outcome!, ended_by_name: ended.ended_label,
     girls: girlsOf(db, ended.id).map(g => ({
+      user_id: g.user_id,
       name: who.get(g.user_id)?.name ?? '', glyph: who.get(g.user_id)?.glyph ?? '', finished_at: g.finished_at,
       open: zoneItems(db, g.user_id, ended.day, ended.part, at).filter(i => !i.done).map(i => ({ task_id: i.id, name: i.name })),
     })),

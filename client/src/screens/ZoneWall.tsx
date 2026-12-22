@@ -225,9 +225,9 @@ export function ZoneWallLocked({ lock, onFace, done = null }: { lock: ZoneLock; 
 export function ZoneWallEnd({ last, until, lock = null, done = null }: { last: ZoneLast; until: number; lock?: ZoneLock | null; done?: ZoneWallDone }) {
   const swept = last.outcome === 'swept';
   const ending = zoneEnding(last);
-  // The roll call names a girl, not her id; the lock names both, so a Done finds her there (C47).
-  const doneButton = (name: string) => {
-    const target = done && lock ? lock.open.find(o => o.name === name && done.ids.includes(o.user_id)) : undefined;
+  // A Done acts on the person of its own row, found in the lock by id: two people may share a name (C47).
+  const doneButton = ({ user_id, name }: ZoneLast['girls'][number]) => {
+    const target = done && lock ? lock.open.find(o => o.user_id === user_id && done.ids.includes(o.user_id)) : undefined;
     return target && done ? <ZoneDoneButton name={name} busy={done.busy} onDone={() => done.onDone(target.user_id)} wall /> : null;
   };
   return (
@@ -241,14 +241,14 @@ export function ZoneWallEnd({ last, until, lock = null, done = null }: { last: Z
       <p className="s2">{ending.sub}</p>
       <ul className={`zw-roll zw-roll-${Math.min(3, Math.max(1, last.girls.length))}`}>
         {last.girls.map(g => (
-          <li key={g.name} className={g.finished_at ? 'done' : 'not'}>
-            <span className="g" aria-hidden="true"><TaskPersonMark id={lock?.open.find(o => o.name === g.name)?.user_id ?? ''} name={g.name} size={96} /></span>
+          <li key={g.user_id ?? g.name} className={g.finished_at ? 'done' : 'not'}>
+            <span className="g" aria-hidden="true"><TaskPersonMark id={g.user_id ?? ''} name={g.name} size={96} /></span>
             <span className="n">{g.name}</span>
             {g.finished_at
               ? <span className="st"><Seal />done {zoneTime(g.finished_at, false)}</span>
               : <span className="st"><span className="ring" aria-hidden="true" />not finished</span>}
             {!g.finished_at && g.open.length ? <p className="open">still open: {g.open.map(z => zoneRoom(z.name)).join(', ')}</p> : null}
-            {doneButton(g.name)}
+            {doneButton(g)}
           </li>
         ))}
       </ul>

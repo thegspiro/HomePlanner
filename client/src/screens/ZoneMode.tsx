@@ -223,7 +223,7 @@ export function ZoneRollCall({ last }: { last: ZoneLast }) {
       </div>
       <ul className="zm-roll">
         {last.girls.map(girl => (
-          <li key={girl.name} className={girl.finished_at ? 'done' : 'not'}>
+          <li key={girl.user_id ?? girl.name} className={girl.finished_at ? 'done' : 'not'}>
             <span className="g" aria-hidden="true">{girl.glyph}</span>
             <span className="nt"><span className="n">{girl.name}</span><span className="t">{girl.finished_at ? `done ${zoneTime(girl.finished_at, false)}` : 'not finished'}</span></span>
             {girl.finished_at ? <Seal /> : <span className="ring" aria-hidden="true" />}
