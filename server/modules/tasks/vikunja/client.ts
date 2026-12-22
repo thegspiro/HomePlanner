@@ -139,7 +139,7 @@ export function vikunjaProblem(error: unknown): string {
 }
 
 /** One Vikunja task as the sync reads it. `due` is Vikunja's own instant, null for none; `title` is as Vikunja has it. */
-export type VikunjaTask = { id: number; project_id: number; title: string; done: boolean; done_at: string | null; due: string | null; updated: string; assignees: number[] };
+export type VikunjaTask = { id: number; project_id: number; title: string; done: boolean; done_at: string | null; due: string | null; updated: string; assignees: number[]; creator: number | null };
 
 /** Vikunja writes an unset date as the year 1. */
 const instant = (v: unknown): string | null => (typeof v === 'string' && !v.startsWith('0001-') && !Number.isNaN(Date.parse(v)) ? v : null);
@@ -152,6 +152,7 @@ function vikunjaTask(row: unknown, named: string): VikunjaTask {
     id: row.id, project_id: row.project_id, title: row.title, done: row.done, done_at: instant(row.done_at), due: instant(row.due_date),
     updated: instant(row.updated) ?? new Date(0).toISOString(),
     assignees: Array.isArray(row.assignees) ? row.assignees.flatMap((a: unknown) => (record(a) && vikunjaId(a.id) ? [a.id] : [])) : [],
+    creator: record(row.created_by) && vikunjaId(row.created_by.id) ? row.created_by.id : null,
   };
 }
 
@@ -164,6 +165,12 @@ export async function openTasks(cfg: VikunjaConfig, project: number, signal?: Ab
 
 export async function readTask(cfg: VikunjaConfig, id: number, signal?: AbortSignal): Promise<VikunjaTask> {
   return vikunjaTask(await vikunja(cfg, 'GET', `/tasks/${id}`, undefined, signal), '/tasks');
+}
+
+/** Makes a task in a project, given to one account in the same request, so it is never there half made. */
+export async function createTask(cfg: VikunjaConfig, project: number, task: { title: string; due_date: string | null }, assignee: number, signal?: AbortSignal): Promise<VikunjaTask> {
+  const path = `/projects/${project}/tasks`;
+  return vikunjaTask(await vikunja(cfg, 'POST', path, { ...task, assignees: [{ id: assignee }] }, signal), path);
 }
 
 export type VikunjaPatch = { title?: string; done?: boolean; due_date?: string | null };

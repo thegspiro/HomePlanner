@@ -5,8 +5,8 @@ on different ones. Everything is set on the Keeper's Desk, under **Connections**
 (`/admin#connections`), with no restart.
 
 Tasks from the projects you tick show in the planner, and finishing, renaming or
-moving one on either side reaches the other. Tasks made in the planner stay in the
-planner for now; copying them to Vikunja comes in the next release.
+moving one on either side reaches the other. Tasks made in the
+planner are copied to the project you choose for them.
 
 ## Before you start
 
@@ -73,6 +73,15 @@ the planner. Vikunja never needs to reach the planner.
   follows the planner's schedule.
 - **Deleting.** A task archived here goes to Vikunja's trash, where Vikunja can restore
   it. One deleted in Vikunja is archived here.
+- **Tasks made in the planner.** Each connected adult gets their own copy, in the project
+  they chose, assigned to them. Finishing yours finishes only yours. When a task takes
+  turns, your copy is dated your next turn. A repeating task is one task in Vikunja, and
+  its date moves on when it is done, so leave Vikunja's own repeat setting off for it.
+  Deleting your copy in Vikunja takes you off the task; if you were the only one on it,
+  it is archived. The first sync copies every task you still have to do.
+- **Not copied.** Children's tasks, finished ones, and the Remembrall review.
+- **Written down in both already?** If a task you made in that project has the same name
+  and day as one of yours here, the two are joined instead of copied.
 - **Read-only projects.** Changes made here stay here, and that task stops following
   Vikunja.
 - Descriptions, labels, priorities, comments and subtask links stay in Vikunja and are

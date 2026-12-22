@@ -5,14 +5,19 @@
  * brings each pair to agree (`links.ts`). A shared project is read once, whoever ticked it. What cannot be sent waits
  * for the next round. A token Vikunja refuses stops only that person's part.
  *
+ * Then each person's own tasks made here are copied to the project they chose, and the copies are kept in step the same
+ * way, always with that person's own token.
+ *
  * Nothing is taken for deleted on a guess: a task is gone only when Vikunja answers 404 for it in a round in which its
  * project answered.
  */
 import type { DB } from '../../../db.ts';
 import { isAdult } from '../ahead.ts';
-import { openTasks, patchTask, readTask, trashTask, troubleWith, VikunjaError, vikunjaProblem, type VikunjaTask, type VikunjaTrouble } from './client.ts';
+import { createTask, openTasks, patchTask, readTask, trashTask, troubleWith, VikunjaError, vikunjaProblem, type VikunjaTask, type VikunjaTrouble } from './client.ts';
 import { openConnection, vikunjaRows, type VikunjaConnection, type VikunjaRow } from './connection.ts';
-import { bringIn, gone, keepHere, linkOf, linksOf, reconcile, sent, tidyFinished, trashed, vikunjaPatch, type Link } from './links.ts';
+import {
+  bringIn, copiesWanted, dropLink, dueInstant, gone, isCopy, keepHere, linkOf, linksOf, paired, reconcile, sent, tidyFinished, trashed, vikunjaPatch, type Link,
+} from './links.ts';
 import { bySync, onTaskTouched } from './touch.ts';
 
 export const SYNC_EVERY_MS = 120_000;
@@ -54,7 +59,7 @@ function note(db: DB, row: VikunjaRow, error: unknown | null, words?: string): v
 const write = <T>(db: DB, work: () => T): T => bySync(() => db.transaction(work).immediate());
 
 /** `cfg` is null, and `resting` true, for someone whose token cannot be tried this round. */
-type Member = { row: VikunjaRow; cfg: VikunjaConnection | null; resting: boolean; failed: unknown | null; lost: string[] };
+type Member = { row: VikunjaRow; cfg: VikunjaConnection | null; resting: boolean; failed: unknown | null; lost: string[]; blocked: string | null };
 const usable = (m: Member) => !m.resting && !m.failed;
 
 /** Someone who might have known could not be asked, so nothing is concluded this round. */
@@ -87,8 +92,14 @@ async function asAny<T>(members: readonly Member[], ask: (cfg: VikunjaConnection
   throw new Undecided('nobody who could answer was there');
 }
 
+/** Who may ask about a pair: only its owner about a copy, anyone about a task that came from Vikunja. */
+const speakers = (members: readonly Member[], link: Link | null): readonly Member[] =>
+  (link?.user_id ? members.filter((m) => m.row.user_id === link.user_id) : members);
+
 /** Brings one pair to agree, sending what changed here. */
-async function settle(db: DB, members: readonly Member[], server: string, first: VikunjaTask): Promise<void> {
+async function settle(db: DB, everyone: readonly Member[], server: string, first: VikunjaTask): Promise<void> {
+  const members = speakers(everyone, linkOf(db, server, first.id));
+  if (!members.some(usable)) return;
   let task = first;
   for (let look = 0; look < LOOKS; look++) {
     const outcome = write(db, () => reconcile(db, server, task));
@@ -120,14 +131,39 @@ async function settle(db: DB, members: readonly Member[], server: string, first:
 async function lookFor(db: DB, members: readonly Member[], server: string, link: Link): Promise<void> {
   let task: VikunjaTask;
   try {
-    task = await asAny(members, (cfg) => readTask(cfg, link.vikunja_id));
+    task = await asAny(speakers(members, link), (cfg) => readTask(cfg, link.vikunja_id));
   } catch (error) {
     if (error instanceof Undecided) return;
     if (!answered(error, 403, 404)) throw error;
+    // A copy its owner may no longer see was not deleted: it is copied again, to where they can.
+    if (link.user_id && answered(error, 403)) { write(db, () => dropLink(db, link)); return; }
     write(db, () => gone(db, server, link.vikunja_id));
     return;
   }
   await settle(db, members, server, task);
+}
+
+/** Copies one person's tasks made here to the project they chose. */
+async function sendCopies(db: DB, member: Member): Promise<void> {
+  const { row } = member;
+  for (const copy of copiesWanted(db, row)) {
+    if (!usable(member)) return;
+    try {
+      const made = await createTask(member.cfg!, row.new_project!, { title: copy.view.name, due_date: dueInstant(copy.view.date, null) }, row.account_id);
+      write(db, () => paired(db, row, copy, made));
+    } catch (error) {
+      if (!(error instanceof VikunjaError)) throw error;
+      const trouble = troubleWith(error);
+      if (trouble !== 'other') { member.failed = error; return; }
+      if (answered(error, 403, 404)) {
+        member.blocked = 'New tasks can\u2019t be added to the Vikunja project chosen for them. Choose projects again and pick another.';
+        return;
+      }
+      if (!answered(error, 400, 422)) throw error;
+      // This one Vikunja will not take; the others still go.
+      member.blocked = 'Vikunja would not take a task made here. It is kept here.';
+    }
+  }
 }
 
 /** One Vikunja: every project any of these people ticked, read once. */
@@ -137,8 +173,13 @@ async function syncServer(db: DB, server: string, members: Member[]): Promise<vo
   const unread = new Set<number>();
   const projects = new Map<number, string>();
   for (const { row } of members) for (const p of row.projects) projects.set(p.id, p.title);
+  const ticked = (m: Member, id: number) => m.row.projects.some((p) => p.id === id);
+  // A copy may have been moved to a project its owner has not ticked: it is still followed there.
+  const copies = linksOf(db, server).filter((l) => l.user_id !== null && l.state === 'open' && members.some((m) => m.row.user_id === l.user_id));
+  for (const l of copies) if (!projects.has(l.project_id)) projects.set(l.project_id, '');
+  const wanted = members.map((m) => ({ row: m.row, copies: copiesWanted(db, m.row) }));
   for (const [id, title] of projects) {
-    const by = members.filter((m) => m.row.projects.some((p) => p.id === id));
+    const by = members.filter((m) => ticked(m, id) || copies.some((l) => l.project_id === id && l.user_id === m.row.user_id));
     let tasks: VikunjaTask[];
     try {
       tasks = await asAny(by, (cfg) => openTasks(cfg, id));
@@ -146,20 +187,31 @@ async function syncServer(db: DB, server: string, members: Member[]): Promise<vo
       unread.add(id);
       if (error instanceof Undecided) continue;
       if (!answered(error, 403, 404)) throw error;
-      for (const m of by) m.lost.push(title);
+      for (const m of by) if (ticked(m, id)) m.lost.push(title);
+      // Copies in a project that is gone, and that their owner has unticked, are made again where new tasks go now.
+      for (const l of copies) if (l.project_id === id && !members.some((m) => m.row.user_id === l.user_id && ticked(m, id))) write(db, () => dropLink(db, l));
       continue;
     }
     for (const task of tasks) {
       seen.add(task.id);
       const link = linkOf(db, server, task.id);
       if (link) await settle(db, members, server, task);
-      else write(db, () => (linkOf(db, server, task.id) ? false : bringIn(db, server, task)));
+      else write(db, () => {
+        for (const { row, copies: list } of wanted) {
+          const at = list.findIndex((copy) => isCopy(db, row, copy, task));
+          if (at < 0) continue;
+          paired(db, row, list.splice(at, 1)[0]!, task);
+          return;
+        }
+        bringIn(db, server, task);
+      });
     }
   }
   for (const link of linksOf(db, server)) {
     const pending = link.state === 'open' || (link.state === 'done' && link.local_at !== null);
     if (pending && !seen.has(link.vikunja_id) && !unread.has(link.project_id)) await lookFor(db, members, server, link);
   }
+  for (const m of members) if (usable(m) && m.row.new_project !== null && !unread.has(m.row.new_project)) await sendCopies(db, m);
   write(db, () => tidyFinished(db, server));
 }
 
@@ -170,7 +222,7 @@ async function round(db: DB): Promise<void> {
     const refused = last?.trouble === 'refused' && last.set_at === row.set_at && Date.now() - last.tried < REFUSED_RETRY_MS;
     const cfg = refused || !isAdult(db, row.user_id) ? null : await openConnection(db, row.user_id);
     const list = servers.get(row.server) ?? [];
-    list.push({ row, cfg, resting: cfg === null, failed: null, lost: [] });
+    list.push({ row, cfg, resting: cfg === null, failed: null, lost: [], blocked: null });
     servers.set(row.server, list);
   }
   await Promise.all([...servers].map(async ([server, members]) => {
@@ -184,7 +236,7 @@ async function round(db: DB): Promise<void> {
     }
     for (const m of members) {
       if (m.resting || !m.row.projects.length) continue;
-      const lost = m.lost.length ? `${m.lost.join(' and ')} can no longer be read in Vikunja. Its tasks are kept here. Choose projects again to stop looking for it.` : undefined;
+      const lost = m.lost.length ? `${m.lost.join(' and ')} can no longer be read in Vikunja. Its tasks are kept here. Choose projects again to stop looking for it.` : m.blocked ?? undefined;
       note(db, m.row, m.failed ?? wrong, m.failed || wrong ? undefined : lost);
     }
   }));
