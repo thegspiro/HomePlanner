@@ -40,7 +40,7 @@ import { receiptText } from './printer/receipt.ts';
 import { dayOf, tz } from './modules/calendar/time.ts';
 import { homeAssistantHelper, printTimes, type HelperReader } from './printer/schedule.ts';
 import {
-  calendarChoices, cancelSignIn, disconnect, finishSignIn, replaceAccount, saveChoices, startSignIn,
+  calendarChoices, cancelSignIn, disconnect, finishSignIn, replaceAccount, saveChoices, startSignIn, startWallSignIn,
 } from './modules/calendar/connect.ts';
 import { connectionsOverview, forgetImmichAnswer, immichSetup, testImmich } from './connections.ts';
 import { forgetServerVerdicts } from './modules/pensieve/bytes.ts';
@@ -590,7 +590,14 @@ export async function handleAdmin(
   //    audited there with counts and which key, never a token, a code, a pasted address or a calendar's Google id ──
   if (sub === '/connections/calendar/sign-in' && req.method === 'POST') {
     const user = personOnly(actor, 'Google Calendar');
-    return startSignIn(db, user);
+    const started = startSignIn(db, user);
+    audit(db, actor, 'calendar.account.sign_in_start', 'calendar:read', { key: 'read' });
+    return started;
+  }
+  if (sub === '/connections/calendar/wall-sign-in' && req.method === 'POST') {
+    const started = await startWallSignIn(db, personOnly(actor, 'Google Calendar'));
+    audit(db, actor, 'calendar.account.sign_in_start', 'calendar:write', { key: 'write' });
+    return started;
   }
   if (sub === '/connections/calendar/sign-in' && req.method === 'PUT') {
     const user = personOnly(actor, 'Google Calendar');
@@ -599,7 +606,7 @@ export async function handleAdmin(
     return await finishSignIn(db, actor, user, sent.address);
   }
   if (sub === '/connections/calendar/sign-in' && req.method === 'DELETE') {
-    cancelSignIn(db, personOnly(actor, 'Google Calendar'));
+    if (cancelSignIn(db, personOnly(actor, 'Google Calendar'))) audit(db, actor, 'calendar.account.sign_in_cancel', 'calendar', {});
     return { ok: true };
   }
   if (sub === '/connections/calendar/sign-in/replace' && req.method === 'POST') {

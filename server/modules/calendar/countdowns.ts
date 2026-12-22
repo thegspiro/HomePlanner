@@ -38,6 +38,7 @@ import type { Ctx, ExportFile, RestorePeople, Route, ViewCtx } from '../../modul
 import { peopleInTitle, type NamedPerson } from '../../../client/src/wall/people/match.ts';
 import * as faces from '../pensieve/faces.ts';
 import { dayOf, daySpan, shiftDay, tz } from './time.ts';
+import { KEPT_HERE } from './sources.ts';
 import type { CalendarCountdown } from './types.ts';
 import { eventsBetween, toEvent, validDay } from './view.ts';
 import { isCalendarDemo } from '../../demo/index.ts';
@@ -594,6 +595,23 @@ export const ROUTES: Route[] = [
     },
   },
 ];
+
+/**
+ * A calendar became the house calendar, or stopped being it, so its events'
+ * ids start with another feed: their countdowns follow. Ones to an event The
+ * Burrow keeps itself stay. One event has one countdown, so where the new id
+ * is already counted to, that countdown is the one kept. Inside the caller's
+ * transaction.
+ */
+export function moveCountdowns(db: DB, from: string, to: string): void {
+  const moving = `kind = 'event' AND substr(event_id, 1, length(?1) + 1) = ?1 || ':'
+        AND NOT EXISTS (SELECT 1 FROM calendar_events WHERE calendar_events.id = event_id AND ${KEPT_HERE})`;
+  db.query(
+    `DELETE FROM calendar_countdowns WHERE ${moving}
+        AND ?2 || substr(event_id, length(?1) + 1) IN (SELECT event_id FROM calendar_countdowns WHERE kind = 'event')`,
+  ).run(from, to);
+  db.query(`UPDATE calendar_countdowns SET event_id = ?2 || substr(event_id, length(?1) + 1) WHERE ${moving}`).run(from, to);
+}
 
 // ── the export ──────────────────────────────────────────────────────────────
 

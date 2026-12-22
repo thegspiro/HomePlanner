@@ -4,7 +4,7 @@
 -- calendar_sources: one row per calendar the house's Google account shows here.
 -- 'family' is the house calendar, so its events keep the `family:` ids the
 -- wall's own events and the countdowns already use; any other is 'c' and eight
--- hex digits, random so an id is never used again for another calendar.
+-- hex digits made from its Google id, so choosing it again gives the same id.
 -- calendar_source_people: whose a calendar is; no rows is the whole house.
 -- Neither is exported (server/restore-drill.ts NOT_IN_THE_EXPORT).
 --

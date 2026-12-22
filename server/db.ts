@@ -79,8 +79,11 @@ function migrate(db: DB, extra: Migration[]): void {
     if (m.sql.includes('-- @no-transaction')) {
       db.exec('PRAGMA foreign_keys = OFF');
       try {
-        db.exec(m.sql);
-        db.query('INSERT INTO _migrations (name, applied_at) VALUES (?, ?)').run(m.name, now());
+        // Recorded inside the script's own transaction, so a stop between the two
+        // can never leave a rebuild that is done but not known to be.
+        const record = `INSERT INTO _migrations (name, applied_at) VALUES ('${m.name.replaceAll("'", "''")}', '${now()}');`;
+        db.exec(m.sql.replace(/^COMMIT;(?![\s\S]*^COMMIT;)/m, () => `${record}\nCOMMIT;`));
+        db.query('INSERT OR IGNORE INTO _migrations (name, applied_at) VALUES (?, ?)').run(m.name, now());
       } finally {
         // A script that fails mid-file leaves its manual transaction open, and
         // the pragma is a documented no-op while one is open. Close it first,

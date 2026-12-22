@@ -206,14 +206,20 @@ const logOutcome = (outcome: 'saved' | 'not_saved' | 'not_sure') => console.log(
 const SAVED_WORDS = 'Saved on the family calendar.';
 const NOT_SURE_WORDS = 'Not sure yet. The wall is checking with Google.';
 
+const MOVED_WORDS = 'Saved in Google, but the house calendar changed meanwhile, so it is not shown here.';
+
 function saved(db: DB, id: string, row: EventRow, input: AddInput): AddAnswer {
-  db.transaction(() => {
+  const ours = db.transaction(() => {
+    recordAdd(db, input, id, 'saved');
+    // Disconnected, or given another house calendar, while Google answered (`connect.ts`): the row went with that calendar's copies.
+    if (!wallRow(db, id)) return false;
     setWallState(db, id, 'saved');
     answerAdd(db, id, 'done', Date.now());
     writeMirrorRow(db, row);
-    recordAdd(db, input, id, 'saved');
+    return true;
   }).immediate();
   logOutcome('saved');
+  if (!ours) return answer(200, 'saved', id, MOVED_WORDS);
   return answer(200, 'saved', id, SAVED_WORDS, { event: wallEventOf(db, row) });
 }
 
@@ -241,7 +247,7 @@ function notSure(db: DB, id: string, input: AddInput): AddAnswer {
 /** One get with the wall's key after an answer that proves nothing. */
 async function check(db: DB, id: string, token: string, input: AddInput): Promise<AddAnswer> {
   try {
-    const row = ownedRow(await getWallEvent(db, token, id), id);
+    const row = ownedRow(db, await getWallEvent(db, token, id), id);
     if (row) return saved(db, id, row, input);
   } catch (error) {
     if (!(error instanceof LostAnswer || error instanceof WallRefusal)) throw error;
@@ -361,11 +367,11 @@ async function runAdd(db: DB, id: string, fp: string, input: AddInput): Promise<
     if (error instanceof LostAnswer) return check(db, id, token, input);
     throw error;
   }
-  const row = ownedRow(reply, id);
+  const row = ownedRow(db, reply, id);
   if (row) return saved(db, id, row, input);
   if (reply.status === 409) {
     try {
-      const mine = ownedRow(await getWallEvent(db, token, id), id);
+      const mine = ownedRow(db, await getWallEvent(db, token, id), id);
       if (mine) return saved(db, id, mine, input);
     } catch (error) {
       if (error instanceof LostAnswer || error instanceof WallRefusal) return notSure(db, id, input);
@@ -376,9 +382,9 @@ async function runAdd(db: DB, id: string, fp: string, input: AddInput): Promise<
   // A 429 or a rate-limit 403 from the insert itself is a definite no too (the lead's call on review finding 3).
   if (reply.status === 429) return notSaved(db, id, input, 'Google is busy; try again in a minute.');
   if ([400, 401, 403, 404].includes(reply.status)) {
-    if (reply.status === 404) markRefused('Google could not find the family calendar for the wall account');
+    if (reply.status === 404) markRefused(db, 'Google could not find the family calendar for the wall account');
     // The grant may be gone at Google: the next add runs the grant check again (review finding 6).
-    if (reply.status === 401) dropToken();
+    if (reply.status === 401) dropToken(db);
     return notSaved(db, id, input, 'Google said no.');
   }
   return check(db, id, token, input);

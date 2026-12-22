@@ -8,6 +8,7 @@
  */
 
 import type { DB } from '../../../db.ts';
+import { KEPT_HERE } from '../sources.ts';
 import type { EventRow } from '../sync.ts';
 import type { CalendarFeedState } from '../types.ts';
 
@@ -33,6 +34,15 @@ export const KEEP_WRITES_MS = 2 * HOUR_MS;
 
 export function wallRow(db: DB, id: string): WallRow | null {
   return db.query<WallRow, [string]>('SELECT google_id, added_by, via, state FROM calendar_wall_events WHERE google_id = ?').get(id) ?? null;
+}
+
+/**
+ * True for a saved event The Burrow keeps itself, added with no Google account
+ * (`add.ts` stamps it `+00:00`). Google never held it, so its 404 says nothing:
+ * such an event is changed and removed here, whatever the house uses now.
+ */
+export function keptHere(db: DB, id: string): boolean {
+  return db.query<{ id: string }, [string]>(`SELECT id FROM calendar_events WHERE id = ? AND ${KEPT_HERE}`).get(`family:${id}`) !== null;
 }
 
 export function newestWrite(db: DB, id: string): WriteRow | null {

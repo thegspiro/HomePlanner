@@ -3,7 +3,7 @@
  * docs/superpowers/specs/2026-12-21-google-calendar-connections-design.md; approved mockup 2026-12-21).
  *
  * A parent signs in once as the house's Google account, then ticks the calendars to show, names each, says whose it
- * is, and picks which one is the house calendar. Google sends the sign-in back to an address on the parent's own
+ * is, and picks which one is the house calendar. A second sign-in, only if they want it, lets the wall add events there. Google sends the sign-in back to an address on the parent's own
  * device that does not load, so the parent copies that address and pastes it here. The server never sends a token or
  * a code back, and the pasted address leaves this page as soon as it is sent.
  */
@@ -39,13 +39,28 @@ export type CalendarHomeProps = {
   busy: boolean;
   trouble: Trouble | null;
   onConnect: () => void;
+  onAllowWall: () => void;
   onChoose: () => void;
   onDisconnect: () => void;
 };
 
+/** Adding events at the wall: a second sign-in that a parent asks for, and what it can do. */
+function WallAdds({ wall, house, busy, onAllowWall }: { wall: NonNullable<AdminCalendarPage['wall']>; house: string; busy: boolean; onAllowWall: () => void }) {
+  if (wall.state === 'on') return <p className="cn-aside">The wall can add events to {house}. Turn that off in <a href="/wall-settings">Wall settings</a>.</p>;
+  if (wall.state === 'paused') return <p className="cn-aside">Adding events at the wall is turned off in <a href="/wall-settings">Wall settings</a>.</p>;
+  const broken = wall.state === 'trouble';
+  return (
+    <div className="cn-ask">
+      <b>{broken ? 'The wall can\u2019t add events' : 'Let the wall add events'}</b>
+      <span>{broken ? wall.problem : `Sign in a second time as the house account. The wall can then add to ${house}, and to nothing else.`}</span>
+      <button className="btn btn-secondary" type="button" disabled={busy} onClick={() => onAllowWall()}>{broken ? 'Sign in again for the wall' : 'Allow wall adds'}</button>
+    </div>
+  );
+}
+
 const whose = (people: readonly string[]) => (people.length ? people.join(', ') : 'Whole house');
 
-export function CalendarHomeView({ page, problem, busy, trouble, onConnect, onChoose, onDisconnect }: CalendarHomeProps) {
+export function CalendarHomeView({ page, problem, busy, trouble, onConnect, onAllowWall, onChoose, onDisconnect }: CalendarHomeProps) {
   const notes = <>
     {problem ? <p className="cn-problem"><b>What&apos;s wrong</b><br />{problem}</p> : null}
     {trouble ? <Problem {...trouble} /> : null}
@@ -106,9 +121,11 @@ export function CalendarHomeView({ page, problem, busy, trouble, onConnect, onCh
           ))}
         </ul>
       ) : <p className="cn-how">Signed in. Now choose which calendars to show.</p>}
+      {page.wall ? <WallAdds wall={page.wall} house={page.calendars.find((one) => one.house)?.name ?? 'the house calendar'} busy={busy} onAllowWall={onAllowWall} /> : null}
       <div className="cn-links">
         <button className="btn" type="button" disabled={busy} onClick={() => onChoose()}>Choose calendars</button>
-        {page.calendars.length ? <a className="btn btn-quiet" href="/calendar/keeper">Calendar desk</a> : null}
+        {page.calendars.length ? <a className="btn btn-quiet" href="/calendar/keeper">Calendar desk</a>
+          : <button className="btn btn-quiet" type="button" disabled={busy || page.blocked !== null} onClick={() => onConnect()}>Sign in again</button>}
         {disconnect}
       </div>
     </>
@@ -124,13 +141,15 @@ export type SigningInProps = {
   trouble: Trouble | null;
   /** The link is spent: only a new one helps. */
   spent: boolean;
+  /** The second sign-in, for adding events at the wall. */
+  wall: boolean;
   onAddress: (value: string) => void;
   onContinue: () => void;
   onRestart: () => void;
   onCancel: () => void;
 };
 
-export function SigningInView({ url, address, busy, trouble, spent, onAddress, onContinue, onRestart, onCancel }: SigningInProps) {
+export function SigningInView({ url, address, busy, trouble, spent, wall, onAddress, onContinue, onRestart, onCancel }: SigningInProps) {
   const cancel = <button className="btn btn-quiet" type="button" disabled={busy} onClick={() => onCancel()}>Cancel</button>;
   if (spent) {
     return (
@@ -148,7 +167,7 @@ export function SigningInView({ url, address, busy, trouble, spent, onAddress, o
       <ol className="cn-steps">
         <li>
           <b>Sign in to Google as the house account</b>
-          <span>Opens in a new tab. If Google says it hasn&rsquo;t verified the app, choose Advanced, then continue.</span>
+          <span>Opens in a new tab. If Google says it hasn&rsquo;t verified the app, choose Advanced, then continue.{wall ? ' This time it asks to see and change events.' : ''}</span>
           <a className="btn" href={url} target="_blank" rel="noreferrer">Open Google sign-in</a>
         </li>
         <li>
@@ -204,6 +223,14 @@ export function draftFrom(choices: AdminCalendarChoices): Draft {
   const picks: Draft['picks'] = {};
   for (const { google_id, ...pick } of choices.chosen) if (usable.has(google_id)) picks[google_id] = { ...pick, on: true };
   return { house: choices.house && usable.has(choices.house) ? choices.house : null, picks };
+}
+
+/** The draft against a list just read again: a calendar the account can no longer read is unticked, and the house calendar stays a ticked one. */
+export function refreshed(draft: Draft, choices: AdminCalendarChoices): Draft {
+  const usable = new Set(choices.offers.filter((offer) => offer.how !== 'busy').map((offer) => offer.google_id));
+  const picks = Object.fromEntries(Object.entries(draft.picks).map(([id, pick]) => [id, usable.has(id) ? pick : { ...pick, on: false }]));
+  const on = ticked({ house: null, picks });
+  return { house: draft.house && on.includes(draft.house) ? draft.house : on[0] ?? null, picks };
 }
 
 /** Tick or untick one. A first tick takes Google's name and a color not in use; the house calendar is never an unticked one. */
@@ -268,7 +295,7 @@ export function ChoosingView({ choices, draft, busy, trouble, onDraft, onSave, o
                 <input type="checkbox" checked={on} disabled={busy || shut} onChange={() => onDraft(toggled(draft, offer))} />
                 <span><b>{offer.name}</b><small>{HOW[offer.how]}</small></span>
               </label>
-              {offer.how === 'busy' ? <p className="cn-aside">Google hides the event names. Share it again with &ldquo;See all event details&rdquo; to use it.</p> : null}
+              {offer.how === 'busy' ? <p className="cn-aside">Google hides the event names. Share it again with &ldquo;See event details&rdquo; to use it.</p> : null}
               {on ? (
                 <div className="cn-pick-body">
                   <div className="cn-field">
@@ -290,7 +317,7 @@ export function ChoosingView({ choices, draft, busy, trouble, onDraft, onSave, o
                     <span className="cn-label" id={`cn-cal-whose-${i}`}>Whose is it?</span>
                     <div className="cn-swatches">
                       <button className="cn-chip" type="button" aria-pressed={pick.people.length === 0} onClick={() => edit(id, { people: [] })}>Whole house</button>
-                      {choices.people.map((person) => {
+                      {choices.people.filter(({ only }) => !only || only.includes(id)).map((person) => {
                         const theirs = pick.people.includes(person.id);
                         return (
                           <button key={person.id} className="cn-chip" type="button" aria-pressed={theirs}
@@ -303,7 +330,7 @@ export function ChoosingView({ choices, draft, busy, trouble, onDraft, onSave, o
                   </div>
                   <label className="cn-house cn-wide">
                     <input type="radio" name="cn-cal-house" checked={draft.house === id} onChange={() => onDraft({ ...draft, house: id })} />
-                    <span>This is the house calendar.</span>
+                    <span>This is the house calendar. If you let the wall add events, they go here.</span>
                   </label>
                 </div>
               ) : null}
@@ -336,7 +363,7 @@ export function DisconnectView({ busy, trouble, onDisconnect, onKeep }: { busy: 
     <div className="cn-confirm" role="alertdialog" aria-label="Disconnect Google Calendar?">
       <span>
         <b>Disconnect Google Calendar?</b><br />
-        The copied events leave the house&rsquo;s screens and your calendar choices are deleted. Nothing in Google changes. To end the permission too, remove the app on{' '}
+        The copied events leave the house&rsquo;s screens and your calendar choices are deleted, and the wall can&rsquo;t add to Google. Nothing in Google changes. To end the permission too, remove the app on{' '}
         <a href="https://myaccount.google.com/connections" target="_blank" rel="noreferrer">Google&rsquo;s connections page</a>.
       </span>
       {trouble ? <Problem {...trouble} /> : null}
@@ -352,7 +379,7 @@ export function DisconnectView({ busy, trouble, onDisconnect, onKeep }: { busy: 
 
 type Step =
   | { at: 'home' }
-  | { at: 'signing'; url: string; spent: boolean }
+  | { at: 'signing'; url: string; spent: boolean; wall: boolean }
   | { at: 'other'; account: string; was: string }
   | { at: 'choosing'; choices: AdminCalendarChoices; draft: Draft }
   | { at: 'disconnecting' };
@@ -389,13 +416,24 @@ export function CalendarConnection({ connection, onChanged, children }: {
   const connect = () => void run('The sign-in could not start', async () => {
     const { url } = await api.adminCalendarSignIn();
     setAddress('');
-    go({ at: 'signing', url, spent: false });
+    go({ at: 'signing', url, spent: false, wall: false });
+  });
+  const allowWall = () => void run('The sign-in could not start', async () => {
+    const { url } = await api.adminCalendarWallSignIn();
+    setAddress('');
+    go({ at: 'signing', url, spent: false, wall: true });
   });
   const choose = () => run('The calendars could not be read', async () => {
     const choices = await api.adminCalendarChoices();
     go({ at: 'choosing', choices, draft: draftFrom(choices) });
   });
-  async function answered(answer: AdminCalendarSignIn, url: string) {
+  async function answered(answer: AdminCalendarSignIn, url: string, wall: boolean) {
+    if (answer.state === 'wall_allowed') {
+      setAddress('');
+      go({ at: 'home' });
+      onChanged();
+      return;
+    }
     if (answer.state === 'signed_in') {
       setAddress('');
       go({ at: 'home' });
@@ -408,7 +446,7 @@ export function CalendarConnection({ connection, onChanged, children }: {
       go({ at: 'other', account: answer.account, was: answer.was });
     } else {
       if (answer.state === 'start') setAddress('');
-      setStep({ at: 'signing', url, spent: answer.state === 'start' });
+      setStep({ at: 'signing', url, spent: answer.state === 'start', wall });
       setTrouble({ title: answer.title, problem: answer.problem });
     }
   }
@@ -422,15 +460,15 @@ export function CalendarConnection({ connection, onChanged, children }: {
   switch (step.at) {
     case 'signing':
       return children({ pill: 'Signing in', state: 'waiting', body: (
-        <SigningInView url={step.url} address={address} busy={busy} trouble={trouble} spent={step.spent}
+        <SigningInView url={step.url} address={address} busy={busy} trouble={trouble} spent={step.spent} wall={step.wall}
           onAddress={(value) => { setAddress(value); setTrouble(null); }}
-          onContinue={() => void run('The sign-in did not finish', async () => answered(await api.adminCalendarFinish(address), step.url))}
-          onRestart={connect} onCancel={leave} />
+          onContinue={() => void run('The sign-in did not finish', async () => answered(await api.adminCalendarFinish(address), step.url, step.wall))}
+          onRestart={step.wall ? allowWall : connect} onCancel={leave} />
       ) });
     case 'other':
       return children({ pill: 'Signing in', state: 'waiting', body: (
         <OtherAccountView account={step.account} was={step.was} busy={busy} trouble={trouble}
-          onReplace={() => void run('The account was not changed', async () => answered(await api.adminCalendarReplace(), ''))} onKeep={leave} />
+          onReplace={() => void run('The account was not changed', async () => answered(await api.adminCalendarReplace(), '', false))} onKeep={leave} />
       ) });
     case 'choosing':
       return children({ pill: 'Choosing', state: 'waiting', body: (
@@ -445,7 +483,7 @@ export function CalendarConnection({ connection, onChanged, children }: {
           })}
           onRefresh={() => void run('The calendars could not be read', async () => {
             const choices = await api.adminCalendarChoices();
-            setStep({ at: 'choosing', choices, draft: step.draft });
+            setStep({ at: 'choosing', choices, draft: refreshed(step.draft, choices) });
           })}
           onCancel={() => go({ at: 'home' })} />
       ) });
@@ -458,7 +496,7 @@ export function CalendarConnection({ connection, onChanged, children }: {
       return children({
         pill: connection.page.signed_in && connection.page.calendars.length === 0 && connection.state === 'waiting' ? 'Signed in' : undefined,
         body: <CalendarHomeView page={connection.page} problem={connection.problem} busy={busy} trouble={trouble}
-          onConnect={connect} onChoose={() => void choose()} onDisconnect={() => go({ at: 'disconnecting' })} />,
+          onConnect={connect} onAllowWall={allowWall} onChoose={() => void choose()} onDisconnect={() => go({ at: 'disconnecting' })} />,
       });
   }
 }

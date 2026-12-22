@@ -17,7 +17,7 @@ import type { DB } from '../../../db.ts';
 import type { GoogleEvent } from '../google.ts';
 import { toRow, type EventRow } from '../sync.ts';
 import { IN_FLIGHT_EXPIRE_MS } from './keep.ts';
-import { answerAdd, deleteMirrorRow, pruneWrites, setWallState, wallRow, writeMirrorRow, type WallState, type WriteRow } from './store.ts';
+import { answerAdd, deleteMirrorRow, keptHere, pruneWrites, setWallState, wallRow, writeMirrorRow, type WallState, type WriteRow } from './store.ts';
 import {
   LostAnswer, WallRefusal, getWallEvent, markRefused, ownedByWall, wallToken, writerStatus, wrongAccount, wrongAccountReason, type Reply,
 } from './writer.ts';
@@ -31,10 +31,10 @@ const ABANDON_MISSES = 3;
 const PER_TICK = 10;
 
 /** A reply that is the wall's own event, live and drawable, as its mirror row; else null. */
-export function ownedRow(reply: Reply, id: string): EventRow | null {
+export function ownedRow(db: DB, reply: Reply, id: string): EventRow | null {
   if (reply.status !== 200 || !ownedByWall(reply.body, id) || reply.body.status === 'cancelled') return null;
   // The key made it, so it is the wall's; but the key is another account's, so adding stops and says why.
-  if (wrongAccount(reply.body)) markRefused(wrongAccountReason());
+  if (wrongAccount(db, reply.body)) markRefused(db, wrongAccountReason());
   return toRow('family', reply.body as GoogleEvent);
 }
 
@@ -101,7 +101,7 @@ export async function settleOne(db: DB, id: string): Promise<WallState> {
     if (error instanceof LostAnswer || error instanceof WallRefusal) return before;
     throw error;
   }
-  const row = ownedRow(reply, id);
+  const row = ownedRow(db, reply, id);
   if (row) {
     record(db, id, 'saved', before === 'abandoned' ? 'recovered' : 'saved', row);
     return wallRow(db, id)?.state ?? 'saved';
@@ -164,6 +164,13 @@ async function settleInterruptedEdits(db: DB, at: number, canAsk: boolean): Prom
     }).immediate();
   }
 
+  // An event The Burrow keeps itself is not Google's to answer for: an edit cut short there was never made.
+  for (const [id, row] of newestByEvent) {
+    if (!keptHere(db, id)) continue;
+    db.query("UPDATE calendar_wall_writes SET outcome = 'refused', answered_at = ? WHERE seq = ? AND outcome = 'in_flight'").run(at, row.seq);
+    newestByEvent.delete(id);
+  }
+
   const candidates = [...newestByEvent.values()].sort(
     (a, b) => (editAsked.get(a.google_id) ?? 0) - (editAsked.get(b.google_id) ?? 0) || a.google_id.localeCompare(b.google_id),
   );
@@ -216,7 +223,7 @@ async function settleInterruptedEdits(db: DB, at: number, canAsk: boolean): Prom
       editAsked.delete(row.google_id);
       continue;
     }
-    const mirror = ownedRow(reply, row.google_id);
+    const mirror = ownedRow(db, reply, row.google_id);
     if (mirror) {
       db.transaction(() => {
         const stateNow = wallRow(db, row.google_id)?.state;

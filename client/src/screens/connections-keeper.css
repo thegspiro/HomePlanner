@@ -192,6 +192,11 @@
   color: var(--ink);
   font-size: 14px;
 }
+/* An optional next step on a card that already works. */
+.cn-ask { display: grid; justify-items: start; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background-color: var(--surface-2); color: var(--ink); font-size: 14px; }
+.cn-ask b { font-family: var(--display); font-weight: 400; }
+.cn-ask span { color: var(--ink-2); }
+.cn-aside a { color: var(--accent-ink); }
 .cn-confirm b { color: var(--accent-ink); font-family: var(--display); font-weight: 400; }
 
 .cn-addrow { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
