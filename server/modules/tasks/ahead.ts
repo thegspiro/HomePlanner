@@ -9,7 +9,7 @@ import { getUser } from '../../actor.ts';
 import type { DB } from '../../db.ts';
 import { shiftDay } from '../calendar/time.ts';
 import { ruleWords } from '../../../shared/tasks-words.ts';
-import { assigned, onceDoneBefore, taskParts, tasksIn, type Part, type Task } from './model.ts';
+import { assigned, dueFor, onceDoneBefore, taskParts, tasksIn, type Part, type Task } from './model.ts';
 import { isDue } from './rules.ts';
 
 export type AheadItem = {
@@ -51,8 +51,8 @@ export function aheadFor(db: DB, user: string, day: string): TasksAhead {
       if (!today && isDue(task.rule, task.anchor, tomorrow) && assigned(task, user, tomorrow)) out.tomorrow.push(item(tomorrow));
       continue;
     }
-    // Finished today counts as finished: it stands under today's Done instead.
-    if (isDue(task.rule, task.anchor, day) || !assigned(task, user, day) || onceDoneBefore(db, task, user, tomorrow)) continue;
+    // Finished today, or sent back today, it stands on today instead.
+    if (isDue(task.rule, task.anchor, day) || !assigned(task, user, day) || dueFor(db, task, user, day) || onceDoneBefore(db, task, user, tomorrow)) continue;
     const date = task.rule.someday ? null : task.rule.date ?? task.anchor;
     (date === null ? out.no_date : date === tomorrow ? out.tomorrow : out.later).push(item(date));
   }

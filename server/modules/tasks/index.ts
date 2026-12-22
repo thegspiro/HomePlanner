@@ -10,7 +10,8 @@ import { isProvidedHabit } from '../../daily-habits.ts';
 import { now, sha256 } from '../../lib/ids.ts';
 import { dayOf, shiftDay } from '../calendar/time.ts';
 import { validTaskDay } from './rules.ts';
-import { assigned, currentPart, definitionOn, occurrenceDefinition, occurrenceVersion, dueFor, editedTask, eventsFor, family, folded, listFor, objectBody, person, saveTask, streakFor, taskById, taskParts, tasksIn, todayKey, type Part } from './model.ts';
+import { assigned, currentPart, definitionOn, occurrenceDefinition, occurrenceVersion, dueFor, editedTask, eventsFor, family, folded, listFor, moveTask, objectBody, person, saveTask, streakFor, taskById, taskParts, tasksIn, todayKey, type Part } from './model.ts';
+import type { TaskRule } from '../../../shared/tasks-words.ts';
 import { aheadFor, canTickEarly, isAdult } from './ahead.ts';
 import { seedTasks } from './seed.ts';
 import { openWall, setPin, wallActor } from './pin.ts';
@@ -245,11 +246,11 @@ const routes: BurrowModule['routes'] = [
       const b = objectBody(await ctx.body());
       if (Object.keys(b).some(k => k !== 'date') || (b.date !== null && (!validTaskDay(b.date) || b.date < todayKey())))
         throw badRequest('choose today, a later date or no date');
-      const rule = b.date === null ? { freq: 'once', someday: true } : { freq: 'once', date: b.date };
+      const rule: TaskRule = b.date === null ? { freq: 'once', someday: true } : { freq: 'once', date: b.date };
       const user = viewer(ctx);
       return ctx.db.transaction(() => { parent(ctx); const old = taskById(ctx.db, ctx.params.id!);
         if (old.archived_at || old.rule.freq !== 'once') throw badRequest('only an open one-time task can move to another day');
-        const task = editedTask(ctx.db, { rule }, old); refuseAgentKoinEdit(ctx, { rule }, old, task); saveTask(ctx.db, task); audit(ctx.db, ctx.actor, 'tasks.when', task.id, { date: b.date }); return todayPayload(ctx.db, user); }).immediate();
+        const task = moveTask(ctx.db, old, rule, user, actorRef(ctx.actor)); refuseAgentKoinEdit(ctx, { rule }, old, task); audit(ctx.db, ctx.actor, 'tasks.when', task.id, { date: b.date }); return todayPayload(ctx.db, user); }).immediate();
     } },
   { method: 'POST', path: '/tasks/:id/archive', scope: 'tasks:write', admin: true, handler: ctx => {
       parent(ctx);

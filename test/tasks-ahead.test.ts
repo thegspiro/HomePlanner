@@ -106,6 +106,47 @@ test('one person finishing a shared one early leaves it for the other', async ()
   expect(names((await mine(call, 'Alex')).ahead.no_date)).toEqual(['Hallway']);
 });
 
+test('one person moving a shared one leaves it finished for whoever finished it, on the day they did', async () => {
+  const { app, call } = house();
+  const task = await add(call, 'Hallway', 'no date', [userId('Sam'), userId('Alex')]);
+  const when = (date: unknown) => body(call('Alex', `/api/m/tasks/tasks/${task.id}/when`, 'POST', { date }));
+  const pay = () => app.db.query('SELECT * FROM tasks_koin').all().length;
+  await body(call('Sam', '/api/m/tasks/marks', 'POST', { task_id: task.id, done: true }));
+  const paid = pay();
+  expect(names((await when(TOMORROW)).ahead.tomorrow)).toEqual(['Hallway']);
+  const sam = await mine(call, 'Sam');
+  expect(sam.ahead).toEqual({ tomorrow: [], later: [], no_date: [] });
+  expect(sam.items.find((i: any) => i.id === task.id).done).toBe(true);
+  expect(pay()).toBe(paid);
+  setSystemTime(new Date('2026-10-25T16:00:00Z'));
+  expect(names((await mine(call, 'Sam')).items)).not.toContain('Hallway');
+  expect(names((await mine(call, 'Alex')).items)).toContain('Hallway');
+  // Moved again on a later day, it is still finished for them, and the record still says which day.
+  await when('2026-10-26');
+  setSystemTime(new Date('2026-10-26T16:00:00Z'));
+  expect(names((await mine(call, 'Sam')).items)).not.toContain('Hallway');
+  expect(names((await mine(call, 'Alex')).items)).toContain('Hallway');
+  const record = await body(call('Alex', `/api/m/tasks/record?user=${userId('Sam')}`));
+  const cells = record.tasks.find((t: any) => t.id === task.id).cells;
+  expect(cells.filter((c: any) => c.state !== 'not_due').map((c: any) => [c.day, c.state])).toEqual([[TODAY, 'done']]);
+});
+
+test('an early one sent back stays on today with its note, and can be ticked again', async () => {
+  const { call } = house();
+  const task = await add(call, 'Return the books', 'no date');
+  const tick = (done: boolean) => body(call('Sam', '/api/m/tasks/marks', 'POST', { task_id: task.id, done }));
+  await tick(true);
+  await body(call('Alex', '/api/m/tasks/send-backs', 'POST', { task_id: task.id, user_id: userId('Sam'), note: 'One is on the desk' }));
+  const today = await mine(call);
+  expect(today.items.find((i: any) => i.id === task.id)).toMatchObject({ done: false, state: 'sent_back', note: 'One is on the desk' });
+  expect(today.ahead.no_date).toEqual([]);
+  const record = await body(call('Alex', `/api/m/tasks/record?user=${userId('Sam')}`));
+  expect(record.tasks.find((t: any) => t.id === task.id).cells.at(-1)).toMatchObject({ day: TODAY, state: 'sent_back' });
+  expect((await tick(true)).items.find((i: any) => i.id === task.id).done).toBe(true);
+  // A plain untick puts it back in its group.
+  expect(names((await tick(false)).ahead.no_date)).toEqual(['Return the books']);
+});
+
 test('moving a one-time task puts it on that day, or back to no date, and is written down', async () => {
   const { app, call } = house();
   const task = await add(call, 'Hallway', 'no date');

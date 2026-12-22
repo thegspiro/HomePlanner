@@ -245,12 +245,32 @@ export function onceDoneBefore(db: DB, task: Task, user: string, day: string): b
     return version?.rule.freq==='once'&&version.anchor===task.anchor&&ruleSignature(version.rule)===ruleSignature(task.rule)&&taskParts(version).every(p=>folded(version,eventsFor(db,version,user,d.day,p)).done);
   });
 }
+/**
+ * Moves a one-time task to another day for those who still have it. An edit of the day starts a new round for everyone;
+ * a move does not: someone other than the mover who has finished it stays finished, on the day they finished it, by a
+ * mark under the new day that pays nothing. Call it inside a transaction.
+ */
+export function moveTask(db: DB, old: Task, rule: TaskRule, by: string, actor: string): Task {
+  const moved = editedTask(db, { rule }, old);
+  const tomorrow = shiftDay(todayKey(), 1);
+  const finished = ruleSignature(moved.rule) === ruleSignature(old.rule) ? [] : old.who.filter(p => p !== by && onceDoneBefore(db, old, p, tomorrow));
+  const days = finished.map(user => ({ user, day: db.query<{ day: string }, [string, string, string]>('SELECT DISTINCT day FROM tasks_events WHERE task_id=? AND user_id=? AND day>=? ORDER BY day DESC')
+    .all(old.id, user, old.anchor).map(d => d.day).find(day => onceDoneBefore(db, old, user, shiftDay(day, 1)) && !onceDoneBefore(db, old, user, day))! }));
+  // The day they finished it on is part of the same round, so the round keeps its start.
+  const task = days.length ? { ...moved, anchor: old.anchor } : moved;
+  saveTask(db, task);
+  const seq = db.query<{ seq: number }, [string]>('SELECT MAX(seq) AS seq FROM tasks_versions WHERE task_id=?').get(task.id)!.seq;
+  for (const { user, day } of days) for (const part of taskParts(task))
+    db.query('INSERT INTO tasks_events(task_id,version_seq,user_id,day,part,kind,step_id,done,note,by_person,actor,at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)').run(task.id, seq, user, day, part, 'mark', null, 1, null, by, actor, new Date().toISOString());
+  return task;
+}
 export function dueFor(db: DB, task: Task, user: string, day: string): boolean {
   if ((task.archived_at && day>dayOf(Date.parse(task.archived_at))) || !assigned(task, user, day))
     return false;
-  // A one-time task ticked before its day (or with no date) belongs to the day it was ticked.
+  // A one-time task ticked before its day (or with no date) belongs to the day it was ticked, and stays there when it
+  // is sent back, so the note is read. A plain untick returns it to its group.
   if (!isDue(task.rule, task.anchor, day))
-    return task.rule.freq === 'once' && day >= task.anchor && taskParts(task).some(part => folded(task, eventsFor(db, task, user, day, part)).done);
+    return task.rule.freq === 'once' && day >= task.anchor && taskParts(task).some(part => { const state = folded(task, eventsFor(db, task, user, day, part)); return state.done || state.sent_back; });
   if (task.rule.freq === 'once') {
     // One-off completion belongs to its completion day; earlier days stay in the record.
     if (onceDoneBefore(db, task, user, day))
