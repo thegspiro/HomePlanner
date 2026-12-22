@@ -24,6 +24,7 @@
  *   all done          her ring turns gold under a drawn crown, "All done!" in words, and a banner over the
  *                     list says so (a drawn shape and words, never an emoji).
  */
+import { byKids } from '../words.ts';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { TaskItem, TaskPart, TasksKoinBoard, TasksToday } from '../api.ts';
 import { TASK_PART_LABEL, taskKey, taskPays, wallListPages, type TaskPerson, type WallListPage } from '../tasks-client.ts';
@@ -212,7 +213,7 @@ function TickBox({ item, saving, onMark, size }: { item: TaskItem; saving: boole
 function RowPicture({ item, size, readAloud, onHear }: { item: TaskItem; size: number; readAloud: boolean; onHear: TasksWallListProps['onHear'] }) {
   const picture = <TaskPictureMark picture={item.picture} name={item.name} size={size} />;
   return readAloud && !keptItem(item)
-    ? <button type="button" className="btn btn-quiet twl-pic" aria-label={`Hear ${item.name} in Daddy’s voice`} onClick={() => onHear(item)}>{picture}</button>
+    ? <button type="button" className="btn btn-quiet twl-pic" aria-label={byKids(`Hear ${item.name} in Daddy’s voice`, `Hear ${item.name} read aloud`)} onClick={() => onHear(item)}>{picture}</button>
     : <span className="twl-pic">{picture}</span>;
 }
 

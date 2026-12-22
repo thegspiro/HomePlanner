@@ -1,3 +1,4 @@
+import { byKids } from './words.ts';
 import { useEffect, useRef, useState } from 'react';
 import type { DevotionNarration } from './api.ts';
 
@@ -44,7 +45,7 @@ export function NarrationPlay({ src, prepare, onPrepared }: {
       if (!mounted.current) return;
       setPlaying(false);
       // A phone forgets the tap while the voice is being made; that is a ready clip, not a failure.
-      setError(justMade ? "Daddy's voice is ready. Tap Play." : 'The audio could not play. Try Play again.');
+      setError(justMade ? byKids("Daddy's voice is ready. Tap Play.", 'The reading is ready. Tap Play.') : 'The audio could not play. Try Play again.');
     }
   }
   useEffect(() => {
@@ -89,7 +90,7 @@ export function NarrationPlay({ src, prepare, onPrepared }: {
     <button className="narration-play" type="button" aria-pressed={playing} disabled={making}
       onPointerDown={event => event.stopPropagation()}
       onClick={() => toggle()}>
-      {making ? "making Daddy's voice…" : playing ? 'Pause' : 'Play'}
+      {making ? byKids("making Daddy's voice…", 'making the reading…') : playing ? 'Pause' : 'Play'}
     </button>
     <audio ref={audioRef} src={audioSource} preload="none"
       onPlay={() => { const audio = audioRef.current; if (audio) claimAudio(audio); setPlaying(true); }}

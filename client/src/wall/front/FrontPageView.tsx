@@ -373,7 +373,7 @@ export function FrontPageView({ panel, now, lost, lead, timers, leaving = false,
             <div className="wall-front-chores" data-front-item="chores">
               <div className="wall-front-kick">The chore report {board ? <em>{`${tasksPartLine(board)}, as of ${clock.time} ${clock.half}`}</em> : null}</div>
               {rings.length ? (
-                <div className="wall-front-girls" data-count={rings.length} ref={girlsRef}>
+                <div className="wall-front-girls" data-count={rings.length} data-crowd={rings.length > 6 ? '' : undefined} ref={girlsRef}>
                   {rings.map((ring) => (
                     <div key={ring.id} className="wall-front-girl" data-done={ring.finished ? 'true' : 'false'}>
                       <span className="wall-ring" style={{ '--p': ring.finished ? 100 : ring.pct } as CSSProperties}>

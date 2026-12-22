@@ -1,3 +1,4 @@
+import { byKids } from '../../words.ts';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   api,
@@ -202,7 +203,7 @@ function PictureBox(p: { picture: Picture; parent: boolean; busy: Busy; onPictur
   const { picture } = p;
   const has = picture.media !== null && picture.state !== 'removed';
   const tag = picture.state === 'removed' ? 'Removed' : !has ? 'No picture' : picture.state === 'accepted' ? 'Accepted' : 'Offered';
-  const why = picture.state === 'removed' ? 'No picture on this verse. Repaint makes a new one.' : !has ? PICTURE_STATUS[picture.status] ?? 'No picture yet.' : 'It shows on the whole-verse card.';
+  const why = picture.state === 'removed' ? 'No picture on this verse. Repaint makes a new one.' : !has ? (picture.status === 'parents_only' ? byKids(PICTURE_STATUS.parents_only!, 'A painted picture is a Keeper’s to ask for. Save without one, or ask a Keeper.') : PICTURE_STATUS[picture.status]) ?? 'No picture yet.' : 'It shows on the whole-verse card.';
   const offered = (c: StudyPictureChoice) => picture.choices.includes(c);
   const canPaint = picture.status !== 'parents_only';
   return (
@@ -432,7 +433,7 @@ export function PileEditorView(p: PileEditorViewProps) {
           ) : (
             <p>
               Meaning: no questions were drafted for {saved.verse.reference}.
-              <span className="meta">{p.parent ? `Draft again asks ${houseWords().house.mid} once more.` : 'Daddy or Mommy can ask for them again.'}</span>
+              <span className="meta">{p.parent ? `Draft again asks ${houseWords().house.mid} once more.` : byKids('Daddy or Mommy can ask for them again.', 'A Keeper can ask for them again.')}</span>
             </p>
           )}
           {meaning.drafts.length > 0 ? (

@@ -44,3 +44,15 @@ export function tasksPartLine(board: TasksBoard): string {
   if (board.current_part === 'anytime') return 'today';
   return `today · ${TASK_PART_LABEL[board.current_part].toLowerCase()} now`;
 }
+
+/** With the kids switch off, a card of one or two people names what each has open. */
+export const OPEN_TASKS_PEOPLE = 2;
+export const OPEN_TASKS_MOST = 4;
+
+export type OpenTasks = { shown: { key: string; name: string }[]; more: number };
+
+/** One person's open tasks in the board's own order (now first), at most four, and how many are left out. */
+export function openTasks(board: TasksBoard, id: string): OpenTasks {
+  const open = (board.lists.find((list) => list.id === id)?.items ?? []).filter((item) => !item.done);
+  return { shown: open.slice(0, OPEN_TASKS_MOST).map((item) => ({ key: `${item.id}:${item.part}`, name: item.name })), more: Math.max(0, open.length - OPEN_TASKS_MOST) };
+}

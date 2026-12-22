@@ -1,3 +1,4 @@
+import { byKids } from '../words.ts';
 import { useEffect, useState } from 'react';
 import {
   api,
@@ -62,7 +63,7 @@ export function prayersToday(week: PrayerWeek | null, personId: string): number 
 export function familyLine(person: FamilyPerson, people: readonly FamilyPerson[]): string {
   if (person.role === 'admin') return `keeper of ${houseWords().house.mid.toLowerCase()}`;
   const rank = people.filter((candidate) => candidate.role === 'member').indexOf(person);
-  return ORDINAL[rank] ?? 'one of the kids';
+  return byKids(ORDINAL[rank] ?? 'one of the kids', 'one of the household');
 }
 
 export function familyOwlLine(owl: Owl & { care: NonNullable<Owl['care']> }): {

@@ -287,7 +287,8 @@ export function listFor(db: DB, user: string, day = todayKey(), at = Date.now(),
   const current = currentPart(at);
   // Her own list says what each row pays her in whole Burrow Koin (ISC-121), from the same question the
   // tick asks (`partsKoin`), so it never promises pay the tick will not give: an open row, what ticking
-  // it pays; a done row, what its tick paid; null for nothing. The login-free board carries no pay.
+  // it pays; a done row, what its tick paid; null for nothing. The login-free board carries no pay
+  // and no send-back note: a parent's words to her are read behind her PIN.
   return [...tasksIn(db).flatMap(task => {
     if(task.archived_at||!assigned(task,user,day))return [];
     const version = occurrenceDefinition(db, task, user, day);
@@ -298,7 +299,7 @@ export function listFor(db: DB, user: string, day = todayKey(), at = Date.now(),
     return taskParts(version).map(part => {
       const state = folded(version, eventsFor(db, version, user, day, part));
       const pays = koin ? { pays: listedPays(koin.get(part)!, state.done) } : {};
-      return { id: task.id, name: version.name, picture: version.picture, part, day, done: state.done, state: state.done ? 'done' as const : state.sent_back ? 'sent_back' as const : 'to_do' as const, steps: state.steps, note: state.note, habit: version.habit, ...(board ? { flame: version.habit && streak > 0 } : { streak: version.habit ? streak : null }), your_turn: version.mode === 'turns', repeat: ruleWords(version.rule), href: undefined as string | undefined, ...pays };
+      return { id: task.id, name: version.name, picture: version.picture, part, day, done: state.done, state: state.done ? 'done' as const : state.sent_back ? 'sent_back' as const : 'to_do' as const, steps: state.steps, note: board ? null : state.note, habit: version.habit, ...(board ? { flame: version.habit && streak > 0 } : { streak: version.habit ? streak : null }), your_turn: version.mode === 'turns', repeat: ruleWords(version.rule), href: undefined as string | undefined, ...pays };
     });
   }), ...providedItems(db, user, day, at, board).map(item => ({ ...item, ...(board ? {} : { pays: null }) }))].sort((a, b) => board
     ? Number(b.part === current) - Number(a.part === current) || Number(a.done) - Number(b.done)

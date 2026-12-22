@@ -1,3 +1,4 @@
+import { kidsOff } from '../words.ts';
 import { useEffect, useState } from 'react';
 import {
   api,
@@ -61,7 +62,7 @@ export function Home({ me, go }: Props) {
 
   const mine = people.find((person) => person.id === me.id);
   const { house } = houseWords();
-  const young = isYoungReader({ role: me.role, birthday: mine?.birthday }, now);
+  const young = !kidsOff() && isYoungReader({ role: me.role, birthday: mine?.birthday }, now);
   const birthday = birthdayLine(people, me.id, now);
   const plan = widgets
     ? planDay({ role: me.role, userId: me.id, widgets, bread: null, school: undefined, now })

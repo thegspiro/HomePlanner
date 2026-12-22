@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api, call, type Person, type StudyFamily, type StudyFamilyDay } from '../../api.ts';
 import { kept } from '../../kept.ts';
 import { goTo, REMEMBRALL_PATHS } from './paths.ts';
-import { words as houseWords } from '../../words.ts';
+import { byKids, words as houseWords } from '../../words.ts';
 
 /**
  * The parents' page, Stats → Family (P8b; ISA F9). For each girl, the last fourteen
@@ -232,7 +232,7 @@ function Refusal({ go }: { go: (to: string) => void }) {
   return (
     <section className="ak-page" aria-label="Stats">
       <section className="card ak-refuse">
-        <p className="ak-refuse-line">This page is for Daddy and Mommy.</p>
+        <p className="ak-refuse-line">{byKids('This page is for Daddy and Mommy.', 'This page is for Keepers.')}</p>
         <p className="meta">Your own decks are on the deck list.</p>
         <a className="ak-btn" href={decks} onClick={goTo(go, decks)}>Back to my decks</a>
       </section>

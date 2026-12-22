@@ -41,7 +41,7 @@ import type { CardNode } from '../../server/modules/scriptorium/study/sanitize.t
 import type { GuidedView } from '../../server/modules/scriptorium/guided/store.ts';
 import type { Answer as GuidedAnswer } from '../../server/modules/scriptorium/guided/rules.ts';
 import type { DinnerResult } from '../../server/modules/map/dinner.ts';
-import { setWords } from './words.ts';
+import { byKids, setKids, setWords } from './words.ts';
 import type { HouseSettings } from '../../server/house-settings.ts';
 export type { HouseSettings } from '../../server/house-settings.ts';
 
@@ -1633,7 +1633,7 @@ export type TasksToday = { day: string; current_part: TaskPart; user_id: string;
  */
 export type TasksKoinBoard = { balance: number; waiting: number; newest: { seq: number; kind: 'earn'; amount: number } | null };
 /** `koin` is lane G's: absent until it ships, null for someone who does not earn. */
-export type TasksBoard = { day: string; current_part: TaskPart; lists: { id: string; name: string; glyph: string; items: (Omit<TaskItem, 'streak'> & { flame: boolean })[]; koin?: TasksKoinBoard | null }[] };
+export type TasksBoard = { day: string; current_part: TaskPart; lists: { id: string; name: string; glyph: string; items: (Omit<TaskItem, 'streak'> & { flame: boolean })[]; koin?: TasksKoinBoard | null }[]; /** Present only while the kids switch is off. */ kids?: 'off' };
 export type TaskInput = { name: string; picture?: string; parts?: number; rule?: TaskRule | string; who?: string[]; mode?: 'each' | 'turns'; steps?: (string | { id: string; name: string })[]; habit?: boolean; worth?: number | null; start_person?: string };
 export type TaskMark = { task_id: string; user_id?: string; part?: TaskPart; day?: string; done: boolean };
 export type TaskPardon = { task_id: string; user_id: string; day: string };
@@ -2581,7 +2581,7 @@ function never<T>(): Promise<T> {
  */
 /** Take the house's words from an answer that carries them, before any screen draws it. */
 export function withHouseWords<T extends { branding?: Partial<HouseBranding>; house?: HouseSettings }>(answer: T): T {
-  if (answer.branding || answer.house) setWords({ theme: answer.house?.theme, branding: answer.branding });
+  if (answer.branding || answer.house) setWords({ theme: answer.house?.theme, branding: answer.branding, kids: answer.house?.kids });
   return answer;
 }
 
@@ -3412,7 +3412,7 @@ export const api = {
     if(!sent)return never<Blob>();
     const response=await fetch(path,{signal,credentials:'same-origin',headers:wallSession?{'X-Burrow-Wall-Session':wallSession}:{}});
     if(!admitted(sent,response))return never<Blob>();
-    if(!response.ok)throw new ApiError(response.status,'Daddy’s voice could not be played.');
+    if(!response.ok)throw new ApiError(response.status,byKids('Daddy’s voice could not be played.', 'The reading could not be played.'));
     return response.blob();
   },
   tasksKeeper: (user: string) => call<TasksKeeperPayload>(`/api/m/tasks/keeper?user=${encodeURIComponent(user)}`),
@@ -3782,7 +3782,7 @@ export const api = {
   panelPensieveMemoriesYear: (year: number) => call<PensieveWallYearDay>(`/api/panel/m/pensieve/memories/${year}`),
   panelGroceryState: () =>
     call<GroceryPanelState>('/api/panel/m/grocery/state'),
-  panelTasksToday: () => call<TasksBoard>('/api/panel/m/tasks/today'),
+  panelTasksToday: () => call<TasksBoard>('/api/panel/m/tasks/today').then((board) => { setKids(board.kids); return board; }),
   /** The login-free wall reads the session; its controls go through `tasksWall` with a parent's wall session. */
   panelZoneMode: () => call<ZoneModeView>('/api/panel/m/tasks/zone-mode'),
   openTasksWall: (user_id: string, pin: string) => call<TaskWallOpen>('/api/panel/m/tasks/open', {method:'POST',body:JSON.stringify({user_id,pin})}),

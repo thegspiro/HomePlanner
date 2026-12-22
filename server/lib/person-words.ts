@@ -1,5 +1,6 @@
 import type { DB } from '../db.ts';
 import { badRequest } from './http.ts';
+import { kidsOff } from './kids.ts';
 
 /**
  * The words the house uses about a person, beyond their name (Phase 48,
@@ -63,7 +64,7 @@ export function pronounsFor(db: DB, userId: string): Pronouns {
  * household member who is not a parent. A signed-in girl, an admin
  * impersonating her, a wall session acting as her and an agent bound to her
  * all arrive here as her id. Parents, guests and nobody (the bare wall) read
- * real names.
+ * real names, and so does everyone while the kids switch is off.
  */
 export function readsCalledWords(db: DB, viewerId: string | null): boolean {
   if (!viewerId) return false;
@@ -71,7 +72,7 @@ export function readsCalledWords(db: DB, viewerId: string | null): boolean {
     // guests: returns no other person's name: role check on the viewer alone
     .query<{ role: string; disabled_at: string | null }, [string]>('SELECT role, disabled_at FROM users WHERE id = ?')
     .get(viewerId);
-  return viewer?.role === 'member' && !viewer.disabled_at;
+  return viewer?.role === 'member' && !viewer.disabled_at && !kidsOff(db);
 }
 
 /**

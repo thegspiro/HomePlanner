@@ -3,7 +3,7 @@ import { api, type StudyDeckRef, type StudyMeaningDraft } from '../../api.ts';
 import { kept } from '../../kept.ts';
 import { goTo, REMEMBRALL_PATHS } from './paths.ts';
 import { problemOf } from './pile-edit.ts';
-import { words as houseWords } from '../../words.ts';
+import { byKids, words as houseWords } from '../../words.ts';
 
 /**
  * Waiting for a parent (P8c; ISA F6): the meaning questions the Burrow drafted when a verse
@@ -139,7 +139,7 @@ export function MeaningView(p: MeaningViewProps) {
       <section className="ak-mean-screen" aria-label="Waiting for a parent">
         {head}
         <section className="card ma-empty" aria-label="Waiting">
-          <p>{GIRL_LINE}</p>
+          <p>{byKids(GIRL_LINE, 'Only a Keeper can approve a meaning card. Meaning cards join your deck after a Keeper reads it and says yes.')}</p>
           <a className="ak-btn" href={p.decks} onClick={p.onDecks}>Back to my decks</a>
         </section>
       </section>

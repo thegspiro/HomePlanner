@@ -83,3 +83,11 @@ docker compose start burrow
 From then on, manage people in the app at `/admin` → **People & secrets**:
 add people, edit their details, reset passwords, or disable someone. Disabling
 keeps their history. The roster file is only read when the database is seeded.
+
+## No children in the house?
+
+Open `/admin` → **House** and choose **Kids off**. Everyone in the household who is
+not a guest then gets a list on the kitchen wall, and the screens drop the wording
+meant for children. Each adult needs a wall PIN (Tasks admin screen) to tick their
+own list. Nothing is deleted: **Kids on** brings the children's features back as
+they were.

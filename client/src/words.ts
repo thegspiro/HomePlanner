@@ -23,6 +23,7 @@ const firstTheme = stampedTheme(typeof document === 'undefined' ? undefined : do
 let current: Words = lexicon({ theme: firstTheme });
 let currentKey = keyOf({ theme: firstTheme });
 if (firstTheme !== DEFAULT_THEME) document.title = current.house.name;
+let withoutKids = false;
 
 function keyOf(input: LexiconInput): string {
   const b = input.branding ?? {};
@@ -33,7 +34,23 @@ export function words(): Words {
   return current;
 }
 
-export function setWords(input: LexiconInput): void {
+/** Whether the house's kids switch is off, from the same session and panel reads. */
+export function kidsOff(): boolean {
+  return withoutKids;
+}
+
+/** What a screen says with children in the house, and what it says while the kids switch is off. */
+export function byKids(withKids: string, without: string): string {
+  return withoutKids ? without : withKids;
+}
+
+/** The switch alone, from a read that carries no branding: the wall's, where nobody is signed in. */
+export function setKids(kids: 'on' | 'off' | null | undefined): void {
+  withoutKids = kids === 'off';
+}
+
+export function setWords(input: LexiconInput & { kids?: 'on' | 'off' | null }): void {
+  setKids(input.kids);
   const key = keyOf(input);
   if (key === currentKey) return;
   currentKey = key;
