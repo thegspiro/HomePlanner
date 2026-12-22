@@ -15,7 +15,7 @@ import type { HAState, HomeAreas } from '../../ha.ts';
 import { badRequest, notFound } from '../../lib/http.ts';
 import { now, rid } from '../../lib/ids.ts';
 import { exactKeys, fileText, validIso } from '../../lib/restore.ts';
-import { classifyMedia, storeMedia } from '../../media.ts';
+import { classifyMedia, discardUnreferencedMediaRow, storeMedia } from '../../media.ts';
 import { MAP_PLAN } from './plan.ts';
 import type { RoomArt } from './roomart.ts';
 import type { MapRoom } from './rooms.ts';
@@ -138,18 +138,34 @@ export async function saveFloorPlan(db: DB, floor: Floor, form: FormData, person
   const ink = await planImage(form.get('ink'), 'ink', ['image/png']);
   const pictureRow = await storeMedia(db, picture, person);
   const inkRow = await storeMedia(db, ink, person);
-  db.query(
-    `INSERT INTO map_plans (floor, picture_media_id, ink_media_id, added_by, updated_at)
-     VALUES (?, ?, ?, ?, ?)
-     ON CONFLICT(floor) DO UPDATE SET
-       picture_media_id = excluded.picture_media_id, ink_media_id = excluded.ink_media_id,
-       added_by = excluded.added_by, updated_at = excluded.updated_at`,
-  ).run(floor, pictureRow.id, inkRow.id, by, now());
+  db.transaction(() => {
+    const before = planMedia(db, floor);
+    db.query(
+      `INSERT INTO map_plans (floor, picture_media_id, ink_media_id, added_by, updated_at)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(floor) DO UPDATE SET
+         picture_media_id = excluded.picture_media_id, ink_media_id = excluded.ink_media_id,
+         added_by = excluded.added_by, updated_at = excluded.updated_at`,
+    ).run(floor, pictureRow.id, inkRow.id, by, now());
+    for (const id of before) discardUnreferencedMediaRow(db, id);
+  }).immediate();
+}
+
+function planMedia(db: DB, floor: Floor): string[] {
+  const row = db
+    .query<{ picture_media_id: string; ink_media_id: string }, [number]>('SELECT picture_media_id, ink_media_id FROM map_plans WHERE floor = ?')
+    .get(floor);
+  return row ? [row.picture_media_id, row.ink_media_id] : [];
 }
 
 /** Takes the picture off the Map. The room boxes and every device's spot stay, for when one is added again. */
 export function removeFloorPlan(db: DB, floor: Floor): void {
-  if (!db.query('DELETE FROM map_plans WHERE floor = ?').run(floor).changes) throw notFound('that floor has no plan');
+  db.transaction(() => {
+    const before = planMedia(db, floor);
+    if (!db.query('DELETE FROM map_plans WHERE floor = ?').run(floor).changes) throw notFound('that floor has no plan');
+    // A media row nothing points at is not exported, so the restore drill would miss it.
+    for (const id of before) discardUnreferencedMediaRow(db, id);
+  }).immediate();
 }
 
 // ------------------------------------------------------------------ rooms
@@ -280,19 +296,24 @@ export function roomSpots(box: Pick<PlanRoomRow, 'x' | 'y' | 'w' | 'h'>, taken: 
   });
 }
 
+export type AreaPlacement = { placed: number; kept: number };
+
 const PRESSED_KINDS = new Set(['light', 'switch', 'media', 'camera']);
 
 /**
  * Puts each device whose Home Assistant area has a room on this plan into that
  * room, importing it first if the Map has never seen it. Only a device nobody
  * has put anywhere moves: one a Keeper placed, hid or sent to the drawer stays.
+ * That holds for a spot in the house drawn before this plan too, so taking the
+ * plan away brings it back; `kept` counts those, which wait for a new spot.
  */
-export function placeByArea(db: DB, states: readonly HAState[], areas: HomeAreas, onlyRoom?: string): number {
+export function placeByArea(db: DB, states: readonly HAState[], areas: HomeAreas, onlyRoom?: string): AreaPlacement {
   return db.transaction(() => {
     const house = floorPlanHouse(db);
-    if (!house) return 0;
+    if (!house) return { placed: 0, kept: 0 };
     const active = new Set(house.boxes.map(({ id }) => id));
     let placed = 0;
+    let kept = 0;
     for (const box of house.boxes) {
       if (box.ha_area === null || (onlyRoom !== undefined && box.id !== onlyRoom)) continue;
       const waiting: { state: HAState; kind: string }[] = [];
@@ -305,7 +326,9 @@ export function placeByArea(db: DB, states: readonly HAState[], areas: HomeAreas
             'SELECT room, hidden, placed_by FROM map_entities WHERE entity_id = ?',
           )
           .get(state.entity_id);
-        const settled = row && (row.hidden === 1 || (row.room === null ? row.placed_by !== null : active.has(row.room)));
+        const elsewhere = row !== null && row.room !== null && !active.has(row.room);
+        if (row && row.hidden === 0 && elsewhere && row.placed_by !== null) kept += 1;
+        const settled = row && (row.hidden === 1 || row.placed_by !== null || (row.room !== null && !elsewhere));
         if (!settled) waiting.push({ state, kind });
       }
       if (!waiting.length) continue;
@@ -332,7 +355,7 @@ export function placeByArea(db: DB, states: readonly HAState[], areas: HomeAreas
         placed += 1;
       });
     }
-    return placed;
+    return { placed, kept };
   }).immediate();
 }
 

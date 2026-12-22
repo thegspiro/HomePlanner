@@ -145,7 +145,7 @@ function upload(floor: number, { picture = png(30, 20, 200), ink = png(64, 64, f
   return send(`/api/m/map/plan/pictures/${floor}`, { method: 'POST', body: form, as });
 }
 
-type Saved = { room: string; placed: number; mapping: MapMapping };
+type Saved = { room: string; placed: number; kept: number; mapping: MapMapping };
 const OFFICE = { floor: 1, label: 'Office', x: 150, y: 150, w: 300, h: 240, ha_area: null as string | null };
 const addRoom = (room: Partial<typeof OFFICE> = {}) => ok<Saved>(send('/api/m/map/plan/rooms', { method: 'POST', body: { ...OFFICE, ...room } }));
 const liveState = () => ok<MapLiveState>(send('/api/m/map/state'));
@@ -219,6 +219,39 @@ describe('uploading a floor plan', () => {
     expect((await send(original, { as: null })).status).toBe(401);
     expect((await send(original)).status).toBe(200);
   });
+
+  test('the wall\'s ink answers only the wall\'s own networks', async () => {
+    await ok(upload(1));
+    const ink = (await ok<MapLiveState>(send('/api/panel/m/map/state', { as: null }))).housePlan![1]!;
+    const from = async (address: string) => (await app.fetch(
+      new Request(`http://burrow.local${ink}`, { headers: { host: 'burrow.local' } }),
+      address,
+    )).status;
+    const before = process.env.BURROW_WALL_NETS;
+    try {
+      process.env.BURROW_WALL_NETS = '192.168.1.60';
+      expect([await from('192.168.1.60'), await from('192.168.1.61'), await from('203.0.113.9')]).toEqual([200, 404, 404]);
+      delete process.env.BURROW_WALL_NETS;
+      expect([await from('127.0.0.1'), await from('192.168.1.60')]).toEqual([200, 404]);
+    } finally {
+      if (before === undefined) delete process.env.BURROW_WALL_NETS;
+      else process.env.BURROW_WALL_NETS = before;
+    }
+  });
+
+  test('a picture replaced or taken away leaves no media row the export would miss', async () => {
+    const rows = () => app.db.query<{ id: string }, []>('SELECT id FROM media ORDER BY id').all().map(({ id }) => id);
+    const kept = () => referencedMedia(app.db, [{ id: 'map' }]).toSorted();
+    await ok(upload(1));
+    await ok(upload(2, { ink: png(64, 64, 1) }));                    // shares both files with the first floor
+    expect(rows()).toHaveLength(2);
+    await ok(upload(1, { picture: png(31, 20, 90), ink: png(65, 65, 7) }));
+    expect(rows()).toHaveLength(4);
+    expect(rows()).toEqual(kept());
+    await ok(send('/api/m/map/plan/pictures/2', { method: 'DELETE' }));
+    expect(rows()).toHaveLength(2);
+    expect(rows()).toEqual(kept());
+  });
 });
 
 describe('boxing rooms', () => {
@@ -289,6 +322,8 @@ describe('Home Assistant areas', () => {
       expect(y! * 10.67).toBeGreaterThan(150); expect(y! * 10.67).toBeLessThan(390);
     }
 
+    expect(saved.kept).toBe(0);
+
     // Asking the house later fills a room that gained devices and moves nothing.
     await addRoom({ label: 'Kitchen', x: 500, ha_area: 'kitchen' });
     const desk = by['light.desk']!;
@@ -297,6 +332,18 @@ describe('Home Assistant areas', () => {
     const again = await ok<MapMapping>(send('/api/m/map/mapping'));
     expect(again.devices.find(({ entity_id }) => entity_id === 'light.desk')).toMatchObject({ room: desk.room, x: 30, y: 30 });
     expect(again.devices.find(({ entity_id }) => entity_id === 'light.kitchen')!.room).not.toBeNull();
+  });
+
+  test('a device a Keeper placed on the earlier house keeps that spot for when the plan goes', async () => {
+    await connectHouse();
+    seedDevice('light.office_ceiling', 'kitchen', 41, 42, userId('Alex'));
+    await ok(upload(1));
+    const saved = await addRoom({ ha_area: 'office' });
+    expect([saved.placed, saved.kept]).toEqual([3, 1]);
+    const lamp = (mapping: MapMapping) => mapping.devices.find(({ entity_id }) => entity_id === 'light.office_ceiling');
+    expect(lamp(saved.mapping)).toMatchObject({ room: null, x: null });
+    await ok(send('/api/m/map/mapping/refresh', { method: 'POST' }));
+    expect(lamp(await ok<MapMapping>(send('/api/m/map/plan/pictures/1', { method: 'DELETE' })))).toMatchObject({ room: 'kitchen', x: 41, y: 42 });
   });
 
   test('a house that refuses its areas still saves the room', async () => {

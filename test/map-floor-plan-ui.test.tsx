@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { MapLiveState, MapMapping, MapPanelBlock } from '../client/src/api.ts';
 import { KeeperMapEditor, nearestRoomId } from '../client/src/screens/KeeperMap.tsx';
-import { KeeperFloorPlan, MIN_ROOM_SIDE, boxBetween, keyedBox, movedBox, planPoint, savedWords } from '../client/src/screens/KeeperFloorPlan.tsx';
+import { KeeperFloorPlan, MIN_ROOM_SIDE, boxBetween, draggedBox, keyedBox, movedBox, planPoint, savedWords } from '../client/src/screens/KeeperFloorPlan.tsx';
 import { MapPresentation, MapRoomFlapShell, uploadedRoomLabel } from '../client/src/screens/Map.tsx';
 import { inkPixels, planPictureBox } from '../client/src/screens/floor-plan-image.ts';
 import { MAP_HOUSE_BOX } from '../client/src/screens/map-house.ts';
@@ -99,6 +99,18 @@ describe('room boxes', () => {
   test('what saving says', () => {
     expect(savedWords('Office', 0)).toBe('Office is saved.');
     expect(savedWords('Office', 1)).toBe('Office is saved, with 1 device from Home Assistant in it.');
+    expect(savedWords('Office', 0, 2)).toBe('Office is saved. 2 devices you placed on the earlier map wait for a spot below.');
+  });
+
+  test('a box follows the pointer back to where it began', () => {
+    const box = { x: 200, y: 200, w: 100, h: 80 };
+    const from = { x: 250, y: 240 };
+    const move = { kind: 'move' as const, pointerId: 1, from, box };
+    expect(draggedBox(move, { x: 290, y: 240 })).toEqual({ ...box, x: 240 });
+    expect(draggedBox(move, from)).toEqual(box);
+    const draw = { kind: 'draw' as const, pointerId: 1, from, box: null };
+    expect(draggedBox(draw, { x: 300, y: 300 })).toEqual({ x: 250, y: 240, w: 50, h: 60 });
+    expect(draggedBox(draw, { x: 252, y: 241 })).toBeNull();
   });
 });
 

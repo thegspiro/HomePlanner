@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactElement } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactElement, type RefObject } from 'react';
 import { api, type MapMapping, type MapPlanAreas, type MapPlanRoom, type MapRoomCrop } from '../api.ts';
 import { MAP_PLAN } from '../../../server/modules/map/plan.ts';
 import { prepareFloorPlan } from './floor-plan-image.ts';
@@ -70,16 +70,27 @@ export function PlanPicture({ url, alt }: { url: string; alt: string }): ReactEl
 const floorWords = (floor: Floor) => (floor === 1 ? 'first floor' : 'second floor');
 const words = (error: unknown) => (error instanceof Error ? error.message : 'The house did not answer.');
 
-export function savedWords(label: string, placed: number): string {
-  return placed === 0 ? `${label} is saved.` : `${label} is saved, with ${placed} ${placed === 1 ? 'device' : 'devices'} from Home Assistant in it.`;
+export function savedWords(label: string, placed: number, kept = 0): string {
+  const saved = placed === 0 ? `${label} is saved.` : `${label} is saved, with ${placed} ${placed === 1 ? 'device' : 'devices'} from Home Assistant in it.`;
+  if (kept === 0) return saved;
+  return `${saved} ${kept} ${kept === 1 ? 'device' : 'devices'} you placed on the earlier map ${kept === 1 ? 'waits' : 'wait'} for a spot below.`;
+}
+
+/** What the box becomes as the pointer moves: null while a new box is too small to be a drag. */
+export function draggedBox(held: Drag, at: Point): MapRoomCrop | null {
+  if (held.kind === 'move') return movedBox(held.box, at.x - held.from.x, at.y - held.from.y);
+  const box = boxBetween(held.from, at);
+  return held.kind === 'corner' || box.w > 4 || box.h > 4 ? box : null;
 }
 
 /** Add the house's own floor plan and box its rooms. Devices are placed on the board below it (KeeperMap.tsx). */
-export function KeeperFloorPlan({ mapping, floor, onFloor, onMapping }: {
+export function KeeperFloorPlan({ mapping, floor, onFloor, onMapping, leave }: {
   mapping: MapMapping;
   floor: Floor;
   onFloor: (floor: Floor) => void;
   onMapping: (mapping: MapMapping) => void;
+  /** Filled in here, asked by the device board before it turns to the other floor. */
+  leave?: RefObject<(() => boolean) | null>;
 }): ReactElement {
   const picture = mapping.planPictures?.find((candidate) => candidate.floor === floor);
   const rooms = mapping.planRooms?.filter((room) => room.floor === floor) ?? [];
@@ -147,7 +158,7 @@ export function KeeperFloorPlan({ mapping, floor, onFloor, onMapping }: {
     const saved = id === null ? await api.addMapPlanRoom({ floor, ...room }) : await api.updateMapPlanRoom(id, room);
     onMapping(saved.mapping);
     setDraft(null);
-    return savedWords(room.label, saved.placed);
+    return savedWords(room.label, saved.placed, saved.kept);
   });
 
   const deleteRoom = () => run('Deleting the room…', async () => {
@@ -167,6 +178,12 @@ export function KeeperFloorPlan({ mapping, floor, onFloor, onMapping }: {
     return false;
   }
 
+  useEffect(() => {
+    if (!leave) return;
+    leave.current = mayLeaveDraft;
+    return () => { leave.current = null; };
+  });
+
   function begin(event: PointerEvent<HTMLElement>, kind: Drag['kind'], from: Point | null, box: MapRoomCrop | null) {
     if (event.button !== 0 || busy) return;
     const board = event.currentTarget.closest<HTMLElement>('.kd-plan-board');
@@ -182,14 +199,15 @@ export function KeeperFloorPlan({ mapping, floor, onFloor, onMapping }: {
     const held = drag.current;
     if (!held || held.pointerId !== event.pointerId) return;
     const at = planPoint(event.currentTarget.getBoundingClientRect(), event.clientX, event.clientY);
-    if (held.kind === 'move') {
-      const box = movedBox(held.box, at.x - held.from.x, at.y - held.from.y);
-      if (box.x !== held.box.x || box.y !== held.box.y) edit(box);
+    const box = draggedBox(held, at);
+    if (held.kind === 'draw') {
+      // Drawn back to where it began, a new box is no box.
+      setDraft((current) => (!box ? null : current?.id === null ? { ...current, ...box } : blank(box)));
       return;
     }
-    const box = boxBetween(held.from, at);
-    if (held.kind === 'corner') { edit(box); return; }
-    if (box.w > 4 || box.h > 4) setDraft((current) => (current?.id === null ? { ...current, ...box } : blank(box)));
+    // A press that never leaves its place is a tap, not an edit; one that comes back is followed back.
+    setDraft((current) => (!current || !box || (box.x === current.x && box.y === current.y && box.w === current.w && box.h === current.h)
+      ? current : { ...current, ...box, dirty: true }));
   }
 
   function end(event: PointerEvent<HTMLElement>) {
@@ -269,7 +287,7 @@ export function KeeperFloorPlan({ mapping, floor, onFloor, onMapping }: {
             style={{ aspectRatio: `${MAP_HOUSE_BOX.w} / ${MAP_HOUSE_BOX.h}` }}
             onPointerDown={(event) => { if (mayLeaveDraft()) { setDraft(null); begin(event, 'draw', null, null); } }}
             onPointerMove={move}
-            onPointerUp={end}
+            onPointerUp={(event) => { move(event); end(event); }}
             onPointerCancel={end}
           >
             <div className="kd-map-plan-canvas" style={houseCanvasStyle(MAP_PLAN.canvas)}>

@@ -1609,6 +1609,7 @@ export function KeeperMapArea({
   // capable waits for the fresh answer and draws nothing until it arrives.
   const [mapping, setMapping] = useState<MapMapping | null>(() => kept(() => api.mapMapping()) ?? null);
   const [selectedFloor, setSelectedFloor] = useState<FloorNumber>(1);
+  const leaveRoomDraft = useRef<(() => boolean) | null>(null);
   const [roomChoices, setRoomChoices] = useState<Record<string, string>>({});
   // The rename holds only what the Keeper typed; the field shows the device's name as the server has it until then
   // (draft.ts), so a rename opened on the kept map follows the fresh one and no answer replaces typed letters.
@@ -2097,7 +2098,7 @@ export function KeeperMapArea({
       candidate.rooms.some((room) => room.id === roomId)
     ))?.floor;
     const point = mapping && roomId ? keeperRoomCenter(mapping, roomId) : null;
-    if (!roomId || !floor || !point) return;
+    if (!roomId || !floor || !point || !mayTurnTo(floor)) return;
     setSelectedFloor(floor);
     setPlacing({ entityId: device.entity_id, roomId });
     setPlacementPoint(point);
@@ -2119,7 +2120,7 @@ export function KeeperMapArea({
   function moveToRoom(device: MapMappingDevice, roomId: string) {
     const floor = mapping?.floors.find((candidate) => candidate.rooms.some((room) => room.id === roomId));
     const point = mapping && keeperRoomCenter(mapping, roomId);
-    if (!mapping || !floor || !point) return;
+    if (!mapping || !floor || !point || !mayTurnTo(floor.floor)) return;
     setSelectedFloor(floor.floor);
     void save(
       { entity_id: device.entity_id, room: roomId, floor: floor.floor, x: point.x, y: point.y, room_x: null, room_y: null },
@@ -2127,7 +2128,15 @@ export function KeeperMapArea({
     );
   }
 
+  /** The room editor above shares this floor, and turning it would drop a room that is not saved yet. */
+  function mayTurnTo(floor: FloorNumber): boolean {
+    if (floor === selectedFloor || !leaveRoomDraft.current || leaveRoomDraft.current()) return true;
+    setNotice('Save or cancel the room you are boxing first.');
+    return false;
+  }
+
   function showFloor(floor: FloorNumber) {
+    if (!mayTurnTo(floor)) return;
     setSelectedFloor(floor);
     setFineTuneEntityId(null);
     setSelectedEntityId(null);
@@ -2158,7 +2167,8 @@ export function KeeperMapArea({
     const placement = placing;
     const device = mapping.devices.find(({ entity_id }) => entity_id === placement.entityId);
     // On a house's own plan a new light or speaker shows on the whole floor, like the ones an area brings in.
-    const shows = mapping.planPictures && device?.room === null && isMapPinInteractive(device);
+    // One a Keeper has placed before keeps the choice made for it.
+    const shows = mapping.planPictures && device?.room === null && device.placed_by === null && isMapPinInteractive(device);
     setSelectedEntityId(placement.entityId);
     setPlacing(null);
     setPlacementPoint(null);
@@ -2246,6 +2256,7 @@ export function KeeperMapArea({
           mapping={mapping}
           floor={selectedFloor}
           onFloor={showFloor}
+          leave={leaveRoomDraft}
           onMapping={(next) => {
             saveLanded(saves);
             setMapping(next);

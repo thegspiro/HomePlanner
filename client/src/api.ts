@@ -826,7 +826,7 @@ export type MapHousePlan = Record<1 | 2, string | null>;
 /** One room box of the uploaded plan, in pixels of the Map's canvas. */
 export type MapPlanRoom = MapRoomCrop & { id: string; floor: 1 | 2; label: string; ha_area: string | null };
 export type MapPlanRoomInput = Partial<Omit<MapPlanRoom, 'id' | 'floor'>>;
-export type MapPlanSaved = { room: string; placed: number; mapping: MapMapping };
+export type MapPlanSaved = { room: string; placed: number; kept: number; mapping: MapMapping };
 export type MapPlanAreas = { connected: boolean; areas: { id: string; name: string; devices: number }[] };
 export type MapMapping = {
   floors: {

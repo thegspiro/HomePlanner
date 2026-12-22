@@ -43,6 +43,7 @@ import {
   floorPlanHouse,
   floorPlanUrls,
   isFloorPlanInk,
+  type AreaPlacement,
   placeByArea,
   planFloor,
   removeFloorPlan,
@@ -1548,11 +1549,11 @@ async function areaList(): Promise<{ connected: boolean; areas: ReturnType<typeo
 }
 
 /** Bring a room's Home Assistant area onto the plan. A house that cannot be reached leaves the room saved and empty. */
-async function placeRoomArea(db: DB, roomId: string): Promise<number> {
-  if (isMapDemo()) return 0;
+async function placeRoomArea(db: DB, roomId: string): Promise<AreaPlacement> {
+  if (isMapDemo()) return { placed: 0, kept: 0 };
   const client = await homeAssistant();
   const areas = client ? await readAreas(client) : null;
-  return client && areas ? placeByArea(db, client.getStates(), areas, roomId) : 0;
+  return client && areas ? placeByArea(db, client.getStates(), areas, roomId) : { placed: 0, kept: 0 };
 }
 
 /**
@@ -1651,7 +1652,9 @@ async function panelApi(ctx: PanelApiCtx): Promise<Response | null> {
   }
 
   // The uploaded floor plan's ink, for the wall that has no login. The untouched picture never leaves the Keeper's Desk.
+  // It is a drawing of the family's home, so like the wall's controls it answers only the wall's own networks.
   if (ctx.method === 'GET' && ctx.subPath.startsWith('/plan/')) {
+    if (!inNets(ctx.ip || '127.0.0.1', wallNets() ?? '127.0.0.1,::1')) throw notFound();
     const id = ctx.subPath.slice('/plan/'.length);
     if (!isFloorPlanInk(ctx.db, id)) throw notFound('no such floor plan');
     const { row, bytes } = getMedia(ctx.db, id);
@@ -1986,9 +1989,9 @@ export const map: BurrowModule = {
       admin: true,
       handler: async (ctx) => {
         const room = addPlanRoom(ctx.db, await ctx.body<unknown>());
-        const placed = room.ha_area === null ? 0 : await placeRoomArea(ctx.db, room.id);
+        const { placed, kept } = room.ha_area === null ? { placed: 0, kept: 0 } : await placeRoomArea(ctx.db, room.id);
         audit(ctx.db, ctx.actor, 'map.plan.room.add', room.id, { label: room.label, placed });
-        return { room: room.id, placed, mapping: mapping(ctx.db, currentHomeAssistant()) };
+        return { room: room.id, placed, kept, mapping: mapping(ctx.db, currentHomeAssistant()) };
       },
     },
     {
@@ -1998,9 +2001,9 @@ export const map: BurrowModule = {
       admin: true,
       handler: async (ctx) => {
         const { room, changed } = editPlanRoom(ctx.db, ctx.params.id, await ctx.body<unknown>());
-        const placed = 'ha_area' in changed && room.ha_area !== null ? await placeRoomArea(ctx.db, room.id) : 0;
+        const { placed, kept } = 'ha_area' in changed && room.ha_area !== null ? await placeRoomArea(ctx.db, room.id) : { placed: 0, kept: 0 };
         audit(ctx.db, ctx.actor, 'map.plan.room.edit', room.id, { ...changed, placed });
-        return { room: room.id, placed, mapping: mapping(ctx.db, currentHomeAssistant()) };
+        return { room: room.id, placed, kept, mapping: mapping(ctx.db, currentHomeAssistant()) };
       },
     },
     {
@@ -2011,7 +2014,7 @@ export const map: BurrowModule = {
       handler: (ctx) => {
         const room = removePlanRoom(ctx.db, ctx.params.id);
         audit(ctx.db, ctx.actor, 'map.plan.room.remove', room.id, { label: room.label });
-        return { room: room.id, placed: 0, mapping: mapping(ctx.db, currentHomeAssistant()) };
+        return { room: room.id, placed: 0, kept: 0, mapping: mapping(ctx.db, currentHomeAssistant()) };
       },
     },
     {
