@@ -51,10 +51,12 @@ test('each task is in one place: today, tomorrow, later or no date', async () =>
   const today = await mine(call);
   for (const name of ['Plain once', 'Due today', 'Every day']) expect(names(today.items)).toContain(name);
   for (const name of ['Books', 'Passport', 'Dentist', 'Hallway', 'Sunday bins']) expect(names(today.items)).not.toContain(name);
-  expect(names(today.ahead.tomorrow)).toEqual(['Books', 'Sunday bins']);
+  // The clock is still, so tasks made together have no order of their own.
+  const tomorrow = today.ahead.tomorrow.toSorted((a: any, b: any) => a.name.localeCompare(b.name));
+  expect(names(tomorrow)).toEqual(['Books', 'Sunday bins']);
   expect(names(today.ahead.later)).toEqual(['Dentist', 'Passport']);
   expect(names(today.ahead.no_date)).toEqual(['Hallway']);
-  expect(today.ahead.tomorrow.map((i: any) => [i.once, i.part])).toEqual([[true, 'anytime'], [false, null]]);
+  expect(tomorrow.map((i: any) => [i.once, i.part])).toEqual([[true, 'anytime'], [false, null]]);
 });
 
 test('an overdue one-time task stays on today and says which day it was for; the wall board does not', async () => {
