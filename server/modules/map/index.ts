@@ -25,6 +25,7 @@ import {
 import {
   currentMapHomeAssistant as currentHomeAssistant,
   demoMapEntities,
+  updateDemoMapEntity,
   demoMapSpells,
   isMapDemo,
   sharedMapHomeAssistant as homeAssistant,
@@ -933,6 +934,21 @@ function spellInput(
   return body;
 }
 
+const SAMPLE_HOUSE_REFUSAL =
+  'This is the sample house. Connect Home Assistant to bring in your own devices and spells.';
+
+/** True while the Map shows the in-memory sample marks, which are never written to the database. */
+function showsSampleEntities(db: DB): boolean {
+  return isMapDemo()
+    && !db.query<{ one: number }, []>('SELECT 1 AS one FROM map_entities LIMIT 1').get();
+}
+
+function refuseSampleSpells(db: DB): void {
+  if (isMapDemo() && !db.query<{ one: number }, []>('SELECT 1 AS one FROM map_spells LIMIT 1').get()) {
+    throw badRequest(SAMPLE_HOUSE_REFUSAL);
+  }
+}
+
 async function addSpell(db: DB, input: unknown): Promise<MapSpellRow> {
   const body = spellInput(
     input,
@@ -942,6 +958,7 @@ async function addSpell(db: DB, input: unknown): Promise<MapSpellRow> {
     throw badRequest('entity_id must be a scene, script, or automation');
   }
   if (isDinnerScript(body.entity_id)) throw badRequest('dinner call uses its own parent control');
+  if (isMapDemo()) throw badRequest(SAMPLE_HOUSE_REFUSAL);
   const client = await requiredHomeAssistant();
   const candidate = client.getState(body.entity_id);
   if (!candidate) throw badRequest('that spell is not in the house');
@@ -1013,6 +1030,7 @@ function editSpell(
     requestedSort = body.sort;
   }
   if (!Object.keys(body).length) throw badRequest('say what should change');
+  refuseSampleSpells(db);
 
   db.transaction(() => {
     db.query(
@@ -1034,6 +1052,7 @@ function editSpell(
 
 function removeSpell(db: DB, id: number): MapSpellRow {
   const current = mapSpell(db, id);
+  refuseSampleSpells(db);
   db.transaction(() => {
     db.query('DELETE FROM map_spells WHERE id = ?').run(id);
     const updateSort = db.query('UPDATE map_spells SET sort = ? WHERE id = ?');
@@ -1369,7 +1388,14 @@ function mappingValue(
   }
 
   const changedKeys = Object.keys(changed) as (keyof MapMappingChange)[];
-  if (changedKeys.length) {
+  if (changedKeys.length && showsSampleEntities(db)) {
+    const { hidden, ...rest } = changed;
+    updateDemoMapEntity(current.entity_id, {
+      ...rest,
+      ...(hidden === undefined ? {} : { hidden: hidden ? 1 : 0 }),
+      updated_at: now(),
+    } as Parameters<typeof updateDemoMapEntity>[1]);
+  } else if (changedKeys.length) {
     const assignments = changedKeys.map((key) => `${key} = ?`);
     const values = changedKeys.map((key) =>
       key === 'hidden' ? (changed.hidden ? 1 : 0) : changed[key] ?? null
@@ -1411,6 +1437,8 @@ function mappingValue(
  * marks the house no longer answers for. Nothing is ever deleted or re-placed.
  */
 async function refreshMapping(db: DB): Promise<MapRefreshReport> {
+  // The sample client's devices must never become durable marks.
+  if (isMapDemo()) throw badRequest(SAMPLE_HOUSE_REFUSAL);
   const client = await requiredHomeAssistant();
   const states = client.getStates();
   if (!states.length) throw badRequest('the house has nothing to report');

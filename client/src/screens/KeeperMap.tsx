@@ -1268,7 +1268,9 @@ export function KeeperMapEditor({
               </article>
             );
           })}
-          {unsortedAll.length === 0 ? (
+          {mapping.devices.length === 0 ? (
+            <p className="meta">No devices yet. Choose “Ask the house” above to bring them in from Home Assistant.</p>
+          ) : unsortedAll.length === 0 ? (
             <p className="meta">Every imported mark has a room.</p>
           ) : unsorted.length === 0 ? (
             <p className="meta">No waiting marks match the filter.</p>

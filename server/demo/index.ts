@@ -1242,6 +1242,14 @@ export function demoMapEntities(visibleOnly = false): DemoMapEntityRow[] {
     : [...cachedDemoEntities];
 }
 
+/** A Keeper's change to a sample mark. It lives in memory only and is gone at the next restart. */
+export function updateDemoMapEntity(entityId: string, changes: Partial<DemoMapEntityRow>): void {
+  demoMapEntities();
+  cachedDemoEntities = cachedDemoEntities!.map((row) => (
+    row.entity_id === entityId ? { ...row, ...changes } : row
+  ));
+}
+
 export function demoMapSpells(): DemoMapSpellRow[] {
   return [...DEMO_SPELLS];
 }
