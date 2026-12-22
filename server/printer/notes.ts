@@ -71,8 +71,9 @@ export async function notePeople(db: DB, at: Date, readHelper: HelperReader): Pr
     });
 }
 
+/** A wall send's waiting notes. Never a letter's: the wall signs nobody in, so it can neither cancel nor hurry one. */
 const waiting = (db: DB, sendId: string): NoteRow[] =>
-  db.query<NoteRow, [string]>('SELECT * FROM print_notes WHERE send_id = ? AND printed_at IS NULL ORDER BY user_id').all(sendId);
+  db.query<NoteRow, [string]>('SELECT * FROM print_notes WHERE send_id = ? AND sender IS NULL AND printed_at IS NULL ORDER BY user_id').all(sendId);
 
 /** Whether the slip carrying this note has gone to the printer. */
 function gone(db: DB, note: NoteRow): boolean {
@@ -149,7 +150,7 @@ export function sendNote(db: DB, input: unknown, at: Date): { id: string; to: st
 function changeable(db: DB, id: string): NoteRow[] {
   const notes = waiting(db, id);
   if (notes.length === 0) {
-    if (db.query('SELECT 1 FROM print_notes WHERE send_id = ?').get(id)) throw conflict('the note has already printed');
+    if (db.query('SELECT 1 FROM print_notes WHERE send_id = ? AND sender IS NULL').get(id)) throw conflict('the note has already printed');
     throw notFound('no such note');
   }
   if (notes.some((note) => gone(db, note))) throw conflict('the note is already at the printer');

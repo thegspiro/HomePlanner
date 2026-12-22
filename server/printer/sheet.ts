@@ -14,7 +14,7 @@ import { listFor } from '../modules/tasks/model.ts';
 import { MODULES } from '../modules/index.ts';
 import type { WeatherView } from '../modules/map/weather.ts';
 import type { InkImage } from './ink-raster.ts';
-import { RECEIPT_COLUMNS, wrap, type ReceiptLine } from './receipt.ts';
+import { losesLetters, RECEIPT_COLUMNS, wrap, type ReceiptLine } from './receipt.ts';
 import { DEFAULT_SECTIONS, type PrintSection } from './store.ts';
 
 export type SheetData = {
@@ -126,11 +126,12 @@ function headLines(data: SheetHead): ReceiptLine[] {
   ];
 }
 
-/** A letter's words, its own line breaks kept; past MAX_WORD_LINES it says where the rest is. */
+/** A letter's words, its own line breaks kept; past MAX_WORD_LINES, or where a letter has no print, it says where to read it. */
 function wordLines(words: string): ReceiptLine[] {
   const lines = words.split(/\r?\n/).flatMap((part) => (part.trim() ? wrap(part, RECEIPT_COLUMNS - 1).map((text) => ` ${text}`) : ['']));
   const kept = lines.length > MAX_WORD_LINES ? [...lines.slice(0, MAX_WORD_LINES), ' (the rest is in the Owlery)'] : lines;
-  return kept.map((text) => (text ? { kind: 'text', text } : { kind: 'blank' }));
+  const lost = losesLetters(words) ? wrap("(? is what can't print: read it in the Owlery)", RECEIPT_COLUMNS - 1).map((text) => ` ${text}`) : [];
+  return [...kept, ...lost].map((text) => (text ? { kind: 'text', text } : { kind: 'blank' }));
 }
 
 /** The notes, one after another, each with when it was sent. */

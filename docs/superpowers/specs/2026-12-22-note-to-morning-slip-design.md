@@ -15,7 +15,7 @@ reach a person: on paper, at the top of their next daily slip.
 - The handwriting prints as drawn, in black, above the first section, once.
 
 **Update 2, the phone.** A letter in the Owlery can also print on its reader's next
-slip: a tick box under the parchment, off unless ticked. Words print under the writer's name, then the drawing; a voice cannot print. At most 60 lines of a letter print. Core migration 018 adds the writer and the words to `print_notes`.
+slip: a tick box under the parchment, off unless ticked. Words print under the writer's name, then the drawing; a voice cannot print. At most 60 lines of a letter print. Characters the printer has no letters for print as ?, and both the composer and the slip say so. The wall's take back and print now never reach a letter. Core migration 018 adds the writer and the words to `print_notes`.
 
 **Rules.**
 

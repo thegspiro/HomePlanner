@@ -299,6 +299,29 @@ describe('a letter printed too', () => {
     expect(lines.every((line) => line.length <= RECEIPT_COLUMNS)).toBe(true);
   });
 
+  test('words the printer has no letters for are owned up to on the slip', () => {
+    const slip = (words: string) => {
+      const db = written();
+      printLetter(db, letter({ words }), AT);
+      return receiptText(noteSheet(data, waitingNotes(db, SAM))).split('\n').slice(7, -2);
+    };
+    const owned = [" (? is what can't print: read it", ' in the Owlery)'];
+    expect(slip('また')).toEqual([' ??', ...owned]);
+    expect(slip('Love you ❤️')).toEqual([' Love you ?', ...owned]);
+    expect(slip('Café at six?')).toEqual([' Cafe at six?']);
+  });
+
+  test('the wall can neither cancel nor hurry a letter, though it knows its id', () => {
+    const db = written();
+    const sent = letter({ audience: 'everyone' });
+    printLetter(db, sent, AT);
+    const before = db.query('SELECT * FROM print_notes').all();
+    expect(() => takeNoteBack(db, sent.id)).toThrow('no such note');
+    expect(() => printNoteNow(db, sent.id, AT)).toThrow('no such note');
+    expect(db.query('SELECT * FROM print_notes').all()).toEqual(before);
+    expect(pendingJobs(db)).toEqual([]);
+  });
+
   test('everyone is a copy each, never the writer; a voice alone is refused', () => {
     const db = written();
     printLetter(db, letter({ audience: 'everyone' }), AT);
