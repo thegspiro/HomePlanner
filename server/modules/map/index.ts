@@ -879,9 +879,15 @@ function onWallNets(ip: string | undefined): boolean {
 /**
  * What the wall is told from any other address: no room, device, spell, plan
  * or sign of who is home. The empty `housePlan` keeps a page from drawing the
- * sample house in its place.
+ * sample house in its place. A read is also when the house remembers where the
+ * dogs are, so that is still kept, for the signed-in Map; it is not told here.
  */
-function closedPanelState(): ReturnType<typeof anonymousPanelState> & { closed: true } {
+function closedPanelState(
+  db: DB,
+  client: HomeAssistantClient | undefined,
+  at = new Date(),
+): ReturnType<typeof anonymousPanelState> & { closed: true } {
+  dogPresence(db, client, at);
   return {
     closed: true,
     floors: [{ floor: 1, rooms: [] }, { floor: 2, rooms: [] }],
@@ -1670,8 +1676,8 @@ function panelDevice(db: DB, entityId: unknown): void {
 
 async function panelApi(ctx: PanelApiCtx): Promise<Response | null> {
   if (ctx.method === 'GET' && ctx.subPath === '/state') {
-    if (!onWallNets(ctx.ip)) return json(closedPanelState());
     const client = await homeAssistant();
+    if (!onWallNets(ctx.ip)) return json(closedPanelState(ctx.db, client));
     return json(anonymousPanelState(ctx.db, client));
   }
 
@@ -2122,7 +2128,7 @@ export const map: BurrowModule = {
       ctx.db,
       client,
       ctx.today,
-    ) : closedPanelState(), [['weather', weather, () => weather.panelWeather(ctx.db, client, ctx.today)]]);
+    ) : closedPanelState(ctx.db, client, ctx.today), [['weather', weather, () => weather.panelWeather(ctx.db, client, ctx.today)]]);
   },
 
   panelApi,

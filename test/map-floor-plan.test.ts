@@ -72,7 +72,7 @@ const REGISTRIES: Record<string, unknown> = {
   ],
 };
 
-async function connectHouse(answers = true): Promise<void> {
+async function connectHouse(answers = true, states: unknown = STATES): Promise<void> {
   class Socket {
     readyState = 1;
     onmessage: ((event: { data: string }) => void) | null = null;
@@ -91,7 +91,7 @@ async function connectHouse(answers = true): Promise<void> {
   client = new HomeAssistantClient('http://ha.fixture.invalid', 'fixture-only', {
     WebSocket: Socket as unknown as typeof WebSocket,
     setInterval: () => 1, clearInterval: () => {},
-    fetch: (async () => Response.json(STATES)) as unknown as typeof fetch,
+    fetch: (async () => Response.json(states)) as unknown as typeof fetch,
   });
   await client.start();
   configureHomeAssistant(client);
@@ -259,6 +259,17 @@ describe('uploading a floor plan', () => {
     } finally {
       if (before === undefined) delete process.env.BURROW_WALL_NETS;
       else process.env.BURROW_WALL_NETS = before;
+    }
+  });
+
+  test('a refused screen still lets the house remember the dogs, and is not told where they are', async () => {
+    await connectHouse(true, [...STATES, { entity_id: 'sensor.dining_dog_active_count', state: '2', attributes: {}, last_changed: AT, last_updated: AT }]);
+    for (const path of ['/api/panel/m/map/state', '/api/panel']) {
+      app.db.query('DELETE FROM map_dog_sightings').run();
+      const answer = await app.fetch(new Request(`http://burrow.local${path}`, { headers: { host: 'burrow.local' } }), '203.0.113.9');
+      const body = await answer.json() as { blocks?: { map: MapLiveState } } & MapLiveState;
+      expect((body.blocks?.map ?? body).dogs).toEqual({ room: '', at: null, mode: 'den' });
+      expect(app.db.query('SELECT room FROM map_dog_sightings').all(), path).toEqual([{ room: 'dining' }]);
     }
   });
 
