@@ -101,3 +101,12 @@ Zone Mode, the timed clean-up on the wall, includes everyone who has an unfinish
 task whose name ends in "zone", such as "Kitchen zone". A Keeper starts it from the
 home page or from the wall with their own PIN. Its built-in spoken lines stop saying
 "Kids"; a line you have rewritten stays as you wrote it.
+
+The sample house on the Map shows Guest Room, Office and Hobby Room instead of Kids
+Room 1, Kids Room 2 and Playroom. A house pack of your own (`HOUSE-PACK.md`) keeps
+the names you gave it. The sample speakers on the Music page keep their names until
+you connect your own.
+
+An adult who has studied memory cards before also gets a daily **Remembrall** task on
+days with cards to review. It opens the cards, ticks itself when none are left, and
+counts the days in a row with a review.

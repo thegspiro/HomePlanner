@@ -172,13 +172,13 @@ export function FamilyView(p: FamilyViewProps) {
       <div className="ak-page-head">
         <a className="ak-link ak-back" href={decks} onClick={goTo(go, decks)}>Decks</a>
         <h1 className="ak-page-title">Stats</h1>
-        <p className="ak-ground-meta">Family: the last {family.days.length} days, {dayName(family.days[0]!)} to today. Each kid, all their decks, only the answers they gave themselves.</p>
+        <p className="ak-ground-meta">Family: the last {family.days.length} days, {dayName(family.days[0]!)} to today. {byKids('Each kid', 'Each person')}, all their decks, only the answers they gave themselves.</p>
         <ul className="fam-key">
           <li>Each day shows <b>cards</b> answered (the big number), <b>m</b> minutes and <b>%</b> of answers that were Again.</li>
           <li><b>▲</b> a day with Again at 30% or more. <b>none</b>: no study that day. Tap a day for Anki's line.</li>
         </ul>
       </div>
-      {family.girls.length === 0 && <p className="ak-ground-meta">No kid studies a deck yet.</p>}
+      {family.girls.length === 0 && <p className="ak-ground-meta">{byKids('No kid', 'Nobody')} studies a deck yet.</p>}
       <div className="fam-girls">
         {family.girls.map((girl) => {
           const picked = p.picked[girl.id] ?? last;
@@ -222,7 +222,7 @@ export function FamilyView(p: FamilyViewProps) {
           );
         })}
       </div>
-      <p className="ak-ground-meta fam-foot">Answers a parent or an agent gave on a child's cards are never counted here. Only parents can open this page.</p>
+      <p className="ak-ground-meta fam-foot">{byKids("Answers a parent or an agent gave on a child's cards are never counted here. Only parents can open this page.", "Answers someone else or an agent gave on a person's cards are never counted here. Only Keepers can open this page.")}</p>
     </section>
   );
 }
