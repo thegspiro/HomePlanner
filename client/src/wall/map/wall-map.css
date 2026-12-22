@@ -66,6 +66,9 @@
 .wall-map-left { left: 0; width: 560px; background-position: 0 0; transform-origin: 100% 50%; border-radius: 6px 0 0 6px; }
 .wall-map-floor-1 { left: 560px; width: 664px; background-position: -560px 0; }
 .wall-map-floor-2 { left: 1224px; width: 664px; background-position: -1224px 0; transform-origin: 0 50%; border-radius: 0 6px 6px 0; }
+/* a house with one floor: its page takes both floors' width, so the floor is drawn at its box's full size */
+.wall-map-floor-alone { left: 560px; width: 1328px; background-position: -560px 0; border-radius: 0 6px 6px 0; }
+.wall-map-floor-alone .wmf:not(.is-sideways) { transform: none; }
 
 /* ── the fold (ISC-18): one tap folds the side panel to the strip, one tap on the strip brings it back ──
    The leaf is wiped from its right edge to the strip's width, the strip fades in over it, and the one
@@ -594,7 +597,8 @@
 .wall-map:not([data-ink='out']) .wall-map-late { animation: wall-map-fadein .4s ease-out both; animation-delay: var(--d); }
 .wall-map:not([data-ink='out']) .wall-map-left { animation: wall-map-unfold-left .8s cubic-bezier(.2,.8,.3,1) both; }
 .wall-map:not([data-ink='out']) .wall-map-floor-2 { animation: wall-map-unfold-right .8s cubic-bezier(.2,.8,.3,1) both; }
-.wall-map:not([data-ink='out']) .wall-map-floor-1 { animation: wall-map-settle .55s ease-out both; }
+.wall-map:not([data-ink='out']) .wall-map-floor-1,
+.wall-map:not([data-ink='out']) .wall-map-floor-alone { animation: wall-map-settle .55s ease-out both; }
 
 /* Leaving: the words and the frame go in .45 s, then the sheet folds away by .7 s, WALL_MAP_WIPE_MS. */
 .wall-map[data-ink='out'] .wall-map-inkd { animation: wall-map-inkout .45s ease-in both; }

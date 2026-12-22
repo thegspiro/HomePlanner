@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { WallMap, wallMapCardAt, wallMapFloors } from '../client/src/wall/map/WallMap.tsx';
 import type { MapLiveState, MapMapping, MapPanelBlock } from '../client/src/api.ts';
 import { KeeperMapEditor, nearestRoomId } from '../client/src/screens/KeeperMap.tsx';
 import { KeeperFloorPlan, MIN_ROOM_SIDE, boxBetween, draggedBox, heldBox, keyedBox, movedBox, planPoint, savedWords } from '../client/src/screens/KeeperFloorPlan.tsx';
@@ -212,6 +213,37 @@ describe('the wall', () => {
     expect(floor(1)).not.toContain('src="/map/');
     expect(floor(1)).not.toContain('wmf-ink-lines');
     expect(floor(2)).toContain('No floor plan here yet');
+  });
+
+  const wall = (shown: MapPanelBlock) => renderToStaticMarkup(<WallMap state={shown} busy={new Set()} ink="rest" round={0} onReplay={nothing}
+    card={null} cardPlace={null} lostLine="" refusalLine="" spellBusy={null} onCast={nothing} onLamp={nothing} onSwitch={nothing} onCamera={nothing} onMedia={nothing} />);
+  const heads = (markup: string) => [...markup.matchAll(/data-wall-map-floor-head="(\d)"/g)].map((found) => found[1]);
+
+  test('has a page only for a floor with a picture, and that page takes the whole width', () => {
+    const one = wall(state);
+    expect(heads(one)).toEqual(['1']);
+    expect(one).toContain('wall-map-floor-alone');
+    expect(one).not.toContain('No floor plan here yet');
+    expect(heads(wall({ ...state, housePlan: { 1: null, 2: INK } }))).toEqual(['2']);
+    const both = wall({ ...state, housePlan: { 1: INK, 2: `${INK}2` } });
+    expect(heads(both)).toEqual(['1', '2']);
+    expect(both).not.toContain('wall-map-floor-alone');
+    // The house that ships has two floors.
+    const { housePlan: _plan, ...packed } = state;
+    expect(wallMapFloors(packed)).toEqual([1, 2]);
+    expect(wallMapFloors({ closed: true, housePlan: { 1: null, 2: null } })).toEqual([1]);
+  });
+
+  test('a card on the only floor opens beside its mark and stays on the sheet', () => {
+    for (const x of [40, 420, 800]) {
+      const at = wallMapCardAt({ floor: 2, anchor: { x, y: 300 } }, false, true);
+      const mark = 560 + 244 + x;
+      expect(at.left >= mark + 56 || at.left + 520 <= mark - 56).toBe(true);
+      expect(at.left).toBeGreaterThanOrEqual(8);
+      expect(at.left + 520).toBeLessThanOrEqual(1888 - 8);
+    }
+    // Two floors keep the places they had.
+    expect(wallMapCardAt({ floor: 2 })).toEqual({ left: 1224 + (664 - 520) / 2, top: 230 });
   });
 
   test('a screen outside the wall\'s networks is told so, and is not shown the sample house', () => {
