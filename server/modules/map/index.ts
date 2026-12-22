@@ -55,7 +55,9 @@ import {
   type DeviceControlIdentity,
 } from './ownership.ts';
 import { roomsWithSomeone } from './presence.ts';
-import { AREAS, ROOMS } from './rooms.ts';
+import { AREAS, ROOMS, type MapRoom } from './rooms.ts';
+import { adultName, isSampleHouse } from './sample-rooms.ts';
+import { kidsOff } from '../../lib/kids.ts';
 import { HOUSE_DEN_ROOM, HOUSE_DOG_SENSOR_ROOMS } from './house.ts';
 import {
   houseDisplayName,
@@ -63,9 +65,14 @@ import {
   seedMapEntities,
 } from './seed.ts';
 
-const FLOORS = ([1, 2] as const).map((floor) => ({
+/** The rooms as a house without children reads them: the same list, unless the sample house is still on the Map. */
+const ROOMS_WITHOUT_KIDS: readonly MapRoom[] = isSampleHouse()
+  ? ROOMS.map((room) => ({ ...room, label: adultName(room.label) }))
+  : ROOMS;
+
+const floorsOf = (rooms: readonly MapRoom[]) => ([1, 2] as const).map((floor) => ({
   floor,
-  rooms: ROOMS.filter((room) => room.floor === floor).map(
+  rooms: rooms.filter((room) => room.floor === floor).map(
     ({ floor: _floor, ...room }) => room,
   ),
 }));
@@ -163,6 +170,12 @@ function mine(ctx: Ctx): string {
   return agentPerson(ctx.db, ctx.actor, ctx.url.searchParams.get('user'));
 }
 
+/** The demo provider's devices, named after the sample rooms as this house reads them. */
+function demoRows(db: DB, visibleOnly: boolean): MapEntityRow[] {
+  const rows = demoMapEntities(visibleOnly) as MapEntityRow[];
+  return kidsOff(db) && isSampleHouse() ? rows.map((row) => ({ ...row, display_name: adultName(row.display_name) })) : rows;
+}
+
 function mapEntities(db: DB, visibleOnly = false): MapEntityRow[] {
   const rows = db
     .query<MapEntityRow, []>(
@@ -178,7 +191,7 @@ function mapEntities(db: DB, visibleOnly = false): MapEntityRow[] {
     .all();
   if (rows.length === 0 && isMapDemo()) {
     const anyRow = db.query<{ one: number }, []>('SELECT 1 AS one FROM map_entities LIMIT 1').get();
-    if (!anyRow) return demoMapEntities(visibleOnly) as MapEntityRow[];
+    if (!anyRow) return demoRows(db, visibleOnly);
   }
   return rows;
 }
@@ -188,12 +201,20 @@ const SPELL_ENTITY_ID = /^(scene|script|automation)\.[a-z0-9_]+$/;
 // The closed registry of zones a spell may claim, in the order the strip
 // groups them: areas first, then rooms by floor then label. The whole house
 // is not a zone — it is the absence of one (zone NULL), pinned above these.
-export const SPELL_ZONES: readonly { id: string; label: string; kind: 'area' | 'room' }[] = [
+type SpellZone = { id: string; label: string; kind: 'area' | 'room' };
+const spellZonesOf = (rooms: readonly MapRoom[]): readonly SpellZone[] => [
   ...AREAS.map((area) => ({ id: area.id, label: area.label, kind: 'area' as const })),
-  ...[...ROOMS]
+  ...[...rooms]
     .sort((a, b) => a.floor - b.floor || a.label.localeCompare(b.label))
     .map((room) => ({ id: room.id, label: room.label, kind: 'room' as const })),
 ];
+
+export const SPELL_ZONES = spellZonesOf(ROOMS);
+
+const SHIPPED_HOUSE = { rooms: ROOMS, floors: floorsOf(ROOMS), spellZones: SPELL_ZONES };
+const HOUSE_WITHOUT_KIDS = { rooms: ROOMS_WITHOUT_KIDS, floors: floorsOf(ROOMS_WITHOUT_KIDS), spellZones: spellZonesOf(ROOMS_WITHOUT_KIDS) };
+/** The rooms, floors and spell zones as this house names them right now (the kids switch, read live). */
+const shownHouse = (db: DB) => (kidsOff(db) ? HOUSE_WITHOUT_KIDS : SHIPPED_HOUSE);
 
 const SPELL_ZONE_IDS = new Set(SPELL_ZONES.map((zone) => zone.id));
 
@@ -722,7 +743,8 @@ function state(
     byRoom.set(entity.room!, roomEntities);
   }
 
-  const floors = FLOORS.map(({ floor, rooms }) => ({
+  const house = shownHouse(db);
+  const floors = house.floors.map(({ floor, rooms }) => ({
     floor,
     rooms: rooms.map((room) => {
       const roomEntities = byRoom.get(room.id) ?? [];
@@ -751,7 +773,7 @@ function state(
       includeAdultSpells,
     )),
     spells: visibleMapSpells(db, includeAdultSpells),
-    spellZones: SPELL_ZONES,
+    spellZones: house.spellZones,
     dogs: dogPresence(db, client, at),
   };
 }
@@ -782,15 +804,16 @@ function anonymousPanelState(
 }
 
 function mapping(db: DB, client: HomeAssistantClient | undefined) {
+  const house = shownHouse(db);
   return {
-    floors: FLOORS,
+    floors: house.floors,
     roomArt: ROOM_ART,
     devices: mapEntities(db).map((entity) => ({
       ...entity,
       hidden: entity.hidden === 1,
     })),
     spells: mapSpells(db).filter(spell => !isDinnerScript(spell.entity_id)),
-    spellZones: SPELL_ZONES,
+    spellZones: house.spellZones,
     spellEntities: spellCandidates(client),
   };
 }
@@ -1074,8 +1097,8 @@ function entity(db: DB, entityId: unknown): MapEntityRow {
     .get(entityId);
   if (row) return row;
   if (isMapDemo() && !db.query<{ one: number }, []>('SELECT 1 AS one FROM map_entities LIMIT 1').get()) {
-    const demo = demoMapEntities(false).find((e) => e.entity_id === entityId);
-    if (demo) return demo as MapEntityRow;
+    const demo = demoRows(db, false).find((e) => e.entity_id === entityId);
+    if (demo) return demo;
   }
   throw notFound('no such map device');
 }
@@ -1319,7 +1342,7 @@ function mappingValue(
       throw badRequest('floor must be 1, 2, or null');
     }
     if (roomDefinition && input.floor !== roomDefinition.floor) {
-      throw badRequest(`${roomDefinition.label} belongs on floor ${roomDefinition.floor}`);
+      throw badRequest(`${shownHouse(db).rooms.find((room) => room.id === roomDefinition.id)!.label} belongs on floor ${roomDefinition.floor}`);
     }
     next.floor = input.floor;
   } else if (roomDefinition && nextFloor !== roomDefinition.floor) {

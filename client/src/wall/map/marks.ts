@@ -16,6 +16,7 @@ import { MAP_PLAN } from '../../../../server/modules/map/plan.ts';
 import { WALL_MAP_MIN_MARK_GAP, WALL_MAP_MIN_NAME_PX, WALL_MAP_MIN_TEXT_PX, type WallMapOrientation } from './contract.ts';
 import { PLAN_INK, type PlanInkShape } from './plan-ink.ts';
 import { HOUSE_DEN_ROOM, HOUSE_KIDS_ROOMS } from '../../../../server/modules/map/house.ts';
+import { kidsOff } from '../../words.ts';
 
 export type Point = { x: number; y: number };
 export type Rect = { x: number; y: number; w: number; h: number };
@@ -834,6 +835,7 @@ for (const px of [...Object.values(LABEL_PX), TEMP_PX]) {
 for (const px of [BADGE_PX, RIBBON_PX, MARK_WORD_PX]) {
   if (px < WALL_MAP_MIN_TEXT_PX) throw new Error(`a Map text size under ${WALL_MAP_MIN_TEXT_PX} px`);
 }
+/** The children's rooms, written in their own hand; with the kids switch off no room is. */
 const GIRLS_ROOMS = new Set(HOUSE_KIDS_ROOMS);
 
 export type RoomLabel = {
@@ -865,7 +867,7 @@ export function roomLabels(rooms: readonly MapRoom[], g: FloorGeometry, avoid: r
     const rect = roomRect(g, room.id);
     const plan = PLAN_ROOMS[room.id];
     if (!rect || !plan) return [];
-    const girl = GIRLS_ROOMS.has(room.id);
+    const girl = GIRLS_ROOMS.has(room.id) && !kidsOff();
     const temp = typeof room.temp === 'number' && Number.isFinite(room.temp) ? `${Math.round(room.temp)}°` : null;
     const configs: [LabelSize, 1 | 2, boolean, boolean][] = []; // size, lines, hand, rotate
     if (rect.w > 190 && rect.h > 120) configs.push(['big', 1, girl, false]);

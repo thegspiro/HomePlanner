@@ -1,6 +1,6 @@
 import type { DB } from '../../../db.ts';
 import type { DailyHabitsCtx, ProvidedHabit } from '../../../module.ts';
-import { getUser } from '../../../actor.ts';
+import { partaker } from '../../../lib/kids.ts';
 import { shiftDay, tz } from '../../calendar/time.ts';
 import { LEAVES_A_CARD, cardsLeftToday } from './answer.ts';
 import { deckListCounts } from './queue.ts';
@@ -13,7 +13,7 @@ import { actionsOn, answersOn, decksFor, getFinishedDay, recordFinishedDay } fro
  *
  * - **Who has it.** Every girl who studies at least one deck on her own account: an enabled person
  *   with the member role and at least one study deck (ISC-72). A parent studies too, but the task is
- *   the girls' (the criteria say "girl"); a guest has none.
+ *   the girls' (the criteria say "girl"); a guest has none. With the kids switch off a parent has it too.
  * - **Done.** Her day has one `scriptorium_finished_days` row (ISC-112): `finished`, written by the
  *   answer of hers that left her no card (answer.ts, ISC-73, 111, 130), or `nothing_due`, written
  *   here on the first read of a family day on which none of her decks had a card for her and nothing
@@ -24,18 +24,17 @@ import { actionsOn, answersOn, decksFor, getFinishedDay, recordFinishedDay } fro
  *   breaking the streak before it does: the rule her written habits follow (ISC-76).
  * - **The day.** The family day of the read, the same `dayOf` the deck's day is (ISC-115).
  *
- * Nothing before the switch marker: no task, no row.
+ * Nothing before the switch marker: no task, no row. (A house with the kids
+ * switch off then has the task of ../review-habit.ts, on the cards it studies now.)
  */
 
 export const REMEMBRALL_HABIT_ID = 'provided:remembrall' as const;
 /** The Remembrall's door, where tapping the task goes (ISC-77). */
 export const REMEMBRALL_HREF = '/remembrall';
 
-/** Whether this person has the task: an enabled member with at least one study deck. */
+/** Whether this person has the task: enabled, taking part (lib/kids.ts), with at least one study deck. */
 export function hasRemembrallTask(db: DB, userId: string): boolean {
-  const person = getUser(db, userId);
-  if (!person || person.disabled_at || person.role !== 'member') return false;
-  return decksFor(db, userId).length > 0;
+  return partaker(db, userId) && decksFor(db, userId).length > 0;
 }
 
 /**
@@ -62,7 +61,7 @@ export function remembrallStreak(db: DB, userId: string, today: string): number 
   return streak;
 }
 
-/** The contract's `dailyHabits` hook for the scriptorium module. */
+/** The contract's `dailyHabits` hook for the scriptorium module, after the switch. */
 export function remembrallHabits({ db, userId, day, at }: DailyHabitsCtx): ProvidedHabit[] {
   if (!studySwitched(db) || !hasRemembrallTask(db, userId)) return [];
   const clock: SchedClock = { now: at, zone: tz() };
