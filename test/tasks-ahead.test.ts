@@ -131,6 +131,16 @@ test('one person moving a shared one leaves it finished for whoever finished it,
   expect(cells.filter((c: any) => c.state !== 'not_due').map((c: any) => [c.day, c.state])).toEqual([[TODAY, 'done']]);
 });
 
+test('finished today and then given a new day in the editor, it is under Done and in its new group', async () => {
+  const { call } = house();
+  const task = await add(call, 'Hallway', 'no date');
+  await body(call('Sam', '/api/m/tasks/marks', 'POST', { task_id: task.id, done: true }));
+  await body(call('Sam', `/api/m/tasks/tasks/${task.id}`, 'PATCH', { rule: 'once on 2026-11-02' }));
+  const today = await mine(call);
+  expect(today.items.find((i: any) => i.id === task.id).done).toBe(true);
+  expect(names(today.ahead.later)).toEqual(['Hallway']);
+});
+
 test('an early one sent back stays on today with its note, and can be ticked again', async () => {
   const { call } = house();
   const task = await add(call, 'Return the books', 'no date');

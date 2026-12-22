@@ -9,7 +9,7 @@ import { getUser } from '../../actor.ts';
 import type { DB } from '../../db.ts';
 import { shiftDay } from '../calendar/time.ts';
 import { ruleWords } from '../../../shared/tasks-words.ts';
-import { assigned, dueFor, onceDoneBefore, taskParts, tasksIn, type Part, type Task } from './model.ts';
+import { assigned, dueFor, eventsFor, folded, onceDoneBefore, taskParts, tasksIn, type Part, type Task } from './model.ts';
 import { isDue } from './rules.ts';
 
 export type AheadItem = {
@@ -51,8 +51,10 @@ export function aheadFor(db: DB, user: string, day: string): TasksAhead {
       if (!today && isDue(task.rule, task.anchor, tomorrow) && assigned(task, user, tomorrow)) out.tomorrow.push(item(tomorrow));
       continue;
     }
-    // Finished today, or sent back today, it stands on today instead.
-    if (isDue(task.rule, task.anchor, day) || !assigned(task, user, day) || dueFor(db, task, user, day) || onceDoneBefore(db, task, user, tomorrow)) continue;
+    // Finished today, or begun or sent back today, it stands on today instead. Finished today and then given a new day
+    // by an edit, it is both: today's Done, and a new round here.
+    const begun = dueFor(db, task, user, day) && !parts.every((part) => folded(task, eventsFor(db, task, user, day, part)).done);
+    if (isDue(task.rule, task.anchor, day) || !assigned(task, user, day) || begun || onceDoneBefore(db, task, user, tomorrow)) continue;
     const date = task.rule.someday ? null : task.rule.date ?? task.anchor;
     (date === null ? out.no_date : date === tomorrow ? out.tomorrow : out.later).push(item(date));
   }
