@@ -398,6 +398,7 @@
 .wall-note-slip-foot .wall-note-mark { width: 26px; height: 26px; stroke: var(--accent-ink); stroke-width: 4; }
 
 /* ---------- Send: the sheet over the board, in the Print sheet's style (print/wall-print.css) ---------- */
+.wall-note-send-sheet:focus { outline: none; }
 .wall-note-send-pick { flex: 1; display: grid; grid-template-columns: 396px minmax(0, 1fr); align-items: center; gap: 40px; min-height: 0; }
 .wall-note-send-pick[data-many] { grid-template-columns: minmax(0, 1fr); }
 .wall-note-send-copy > p { margin: 14px 0 0; color: var(--ink-2); font-size: 22px; text-align: center; }

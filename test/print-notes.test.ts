@@ -73,6 +73,16 @@ describe('the handwriting as dots', () => {
     expect(dots(inkImage([rub, LINE], RECEIPT_DOTS)!)).toBeGreaterThan(0);
   });
 
+  test('what an eraser nearly took prints as ink or is refused, never as an empty picture', () => {
+    for (let y = 508; y <= 518; y++) {
+      for (const long of [30, 900]) {
+        const image = inkImage([{ p: [[50, 498], [50 + long, 498]], c: 'black', w: 1 }, { p: [[50, y], [50 + long, y]], c: 'erase', w: 1 }], RECEIPT_DOTS);
+        if (image) expect(dots(image)).toBeGreaterThan(0);
+        if (y >= 516) expect(image).not.toBeNull();
+      }
+    }
+  });
+
   test('a single point is a dot, and a fine line stays unbroken', () => {
     expect(dots(inkImage([{ ...LINE, p: [[500, 500]] }], RECEIPT_DOTS)!)).toBeGreaterThan(0);
     const fine = inkImage([{ p: [[0, 100], [1000, 700]], c: 'black', w: 1 }], RECEIPT_DOTS)!;
@@ -110,22 +120,48 @@ describe('the slip', () => {
 describe('sending', () => {
   let db: ReturnType<typeof written>;
   beforeEach(() => { db = written(); });
+  /** Queue today's daily slip for Sam, with their slip turned on, and hand it to the agent. */
+  const claimed = (day = DAY, at = AT) => {
+    setPrintPerson(db, SAM, { enabled: true });
+    enqueue(db, SAM, 'daily', day, at);
+    return claimNext(db, at)!;
+  };
 
   test('a copy waits for the next daily slip, prints on it once, and not on a button or test slip', () => {
     send(db, SAM);
-    for (const reason of ['button', 'test'] as const) expect(takeNotes(db, enqueue(db, SAM, reason, DAY, AT)!)).toEqual([]);
-    expect(takeNotes(db, enqueue(db, ALEX, 'daily', DAY, AT)!)).toEqual([]);
+    for (const reason of ['button', 'test'] as const) expect(takeNotes(db, { ...enqueue(db, SAM, reason, DAY, AT)!, first: true })).toEqual([]);
+    setPrintPerson(db, ALEX, { enabled: true });
+    expect(takeNotes(db, { ...enqueue(db, ALEX, 'daily', DAY, AT)!, first: true })).toEqual([]);
     db.exec('DELETE FROM print_jobs');
-    enqueue(db, SAM, 'daily', DAY, AT);
-    const slip = claimNext(db, AT)!;
+    const slip = claimed();
     expect(takeNotes(db, slip)).toHaveLength(1);
-    // Offered again after a lapse: the same note, and one sent meanwhile.
-    expect(claimNext(db, later(CLAIM_TIMEOUT_MS))!.id).toBe(slip.id);
-    expect(takeNotes(db, slip)).toHaveLength(1);
+    // Offered again after a lapse: the same note, and not one sent meanwhile.
     send(db, SAM);
+    const again = claimNext(db, later(CLAIM_TIMEOUT_MS))!;
+    expect(again).toMatchObject({ id: slip.id, first: false });
+    expect(takeNotes(db, again)).toHaveLength(1);
     markPrinted(db, slip.id, later(1));
     expect(waitingNotes(db, SAM)).toHaveLength(1);
-    expect(takeNotes(db, enqueue(db, SAM, 'daily', '2026-12-23', later(2))!)).toHaveLength(1);
+    expect(takeNotes(db, claimed('2026-12-23', later(2)))).toHaveLength(1);
+  });
+
+  test('a slip that went out with no note is offered again with none', () => {
+    expect(takeNotes(db, claimed())).toEqual([]);
+    send(db, SAM);
+    expect(takeNotes(db, claimNext(db, later(CLAIM_TIMEOUT_MS))!)).toEqual([]);
+    expect(waitingNotes(db, SAM)).toHaveLength(1);
+  });
+
+  test('a note kept while the slip is off does not go on one queued before it was turned off', () => {
+    setPrintPerson(db, SAM, { enabled: true });
+    enqueue(db, SAM, 'daily', DAY, AT);
+    setPrintPerson(db, SAM, { enabled: false });
+    send(db, SAM);
+    const slip = claimNext(db, AT)!;
+    expect(takeNotes(db, slip)).toEqual([]);
+    markPrinted(db, slip.id, AT);
+    expect(waitingNotes(db, SAM)).toHaveLength(1);
+    expect(takeNotes(db, claimed('2026-12-23'))).toHaveLength(1);
   });
 
   test('the same send twice is one send; everyone is a copy each', () => {
@@ -176,8 +212,7 @@ describe('sending', () => {
     send(db, SAM, true);
     expect(sweepJobs(db, later(JOB_TTL_MS + 1))).toBe(1);
     expect(waitingNotes(db, SAM)).toHaveLength(1);
-    const slip = enqueue(db, SAM, 'daily', DAY, AT)!;
-    claimNext(db, AT);
+    const slip = claimed();
     takeNotes(db, slip);
     markPrinted(db, slip.id, AT);
     expect(sweepJobs(db, later(JOB_TTL_MS + 1))).toBe(1);

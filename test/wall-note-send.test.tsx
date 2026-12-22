@@ -55,6 +55,17 @@ describe('the sheet', () => {
     expect(html).toContain('The note stays on the wall too.');
     expect(sheet({ step: 'pick', people: [MAYA] })).not.toContain('everyone');
   });
+  test('a household past two rows is shown in pages, with Everyone on each', () => {
+    const many = (n: number) => sheet({ step: 'pick', people: Array.from({ length: n }, (_, i) => ({ ...MAYA, user_id: `user_${i}` })) });
+    const places = (html: string) => [...html.matchAll(/data-send-(?:to|more)="/g)].length;
+    expect(places(many(11))).toBe(12);
+    expect(many(11)).not.toContain('data-send-more');
+    for (const n of [12, 13, 25]) {
+      expect(places(many(n))).toBe(12);
+      expect(many(n)).toContain('data-send-to="everyone"');
+    }
+    expect(many(25)).toContain('page 1 of 3');
+  });
   test('each answer offers what can still be done', () => {
     expect(labels(sheet({ step: 'off', to: person(ALEX) }))).toEqual(['Cancel', 'Keep it', 'Print it now']);
     expect(labels(sheet({ step: 'sent', id: 'send_0001', to: person(MAYA) }))).toEqual(['Take it back', 'Print it now', 'Done']);

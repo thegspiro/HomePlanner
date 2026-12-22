@@ -5,8 +5,8 @@
  * The wall sends a copy of its note to one person or to everyone. Each copy waits
  * for that person's next *daily* slip and prints at its top, once; or it goes on a
  * slip of its own (`now`, a job whose reason is `note`). A slip takes its notes as
- * the agent claims it, and they count as printed when the agent reports it printed
- * (`markPrinted`), so a slip offered again carries the same notes.
+ * the agent first claims it, and they count as printed when the agent reports it
+ * printed (`markPrinted`), so a slip offered again carries the same notes and no more.
  *
  * Sending twice under one id is one send. A copy can be taken back, or moved to a
  * slip of its own, until a slip carrying it is claimed.
@@ -21,7 +21,7 @@ import { noteView, strokeBody, type NoteStroke } from '../modules/owlery/note.ts
 import { inkImage } from './ink-raster.ts';
 import { RECEIPT_DOTS } from './receipt.ts';
 import { houseClock, printTimes, type HelperReader } from './schedule.ts';
-import { dailyDue, enqueue, type PrintJob } from './store.ts';
+import { dailyDue, enqueue, printPerson, type ClaimedJob, type PrintJob } from './store.ts';
 import type { SheetNote } from './sheet.ts';
 
 /** The most notes that wait for one person at a time, so nobody can fill the roll from the wall. */
@@ -173,9 +173,13 @@ export function waitingNotes(db: DB, userId: string): SheetNote[] {
     .all(userId));
 }
 
-/** The notes a slip just claimed carries; a daily slip first takes every note waiting for its person. */
-export function takeNotes(db: DB, job: PrintJob): SheetNote[] {
-  if (job.reason === 'daily') {
+/**
+ * The notes a slip just claimed carries. A daily slip takes every note waiting for its
+ * person the first time it is claimed, unless their slip was turned off after it was
+ * queued: those notes were kept for when it is turned on again.
+ */
+export function takeNotes(db: DB, job: ClaimedJob): SheetNote[] {
+  if (job.reason === 'daily' && job.first && printPerson(db, job.user_id)?.enabled) {
     db.query('UPDATE print_notes SET job_id = ? WHERE user_id = ? AND printed_at IS NULL AND job_id IS NULL').run(job.id, job.user_id);
   }
   return onSheet(db.query<NoteRow, [string]>('SELECT * FROM print_notes WHERE job_id = ? ORDER BY sent_at, id').all(job.id));

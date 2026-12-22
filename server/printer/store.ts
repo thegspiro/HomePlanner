@@ -146,20 +146,23 @@ export function pendingJobs(db: DB): PrintJob[] {
   return db.query<PrintJob, []>('SELECT id, user_id, reason, day, requested_at, claimed_at, printed_at FROM print_jobs WHERE printed_at IS NULL ORDER BY requested_at, id').all();
 }
 
+/** A job handed to the agent; `first` is false when it was handed over before and never reported printed. */
+export type ClaimedJob = PrintJob & { first: boolean };
+
 /** The oldest unprinted job that is unclaimed, or whose claim has lapsed; it is claimed as of `at`. Null when there is none. */
-export function claimNext(db: DB, at: Date): PrintJob | null {
+export function claimNext(db: DB, at: Date): ClaimedJob | null {
   return db.transaction(() => {
     const lapsed = new Date(at.getTime() - CLAIM_TIMEOUT_MS).toISOString();
     const next = db
-      .query<{ id: string }, [string]>(
-        `SELECT id FROM print_jobs
+      .query<Pick<PrintJob, 'id' | 'claimed_at'>, [string]>(
+        `SELECT id, claimed_at FROM print_jobs
           WHERE printed_at IS NULL AND (claimed_at IS NULL OR claimed_at <= ?)
           ORDER BY requested_at, id LIMIT 1`,
       )
       .get(lapsed);
     if (!next) return null;
     db.query('UPDATE print_jobs SET claimed_at = ? WHERE id = ?').run(at.toISOString(), next.id);
-    return job(db, next.id);
+    return { ...job(db, next.id)!, first: next.claimed_at === null };
   })();
 }
 

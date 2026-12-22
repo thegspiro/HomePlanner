@@ -19,13 +19,13 @@ const MAX_SCALE = 0.6;
 /** The thinnest printed line, in dots: thinner breaks up on thermal paper. */
 const MIN_LINE = 2.4;
 /** The sheet's scale while looking for where the ink is. */
-const LOOK = 0.25;
+const LOOK = 0.5;
 
 type Line = Pick<NoteStroke, 'p' | 'c' | 'w'>;
 type Place = { scale: number; left: number; top: number; width: number; height: number };
 
-/** Every line drawn in order, one byte a dot. */
-function draw(lines: readonly Line[], place: Place): Uint8Array {
+/** Every line drawn in order, one byte a dot, no pen thinner than `thinnest` dots. */
+function draw(lines: readonly Line[], place: Place, thinnest: number): Uint8Array {
   const { scale, left, top, width, height } = place;
   const dots = new Uint8Array(width * height);
   const segment = (ax: number, ay: number, bx: number, by: number, r: number, ink: 0 | 1) => {
@@ -50,7 +50,7 @@ function draw(lines: readonly Line[], place: Place): Uint8Array {
   for (const line of lines) {
     const rubs = line.c === NOTE_ERASER;
     const px = (rubs ? ERASER : PEN)[line.w]! * scale;
-    const r = (rubs ? px : Math.max(MIN_LINE, px)) / 2;
+    const r = (rubs ? px : Math.max(thinnest, px)) / 2;
     const at = line.p.map(([x, y]) => [(x / 1000) * SHEET.width * scale - left, (y / 1000) * SHEET.height * scale - top] as const);
     at.forEach(([x, y], i) => {
       const [fromX, fromY] = at[Math.max(0, i - 1)]!;
@@ -60,10 +60,10 @@ function draw(lines: readonly Line[], place: Place): Uint8Array {
   return dots;
 }
 
-/** The note as dots at most `width` across, or null when nothing written is left on it. */
+/** The note as dots at most `width` across, or null when nothing written on it would print. */
 export function inkImage(lines: readonly Line[], width: number): InkImage | null {
   const look = { scale: LOOK, left: 0, top: 0, width: Math.ceil(SHEET.width * LOOK), height: Math.ceil(SHEET.height * LOOK) };
-  const found = draw(lines, look);
+  const found = draw(lines, look, 0);
   let [x0, y0, x1, y1] = [Infinity, Infinity, -1, -1];
   for (let y = 0; y < look.height; y++) {
     for (let x = 0; x < look.width; x++) {
@@ -72,14 +72,16 @@ export function inkImage(lines: readonly Line[], width: number): InkImage | null
     }
   }
   if (x1 < 0) return null;
-  // A dot's margin on each side, for what the coarse look rounded away.
+  // A dot's margin on each side, for what the look rounded away and a fine line's extra printed width.
   const box = { left: (x0 - 1) / LOOK, top: (y0 - 1) / LOOK, right: (x1 + 2) / LOOK, bottom: (y1 + 2) / LOOK };
   const scale = Math.min(MAX_SCALE, width / (box.right - box.left));
   const place = {
     scale, left: box.left * scale, top: box.top * scale,
     width: Math.min(width, Math.ceil((box.right - box.left) * scale)), height: Math.ceil((box.bottom - box.top) * scale),
   };
-  const dots = draw(lines, place);
+  const dots = draw(lines, place, MIN_LINE);
+  // A sliver the eraser left can fall between the paper's dots.
+  if (!dots.includes(1)) return null;
   const across = Math.ceil(place.width / 8);
   const rows = new Uint8Array(across * place.height);
   dots.forEach((dot, i) => {

@@ -5,9 +5,11 @@
  * The button sits in the board's bar; the sheet lies over the whole stage in the
  * Print sheet's style. The house sends the note it holds, so the button waits until
  * nothing is owed. While the sheet is open it holds the wall, and every touch starts
- * that hold again; the board's own idle return closes both.
+ * that hold again; the board's own idle return closes both. The board under it is inert
+ * meanwhile, so no key reaches a covered Undo or Clear; Pat and the timers, which sit
+ * over the sheet, stay live.
  */
-import { useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { NotePerson } from '../../api.ts';
 import { useWallHold } from '../hold.ts';
@@ -23,14 +25,26 @@ import { sendWords } from './words.ts';
 
 const CLOSED: SendState = { step: 'closed' };
 
+/** Make the part of `stage` that holds `opener` inert. Returns the undo, which gives focus back to `opener`. */
+function coverBoard(stage: HTMLElement, opener: HTMLElement): () => void {
+  const board = [...stage.children].find((child) => child.contains(opener)) as HTMLElement;
+  board.inert = true;
+  return () => {
+    board.inert = false;
+    opener.focus();
+  };
+}
+
 export function SendNote({ note, ask = askHouse }: { note: Pick<NoteBoardState, 'strokes' | 'owed'>; ask?: SendCall }) {
   const [state, setState] = useState<SendState>(CLOSED);
   const [stage, setStage] = useState<HTMLElement | null>(null);
   const [touches, setTouches] = useState(0);
   /** The question the sheet waits on; an answer to any other (one closed away) is dropped. */
   const asked = useRef(0);
+  const button = useRef<HTMLButtonElement>(null);
   const open = state.step !== 'closed';
   useWallHold(open, 'sending the note', touches);
+  useLayoutEffect(() => (open && stage ? coverBoard(stage, button.current!) : undefined), [open, stage]);
 
   const run = (next: SendAsk) => {
     const mine = asked.current + 1;
@@ -49,6 +63,7 @@ export function SendNote({ note, ask = askHouse }: { note: Pick<NoteBoardState, 
   return (
     <>
       <button
+        ref={button}
         type="button"
         className="wall-note-act"
         data-note-send=""
@@ -97,9 +112,18 @@ function Answer({ who, title, body, acts }: { who?: NotePerson | null; title: st
   );
 }
 
+/** The most buttons the picker holds: two rows of six. */
+const PLACES = 12;
+
 function Picker({ people, strokes, onPick, onClose }: { people: readonly NotePerson[]; strokes: readonly NoteStroke[]; onPick: (to: SendTo) => void; onClose: () => void }) {
   // Up to five people and Everyone stand beside the note; a bigger household takes the note's room.
   const many = people.length > 5;
+  // One too big for two rows is shown in pages, with Everyone and the page button on each.
+  const paged = people.length + 1 > PLACES;
+  const size = paged ? PLACES - 2 : people.length;
+  const pages = Math.ceil(people.length / size) || 1;
+  const [page, setPage] = useState(0);
+  const from = Math.min(page, pages - 1) * size;
   return (
     <>
       <div className="wall-pr-head">
@@ -117,7 +141,7 @@ function Picker({ people, strokes, onPick, onClose }: { people: readonly NotePer
           </div>
         )}
         <div className="wall-note-send-people">
-          {people.map((person) => (
+          {people.slice(from, from + size).map((person) => (
             <button key={person.user_id} type="button" className="wall-pr-person" data-send-to={person.user_id} onClick={() => onPick({ kind: 'person', person })}>
               <span className="wall-pr-face" aria-hidden="true"><PersonMark shape="avatar" id={person.user_id} glyph="" /></span>
               <b>{person.name}</b>
@@ -131,14 +155,23 @@ function Picker({ people, strokes, onPick, onClose }: { people: readonly NotePer
               <small>a copy each</small>
             </button>
           ) : null}
+          {paged ? (
+            <button type="button" className="wall-pr-person" data-send-more="" onClick={() => setPage((from / size + 1) % pages)}>
+              <b>More</b>
+              <small>{`page ${from / size + 1} of ${pages}`}</small>
+            </button>
+          ) : null}
         </div>
       </div>
     </>
   );
 }
 
-/** The sheet over the board, a plain function of its props. */
+/** The sheet over the board. */
 export function SendSheet({ state, strokes, onAsk, onState, onClose, onTouch }: SendSheetProps) {
+  const sheet = useRef<HTMLElement>(null);
+  // Each step replaces the buttons, so the keyboard starts again at the sheet.
+  useEffect(() => sheet.current?.focus(), [state.step]);
   if (state.step === 'closed') return null;
   const face = (to: SendTo) => (to.kind === 'person' ? to.person : null);
   const done: Act = { label: 'Done', run: onClose, main: true };
@@ -201,7 +234,7 @@ export function SendSheet({ state, strokes, onAsk, onState, onClose, onTouch }: 
   return (
     <div className="wall-pr" data-send="layer" onPointerDown={onTouch}>
       <button type="button" className="wall-pr-scrim" data-no-press="" aria-label="Close the send sheet" onClick={onClose} />
-      <section className="wall-pr-sheet" role="dialog" aria-modal="true" aria-label="Send the note to someone's slip">{body}</section>
+      <section ref={sheet} tabIndex={-1} className="wall-pr-sheet wall-note-send-sheet" role="dialog" aria-modal="true" aria-label="Send the note to someone's slip">{body}</section>
     </div>
   );
 }
