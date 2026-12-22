@@ -5,6 +5,7 @@ import { Rating } from 'ts-fsrs';
 import { setHouseSettings } from '../server/house-settings.ts';
 import { shiftDay } from '../server/modules/calendar/time.ts';
 import { reviewHabits } from '../server/modules/scriptorium/review-habit.ts';
+import { setPrefs } from '../server/modules/scriptorium/prefs.ts';
 import { dueCount, gradeCard, undoLast } from '../server/modules/scriptorium/queue.ts';
 import { listFor } from '../server/modules/tasks/model.ts';
 import { userId } from '../server/seed.ts';
@@ -70,6 +71,30 @@ describe('before the switch, kids off', () => {
     h.studied(SAM, TODAY, 0);
     expect(h.habit()).toMatchObject({ done: false, streak: 0 });
     h.db.query("UPDATE review_state SET state = 2, reps = 1, due = '2026-11-20T00:00:00.000Z' WHERE user_id = ?").run(SAM);
+    expect(h.habit()).toMatchObject({ done: true, streak: 1 });
+  });
+
+  test('a card that comes back in a few minutes keeps it open; one put away, held by the limit or due tomorrow does not', () => {
+    const h = before(1);
+    dueCount(h.db, SAM);
+    gradeCard(h.db, SAM, 'card_0', Rating.Good);
+    const step = h.db.query<{ state: number; due: string }, [string]>('SELECT state, due FROM review_state WHERE user_id = ?').get(SAM)!;
+    expect(step.state).toBe(1);
+    expect(Date.parse(step.due)).toBeGreaterThan(Date.now());
+    expect(dueCount(h.db, SAM)).toBe(0);
+    expect(h.habit()).toMatchObject({ done: false, streak: 0 });
+
+    const set = (sql: string) => h.db.query(`UPDATE review_state SET ${sql} WHERE user_id = ?`).run(SAM);
+    set('suspended = 1');
+    expect(h.habit()).toMatchObject({ done: true, streak: 1 });
+    set('suspended = 0');
+    expect(h.habit()).toMatchObject({ done: false });
+    setPrefs(h.db, SAM, { max_reviews_per_day: 60 });
+    h.db.query('UPDATE scheduler_prefs SET max_reviews_per_day = 0 WHERE user_id = ?').run(SAM); // the day's limit is spent
+    expect(h.habit()).toMatchObject({ done: true });
+    setPrefs(h.db, SAM, { max_reviews_per_day: 60 });
+    expect(h.habit()).toMatchObject({ done: false });
+    set("due = '2026-10-26T12:00:00.000Z'");
     expect(h.habit()).toMatchObject({ done: true, streak: 1 });
   });
 
