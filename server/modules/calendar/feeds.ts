@@ -18,7 +18,7 @@ import { getUser } from '../../actor.ts';
 import { secretState } from '../../secrets.ts';
 import type { OAuthClient } from './google.ts';
 import { SHARED_CLIENT_NAMES, calendarSetting, envValue, settingName, sharedClientNames, type Env } from './settings.ts';
-import { READ_KEY, calendarSources, sourcePeople, type CalendarSource } from './sources.ts';
+import { KEPT_HERE, READ_KEY, calendarSources, sourcePeople, type CalendarSource } from './sources.ts';
 import { FEED_IDS, type CalendarColor, type CalendarFeed, type CalendarFeedId, type CalendarFeedKind, type CalendarFeedState } from './types.ts';
 
 /** A feed whose newest successful sync is older than this is `stale`. */
@@ -568,10 +568,7 @@ export function seedFeeds(db: DB, at: number): void {
         // this runs at every start, so clearing them would lose them for good.
         db.query(
           `DELETE FROM calendar_events
-            WHERE feed_id = ?1
-              AND NOT (feed_id = 'family' AND updated_at LIKE '%+00:00' AND EXISTS (
-                SELECT 1 FROM calendar_wall_events w
-                 WHERE calendar_events.id = 'family:' || w.google_id AND w.state IN ('saved', 'pending')))`,
+            WHERE feed_id = ?1 AND NOT ${KEPT_HERE}`,
         ).run(config.id);
         db.query(
           `UPDATE calendar_feeds

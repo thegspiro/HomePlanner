@@ -181,6 +181,17 @@ describe('the upgrade', () => {
     new Database(path).close();
   });
 
+  test('a rebuild is recorded in its own transaction, so a stop straight after it does not block the next start', () => {
+    const path = `/tmp/burrow-rebuild-${crypto.randomUUID()}.sqlite`;
+    const all = allMigrations();
+    const rebuild = { name: "test/rebuild's.sql", sql: '-- @no-transaction\nBEGIN IMMEDIATE;\nCREATE TABLE rebuilt (id TEXT);\nCOMMIT;\n' };
+    // Whatever comes after the commit fails, as if the server had stopped there.
+    expect(() => openDb(path, [...all, { ...rebuild, sql: `${rebuild.sql}SELECT * FROM no_such_table;` }])).toThrow(/no_such_table/);
+    const db = openDb(path, [...all, rebuild]);
+    expect(db.query('SELECT count(*) AS n FROM _migrations WHERE name = ?').get(rebuild.name)).toEqual({ n: 1 });
+    db.close();
+  });
+
   test('is registered after the migrations already shipped', () => {
     expect(calendar.migrations.map(({ name }) => name).slice(-2)).toEqual(['calendar/004_sources.sql', 'calendar/005_countdown_events.sql']);
   });

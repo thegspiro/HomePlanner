@@ -140,6 +140,12 @@ describe('the wall', () => {
     expect(eventFacts(PAGE_EVENTS[0]!, DAY, '2026-11-24', 'America/Chicago', 'Work', PAGE).calendar).toBe('House');
   });
 
+  test('Week: an event before or after the grid\'s hours keeps its calendar\'s color', () => {
+    const read = (file: string) => readFileSync(new URL(`../client/src/wall/views/week/${file}`, import.meta.url), 'utf8');
+    expect(read('WallWeek.tsx')).toMatch(/className="wall-week-strip"[^>]*data-cal-color=\{feedColor\(model\.feeds, line\.first\.event\.feed\)\}/);
+    expect(read('wall-week.css')).toContain('.wall-week-strip[data-cal-color] time { color: var(--cal-family); }');
+  });
+
   test('Today: a row carries the color, and the calendar\'s people', () => {
     const calendar = { date: DAY, events: PAGE_EVENTS, stale: false, feeds: PAGE, synced_at: null } as unknown as CalendarDayView;
     const html = draw(createElement(TodayCard, { calendar, now: new Date(`${DAY}T13:00:00Z`), places: ['people'] }));

@@ -40,6 +40,7 @@ import { laneFiles, laneList, unclaimedFiles, withLaneFields } from '../../lib/l
 import type { TextNormalization } from '../../lib/text.ts';
 import type { BurrowModule, Ctx, ExportFile, RestorePeople, ViewCtx } from '../../module.ts';
 import * as countdowns from './countdowns.ts';
+import { KEPT_HERE } from './sources.ts';
 import * as wallEvents from './wall-events.ts';
 import * as wallWrite from './write/index.ts';
 import { ensureFeeds, feedIds, feedRow, viewFeed } from './feeds.ts';
@@ -114,7 +115,8 @@ function rangeHandler(ctx: Ctx) {
  *
  * A paused feed that kept showing yesterday's mirror would be the stale-pill
  * failure with no pill to warn about it, so pausing empties the mirror and
- * every surface honestly reports that it does not know.
+ * every surface honestly reports that it does not know. An event The Burrow
+ * keeps itself is no copy, and no sync could bring it back, so it stays.
  */
 function pauseFeed(ctx: Ctx) {
   const at = nowMs();
@@ -122,7 +124,7 @@ function pauseFeed(ctx: Ctx) {
   ensureFeeds(ctx.db, at);
   const stamp = new Date(at).toISOString();
   ctx.db.transaction(() => {
-    ctx.db.query('DELETE FROM calendar_events WHERE feed_id = ?').run(id);
+    ctx.db.query(`DELETE FROM calendar_events WHERE feed_id = ? AND NOT ${KEPT_HERE}`).run(id);
     ctx.db.query(
       `UPDATE calendar_feeds
           SET state = 'paused', paused_at = ?, last_synced_at = NULL,

@@ -108,7 +108,8 @@ export function CalendarHomeView({ page, problem, busy, trouble, onConnect, onCh
       ) : <p className="cn-how">Signed in. Now choose which calendars to show.</p>}
       <div className="cn-links">
         <button className="btn" type="button" disabled={busy} onClick={() => onChoose()}>Choose calendars</button>
-        {page.calendars.length ? <a className="btn btn-quiet" href="/calendar/keeper">Calendar desk</a> : null}
+        {page.calendars.length ? <a className="btn btn-quiet" href="/calendar/keeper">Calendar desk</a>
+          : <button className="btn btn-quiet" type="button" disabled={busy || page.blocked !== null} onClick={() => onConnect()}>Sign in again</button>}
         {disconnect}
       </div>
     </>
@@ -206,6 +207,14 @@ export function draftFrom(choices: AdminCalendarChoices): Draft {
   return { house: choices.house && usable.has(choices.house) ? choices.house : null, picks };
 }
 
+/** The draft against a list just read again: a calendar the account can no longer read is unticked, and the house calendar stays a ticked one. */
+export function refreshed(draft: Draft, choices: AdminCalendarChoices): Draft {
+  const usable = new Set(choices.offers.filter((offer) => offer.how !== 'busy').map((offer) => offer.google_id));
+  const picks = Object.fromEntries(Object.entries(draft.picks).map(([id, pick]) => [id, usable.has(id) ? pick : { ...pick, on: false }]));
+  const on = ticked({ house: null, picks });
+  return { house: draft.house && on.includes(draft.house) ? draft.house : on[0] ?? null, picks };
+}
+
 /** Tick or untick one. A first tick takes Google's name and a color not in use; the house calendar is never an unticked one. */
 export function toggled(draft: Draft, offer: AdminCalendarChoices['offers'][number]): Draft {
   const held = draft.picks[offer.google_id];
@@ -290,7 +299,7 @@ export function ChoosingView({ choices, draft, busy, trouble, onDraft, onSave, o
                     <span className="cn-label" id={`cn-cal-whose-${i}`}>Whose is it?</span>
                     <div className="cn-swatches">
                       <button className="cn-chip" type="button" aria-pressed={pick.people.length === 0} onClick={() => edit(id, { people: [] })}>Whole house</button>
-                      {choices.people.map((person) => {
+                      {choices.people.filter(({ only }) => !only || only.includes(id)).map((person) => {
                         const theirs = pick.people.includes(person.id);
                         return (
                           <button key={person.id} className="cn-chip" type="button" aria-pressed={theirs}
@@ -445,7 +454,7 @@ export function CalendarConnection({ connection, onChanged, children }: {
           })}
           onRefresh={() => void run('The calendars could not be read', async () => {
             const choices = await api.adminCalendarChoices();
-            setStep({ at: 'choosing', choices, draft: step.draft });
+            setStep({ at: 'choosing', choices, draft: refreshed(step.draft, choices) });
           })}
           onCancel={() => go({ at: 'home' })} />
       ) });

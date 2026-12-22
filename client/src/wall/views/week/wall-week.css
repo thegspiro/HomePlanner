@@ -190,6 +190,7 @@
 /* earlier and later: named, never dropped */
 .wall-week-strip { position: absolute; z-index: 1; display: flex; align-items: center; gap: 6px; padding: 0 8px; color: var(--ink); font-size: 21px; line-height: 26px; white-space: nowrap; overflow: clip; }
 .wall-week-strip time { flex: none; color: var(--gold-ink); font-weight: 700; font-variant-numeric: lining-nums; }
+.wall-week-strip[data-cal-color] time { color: var(--cal-family); }
 .wall-week-strip span { min-width: 0; overflow: clip; text-overflow: ellipsis; }
 .wall-week-strip b { flex: none; color: var(--accent-ink); font-weight: 700; }
 .wall-week-bandmore {
