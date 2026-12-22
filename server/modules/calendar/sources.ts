@@ -11,6 +11,8 @@ import type { CalendarColor, CalendarFeedId } from './types.ts';
 
 /** The sealed row that holds the house account's read-only refresh token. */
 export const READ_KEY = 'calendar:read';
+/** The sealed row that holds the second sign-in, which may only add and change events (`write/writer.ts`). */
+export const WRITE_KEY = 'calendar:write';
 
 /** The `.env` settings that speak for the house calendar. */
 export const HOUSE_SETTINGS = ['HOUSE_CALENDAR_ID', 'HOUSE_CALENDAR_READ_TOKEN', 'HOUSE_CALENDAR_WRITE_TOKEN'] as const;

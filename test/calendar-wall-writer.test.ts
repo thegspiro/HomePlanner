@@ -171,7 +171,7 @@ describe('an event is the wall\'s own only when its mark reads back (plan v3 sec
   // Restated 2026-11-22 for review finding 2: the mark alone proves the key made the event; another
   // creator is the wrong account, said by `wrongAccount`, and no longer makes the event someone else's.
   test('the same id and the source url; another creator is the wrong account, not another event', () => {
-    wallHouse();
+    const h = wallHouse();
     configureWall();
     expect(ownedByWall(mine, id)).toBe(true);
     expect(ownedByWall({ ...mine, creator: { email: 'family@example.test' } }, id)).toBe(true);
@@ -180,11 +180,11 @@ describe('an event is the wall\'s own only when its mark reads back (plan v3 sec
     ]) {
       expect(ownedByWall(bad as Record<string, unknown>, id)).toBe(false);
     }
-    expect(wrongAccount(mine)).toBe(false);
-    expect(wrongAccount({ ...mine, creator: { email: WALL_ACCOUNT.toUpperCase() } })).toBe(false);
-    expect(wrongAccount({ ...mine, creator: undefined })).toBe(false);
-    expect(wrongAccount({ ...mine, creator: { email: 'family@example.test' } })).toBe(true);
+    expect(wrongAccount(h.app.db, mine)).toBe(false);
+    expect(wrongAccount(h.app.db, { ...mine, creator: { email: WALL_ACCOUNT.toUpperCase() } })).toBe(false);
+    expect(wrongAccount(h.app.db, { ...mine, creator: undefined })).toBe(false);
+    expect(wrongAccount(h.app.db, { ...mine, creator: { email: 'family@example.test' } })).toBe(true);
     delete process.env.BURROW_CAL_WALL_ACCOUNT;
-    expect(wrongAccount({ ...mine, creator: { email: 'family@example.test' } })).toBe(false);
+    expect(wrongAccount(h.app.db, { ...mine, creator: { email: 'family@example.test' } })).toBe(false);
   });
 });

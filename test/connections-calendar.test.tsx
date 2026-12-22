@@ -15,12 +15,12 @@ const html = <P extends object>(view: ComponentType<P>, props: P) => renderToSta
 const nothing = () => {};
 const page = (over: Partial<AdminCalendarPage> = {}): AdminCalendarPage => ({
   env: [], needs: ['HOUSE_CALENDAR_CLIENT_ID', 'HOUSE_CALENDAR_CLIENT_SECRET', 'BURROW_SECRET_KEY'].map((name) => ({ name, set: true })),
-  blocked: null, signed_in: false, account: null, sign_in_trouble: null, calendars: [], ...over,
+  blocked: null, signed_in: false, account: null, sign_in_trouble: null, calendars: [], wall: null, ...over,
 });
 const row = (over: Partial<AdminCalendarPage['calendars'][number]> = {}) => ({
   id: 'family', name: 'House', color: 'green' as const, house: true, people: [], last_synced_at: 'x', synced: '2 min ago', paused: false, stale: false, trouble: null, ...over,
 });
-const home = (over: Partial<CalendarHomeProps> = {}) => html(CalendarHomeView, { page: page(), problem: null, busy: false, trouble: null, onConnect: nothing, onChoose: nothing, onDisconnect: nothing, ...over });
+const home = (over: Partial<CalendarHomeProps> = {}) => html(CalendarHomeView, { page: page(), problem: null, busy: false, trouble: null, onConnect: nothing, onAllowWall: nothing, onChoose: nothing, onDisconnect: nothing, ...over });
 
 const choices = (over: Partial<AdminCalendarChoices> = {}): AdminCalendarChoices => ({
   account: 'house@example.com', chosen: [], house: null, max: 4, people: [{ id: 'u1', name: 'Alex' }, { id: 'u2', name: 'Sam' }],
@@ -57,6 +57,19 @@ describe('before and after connecting', () => {
     expect(home({ page: page({ signed_in: true }) })).toContain('Sign in again');
     expect(home({ page: page({ signed_in: true, calendars: [row()] }) })).not.toContain('Sign in again');
   });
+
+  test('adding at the wall is offered once, named for the house calendar, and says when it is on, off or not working', () => {
+    const wall = (state: 'off' | 'on' | 'paused' | 'trouble', problem: string | null = null) => home({ page: page({ signed_in: true, calendars: [row({ name: 'Home base' })], wall: { state, problem } }) });
+    expect(wall('off')).toContain('The wall can then add to Home base, and to nothing else.');
+    expect(wall('off')).toContain('>Allow wall adds<');
+    expect(wall('on')).toContain('The wall can add events to Home base.');
+    expect(wall('on')).not.toContain('Allow wall adds');
+    expect(wall('paused')).toContain('turned off in <a href="/wall-settings">');
+    expect(wall('trouble', 'It was refused.')).toContain('It was refused.');
+    expect(wall('trouble', 'It was refused.')).toContain('Sign in again for the wall');
+    expect(home({ page: page({ signed_in: true }) })).not.toContain('wall');
+  });
+
   test('a stopped sign-in offers signing in again, and says the choices are kept', () => {
     const out = home({ page: page({ signed_in: true, sign_in_trouble: 'stopped', calendars: [row()] }), problem: 'stopped' });
     expect(out).toContain('Sign in again');
@@ -75,7 +88,7 @@ describe('before and after connecting', () => {
 
 describe('signing in', () => {
   const signing = (over: Partial<SigningInProps> = {}) => html(SigningInView, {
-    url: 'https://accounts.google.com/x?a=1&b=2', address: '', busy: false, trouble: null, spent: false, onAddress: nothing, onContinue: nothing, onRestart: nothing, onCancel: nothing, ...over,
+    url: 'https://accounts.google.com/x?a=1&b=2', address: '', busy: false, trouble: null, spent: false, wall: false, onAddress: nothing, onContinue: nothing, onRestart: nothing, onCancel: nothing, ...over,
   });
   test('opens Google in a new tab that learns nothing of this page, and waits for an address', () => {
     const out = signing();

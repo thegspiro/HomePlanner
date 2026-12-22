@@ -4,7 +4,9 @@
  * signed-in parent reach them; `sources.ts` says what was chosen.
  *
  * The house signs in once, as its own Google account, to see calendars and
- * nothing more. Google sends a Desktop client's sign-in back only to the
+ * nothing more. A second sign-in, only when a parent asks for it, lets the wall
+ * add events to the house calendar (section 5): its own key, WRITE_KEY, which
+ * can change events and cannot read the list or change sharing. Google sends a Desktop client's sign-in back only to the
  * browser's own computer, so the parent copies the address of the page that
  * does not load and pastes it here.
  *
@@ -24,14 +26,15 @@ import { HttpError, badRequest } from '../../lib/http.ts';
 import { sha256 } from '../../lib/ids.ts';
 import { dropSecret, encryptSecret, openSecret, secretsReady, secretState, writeSealed } from '../../secrets.ts';
 import { family } from '../tasks/model.ts';
-import { SIGN_IN_STOPPED, UNREADABLE_SIGN_IN, feedConfig, feedRow, seedFeeds, sharedClientFrom, viewFeeds } from './feeds.ts';
+import { SIGN_IN_STOPPED, UNREADABLE_SIGN_IN, feedConfig, feedRow, seedFeeds, sharedClientFrom, viewFeeds, wallClientFrom } from './feeds.ts';
 import { GoogleError, READONLY_SCOPE, accessToken, accountEmail, exchangeCode, listCalendars, type OAuthClient } from './google.ts';
 import { DEFAULT_PORT, LOOPBACK_HOST, base64url, consentUrl, pkcePair, redirectOutcome, redirectUri } from './oauth.ts';
 import { calendarSetting, envValue, settingName, sharedClientNames } from './settings.ts';
 import { moveCountdowns } from './countdowns.ts';
-import { HOUSE_SETTINGS, KEPT_HERE, READ_KEY, calendarSources, houseSetInEnv, sourcePeople } from './sources.ts';
+import { HOUSE_SETTINGS, KEPT_HERE, READ_KEY, WRITE_KEY, calendarSources, houseSetInEnv, sourcePeople } from './sources.ts';
 import { wakeCalendar } from './sync.ts';
 import type { CalendarColor, CalendarFeedId } from './types.ts';
+import { WALL_SIGN_IN_SCOPE, pageWall, proveWallCode, recheckWall, setAddsAllowed, type PageWall } from './write/sign-in.ts';
 
 /** The sealed row that holds the signed-in account's address. */
 export const ACCOUNT_KEY = 'calendar:account';
@@ -45,7 +48,7 @@ export const MAX_CALENDARS = 4;
 export const COLORS: readonly CalendarColor[] = ['green', 'plum', 'blue', 'ochre'];
 const NAME_MAX = 40;
 
-type Pending = { state: string; verifier: string; client: OAuthClient; expires: number };
+type Pending = { asks: 'read' | 'write'; state: string; verifier: string; client: OAuthClient; expires: number };
 /** A finished sign-in by a different account, waiting for the parent to say it replaces the old one. */
 type Held = { account: string; refreshToken: string; expires: number };
 type Waiting = { pending: Map<string, Pending>; held: Map<string, Held> };
@@ -91,6 +94,8 @@ export type CalendarPage = {
   /** The sign-in itself has stopped working: a parent signs in again and keeps the choices. */
   sign_in_trouble: string | null;
   calendars: PageCalendar[];
+  /** Adding events at the wall; null until a house calendar is chosen. */
+  wall: PageWall | null;
 };
 
 function blockedBy(): string | null {
@@ -118,7 +123,7 @@ export async function calendarPage(db: DB, at: number): Promise<CalendarPage> {
   const needs = [id, secret, 'BURROW_SECRET_KEY'].map((name) => ({ name, set: envValue(name) !== null }));
   const base = { env, needs, blocked: blockedBy() };
   const key = secretState(db, READ_KEY);
-  if (env.length > 0 || key === null) return { ...base, signed_in: false, account: null, sign_in_trouble: null, calendars: [] };
+  if (env.length > 0 || key === null) return { ...base, signed_in: false, account: null, sign_in_trouble: null, calendars: [], wall: null };
 
   const calendars = viewFeeds(db, at).filter((feed) => feedConfig(feed.id, db).source).map((feed): PageCalendar => ({
     id: feed.id,
@@ -138,6 +143,7 @@ export async function calendarPage(db: DB, at: number): Promise<CalendarPage> {
     account: await storedAccount(db),
     sign_in_trouble: key === 'unreadable' ? UNREADABLE_SIGN_IN : stopped ? SIGN_IN_STOPPED : null,
     calendars,
+    wall: calendars.length > 0 ? pageWall(db) : null,
   };
 }
 
@@ -153,18 +159,37 @@ function mustBeOpen(): OAuthClient {
 
 export function startSignIn(db: DB, user: User, at = Date.now()): { url: string } {
   const client = mustBeOpen();
+  const { challenge, state } = open(db, user, client, 'read', at);
+  return { url: consentUrl({ clientId: client.clientId, port: DEFAULT_PORT, challenge, state, scope: READONLY_SCOPE }) };
+}
+
+/** The second sign-in, for the wall: only once the house calendar it may add to is chosen. */
+export async function startWallSignIn(db: DB, user: User, at = Date.now()): Promise<{ url: string }> {
+  const shared = mustBeOpen();
+  // A house that gives the wall a Google app of its own in .env signs in through that one.
+  const client = wallClientFrom(process.env)?.client ?? shared;
+  if (secretState(db, READ_KEY) !== 'sealed') throw conflict('Sign in as the house account first.');
+  if (calendarSources(db).length === 0) throw conflict('Choose the house calendar first.');
+  const loginHint = await storedAccount(db) ?? undefined;
+  const { challenge, state } = open(db, user, client, 'write', at);
+  return { url: consentUrl({ clientId: client.clientId, port: DEFAULT_PORT, challenge, state, scope: WALL_SIGN_IN_SCOPE, loginHint }) };
+}
+
+/** Hold a new sign-in for this parent, in place of any they had not finished. */
+function open(db: DB, user: User, client: OAuthClient, asks: Pending['asks'], at: number): { challenge: string; state: string } {
   const { pending, held } = waitingIn(db);
   for (const map of [pending, held]) for (const [id, entry] of map) if (entry.expires <= at) map.delete(id);
   held.delete(user.id);
   const { verifier, challenge } = pkcePair();
   const state = base64url(randomBytes(24));
-  pending.set(user.id, { state, verifier, client, expires: at + SIGN_IN_MS });
-  return { url: consentUrl({ clientId: client.clientId, port: DEFAULT_PORT, challenge, state, scope: READONLY_SCOPE }) };
+  pending.set(user.id, { asks, state, verifier, client, expires: at + SIGN_IN_MS });
+  return { challenge, state };
 }
 
 /** What became of a pasted address. `paste`: try another address; `start`: a new link is needed. */
 export type SignInAnswer =
   | { state: 'signed_in'; account: string }
+  | { state: 'wall_allowed' }
   | { state: 'other_account'; account: string; was: string }
   | { state: 'paste' | 'start'; title: string; problem: string };
 
@@ -199,8 +224,9 @@ export async function finishSignIn(db: DB, actor: Actor, user: User, raw: unknow
   // From here the state is spent, whatever Google says.
   pending.delete(user.id);
   if (outcome.kind === 'error') {
-    return again('Google did not finish the sign-in', outcome.error === 'access_denied' ? 'The permission was not approved.' : 'Start again, and approve the permission to see calendars.');
+    return again('Google did not finish the sign-in', outcome.error === 'access_denied' ? 'The permission was not approved.' : `Start again, and approve the permission to ${entry.asks === 'write' ? 'change events' : 'see calendars'}.`);
   }
+  if (entry.asks === 'write') return await finishWallSignIn(db, actor, user, entry, outcome.code, at);
 
   let account: string | null;
   let refreshToken: string;
@@ -227,6 +253,29 @@ export async function finishSignIn(db: DB, actor: Actor, user: User, raw: unknow
   return { state: 'signed_in', account };
 }
 
+/** The key is proved against the house calendar before it is kept, and kept only while that is still the house calendar. */
+async function finishWallSignIn(db: DB, actor: Actor, user: User, entry: Pending, code: string, at: number): Promise<SignInAnswer> {
+  const house = () => calendarSources(db).find(({ id }) => id === 'family')?.google_id ?? null;
+  const proved = house();
+  const moved = again('The house calendar changed', 'Another parent changed it while you signed in. Start again.');
+  if (proved === null || secretState(db, READ_KEY) === null) return moved;
+  const account = await storedAccount(db);
+  if (!account) return again('The house account is not known', 'Sign in as the house account again, then allow wall adds.');
+  const proof = await proveWallCode(db, entry.client, account, { code, verifier: entry.verifier, redirectUri: redirectUri() });
+  if (house() !== proved) return moved;
+  if ('problem' in proof) return again(proof.title, proof.problem);
+  const sealed = await encryptSecret(WRITE_KEY, proof.refreshToken);
+  const kept = db.transaction(() => {
+    if (house() !== proved || secretState(db, READ_KEY) === null) return false;
+    writeSealed(db, sealed, KIND, user.id, new Date(at).toISOString());
+    // Pressing "Allow wall adds" is the parents' switch, turned on.
+    setAddsAllowed(db, true);
+    audit(db, actor, 'calendar.account.sign_in', WRITE_KEY, { key: 'write' });
+    return true;
+  }).immediate();
+  return kept ? { state: 'wall_allowed' } : moved;
+}
+
 /** The parent said the different account replaces the old one: the choices belonged to that one, so they go. */
 export async function replaceAccount(db: DB, actor: Actor, user: User, at = Date.now()): Promise<SignInAnswer> {
   mustBeOpen();
@@ -251,7 +300,10 @@ async function keepSignIn(
   const account = await encryptSecret(ACCOUNT_KEY, signIn.account);
   const stamp = new Date(at).toISOString();
   db.transaction(() => {
-    if (replaced) forgetChoices(db);
+    if (replaced) {
+      forgetChoices(db);
+      dropSecret(db, WRITE_KEY);
+    }
     writeSealed(db, token, KIND, user.id, stamp);
     writeSealed(db, account, KIND, user.id, stamp);
     retryNow(db);
@@ -369,7 +421,7 @@ export async function saveChoices(db: DB, actor: Actor, user: User, raw: unknown
   if (lost) throw badRequest(`The house account can't see the events on ${lost.name}. Refresh the list.`);
 
   const stamp = new Date(at).toISOString();
-  db.transaction(() => {
+  const moved = db.transaction(() => {
     // Read again here: another parent may have disconnected, or .env changed, while Google answered.
     if (secretState(db, READ_KEY) === null) throw conflict('Sign in as the house account first.');
     const before = calendarSources(db);
@@ -397,8 +449,10 @@ export async function saveChoices(db: DB, actor: Actor, user: User, raw: unknown
     }
     retryNow(db);
     audit(db, actor, 'calendar.sources.set', 'calendar_sources', { count: picks.length, before: before.length, house_changed: was !== null && was !== house });
+    return was !== null && was !== house;
   }).immediate();
   await wakeCalendar(db);
+  if (moved && secretState(db, WRITE_KEY) !== null) await recheckWall(db);
 }
 
 /**
@@ -449,13 +503,14 @@ function forgetChoices(db: DB): void {
   db.query('DELETE FROM calendar_sources').run();
 }
 
-/** Both sealed rows, the choices and the copied events go; nothing at Google changes. */
+/** The sealed rows, the choices and the copied events go; nothing at Google changes. */
 export function disconnect(db: DB, actor: Actor, at = Date.now()): void {
   waiting.delete(db);
   db.transaction(() => {
     forgetChoices(db);
     dropSecret(db, READ_KEY);
     dropSecret(db, ACCOUNT_KEY);
+    dropSecret(db, WRITE_KEY);
     // The other calendars' feeds and their events go here, as at any start.
     seedFeeds(db, at);
     audit(db, actor, 'calendar.account.disconnect', READ_KEY, { key: 'read' });

@@ -93,6 +93,8 @@ export type AdminCalendarPage = {
   account: string | null;
   sign_in_trouble: string | null;
   calendars: AdminCalendarRow[];
+  /** Adding events at the wall; null until a house calendar is chosen. `paused`: the switch in Wall settings is off. */
+  wall: { state: 'off' | 'on' | 'paused' | 'trouble'; problem: string | null } | null;
 };
 export type AdminCalendarRow = {
   id: string; name: string; color: CalendarColor; house: boolean; people: string[];
@@ -104,6 +106,7 @@ export type AdminCalendarRow = {
 /** What became of a pasted address. `paste`: try another address; `start`: a new link is needed. */
 export type AdminCalendarSignIn =
   | { state: 'signed_in'; account: string }
+  | { state: 'wall_allowed' }
   | { state: 'other_account'; account: string; was: string }
   | { state: 'paste' | 'start'; title: string; problem: string };
 export type AdminCalendarPick = { google_id: string; name: string; color: CalendarColor; people: string[] };
@@ -4133,6 +4136,7 @@ export const api = {
   adminPrinter: () => call<AdminPrinter>('/api/admin/printer'),
   adminConnections: (fresh = false) => call<AdminConnections>(`/api/admin/connections${fresh ? '?fresh=1' : ''}`),
   adminCalendarSignIn: () => call<{ url: string }>('/api/admin/connections/calendar/sign-in', { method: 'POST' }),
+  adminCalendarWallSignIn: () => call<{ url: string }>('/api/admin/connections/calendar/wall-sign-in', { method: 'POST' }),
   adminCalendarFinish: (address: string) =>
     call<AdminCalendarSignIn>('/api/admin/connections/calendar/sign-in', { method: 'PUT', body: JSON.stringify({ address }) }),
   adminCalendarCancel: () => call<{ ok: true }>('/api/admin/connections/calendar/sign-in', { method: 'DELETE' }),

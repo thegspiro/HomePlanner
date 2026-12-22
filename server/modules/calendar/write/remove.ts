@@ -67,7 +67,7 @@ export async function removeEvent(db: DB, payloadId: string, editor: Editor): Pr
       if ((reply.status >= 200 && reply.status < 300) || reply.status === 410) return removed();
       if (reply.status === 412) return notRemoved('refused', 'changed_on_phone', 200, 'It changed on a phone. Look again.');
       if (reply.status >= 400 && reply.status < 500) {
-        if (reply.status === 401) dropToken();
+        if (reply.status === 401) dropToken(db);
         return notRemoved('refused', 'not_removed', 200, 'Not removed. Google said no.');
       }
     }

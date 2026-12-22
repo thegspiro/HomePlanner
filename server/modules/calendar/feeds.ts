@@ -15,10 +15,10 @@
 import type { DB } from '../../db.ts';
 import { guestVisible, maskGuest, nameFor, namePeople } from '../../lib/guests.ts';
 import { getUser } from '../../actor.ts';
-import { secretState } from '../../secrets.ts';
+import { readSealed, secretState, type StoredSecret } from '../../secrets.ts';
 import type { OAuthClient } from './google.ts';
 import { SHARED_CLIENT_NAMES, calendarSetting, envValue, settingName, sharedClientNames, type Env } from './settings.ts';
-import { KEPT_HERE, READ_KEY, calendarSources, sourcePeople, type CalendarSource } from './sources.ts';
+import { KEPT_HERE, READ_KEY, WRITE_KEY, calendarSources, sourcePeople, type CalendarSource } from './sources.ts';
 import { FEED_IDS, type CalendarColor, type CalendarFeed, type CalendarFeedId, type CalendarFeedKind, type CalendarFeedState } from './types.ts';
 
 /** A feed whose newest successful sync is older than this is `stale`. */
@@ -209,9 +209,21 @@ export type WallConfig = {
   account: string | null;
   client: OAuthClient | null;
   familyCalendarId: string | null;
+  /** The house calendar was chosen on the Connections page: its key is sealed, null until a parent allows wall adds. */
+  page?: { key: StoredSecret | null; readable: boolean };
 };
 
-export function wallConfig(): WallConfig {
+export function wallConfig(db?: DB): WallConfig {
+  const house = db ? calendarSources(db).find(({ id }) => id === 'family') : undefined;
+  if (db && house) {
+    return {
+      refreshToken: null,
+      account: null,
+      client: wallClientFrom(process.env)?.client ?? null,
+      familyCalendarId: house.google_id,
+      page: { key: readSealed(db, WRITE_KEY), readable: secretState(db, WRITE_KEY) === 'sealed' },
+    };
+  }
   return {
     refreshToken: calendarSetting('HOUSE_CALENDAR_WRITE_TOKEN'),
     account: calendarSetting('HOUSE_CALENDAR_WRITE_ACCOUNT'),

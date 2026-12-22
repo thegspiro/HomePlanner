@@ -45,7 +45,7 @@ export function pkcePair(random: (n: number) => Uint8Array = randomBytes): Pkce 
  * refresh token, which is the single most common way this flow "works" and
  * produces nothing usable.
  */
-export function consentUrl(opts: { clientId: string; port: number; challenge: string; state: string; scope: string }): string {
+export function consentUrl(opts: { clientId: string; port: number; challenge: string; state: string; scope: string; loginHint?: string }): string {
   const url = new URL(AUTH_URL);
   url.searchParams.set('client_id', opts.clientId);
   url.searchParams.set('redirect_uri', redirectUri(opts.port));
@@ -56,6 +56,8 @@ export function consentUrl(opts: { clientId: string; port: number; challenge: st
   url.searchParams.set('access_type', 'offline');
   url.searchParams.set('prompt', 'consent');
   url.searchParams.set('state', opts.state);
+  // Which account Google offers first; the person can still pick another.
+  if (opts.loginHint) url.searchParams.set('login_hint', opts.loginHint);
   return url.toString();
 }
 
