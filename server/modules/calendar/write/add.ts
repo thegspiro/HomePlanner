@@ -206,14 +206,20 @@ const logOutcome = (outcome: 'saved' | 'not_saved' | 'not_sure') => console.log(
 const SAVED_WORDS = 'Saved on the family calendar.';
 const NOT_SURE_WORDS = 'Not sure yet. The wall is checking with Google.';
 
+const MOVED_WORDS = 'Saved in Google, but the house calendar changed meanwhile, so it is not shown here.';
+
 function saved(db: DB, id: string, row: EventRow, input: AddInput): AddAnswer {
-  db.transaction(() => {
+  const ours = db.transaction(() => {
+    recordAdd(db, input, id, 'saved');
+    // Disconnected, or given another house calendar, while Google answered (`connect.ts`): the row went with that calendar's copies.
+    if (!wallRow(db, id)) return false;
     setWallState(db, id, 'saved');
     answerAdd(db, id, 'done', Date.now());
     writeMirrorRow(db, row);
-    recordAdd(db, input, id, 'saved');
+    return true;
   }).immediate();
   logOutcome('saved');
+  if (!ours) return answer(200, 'saved', id, MOVED_WORDS);
   return answer(200, 'saved', id, SAVED_WORDS, { event: wallEventOf(db, row) });
 }
 

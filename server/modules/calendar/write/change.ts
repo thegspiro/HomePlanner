@@ -23,7 +23,7 @@ import type { WallMonthEvent } from '../types.ts';
 import { askedRow, eventTimes, isStandaloneCalendar, sameAsAsked, wallEventOf, whyNot, type EventFields } from './add.ts';
 import { rawWallId } from './ids.ts';
 import { ownedRow, releaseEdit, trackEdit } from './settle.ts';
-import { deleteMirrorRow, setWallState, wallRow, writeMirrorRow } from './store.ts';
+import { deleteMirrorRow, keptHere, setWallState, wallRow, writeMirrorRow } from './store.ts';
 import {
   LostAnswer, WallRefusal, dropToken, getWallEvent, ownedByWall, patchWallEvent, wallToken, writerStatus, type Reply,
 } from './writer.ts';
@@ -95,7 +95,7 @@ export async function openEdit(db: DB, payloadId: string, editor: Editor, op: 'c
     db.transaction(() => refusedAudit(db, editor, action, id, why.outcome)).immediate();
     return answerEdit(409, op === 'change' ? 'not_changed' : 'not_removed', id, why.words);
   }
-  if (isStandaloneCalendar(db)) {
+  if (isStandaloneCalendar(db) || keptHere(db, id)) {
     const local = db.query<EventRow, [string]>('SELECT * FROM calendar_events WHERE id = ?').get(`family:${id}`);
     if (!local) {
       markGone(db, id, editor, action);

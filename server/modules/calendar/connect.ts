@@ -259,7 +259,9 @@ async function finishWallSignIn(db: DB, actor: Actor, user: User, entry: Pending
   const proved = house();
   const moved = again('The house calendar changed', 'Another parent changed it while you signed in. Start again.');
   if (proved === null || secretState(db, READ_KEY) === null) return moved;
-  const proof = await proveWallCode(db, entry.client, { code, verifier: entry.verifier, redirectUri: redirectUri() });
+  const account = await storedAccount(db);
+  if (!account) return again('The house account is not known', 'Sign in as the house account again, then allow wall adds.');
+  const proof = await proveWallCode(db, entry.client, account, { code, verifier: entry.verifier, redirectUri: redirectUri() });
   if (house() !== proved) return moved;
   if ('problem' in proof) return again(proof.title, proof.problem);
   const sealed = await encryptSecret(WRITE_KEY, proof.refreshToken);

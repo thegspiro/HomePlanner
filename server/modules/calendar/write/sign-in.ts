@@ -29,16 +29,17 @@ export function pageWall(db: DB): PageWall {
 
 /** The lasting key a one-time code is worth, proved against the house calendar; or why not, in words for a parent. */
 export async function proveWallCode(
-  db: DB, client: OAuthClient, sent: { code: string; verifier: string; redirectUri: string },
+  db: DB, client: OAuthClient, account: string, sent: { code: string; verifier: string; redirectUri: string },
 ): Promise<{ refreshToken: string } | { title: string; problem: string }> {
   try {
-    return { refreshToken: await exchangeWallCode(db, client, sent) };
+    return { refreshToken: await exchangeWallCode(db, client, account, sent) };
   } catch (error) {
     if (error instanceof LostAnswer || (error instanceof WallRefusal && error.state === 'busy')) {
       return { title: 'Google did not answer', problem: 'Check the server\'s internet connection, then start again.' };
     }
     if (!(error instanceof WallRefusal)) throw error;
     if (error.about === 'scope') return { title: 'That is not the permission The Burrow asked for', problem: 'It asks only to see and change events. Start again, and leave that one box ticked.' };
+    if (error.about === 'account') return { title: 'That is not the house account', problem: `Start again and sign in as ${account}.` };
     if (error.about === 'role') {
       return {
         title: 'That account can\'t add to the house calendar',

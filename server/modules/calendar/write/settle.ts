@@ -17,7 +17,7 @@ import type { DB } from '../../../db.ts';
 import type { GoogleEvent } from '../google.ts';
 import { toRow, type EventRow } from '../sync.ts';
 import { IN_FLIGHT_EXPIRE_MS } from './keep.ts';
-import { answerAdd, deleteMirrorRow, pruneWrites, setWallState, wallRow, writeMirrorRow, type WallState, type WriteRow } from './store.ts';
+import { answerAdd, deleteMirrorRow, keptHere, pruneWrites, setWallState, wallRow, writeMirrorRow, type WallState, type WriteRow } from './store.ts';
 import {
   LostAnswer, WallRefusal, getWallEvent, markRefused, ownedByWall, wallToken, writerStatus, wrongAccount, wrongAccountReason, type Reply,
 } from './writer.ts';
@@ -162,6 +162,13 @@ async function settleInterruptedEdits(db: DB, at: number, canAsk: boolean): Prom
         db.query("UPDATE calendar_wall_writes SET outcome = 'refused', answered_at = ? WHERE seq = ? AND outcome = 'in_flight'").run(at, seq);
       }
     }).immediate();
+  }
+
+  // An event The Burrow keeps itself is not Google's to answer for: an edit cut short there was never made.
+  for (const [id, row] of newestByEvent) {
+    if (!keptHere(db, id)) continue;
+    db.query("UPDATE calendar_wall_writes SET outcome = 'refused', answered_at = ? WHERE seq = ? AND outcome = 'in_flight'").run(at, row.seq);
+    newestByEvent.delete(id);
   }
 
   const candidates = [...newestByEvent.values()].sort(

@@ -7,6 +7,7 @@ import { READONLY_SCOPE, WRITE_SCOPES, resetCalendarFetch, setCalendarFetch } fr
 import { READ_KEY, WRITE_KEY } from '../server/modules/calendar/sources.ts';
 import { dayOf, shiftDay, tz } from '../server/modules/calendar/time.ts';
 import { addsAllowed } from '../server/modules/calendar/write/store.ts';
+import { settleDue } from '../server/modules/calendar/write/settle.ts';
 import { WALL_SCOPE, resetWallWriter, writerStatus } from '../server/modules/calendar/write/writer.ts';
 import { openSecret } from '../server/secrets.ts';
 import { seedUsers, userId } from '../server/seed.ts';
@@ -40,7 +41,11 @@ function google() {
   const g = {
     account: HOUSE, asks: 'read' as 'read' | 'write', writeScope: WALL_SCOPE as string, down: false,
     roles: { [HOUSE]: 'owner', [JOINT]: 'reader' } as Record<string, string>,
-    sent: [] as Sent[], clients: [] as string[], during: null as (() => void) | null,
+    sent: [] as Sent[], clients: [] as string[],
+    /** What another account, picked by mistake at the second sign-in, can do; null while it is the house account. */
+    otherRoles: null as Record<string, string> | null,
+    /** Runs while Google is saving an event. */
+    inserting: null as (() => void) | null, hold: null as Promise<void> | null, during: null as (() => void) | null,
     events: new Map<string, Record<string, unknown>>(),
   };
   setCalendarFetch(async (input, init) => {
@@ -64,12 +69,14 @@ function google() {
       return writes ? Response.json({}, { status: 403 }) : Response.json({ items: Object.entries(g.roles).map(([id, accessRole]) => ({ id, accessRole, summary: id })) });
     }
     const [, calendar, event] = /calendars\/([^/]+)\/events(?:\/(.+))?$/.exec(url.pathname)!;
-    const role = g.roles[decodeURIComponent(calendar!)];
+    const role = (writes && g.otherRoles ? g.otherRoles : g.roles)[decodeURIComponent(calendar!)];
     if (url.searchParams.get('fields') === 'accessRole') {
       g.during?.();
       return role ? Response.json({ accessRole: role }) : Response.json({}, { status: 404 });
     }
     if (method === 'POST') {
+      g.inserting?.();
+      await g.hold;
       const made = { ...JSON.parse(String(init?.body)) as Record<string, unknown>, status: 'confirmed', etag: '"1"', updated: new Date().toISOString(), creator: { email: g.account } };
       g.events.set(String((made as { id?: unknown }).id), made);
       return Response.json(made);
@@ -122,15 +129,18 @@ async function connected() {
   return { a, g };
 }
 let key = 0;
-function add(a: House) {
+function wall(a: House, method: string, path: string, body?: object) {
   const token = crypto.randomUUID() + crypto.randomUUID();
   a.db.query('INSERT INTO tasks_wall_sessions (token_hash, user_id, by_person, parent, expires_at) VALUES (?, ?, ?, 0, ?)')
     .run(sha256(token), userId('Nora'), userId('Nora'), Date.now() + 60_000);
+  return a.fetch(new Request(`http://burrow.local/api/panel/m/calendar/wall/events${path}`, {
+    method, headers: { 'content-type': 'application/json', 'x-burrow-wall-session': token }, body: body && JSON.stringify(body),
+  }), WALL_IP).then(async (r) => ({ status: r.status, ...await r.json() as { state: string; id: string; words: string; event?: { title: string } } }));
+}
+const picnic = (title = 'Picnic') => ({ title, day: shiftDay(dayOf(Date.now(), tz()), 2), all_day: true });
+function add(a: House) {
   key += 1;
-  return a.fetch(new Request('http://burrow.local/api/panel/m/calendar/wall/events', {
-    method: 'POST', headers: { 'content-type': 'application/json', 'x-burrow-wall-session': token },
-    body: JSON.stringify({ key: `connect-wall-${String(key).padStart(8, '0')}`, title: 'Picnic', day: shiftDay(dayOf(Date.now(), tz()), 2), all_day: true }),
-  }), WALL_IP).then(async (r) => ({ status: r.status, ...await r.json() as { state: string; words: string } }));
+  return wall(a, 'POST', '', { key: `connect-wall-${String(key).padStart(8, '0')}`, ...picnic() });
 }
 
 describe('allowing it', () => {
@@ -200,6 +210,22 @@ describe('allowing it', () => {
     expect(await refused()).toBe('Google did not answer');
   });
 
+  test('refuses another account, even one that can change the house calendar', async () => {
+    const { a, g } = await connected();
+    g.otherRoles = { [HOUSE]: 'writer' };
+    expect(await allow(a, g)).toEqual({ state: 'start', title: 'That is not the house account', problem: `Start again and sign in as ${HOUSE}.` });
+    expect(await openSecret(a.db, WRITE_KEY)).toBeNull();
+    // The same where the house calendar is not the account's own.
+    g.roles[JOINT] = 'writer';
+    await choose(a, JOINT);
+    for (const roles of [{ [JOINT]: 'owner' }, { [JOINT]: 'writer', [HOUSE]: 'writer' }] as Record<string, string>[]) {
+      g.otherRoles = roles;
+      expect(await allow(a, g)).toMatchObject({ title: 'That is not the house account' });
+    }
+    g.otherRoles = null;
+    expect(await allow(a, g)).toEqual({ state: 'wall_allowed' });
+  });
+
   test('a house calendar changed, or disconnected, meanwhile keeps nothing', async () => {
     const { a, g } = await connected();
     g.roles[JOINT] = 'writer';
@@ -230,6 +256,45 @@ describe('afterwards', () => {
     expect(await wallFact(a)).toBe('Off in Wall settings');
     expect((await add(a)).status).toBe(409);
     expect(g.events.size).toBe(0);
+  });
+
+  test('an event from before Google is still changed and removed here, and Google is never asked about it', async () => {
+    const a = house();
+    const g = google();
+    const [first, second] = [await add(a), await add(a)];
+    expect([first.state, second.state]).toEqual(['saved', 'saved']);
+    await signIn(a, g);
+    await choose(a, HOUSE);
+    await allow(a, g);
+    g.sent = [];
+    expect(await wall(a, 'PATCH', `/${encodeURIComponent(first.id)}`, picnic('Picnic, moved'))).toMatchObject({ state: 'changed', event: { title: 'Picnic, moved' } });
+    expect((await wall(a, 'DELETE', `/${encodeURIComponent(second.id)}`)).state).toBe('removed');
+    expect(g.sent).toEqual([]);
+    const kept = () => a.db.query<{ title: string }, []>("SELECT title FROM calendar_events WHERE feed_id = 'family'").all();
+    expect(kept()).toEqual([{ title: 'Picnic, moved' }]);
+    // An edit cut short by a restart does not send Google's 404 after it either.
+    a.db.query("INSERT INTO calendar_wall_writes (google_id, op, via, started_at, outcome) VALUES (?, 'change', 'wall', ?, 'in_flight')").run(first.id.slice('family:'.length), Date.now());
+    await settleDue(a.db, Date.now());
+    expect(kept()).toEqual([{ title: 'Picnic, moved' }]);
+    expect(a.db.query("SELECT 1 FROM calendar_wall_writes WHERE outcome = 'in_flight'").all()).toEqual([]);
+  });
+
+  test('a save Google answers after a disconnect, or a new house calendar, leaves no copy behind', async () => {
+    const { a, g } = await connected();
+    g.roles[JOINT] = 'writer';
+    const copies = () => a.db.query<{ n: number }, []>('SELECT count(*) AS n FROM calendar_events UNION ALL SELECT count(*) FROM calendar_wall_events').all().map(({ n }) => n);
+    for (const meanwhile of [() => choose(a, JOINT), () => ok(ask(a, 'DELETE', '/calendar'))]) {
+      if ((await wallFact(a)) !== 'On') await allow(a, g);
+      let release = () => {};
+      g.hold = new Promise<void>((resolve) => { release = resolve; });
+      const reached = new Promise<void>((resolve) => { g.inserting = resolve; });
+      const saving = add(a);
+      await reached;
+      await meanwhile();
+      release();
+      expect(await saving).toMatchObject({ state: 'saved', words: expect.stringContaining('not shown here') });
+      expect(copies()).toEqual([0, 0]);
+    }
   });
 
   test('a new house calendar is checked at once: one it cannot change stops the wall and says why', async () => {

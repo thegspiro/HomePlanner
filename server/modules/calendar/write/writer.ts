@@ -56,7 +56,7 @@ export class WallRefusal extends Error {
     /** A refusal of the destination is worked out afresh each time and never remembered. */
     readonly live = false,
     /** Set where a sign-in on the page needs to say what to do about it. */
-    readonly about: 'scope' | 'role' | null = null,
+    readonly about: 'scope' | 'role' | 'account' | null = null,
   ) {
     super(message);
     this.name = 'WallRefusal';
@@ -86,6 +86,11 @@ export function assertWallScope(scope: unknown): string {
 }
 
 type Destination = { events: string; proof: string };
+/** The house account a key being signed in must belong to. */
+type SigningIn = { account: string };
+
+const eventsOf = (calendar: string) => `${CALENDAR_API}/calendars/${encodeURIComponent(calendar)}/events`;
+const proofOf = (calendar: string) => `${eventsOf(calendar)}?maxResults=1&fields=accessRole`;
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
@@ -111,8 +116,7 @@ function destinationOf(db: DB, config: WallConfig): Destination {
   const work = resolvedWorkId(db);
   if (work.unresolved) throw new WallRefusal('refused', 'cannot yet tell the work calendar apart; wait for its first sync', true);
   if (work.id && same(family, work.id)) throw new WallRefusal('refused', 'the family calendar id names the work calendar', true);
-  const events = `${CALENDAR_API}/calendars/${encodeURIComponent(family)}/events`;
-  return { events, proof: `${events}?maxResults=1&fields=accessRole` };
+  return { events: eventsOf(family), proof: proofOf(family) };
 }
 
 function allowed(dest: Destination, method: string, url: string): boolean {
@@ -143,11 +147,12 @@ async function send(
   url: string,
   init: { headers: Record<string, string>; body?: string },
   gate?: () => void,
-  /** A key being signed in, not yet kept: the same calendar and the same allowed list. */
-  signingIn = false,
+  /** A key being signed in, not yet kept: the same calendar and the same allowed list, and one read that says whose it is. */
+  signingIn: SigningIn | null = null,
 ): Promise<Reply> {
   const dest = signingIn ? destinationOf(db, wallConfig(db)) : wallDestination(db);
-  if (!allowed(dest, method, url)) throw new WallRefusal('refused', 'that request is outside what the wall may send', true);
+  const whose = signingIn !== null && method === 'GET' && url === proofOf(signingIn.account);
+  if (!whose && !allowed(dest, method, url)) throw new WallRefusal('refused', 'that request is outside what the wall may send', true);
   gate?.();
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -207,7 +212,7 @@ const busy = (status: number, body: Record<string, unknown>) => {
   return status === 403 && Array.isArray(errors) && errors.some((e) => typeof e?.reason === 'string' && /ratelimit/i.test(e.reason));
 };
 
-async function proveAccess(db: DB, token: string, signingIn = false): Promise<string> {
+async function proveAccess(db: DB, token: string, signingIn: SigningIn | null = null): Promise<string> {
   const config = wallConfig(db);
   const { proof } = signingIn ? destinationOf(db, config) : wallDestination(db);
   const reply = await send(db, 'GET', proof, { headers: { authorization: `Bearer ${token}` } }, undefined, signingIn);
@@ -219,6 +224,17 @@ async function proveAccess(db: DB, token: string, signingIn = false): Promise<st
   }
   if (busy(reply.status, reply.body)) throw new WallRefusal('busy', 'Google is busy; try again in a minute');
   throw new WallRefusal('refused', `Google refused the wall account on the family calendar (${reply.status}); check the share`, false, 'role');
+}
+
+/**
+ * Whose key it is. `calendar.events` cannot ask Google for an address, but an
+ * account's own calendar has its address as id, and the account is its owner.
+ * Another account passes only if the house account let it manage sharing there.
+ */
+async function proveAccount(db: DB, token: string, signingIn: SigningIn): Promise<void> {
+  const reply = await send(db, 'GET', proofOf(signingIn.account), { headers: { authorization: `Bearer ${token}` } }, undefined, signingIn);
+  if (busy(reply.status, reply.body)) throw new WallRefusal('busy', 'Google is busy; try again in a minute');
+  if (reply.status !== 200 || reply.body.accessRole !== 'owner') throw new WallRefusal('refused', 'that sign-in belongs to another account', false, 'account');
 }
 
 async function refresh(db: DB, h: Held): Promise<string> {
@@ -279,20 +295,21 @@ export async function wallToken(db: DB, force = false): Promise<string> {
 
 /**
  * Trade the second sign-in's one-time code (`connect.ts`) for the wall's lasting
- * key, and prove it before anything is kept: exactly `calendar.events`, and a
- * role on the house calendar that can change events. The key goes back to
+ * key, and prove it before anything is kept: exactly `calendar.events`, a role
+ * on the house calendar that can change events, and the house account's own key. The key goes back to
  * `connect.ts` to be sealed; nothing here holds it.
  */
 export async function exchangeWallCode(
-  db: DB, client: OAuthClient, sent: { code: string; verifier: string; redirectUri: string },
+  db: DB, client: OAuthClient, account: string, sent: { code: string; verifier: string; redirectUri: string },
 ): Promise<string> {
+  const signingIn = { account };
   const reply = await send(db, 'POST', TOKEN_URL, {
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
       grant_type: 'authorization_code', code: sent.code, code_verifier: sent.verifier, redirect_uri: sent.redirectUri,
       client_id: client.clientId, client_secret: client.clientSecret,
     }).toString(),
-  }, undefined, true);
+  }, undefined, signingIn);
   if (busy(reply.status, reply.body)) throw new WallRefusal('busy', 'Google is busy; try again in a minute');
   if (reply.status !== 200) throw new WallRefusal('refused', 'Google refused this sign-in');
   const { access_token: token, refresh_token: refreshToken, scope } = reply.body;
@@ -300,7 +317,8 @@ export async function exchangeWallCode(
     throw new WallRefusal('refused', 'Google did not return a lasting sign-in');
   }
   assertWallScope(scope);
-  await proveAccess(db, token, true);
+  await proveAccess(db, token, signingIn);
+  await proveAccount(db, token, signingIn);
   return refreshToken;
 }
 
