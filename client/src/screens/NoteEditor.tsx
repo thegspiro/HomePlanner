@@ -520,7 +520,7 @@ function ImageGenerator({
           value={model}
           onChange={(event) => setModel(event.target.value as AiImageModel)}
         >
-          <option value="nano-banana-2">Nano Banana 2</option>
+          <option value="nano-banana-2">Nano Banana 2.1</option>
           <option value="gpt-image-2.6-sunburst">GPT Image 2.6</option>
         </select>
       </label>

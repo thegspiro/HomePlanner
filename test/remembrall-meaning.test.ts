@@ -5,6 +5,7 @@
 // other card of its verse (ISC-68). The question writer is the injected fake, never a paid call.
 import { afterEach, describe, expect, test } from 'bun:test';
 import { resetAiFetch, setAiFetch, type AiFetch, type Question } from '../server/ai.ts';
+import { setHouseSettings } from '../server/house-settings.ts';
 import { requestTimeoutSeconds } from '../server/lib/request-timeout.ts';
 import { tz } from '../server/modules/calendar/time.ts';
 import { faceText } from '../server/modules/scriptorium/study/import.ts';
@@ -97,6 +98,19 @@ describe('ISC-65 · adding a verse produces between two and four drafted meaning
     expect(stored.map((d) => [d.question, d.answer, d.status, d.origin])).toEqual(THREE.map((q) => [q.prompt, q.answer, 'draft', 'drafted']));
     // A draft is never a note: the verse holds only its pile.
     expect(notesOfVerse(h.db, saved.body.verse.id).map((n) => n.pile_kind)).not.toContain('meaning');
+  });
+
+  test('the writer is asked for a child\'s questions, and for an adult\'s once the kids switch is off', async () => {
+    const h = house();
+    const writer = fakeWriter(THREE);
+    await save(h, ALEX);
+    expect(writer.calls[0]).toContain('questions for a child about');
+    expect(writer.calls[0]).toContain('the way a parent teaches it at the table');
+
+    setHouseSettings(h.db, { kids: 'off' });
+    await save(h, ALEX, { reference: 'James 1:5', text: 'If any of you lack wisdom, let him ask of God.' });
+    expect(writer.calls[1]).toContain('questions for an adult about');
+    expect(writer.calls[1]).not.toMatch(/child|parent/);
   });
 
   test('more than four usable questions keep four; fewer than two usable keep none, and a parent may ask again', async () => {

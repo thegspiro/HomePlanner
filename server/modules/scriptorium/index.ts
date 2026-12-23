@@ -4,6 +4,7 @@ import { studyRoutes } from './study/routes.ts';
 import { ANKI_REFUSAL, ankiDeletionRefusal, ankiMark, requireOldScheduler, usesOldScheduler, oldSchedulerSql, installAnkiFreeze } from './anki-state.ts';
 import { escapeExportText, FAMILY, parseSections, readExportText, userId } from '../../seed.ts';
 import { hasLineBreak, normalizeLine, singleLine, TextNormalization } from '../../lib/text.ts';
+import { kidsOff } from '../../lib/kids.ts';
 import { join } from 'node:path';
 import {
   aiImageUsage,
@@ -1046,12 +1047,13 @@ async function questionsForDraft(
   ctx: Ctx,
   passage: ResolvedPassage,
 ): Promise<{ status: DraftAiStatus; questions: Question[] }> {
+  const adults = kidsOff(ctx.db);
   const outcome = await requestQuestions(ctx.db, ctx.actor, {
     prompt:
-      `Write 2 to 4 clear comprehension questions for a child about ` +
+      `Write 2 to 4 clear comprehension questions for ${adults ? 'an adult' : 'a child'} about ` +
       `${passage.canonical}. Use the supplied ESV text as source truth; do not ` +
       `rewrite it. Each question is a plain flip card answered aloud from ` +
-      `memory: never ask the child to put anything in order, unscramble, or ` +
+      `memory: never ask the ${adults ? 'reader' : 'child'} to put anything in order, unscramble, or ` +
       `fill in blanks. Passage: ${passage.verses.map((verse) => verse.text).join(' ')}`,
   });
   if (outcome.kind !== 'ok') return { status: outcome.kind, questions: [] };

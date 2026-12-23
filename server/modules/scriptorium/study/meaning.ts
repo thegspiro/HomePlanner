@@ -3,6 +3,7 @@ import type { Actor } from '../../../auth.ts';
 import { requestQuestions, type Question } from '../../../ai.ts';
 import { badRequest, HttpError, notFound } from '../../../lib/http.ts';
 import { rid } from '../../../lib/ids.ts';
+import { kidsOff } from '../../../lib/kids.ts';
 import { hasLineBreak } from '../../../lib/text.ts';
 import { requireSwitched } from './gate.ts';
 import type { CardNode } from './sanitize.ts';
@@ -56,13 +57,15 @@ export const DRAFTED = 'drafted';
 const EXERCISE_WORDING =
   /\b(?:put|place|arrange|sort)\b[^?.!]*\bin(?:to)? (?:the )?(?:right |correct |proper )?order\b|\bunscramble\b|\bfill in the blanks?\b/i;
 
-/** What the question writer is asked, for one verse. */
-export function meaningPrompt(reference: string, text: string): string {
+/** What the question writer is asked, for one verse: a child's questions, or an adult's in a house with the kids switch off. */
+export function meaningPrompt(reference: string, text: string, adults = false): string {
+  const reader = adults ? 'an adult' : 'a child';
+  const manner = adults ? 'in plain words, without talking down' : 'the way a parent teaches it at the table';
   return (
-    `Write ${MIN_DRAFTS} to ${MAX_DRAFTS} short questions for a child about what ${reference} means, ` +
-    `each with its answer in a sentence or two, the way a parent teaches it at the table. Use the ` +
+    `Write ${MIN_DRAFTS} to ${MAX_DRAFTS} short questions for ${reader} about what ${reference} means, ` +
+    `each with its answer in a sentence or two, ${manner}. Use the ` +
     `verse as written as the source; do not rewrite it. Each is a plain flip card answered aloud ` +
-    `from memory: never ask the child to recite the verse, put anything in order, unscramble, or ` +
+    `from memory: never ask the ${adults ? 'reader' : 'child'} to recite the verse, put anything in order, unscramble, or ` +
     `fill in blanks. Verse: ${text}`
   );
 }
@@ -110,7 +113,7 @@ export async function draftMeaning(
   requireSwitched(db);
   const verse = getVerse(db, verseId);
   if (!verse) throw notFound('no such verse');
-  const outcome = await requestQuestions(db, actor, { prompt: meaningPrompt(verse.reference, verse.text) });
+  const outcome = await requestQuestions(db, actor, { prompt: meaningPrompt(verse.reference, verse.text, kidsOff(db)) });
   if (outcome.kind !== 'ok') return { status: outcome.kind, drafts: [] };
   const questions = usableQuestions(outcome.questions);
   if (questions.length === 0) return { status: 'failed', drafts: [] };

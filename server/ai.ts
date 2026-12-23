@@ -102,16 +102,24 @@ const bytesFromBase64 = (data: unknown): Uint8Array | null => {
   }
 };
 
+/**
+ * Google shut down `gemini-3.1-flash-image-preview` on 2026-06-25 and names Nano Banana 2.1 as its
+ * replacement (https://ai.google.dev/gemini-api/docs/deprecations). The Burrow's own id for the painter
+ * stays `nano-banana-2`: saved drafts and requests name it.
+ */
 const google: AiProvider = {
   kind: 'image',
   keyEnv: 'BURROW_GEMINI_KEY',
   url:
     'https://generativelanguage.googleapis.com/v1beta/models/' +
-    'gemini-3.1-flash-image-preview:generateContent',
+    'gemini-nano-banana-2.1:generateContent',
   request: (prompt, key) => ({
     method: 'POST',
     headers: jsonHeaders({ 'x-goog-api-key': key }),
-    body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
+    body: JSON.stringify({
+      contents: [{ parts: [{ text: prompt }] }],
+      generationConfig: { responseModalities: ['IMAGE'] },
+    }),
   }),
   decode: async (response) => {
     const payload = (await response.json()) as {
@@ -119,6 +127,7 @@ const google: AiProvider = {
         content?: {
           parts?: {
             text?: unknown;
+            thought?: unknown;
             inlineData?: { mimeType?: unknown; data?: unknown };
           }[];
         };
@@ -126,7 +135,8 @@ const google: AiProvider = {
       promptFeedback?: { blockReason?: unknown };
     };
     const parts = payload.candidates?.[0]?.content?.parts ?? [];
-    const image = parts.find((part) => part.inlineData)?.inlineData;
+    // The model may send interim pictures from its thinking; only the finished one is the answer.
+    const image = parts.find((part) => part.inlineData && part.thought !== true)?.inlineData;
     const bytes = bytesFromBase64(image?.data);
     if (bytes) {
       return {
@@ -201,6 +211,21 @@ function validQuestions(value: unknown): value is { questions: Question[] } {
   });
 }
 
+/**
+ * What every ask of Claude shares. The model always thinks before it answers, and `max_tokens` covers the
+ * thinking and the answer together, so a limit sized to the answer alone cuts it off.
+ */
+const CLAUDE_MODEL = 'claude-opus-5-6';
+const CLAUDE_EFFORT = 'medium';
+const CLAUDE_MAX_TOKENS = 16_000;
+
+/** Why Claude stopped with an answer that cannot be used, or null when it finished. */
+function unfinished(stopReason: unknown): string | null {
+  if (stopReason === 'max_tokens') return 'Anthropic answer was cut off at the token limit';
+  if (stopReason === 'schema_enforcement_failed') return 'Anthropic answer did not match the schema';
+  return null;
+}
+
 const anthropic: AiProvider = {
   kind: 'questions',
   keyEnv: 'BURROW_ANTHROPIC_KEY',
@@ -212,9 +237,10 @@ const anthropic: AiProvider = {
       'anthropic-version': '2023-06-01',
     }),
     body: JSON.stringify({
-      model: 'claude-opus-5',
-      max_tokens: 2048,
+      model: CLAUDE_MODEL,
+      max_tokens: CLAUDE_MAX_TOKENS,
       output_config: {
+        effort: CLAUDE_EFFORT,
         format: {
           type: 'json_schema',
           schema: Q_SCHEMA,
@@ -231,6 +257,8 @@ const anthropic: AiProvider = {
     if (payload.stop_reason === 'refusal') {
       return { kind: 'unavailable', reason: 'refusal', detail: 'Anthropic refusal' };
     }
+    const cutShort = unfinished(payload.stop_reason);
+    if (cutShort) return { kind: 'failed', reason: 'response', detail: cutShort };
     const textBlocks = (payload.content ?? []).filter(
       (block) => block.type === 'text' && typeof block.text === 'string',
     );
@@ -487,9 +515,9 @@ export async function requestStructured(
       method: 'POST',
       headers: jsonHeaders({ 'x-api-key': key, 'anthropic-version': '2023-06-01' }),
       body: JSON.stringify({
-        model: 'claude-opus-5',
-        max_tokens: input.maxTokens ?? 4096,
-        output_config: { format: { type: 'json_schema', schema: input.schema } },
+        model: CLAUDE_MODEL,
+        max_tokens: input.maxTokens ?? CLAUDE_MAX_TOKENS,
+        output_config: { effort: CLAUDE_EFFORT, format: { type: 'json_schema', schema: input.schema } },
         messages: [{ role: 'user', content: input.prompt }],
       }),
     });
@@ -506,6 +534,8 @@ export async function requestStructured(
     if (payload.stop_reason === 'refusal') {
       return finish({ kind: 'unavailable', reason: 'refusal' }, 'Anthropic refusal');
     }
+    const cutShort = unfinished(payload.stop_reason);
+    if (cutShort) return finish({ kind: 'failed', reason: 'response' }, cutShort);
     const textBlocks = (payload.content ?? []).filter(
       (block) => block.type === 'text' && typeof block.text === 'string',
     );
