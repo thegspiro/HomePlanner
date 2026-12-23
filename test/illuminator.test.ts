@@ -20,6 +20,7 @@ import {
   setAiFetch,
   type AiFetch,
 } from '../server/ai.ts';
+import { setHouseSettings } from '../server/house-settings.ts';
 import { COOKIE } from '../server/auth.ts';
 import { countOf, restore } from '../server/restore-drill.ts';
 import { writeExport } from '../server/export.ts';
@@ -226,6 +227,27 @@ afterAll(() => {
 });
 
 describe('Illuminator draft sets', () => {
+  test('the set asks for a child\'s questions, and for an adult\'s once the kids switch is off', async () => {
+    installProviderFake();
+    const prompts: string[] = [];
+    const questions = [{ prompt: 'What should replace anxiety?', answer: 'Prayer.' }, { prompt: 'What guards our hearts?', answer: 'The peace of God.' }];
+    setAiFetch(async (input, init) => {
+      if (!String(input).includes('api.anthropic.com')) return new Response('', { status: 500 });
+      prompts.push(JSON.parse(String(init?.body)).messages[0].content);
+      return Response.json({ stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify({ questions }) }] });
+    });
+    const app = freshApp();
+    const alex = cookieFor(app, 'Alex');
+
+    await generate(app, alex);
+    expect(prompts[0]).toContain('comprehension questions for a child about');
+
+    setHouseSettings(app.db, { kids: 'off' });
+    await generate(app, alex);
+    expect(prompts[1]).toContain('comprehension questions for an adult about');
+    expect(prompts[1]).not.toContain('child');
+  });
+
   test('admin generation returns the complete deterministic set with deck-derived learner defaults', async () => {
     const fake = installProviderFake();
     const app = freshApp();

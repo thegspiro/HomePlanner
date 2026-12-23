@@ -9,6 +9,7 @@ import {
   aiImageUsage,
   requestImage,
   requestQuestions,
+  requestStructured,
   resetAiFetch,
   resetAiProviders,
   setAiFetch,
@@ -176,7 +177,7 @@ describe('AI provider registry', () => {
     );
     expect(fake.calls).toHaveLength(1);
     expect(fake.calls[0]!.url).toBe(
-      'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-image-preview:generateContent',
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-nano-banana-2.1:generateContent',
     );
     expect(new Headers(fake.calls[0]!.init.headers)).toEqual(
       new Headers({
@@ -186,6 +187,7 @@ describe('AI provider registry', () => {
     );
     expect(JSON.parse(String(fake.calls[0]!.init.body))).toEqual({
       contents: [{ parts: [{ text: `${HOUSE_STYLE}the empty tomb at dawn` }] }],
+      generationConfig: { responseModalities: ['IMAGE'] },
     });
   });
 
@@ -203,6 +205,7 @@ describe('AI provider registry', () => {
     expect(outcome.kind).toBe('ok');
     expect(JSON.parse(String(fake.calls[0]!.init.body))).toEqual({
       contents: [{ parts: [{ text: 'charcoal study' }] }],
+      generationConfig: { responseModalities: ['IMAGE'] },
     });
   });
 
@@ -266,9 +269,10 @@ describe('AI provider registry', () => {
     );
     const body = JSON.parse(String(fake.calls[0]!.init.body));
     expect(body).toEqual({
-      model: 'claude-opus-5',
-      max_tokens: 2048,
+      model: 'claude-opus-5-6',
+      max_tokens: 16000,
       output_config: {
+        effort: 'medium',
         format: {
           type: 'json_schema',
           schema: {
@@ -462,6 +466,41 @@ describe('AI outcomes, billing boundary, and audit', () => {
         .query<{ action: string }, []>('SELECT action FROM audit_log ORDER BY id')
         .all(),
     ).toEqual([{ action: 'ai.image.fail' }]);
+  });
+
+  test('an interim picture from the model\'s thinking is never the answer', async () => {
+    process.env.BURROW_GEMINI_KEY = 'gemini-test-key';
+    const picture = { mimeType: 'image/png', data: PNG.toString('base64') };
+    const answer = (parts: unknown[]) => () => Response.json({ candidates: [{ content: { parts } }] });
+    const interim = { thought: true, inlineData: { ...picture, data: 'AAAA' } };
+
+    setAiFetch(capturedFake(answer([interim, { inlineData: picture }])).fetch);
+    const ok = await requestImage(freshDb(), actor, { model: 'nano-banana-2', prompt: 'a lamp' });
+    expect(ok).toEqual({ kind: 'ok', bytes: new Uint8Array(PNG), mimeType: 'image/png' });
+
+    setAiFetch(capturedFake(answer([interim])).fetch);
+    const none = await requestImage(freshDb(), actor, { model: 'nano-banana-2', prompt: 'a lamp' });
+    expect(none).toEqual({ kind: 'failed', reason: 'response' });
+  });
+
+  test.each([
+    ['max_tokens', 'Anthropic answer was cut off at the token limit'],
+    ['schema_enforcement_failed', 'Anthropic answer did not match the schema'],
+  ])('a Claude answer stopped by %s is failed, and the audit says why', async (stop_reason, reason) => {
+    process.env.BURROW_ANTHROPIC_KEY = 'anthropic-test-key';
+    // Even a body that parses is not used: Claude did not finish it.
+    const text = JSON.stringify({ questions: [{ prompt: 'Who?', answer: 'God.' }] });
+    const fake = capturedFake(() => Response.json({ stop_reason, content: [{ type: 'text', text }] }));
+    setAiFetch(fake.fetch);
+    const db = freshDb();
+
+    expect(await requestQuestions(db, actor, { prompt: 'q' })).toEqual({ kind: 'failed', reason: 'response' });
+    expect(await requestStructured(db, actor, { prompt: 's', schema: {}, action: 'ai.probe' })).toEqual({ kind: 'failed', reason: 'response' });
+    expect(fake.calls).toHaveLength(2);
+    const reasons = db
+      .query<{ reason: string }, []>("SELECT json_extract(meta, '$.reason') AS reason FROM audit_log WHERE action IN ('ai.questions.fail', 'ai.probe.fail')")
+      .all();
+    expect(reasons).toEqual([{ reason }, { reason }]);
   });
 
   test('Claude refusal is unavailable, is not retried, and is audited once', async () => {
@@ -753,6 +792,7 @@ describe('Illuminator routes', () => {
     expect(fake.calls).toHaveLength(2);
     expect(JSON.parse(String(fake.calls[0]!.init.body))).toEqual({
       contents: [{ parts: [{ text: body.prompt }] }],
+      generationConfig: { responseModalities: ['IMAGE'] },
     });
     expect(
       app.db
