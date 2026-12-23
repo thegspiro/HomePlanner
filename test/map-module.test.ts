@@ -257,6 +257,7 @@ describe("Marauder's Map registry contract", () => {
         scope: 'map:write',
         admin: true,
       },
+      { method: 'POST', path: '/samples/clear', scope: 'map:write', admin: true },
       { method: 'GET', path: '/plan/areas', scope: 'map:read', admin: true },
       { method: 'POST', path: '/plan/pictures/:floor', scope: 'map:write', admin: true },
       { method: 'DELETE', path: '/plan/pictures/:floor', scope: 'map:write', admin: true },

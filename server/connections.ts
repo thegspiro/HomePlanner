@@ -14,7 +14,7 @@ import { houseWords } from './lib/house-words.ts';
 import type { DB } from './db.ts';
 import type { Actor } from './auth.ts';
 import { isCalendarDemo, isMapDemo, isMusicDemo, isPensieveDemo } from './demo/index.ts';
-import { sharedHomeAssistant, type HASync } from './ha.ts';
+import { sharedHomeAssistant, type HASync, type HomeAssistantClient } from './ha.ts';
 import { feedConfig, viewFeeds, wallConfig } from './modules/calendar/feeds.ts';
 import { addsAllowed } from './modules/calendar/write/store.ts';
 import type { PageWall } from './modules/calendar/write/sign-in.ts';
@@ -39,6 +39,7 @@ import { troubleWith, vikunjaAccount, vikunjaProblem, type VikunjaConfig } from 
 import { openConnection, vikunjaRows, type VikunjaRow } from './modules/tasks/vikunja/connection.ts';
 import { waitingFor } from './modules/tasks/vikunja/links.ts';
 import { syncStatus } from './modules/tasks/vikunja/sync.ts';
+import { savedSampleDevices, type SavedSample } from './modules/map/samples.ts';
 import { earnsKoin } from './modules/tasks/koin-pay.ts';
 import { parentAsks } from './modules/tasks/koin-shop.ts';
 import { isProvidedHabit } from './daily-habits.ts';
@@ -76,6 +77,8 @@ export type Connection = {
     needs_token: boolean;
     trouble?: 'offline' | 'refused' | 'other';
   };
+  /** On Home Assistant's card: the sample house's devices saved on the Map as real ones, to clear (server/modules/map/samples.ts). */
+  samples?: SavedSample[];
   /** On the calendar's card: signing in and choosing calendars on the page (server/modules/calendar/connect.ts). */
   page?: Omit<CalendarPage, 'calendars'> & { calendars: (PageCalendar & { synced: string | null })[] };
 };
@@ -96,10 +99,13 @@ export type ConnectionsOverview = {
   immichSetup: ImmichSetup;
 };
 
+/** What the tab asks of Home Assistant. */
+type House = Pick<HomeAssistantClient, 'getSync' | 'getStates'>;
+
 /** The outside calls, injected so tests run with no network. */
 export type ConnectionDeps = {
   probeImmich: (cfg: ImmichConfig) => Promise<void>;
-  homeAssistant: () => Promise<{ getSync(): HASync } | undefined>;
+  homeAssistant: () => Promise<House | undefined>;
   /** Resolves when Vikunja answers to the token. */
   probeVikunja: (cfg: VikunjaConfig) => Promise<void>;
   /** Resolves when Home Assistant's Music Assistant integration answers a one-item library read. */
@@ -392,7 +398,7 @@ export function immichSetup(db: DB): ImmichSetup {
   return { secretsReady: ready, secretKeySet: env('BURROW_SECRET_KEY') !== '', canAdd: ready && count < MAX_SERVERS, max: MAX_SERVERS };
 }
 
-async function homeAssistant(deps: ConnectionDeps, at: Date): Promise<{ card: Connection; client: { getSync(): HASync } | undefined }> {
+async function homeAssistant(db: DB, deps: ConnectionDeps, at: Date): Promise<{ card: Connection; client: House | undefined }> {
   const rawUrl = env('BURROW_HASS_URL') || env('BURROW_HA_URL');
   const rawToken = env('BURROW_HASS_TOKEN') || env('BURROW_HA_TOKEN');
   // The older BURROW_HA_* names still work, so either spelling counts as set.
@@ -405,7 +411,7 @@ async function homeAssistant(deps: ConnectionDeps, at: Date): Promise<{ card: Co
   if (!rawUrl || !rawToken) {
     return { card: card('home-assistant', 'problem', { address, facts, problem: 'Both BURROW_HASS_URL and BURROW_HASS_TOKEN are needed.', vars: names }), client: undefined };
   }
-  let client: { getSync(): HASync } | undefined;
+  let client: House | undefined;
   try {
     client = await deps.homeAssistant();
   } catch (error) {
@@ -419,7 +425,8 @@ async function homeAssistant(deps: ConnectionDeps, at: Date): Promise<{ card: Co
     return { card: card('home-assistant', 'problem', { address, facts, problem: 'Home Assistant is not answering. It may be restarting, or the token may have been revoked.', vars: names }), client };
   }
   facts.push({ label: 'Connection', value: `${sync.mode === 'push' ? 'Live updates' : 'Checking every 15 s'} · ${heard}` });
-  return { card: card('home-assistant', 'live', { address, facts }), client };
+  const samples = savedSampleDevices(db, client);
+  return { card: { ...card('home-assistant', 'live', { address, facts }), ...(samples.length ? { samples } : {}) }, client };
 }
 
 const MUSIC_VARS = ['BURROW_MUSIC_ASSISTANT_URL', 'BURROW_MUSIC_ASSISTANT_TOKEN', 'BURROW_MUSIC_ASSISTANT_ENTRY', 'BURROW_MUSIC_ASSISTANT_PROVIDER', 'BURROW_SONOS_INDEPENDENT_VERIFIED'];
@@ -576,7 +583,7 @@ export async function connectionsOverview(
 ): Promise<ConnectionsOverview> {
   // Immich runs beside Home Assistant; music and the printer lean on Home Assistant's answer and start the moment it
   // comes, side by side, without waiting on Immich. The worst case is two 5 s waits (requestTimeoutSeconds allows 25 s).
-  const houseSide = homeAssistant(deps, at).then(async (house) => {
+  const houseSide = homeAssistant(db, deps, at).then(async (house) => {
     const [tunes, slips] = await Promise.all([music(deps, house.client, house.card.state), printer(db, deps, at, house.card.state === 'live')]);
     return { house, tunes, slips };
   });

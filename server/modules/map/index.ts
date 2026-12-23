@@ -4,7 +4,7 @@ import { audit } from '../../audit.ts';
 import { actorPerson, agentPerson, isAdmin } from '../../actor.ts';
 import type { Actor } from '../../auth.ts';
 import type { DB } from '../../db.ts';
-import { badRequest, forbidden, json, notFound } from '../../lib/http.ts';
+import { badRequest, forbidden, HttpError, json, notFound } from '../../lib/http.ts';
 import { now } from '../../lib/ids.ts';
 import { readRequestBody } from '../../lib/request-body.ts';
 import { getMedia } from '../../media.ts';
@@ -34,6 +34,7 @@ import {
   sharedMapHomeAssistant as homeAssistant,
 } from '../../demo/index.ts';
 import { ROOM_ART } from './roomart.ts';
+import { clearSampleDevices } from './samples.ts';
 import {
   addPlanRoom,
   areaChoices,
@@ -1979,6 +1980,26 @@ export const map: BurrowModule = {
           missing: report.missing.length,
         });
         return report;
+      },
+    },
+    {
+      method: 'POST',
+      path: '/samples/clear',
+      scope: 'map:write',
+      admin: true,
+      handler: async (ctx) => {
+        const body = await ctx.body<Record<string, unknown> | null>();
+        const ids = body?.entity_ids;
+        if (!Array.isArray(ids) || ids.length === 0 || ids.length > 200 || ids.some((id) => typeof id !== 'string')) {
+          throw badRequest('say which sample devices to clear');
+        }
+        const client = isMapDemo() ? undefined : await requiredHomeAssistant();
+        if (!client?.getSync().fresh) {
+          throw new HttpError(503, 'Home Assistant is not answering, so your own devices cannot be told from the samples.', 'unavailable');
+        }
+        const cleared = clearSampleDevices(ctx.db, client, ids as string[]);
+        audit(ctx.db, ctx.actor, 'map.samples.clear', null, { cleared: cleared.map((sample) => sample.entity_id) });
+        return { cleared: cleared.length };
       },
     },
     {

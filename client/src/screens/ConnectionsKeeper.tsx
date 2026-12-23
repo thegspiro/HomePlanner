@@ -156,6 +156,48 @@ export function RemoveConfirmView({ name, busy, onRemove, onKeep }: { name: stri
   );
 }
 
+/**
+ * On Home Assistant's card: the sample house's devices an earlier version saved on the Map as real ones. The
+ * confirm names each, and only those named are cleared.
+ */
+export function SampleDevicesView({ samples, confirming, busy, note, onAsk, onClear, onKeep }: {
+  samples: readonly { entity_id: string; name: string }[];
+  confirming: boolean;
+  busy: boolean;
+  note: string | null;
+  onAsk: () => void;
+  onClear: () => void;
+  onKeep: () => void;
+}) {
+  const many = samples.length === 1 ? '1 sample device' : `${samples.length} sample devices`;
+  return (
+    <>
+      {note ? <p className="cn-sent" role="status">{note}</p> : null}
+      {samples.length === 0 ? null : confirming ? (
+        <div className="cn-confirm" role="alertdialog" aria-label={`Clear ${many}?`}>
+          <span>
+            <b>Clear {many}?</b><br />
+            They leave the Map for good. Home Assistant does not know any of them, and your own devices stay where you put them.
+          </span>
+          <details>
+            <summary>See which ones</summary>
+            <p>{samples.map((sample) => sample.name).join(', ')}</p>
+          </details>
+          <div className="cn-actions">
+            <button className="btn btn-danger" type="button" disabled={busy} data-samples="clear" onClick={() => onClear()}>Clear {many}</button>
+            <button className="btn btn-quiet" type="button" disabled={busy} data-samples="keep" onClick={() => onKeep()}>Keep them</button>
+          </div>
+        </div>
+      ) : (
+        <div className="cn-ask">
+          <span><b>{many} on the Map</b><br />Left from before Home Assistant was connected.</span>
+          <button className="btn btn-secondary" type="button" data-samples="ask" onClick={() => onAsk()}>Clear the sample devices</button>
+        </div>
+      )}
+    </>
+  );
+}
+
 /** The line beside Add an Immich server when it is off, or null when a server can be added. */
 export function addWhy(setup: AdminImmichSetup): string | null {
   if (!setup.secretsReady) {
@@ -496,6 +538,11 @@ export function ConnectionsKeeperArea({ active, onOpenArea }: { active: boolean;
   const [checked, setChecked] = useState<{ id: string; result: AdminImmichTest | string } | null>(null);
   const [serverBusy, setServerBusy] = useState(false);
   const serverSending = useRef(false);
+  // The sample devices saved on the Map: the confirm, the call on its way, and what became of it.
+  const [clearingSamples, setClearingSamples] = useState(false);
+  const [samplesBusy, setSamplesBusy] = useState(false);
+  const [samplesNote, setSamplesNote] = useState<string | null>(null);
+  const samplesSending = useRef(false);
 
   async function serverCall(work: () => Promise<void>, id: string) {
     if (serverSending.current) return;
@@ -528,6 +575,23 @@ export function ConnectionsKeeperArea({ active, onOpenArea }: { active: boolean;
     setRemoving(null);
     setChecked(null);
     load(false);
+  }
+
+  async function clearSamples(samples: readonly { entity_id: string }[]) {
+    if (samplesSending.current) return;
+    samplesSending.current = true;
+    setSamplesBusy(true);
+    try {
+      const { cleared } = await api.mapSamplesClear(samples.map((sample) => sample.entity_id));
+      setSamplesNote(cleared === 1 ? '1 sample device cleared from the Map.' : `${cleared} sample devices cleared from the Map.`);
+      setClearingSamples(false);
+      load(false);
+    } catch (error) {
+      setSamplesNote(message(error));
+    } finally {
+      samplesSending.current = false;
+      setSamplesBusy(false);
+    }
   }
 
   function load(fresh: boolean) {
@@ -576,7 +640,7 @@ export function ConnectionsKeeperArea({ active, onOpenArea }: { active: boolean;
       <div className="cn-summary">
         <span role="status">{read ? connectionsSummary(read.connections) : 'Reading the connections…'}</span>
         {read ? <span className="cn-checked">{checkedWords(read.checked_at)}</span> : null}
-        <button className="btn cn-again" type="button" disabled={checking} onClick={() => { setNote(null); load(true); }}>
+        <button className="btn cn-again" type="button" disabled={checking} onClick={() => { setNote(null); setSamplesNote(null); load(true); }}>
           {checking ? 'Checking…' : 'Check again'}
         </button>
       </div>
@@ -625,7 +689,13 @@ export function ConnectionsKeeperArea({ active, onOpenArea }: { active: boolean;
                   <RemoveConfirmView name={server!.name} busy={serverBusy}
                     onRemove={() => void serverCall(async () => { await api.adminImmichRemove(id); serverSaved(); }, id)}
                     onKeep={() => setRemoving(null)} />
-                ) : id && checked?.id === id ? <TestResultView result={checked.result} /> : undefined}
+                ) : id && checked?.id === id ? <TestResultView result={checked.result} />
+                  : connection.id === 'home-assistant' && (connection.samples?.length || samplesNote) ? (
+                    <SampleDevicesView samples={connection.samples ?? []} confirming={clearingSamples} busy={samplesBusy} note={samplesNote}
+                      onAsk={() => { setSamplesNote(null); setClearingSamples(true); }}
+                      onClear={() => void clearSamples(connection.samples ?? [])}
+                      onKeep={() => setClearingSamples(false)} />
+                  ) : undefined}
               />
             )];
             // The new server's card follows the last Immich card.

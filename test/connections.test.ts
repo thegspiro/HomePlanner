@@ -59,7 +59,7 @@ function deps(over: Partial<ConnectionDeps> = {}): ConnectionDeps & { probes: nu
     probes: 0,
     probeImmich: async () => { made.probes += 1; },
     probeVikunja: async () => {},
-    homeAssistant: async () => ({ getSync: () => sync() }),
+    homeAssistant: async () => ({ getSync: () => sync(), getStates: () => [] }),
     probeMusic: async () => {},
     readHelper: async () => undefined,
     ...over,
@@ -201,13 +201,13 @@ describe('Home Assistant', () => {
     expect(c.state).toBe('live');
     expect(c.address).toBe('http://homeassistant.local:8123');
     expect(c.facts).toContainEqual({ label: 'Connection', value: 'Live updates · last heard just now' });
-    const polled = await cardOf('home-assistant', deps({ homeAssistant: async () => ({ getSync: () => sync({ mode: 'poll' }) }) }));
+    const polled = await cardOf('home-assistant', deps({ homeAssistant: async () => ({ getSync: () => sync({ mode: 'poll' }), getStates: () => [] }) }));
     expect(polled.facts).toContainEqual({ label: 'Connection', value: 'Checking every 15 s · last heard just now' });
   });
 
   test('offline, stale or failing to start is a problem; the rest of the tab still answers', async () => {
     setEnv(live);
-    const offline = await cardOf('home-assistant', deps({ homeAssistant: async () => ({ getSync: () => sync({ mode: 'offline', fresh: false }) }) }));
+    const offline = await cardOf('home-assistant', deps({ homeAssistant: async () => ({ getSync: () => sync({ mode: 'offline', fresh: false }), getStates: () => [] }) }));
     expect(offline.state).toBe('problem');
     const db = freshDb();
     const read = await connectionsOverview(db, userActor(db, ALEX), deps({ homeAssistant: async () => { throw new Error('Home Assistant is unavailable.'); } }), { at: AT });
@@ -238,7 +238,7 @@ describe('Home Assistant', () => {
     const db = freshDb();
     setPrintPerson(db, ALEX, { enabled: true, fallback_time: '06:30', ha_entity: 'input_datetime.alex_print' });
     let asked = 0;
-    await cardOf('printer', deps({ homeAssistant: async () => ({ getSync: () => sync({ mode: 'offline', fresh: false }) }), readHelper: async () => { asked += 1; return '07:00:00'; } }), db);
+    await cardOf('printer', deps({ homeAssistant: async () => ({ getSync: () => sync({ mode: 'offline', fresh: false }), getStates: () => [] }), readHelper: async () => { asked += 1; return '07:00:00'; } }), db);
     expect(asked).toBe(0);
   });
 
@@ -299,7 +299,7 @@ describe('Music Assistant', () => {
 
   test('with Home Assistant not answering, music cannot play', async () => {
     setEnv({ ...ha });
-    const c = await cardOf('music', deps({ homeAssistant: async () => ({ getSync: () => sync({ mode: 'offline', fresh: false }) }) }));
+    const c = await cardOf('music', deps({ homeAssistant: async () => ({ getSync: () => sync({ mode: 'offline', fresh: false }), getStates: () => [] }) }));
     expect(c.state).toBe('problem');
     expect(c.problem).toContain('Home Assistant');
   });
