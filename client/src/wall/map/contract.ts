@@ -69,4 +69,6 @@ export type WallMapFloorProps = {
   onSwitch: (device: MapDevice) => void;
   onCamera: (device: MapDevice, anchor?: WallMapAnchor) => void;
   onMedia: (device: MapDevice, anchor?: WallMapAnchor) => void;
+  /** A lock, garage door, fan or thermostat: opens its card. */
+  onHome: (device: MapDevice, anchor?: WallMapAnchor) => void;
 };

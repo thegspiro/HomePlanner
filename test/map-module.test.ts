@@ -159,6 +159,7 @@ describe("Marauder's Map registry contract", () => {
       'map/011_same_walls',
       'map/012_wall_expansion',
       'map/013_floor_plan.sql',
+      'map/014_home_devices.sql',
     ]);
     expect(typeof map.widget).toBe('function');
     expect(typeof map.panel).toBe('function');
@@ -221,6 +222,7 @@ describe("Marauder's Map registry contract", () => {
         scope: 'map:write',
         admin: undefined,
       },
+      { method: 'POST', path: '/device', scope: 'map:write', admin: undefined },
       {
         method: 'POST',
         path: '/remote',
@@ -367,6 +369,10 @@ describe("Marauder's Map registry contract", () => {
       'door',
       'motion',
       'temp',
+      'lock',
+      'garage',
+      'fan',
+      'climate',
     ]) {
       db.query(
         `INSERT INTO map_entities
@@ -381,7 +387,7 @@ describe("Marauder's Map registry contract", () => {
              (entity_id, kind, display_name, updated_at)
            VALUES (?, ?, ?, ?)`,
         )
-        .run('entity-lock', 'lock', 'Lock', at),
+        .run('entity-blind', 'blind', 'Blind', at),
     ).toThrow();
 
   });

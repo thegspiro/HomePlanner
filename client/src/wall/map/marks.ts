@@ -14,6 +14,7 @@ import type { MapDevice, MapPanelBlock, MapRoom } from '../../api.ts';
 import { MAP_HOUSE_BOX } from '../../screens/map-house.ts';
 import { MAP_PLAN } from '../../../../server/modules/map/plan.ts';
 import { WALL_MAP_MIN_MARK_GAP, WALL_MAP_MIN_NAME_PX, WALL_MAP_MIN_TEXT_PX, type WallMapOrientation } from './contract.ts';
+import { homeWord, isHomeKind, type HomeKind } from '../../screens/map-home-device.ts';
 import { PLAN_INK, type PlanInkShape } from './plan-ink.ts';
 import { HOUSE_DEN_ROOM, HOUSE_KIDS_ROOMS } from '../../../../server/modules/map/house.ts';
 import { kidsOff } from '../../words.ts';
@@ -26,7 +27,7 @@ const CANVAS = MAP_PLAN.canvas.width;
 const PLAN_ROOMS = MAP_PLAN.rooms as unknown as Record<string, PlanRoom>;
 
 /** The kinds that get a mark a finger can press (today's wall: Map.tsx isMapPinInteractive). */
-export const PRESSABLE_KINDS = ['light', 'switch', 'media', 'camera'] as const;
+export const PRESSABLE_KINDS = ['light', 'switch', 'media', 'camera', 'lock', 'garage', 'fan', 'climate'] as const;
 type PressableKind = (typeof PRESSABLE_KINDS)[number];
 const isPressable = (kind: MapDevice['kind']): kind is PressableKind => (PRESSABLE_KINDS as readonly string[]).includes(kind);
 
@@ -109,7 +110,7 @@ export function roomPolygon(roomId: string): readonly Point[] {
 
 // ------------------------------------------------------------------------ marks
 
-export type FloorMarkKind = 'lamp' | 'switch' | 'camera' | 'media';
+export type FloorMarkKind = 'lamp' | 'switch' | 'camera' | 'media' | HomeKind;
 export type FloorMark = {
   key: string;
   kind: FloorMarkKind;
@@ -149,7 +150,7 @@ export function floorDevices(state: MapPanelBlock, floor: 1 | 2): { shown: MapDe
 }
 
 /**
- * One mark per light, switch, speaker and camera on the floor, each at its own placed spot: every
+ * One mark per light, switch, speaker, camera, lock, garage door, fan and thermostat on the floor, each at its own placed spot: every
  * lamp is a candle of its own, however many share its room (ISC-16; Alex, 2026-11-23, of the one
  * big candle a room's lamps once shared: "I hate that"). Then nudged until no two marks sit closer than
  * WALL_MAP_MIN_MARK_GAP, centre to centre (ISC-9). A mark is never dropped to pass the rule.
@@ -189,9 +190,12 @@ export type SpaceItem = {
  * speakers reserve its drawn span alongside the 64 px centre-to-centre gap.
  */
 function markWordClearance(mark: FloorMark): WordClearance | undefined {
-  if (mark.kind !== 'media') return undefined;
-  const raw = mark.devices[0]?.state ?? 'unavailable';
-  if (raw === 'playing') return undefined;
+  const [device] = mark.devices;
+  const raw = device?.state ?? 'unavailable';
+  if (device && isHomeKind(device.kind)) {
+    return { hw: Math.max(18, Math.ceil((homeWord(device).length * 9 + 10) / 2)), y0: 12, y1: 30 };
+  }
+  if (mark.kind !== 'media' || raw === 'playing') return undefined;
   const word = raw === 'standby' || raw === 'off' ? 'off' : raw === 'unavailable' ? 'out of reach' : raw;
   const hw = Math.max(18, Math.ceil((word.length * 9 + 10) / 2));
   return { hw, y0: 12, y1: 30 };
@@ -203,6 +207,10 @@ const MARK_GLYPH_CLEARANCE: Record<FloorMarkKind, WordClearance> = {
   switch: { hw: 9, y0: -11, y1: 11 },
   camera: { hw: 10, y0: -7, y1: 7 },
   media: { hw: 15, y0: -15, y1: 15 },
+  lock: { hw: 11, y0: -11, y1: 11 },
+  garage: { hw: 11, y0: -11, y1: 11 },
+  fan: { hw: 11, y0: -11, y1: 11 },
+  climate: { hw: 11, y0: -11, y1: 11 },
 };
 
 /**
@@ -939,6 +947,8 @@ export const markBox = (m: Point): Box => ({ x0: m.x - 23, y0: m.y - 28, x1: m.x
  */
 const GLYPH_BOX: Record<FloorMarkKind, { w: number; h: number }> = {
   lamp: { w: 26, h: 32 }, switch: { w: 26, h: 32 }, camera: { w: 28, h: 19 }, media: { w: 116, h: 60 },
+  // like a speaker, a mark with a word under it
+  lock: { w: 116, h: 60 }, garage: { w: 116, h: 60 }, fan: { w: 116, h: 60 }, climate: { w: 116, h: 60 },
 };
 export const glyphBox = (m: Point & { kind: FloorMarkKind }): Box => {
   const { w, h } = GLYPH_BOX[m.kind];

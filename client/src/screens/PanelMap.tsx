@@ -356,7 +356,7 @@ function MiniFloor({
               data-entity-id={device.entity_id}
               aria-hidden="true"
             >
-              <MapDeviceGlyph kind={device.kind} />
+              <MapDeviceGlyph kind={device.kind} state={device.state} />
             </span>
           ))}
         <MapDogPair

@@ -211,6 +211,10 @@ export const MAP_KIND_FILTERS: readonly {
   { kind: 'door', label: 'Doors' },
   { kind: 'motion', label: 'Motion' },
   { kind: 'temp', label: 'Temps' },
+  { kind: 'lock', label: 'Locks' },
+  { kind: 'garage', label: 'Garage doors' },
+  { kind: 'fan', label: 'Fans' },
+  { kind: 'climate', label: 'Thermostats' },
 ];
 
 export function matchesMapFilter(

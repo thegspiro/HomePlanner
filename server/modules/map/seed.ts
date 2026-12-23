@@ -13,7 +13,11 @@ export type MapKind =
   | 'camera'
   | 'door'
   | 'motion'
-  | 'temp';
+  | 'temp'
+  | 'lock'
+  | 'garage'
+  | 'fan'
+  | 'climate';
 
 export type HAAreas = Record<string, readonly string[]>;
 
@@ -69,6 +73,9 @@ export function deriveMapKind(state: HAState): MapKind | undefined {
   if (domain === 'light' || domain === 'switch' || domain === 'camera') {
     return domain;
   }
+  if (domain === 'lock' || domain === 'fan' || domain === 'climate') return domain;
+  // A garage door only: a blind or an awning is no door, and its open and closed mean something else.
+  if (domain === 'cover') return deviceClass === 'garage' ? 'garage' : undefined;
   if (domain === 'media_player') return 'media';
   if (domain === 'binary_sensor' && typeof deviceClass === 'string') {
     if (DOOR_CLASSES.has(deviceClass)) return 'door';

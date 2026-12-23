@@ -205,7 +205,7 @@ describe('the family Map', () => {
 
 describe('the wall', () => {
   const floor = (n: 1 | 2, shown: MapPanelBlock = state) => renderToStaticMarkup(WallMapFloor({
-    floor: n, state: shown, busy: new Set(), ink: 'rest', width: 660, height: 820, onLamp: nothing, onSwitch: nothing, onCamera: nothing, onMedia: nothing,
+    floor: n, state: shown, busy: new Set(), ink: 'rest', width: 660, height: 820, onLamp: nothing, onSwitch: nothing, onCamera: nothing, onMedia: nothing, onHome: nothing,
   }));
 
   test('draws the uploaded ink alone, and says when a floor has none', () => {
@@ -216,7 +216,7 @@ describe('the wall', () => {
   });
 
   const wall = (shown: MapPanelBlock) => renderToStaticMarkup(<WallMap state={shown} busy={new Set()} ink="rest" round={0} onReplay={nothing}
-    card={null} cardPlace={null} lostLine="" refusalLine="" spellBusy={null} onCast={nothing} onLamp={nothing} onSwitch={nothing} onCamera={nothing} onMedia={nothing} />);
+    card={null} cardPlace={null} lostLine="" refusalLine="" spellBusy={null} onCast={nothing} onLamp={nothing} onSwitch={nothing} onCamera={nothing} onMedia={nothing} onHome={nothing} />);
   const heads = (markup: string) => [...markup.matchAll(/data-wall-map-floor-head="(\d)"/g)].map((found) => found[1]);
 
   test('has a page only for a floor with a picture, and that page takes the whole width', () => {

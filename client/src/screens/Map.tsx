@@ -18,6 +18,7 @@ import {
   mapCameraSnapshotUrl,
   readMapCameraStream,
   type MapDevice,
+  type MapHomeCommand,
   type MapLiveState,
   type MapRemote,
   type MapRemoteCommand,
@@ -36,6 +37,9 @@ import {
   type MapPinOffset,
   type MapPinBounds,
 } from './map-pins.ts';
+import { HomeDeviceGlyph } from './HomeDeviceGlyph.tsx';
+import { HOME_AT_REST, homeWord, isHomeKind } from './map-home-device.ts';
+import { MapHomeModalView } from './MapHomeDevice.tsx';
 import { MapMusicModal } from './MapMusic.tsx';
 import { MapDinner } from './MapDinner.tsx';
 import { MAP_PLAN } from '../../../server/modules/map/plan.ts';
@@ -141,6 +145,7 @@ type MapViewProps = {
   onMediaOpen?: (device: MapDevice) => void;
   onMediaAction?: (device: MapDevice, action: 'play' | 'pause') => void;
   onRemoteOpen?: (device: MapDevice) => void;
+  onHomeOpen?: (device: MapDevice) => void;
   onRoomOpen?: (roomId: string) => void;
   onRoomClose?: () => void;
   onCloseCard?: () => void;
@@ -167,6 +172,7 @@ export type MapPresentationProps = {
   onCameraOpen?: (device: MapDevice) => void;
   onMediaOpen?: (device: MapDevice) => void;
   onRemoteOpen?: (device: MapDevice) => void;
+  onHomeOpen?: (device: MapDevice) => void;
   /** Phase-5 PanelMap compatibility; clusters are no longer rendered. */
   onClusterOpen?: (devices: readonly MapDevice[]) => void;
   onMediaAction?: (device: MapDevice, action: 'play' | 'pause') => void;
@@ -641,6 +647,7 @@ function deviceState(device: MapDevice): string {
   if (device.kind === 'door') {
     return device.extra?.open ? 'open' : 'closed';
   }
+  if (isHomeKind(device.kind)) return homeWord(device);
   if (device.state === 'unavailable') return 'quiet';
   return device.state;
 }
@@ -648,6 +655,8 @@ function deviceState(device: MapDevice): string {
 export function isMapTopDevice(device: Pick<MapDevice, 'hero' | 'kind'>): boolean {
   return (
     device.kind === 'door'
+    || device.kind === 'lock'
+    || device.kind === 'garage'
     || (
       device.hero === 1
       && (
@@ -655,6 +664,8 @@ export function isMapTopDevice(device: Pick<MapDevice, 'hero' | 'kind'>): boolea
         || device.kind === 'switch'
         || device.kind === 'camera'
         || device.kind === 'media'
+        || device.kind === 'fan'
+        || device.kind === 'climate'
       )
     )
   );
@@ -668,6 +679,7 @@ export function isMapPinInteractive(
     || device.kind === 'switch'
     || device.kind === 'camera'
     || device.kind === 'media'
+    || isHomeKind(device.kind)
   );
 }
 
@@ -735,13 +747,18 @@ type MapDeviceControlProps = {
   onCameraOpen?: (device: MapDevice) => void;
   onMediaOpen?: (device: MapDevice) => void;
   onRemoteOpen?: (device: MapDevice) => void;
+  onHomeOpen?: (device: MapDevice) => void;
 };
 
 export function MapDeviceGlyph({
   kind,
+  state = '',
 }: {
   kind: MapDevice['kind'];
+  /** A lock, garage door, fan or thermostat is drawn by its state; without one, as itself at rest. */
+  state?: string;
 }): ReactElement {
+  if (isHomeKind(kind)) return <HomeDeviceGlyph kind={kind} state={state || HOME_AT_REST[kind]} />;
   return (
     <>
       {kind === 'light' ? (
@@ -803,6 +820,7 @@ export function MapDeviceControl({
   onCameraOpen,
   onMediaOpen,
   onRemoteOpen,
+  onHomeOpen,
 }: MapDeviceControlProps): ReactElement | null {
   const devicePosition = coordinates ?? (
     device.x !== null && device.y !== null
@@ -827,7 +845,13 @@ export function MapDeviceControl({
   const hasRemote = device.kind === 'media'
     && !!device.extra?.remote
     && !!onRemoteOpen;
-  const content = <MapDeviceGlyph kind={device.kind} />;
+  const home = isHomeKind(device.kind);
+  const content = home ? (
+    <>
+      <MapDeviceGlyph kind={device.kind} state={device.state} />
+      <span className="map-home-word" aria-hidden="true">{homeWord(device)}</span>
+    </>
+  ) : <MapDeviceGlyph kind={device.kind} />;
   const deviceStyle: MapPosition = fan
     ? {
       ...position(devicePosition.x, devicePosition.y),
@@ -858,7 +882,9 @@ export function MapDeviceControl({
       ? `${device.display_name}: ${deviceState(device)}. Turn ${active ? 'off' : 'on'}`
       : device.kind === 'camera'
         ? `Look through ${device.display_name}`
-        : `Open now playing for ${device.display_name}`;
+        : home
+          ? `${device.display_name}: ${deviceState(device)}. Open its controls`
+          : `Open now playing for ${device.display_name}`;
 
   return (
     <button
@@ -879,6 +905,7 @@ export function MapDeviceControl({
       onClick={() => {
         if (isToggle) onToggle?.(device);
         if (device.kind === 'camera') onCameraOpen?.(device);
+        if (home) onHomeOpen?.(device);
         if (device.kind === 'media') {
           if (hasRemote) onRemoteOpen?.(device);
           else onMediaOpen?.(device);
@@ -972,6 +999,7 @@ export function FloorPlan({
   onCameraOpen,
   onMediaOpen,
   onRemoteOpen,
+  onHomeOpen,
   onRoomOpen,
   pinBounds,
   pinRef,
@@ -990,6 +1018,7 @@ export function FloorPlan({
   onCameraOpen?: (device: MapDevice) => void;
   onMediaOpen?: (device: MapDevice) => void;
   onRemoteOpen?: (device: MapDevice) => void;
+  onHomeOpen?: (device: MapDevice) => void;
   onRoomOpen?: (roomId: string) => void;
   pinBounds?: MapPinBounds | null;
   pinRef?: Ref<HTMLDivElement>;
@@ -1241,6 +1270,7 @@ export function FloorPlan({
             onToggle={onToggle}
             onCameraOpen={onCameraOpen}
             onRemoteOpen={onRemoteOpen}
+            onHomeOpen={onHomeOpen}
             onMediaOpen={(selected) => openMapRoomDevice(selected, {
               onRoomOpen,
               onMediaOpen,
@@ -1725,22 +1755,10 @@ export function MapRemoteModalView({
   );
 }
 
-function MapRemoteModal({
-  device,
-  busy,
-  problem,
-  onCommand,
-  onClose,
-}: {
-  device: MapDevice;
-  busy: boolean;
-  problem?: string;
-  onCommand: (command: MapRemoteCommand) => void;
-  onClose: () => void;
-}): ReactElement | null {
+/** Focus goes into a card as it opens and back to the mark that opened it as it closes. */
+function useDialogFocus() {
   const dialogRef = useRef<HTMLElement | null>(null);
   const openerRef = useRef<HTMLElement | null>(null);
-
   useEffect(() => {
     openerRef.current = document.activeElement instanceof HTMLElement
       ? document.activeElement
@@ -1755,7 +1773,33 @@ function MapRemoteModal({
       });
     };
   }, []);
+  return dialogRef;
+}
 
+function MapHomeModal(props: Omit<ComponentProps<typeof MapHomeModalView>, 'dialogRef'>): ReactElement {
+  const dialogRef = useDialogFocus();
+  // A key can be gone once its command is answered ("Lock it" gives way to "Unlock…"). Focus would fall to the page
+  // behind, where Escape no longer closes the card, so the card takes it back.
+  useEffect(() => {
+    if (!document.activeElement || document.activeElement === document.body) dialogRef.current?.focus();
+  });
+  return <MapHomeModalView {...props} dialogRef={dialogRef} />;
+}
+
+function MapRemoteModal({
+  device,
+  busy,
+  problem,
+  onCommand,
+  onClose,
+}: {
+  device: MapDevice;
+  busy: boolean;
+  problem?: string;
+  onCommand: (command: MapRemoteCommand) => void;
+  onClose: () => void;
+}): ReactElement | null {
+  const dialogRef = useDialogFocus();
   const remote = device.extra?.remote;
   if (!remote) return null;
 
@@ -1789,6 +1833,7 @@ export function MapRoomFlap({
   onMediaOpen,
   onMediaAction,
   onRemoteOpen,
+  onHomeOpen,
   onClose,
   pinBounds,
   pinRef,
@@ -1804,6 +1849,7 @@ export function MapRoomFlap({
   onMediaOpen?: (device: MapDevice) => void;
   onMediaAction?: (device: MapDevice, action: 'play' | 'pause') => void;
   onRemoteOpen?: (device: MapDevice) => void;
+  onHomeOpen?: (device: MapDevice) => void;
   onClose: () => void;
   pinBounds?: MapPinBounds | null;
   pinRef?: Ref<HTMLDivElement>;
@@ -1866,6 +1912,7 @@ export function MapRoomFlap({
               }
               onToggle={onToggle}
               onCameraOpen={onCameraOpen}
+              onHomeOpen={onHomeOpen}
               onRemoteOpen={onRemoteOpen ? (selected) => {
                 onRemoteOpen(selected);
                 onMediaOpen?.(selected);
@@ -1949,6 +1996,7 @@ export function MapView({
   onMediaOpen,
   onMediaAction,
   onRemoteOpen,
+  onHomeOpen,
   onRoomOpen,
   onRoomClose,
   onCloseCard,
@@ -1970,6 +2018,7 @@ export function MapView({
       onMediaOpen={onMediaOpen}
       onMediaAction={onMediaAction}
       onRemoteOpen={onRemoteOpen}
+      onHomeOpen={onHomeOpen}
       onRoomOpen={onRoomOpen}
       onRoomClose={onRoomClose}
       onCloseCard={onCloseCard}
@@ -2004,6 +2053,7 @@ export function MapPresentation({
   onMediaOpen,
   onMediaAction,
   onRemoteOpen,
+  onHomeOpen,
   onRoomOpen,
   onRoomClose,
   onCloseCard,
@@ -2130,6 +2180,7 @@ export function MapPresentation({
                 onCameraOpen={onCameraOpen}
                 onMediaOpen={onMediaOpen}
                 onRemoteOpen={onRemoteOpen}
+                onHomeOpen={onHomeOpen}
                 onRoomOpen={openRoom}
               />
             </div>
@@ -2173,6 +2224,7 @@ export function MapPresentation({
           onMediaOpen={onMediaOpen}
           onMediaAction={onMediaAction}
           onRemoteOpen={onRemoteOpen}
+          onHomeOpen={onHomeOpen}
           onClose={closeRoom}
         />
       ) : null}
@@ -2191,6 +2243,8 @@ export function Map() {
   const [activeMusic, setActiveMusic] = useState<MapDevice | null>(null);
   const [activeCamera, setActiveCamera] = useState<MapDevice | null>(null);
   const [activeRemoteId, setActiveRemoteId] = useState<string | null>(null);
+  const [activeHomeId, setActiveHomeId] = useState<string | null>(null);
+  const [homeProblem, setHomeProblem] = useState('');
   const [openRoomId, setOpenRoomId] = useState<string | null>(null);
   const [busySpell, setBusySpell] = useState<string | null>(null);
   const [spellProblem, setSpellProblem] = useState('');
@@ -2362,6 +2416,27 @@ export function Map() {
     }
   }
 
+  async function controlHome(device: MapDevice, command: MapHomeCommand) {
+    const entityId = device.entity_id;
+    setHomeProblem('');
+    markBusy(entityId, true);
+    try {
+      const result = await api.mapHomeDevice(entityId, command);
+      if (!mounted.current) return;
+      if (!result.ok) {
+        setHomeProblem(result.message || 'It would not answer.');
+      } else if (result.entity) {
+        const confirmedEntity = result.entity;
+        setState((current) => (current ? applyConfirmedMapEntity(current, confirmedEntity) : current));
+      }
+    } catch (error) {
+      if (mounted.current) setHomeProblem(error instanceof Error ? error.message : 'It would not answer.');
+    } finally {
+      await refreshAfterAction();
+      if (mounted.current) markBusy(entityId, false);
+    }
+  }
+
   async function castMapSpell(spell: MapSpell, verb: MapSpellVerb) {
     setSpellProblem('');
     setBusySpell(spell.entity_id);
@@ -2413,6 +2488,10 @@ export function Map() {
     )) ?? null
     : null;
 
+  const activeHome = activeHomeId
+    ? state.devices.find((d) => d.entity_id === activeHomeId && d.extra?.home) ?? null
+    : null;
+
   const activeCameraRoom = activeCamera?.room
     ? state.floors
       .flatMap((floor) => floor.rooms)
@@ -2441,6 +2520,7 @@ export function Map() {
         }}
         onMediaAction={(device, action) => void controlMedia(device, action)}
         onRemoteOpen={openRemote}
+        onHomeOpen={(device) => { clearRoomActivity(); setHomeProblem(''); setActiveHomeId(device.entity_id); }}
         onRoomOpen={setOpenRoomId}
         onRoomClose={closeRoomFlap}
         onCloseCard={clearRoomActivity}
@@ -2458,6 +2538,16 @@ export function Map() {
         />
       ) : null}
       {activeMusic ? <MapMusicModal key={activeMusic.entity_id} device={activeMusic} onClose={() => setActiveMusic(null)} /> : null}
+      {activeHome ? (
+        <MapHomeModal
+          key={activeHome.entity_id}
+          device={activeHome}
+          busy={busyDevices.has(activeHome.entity_id)}
+          problem={homeProblem}
+          onCommand={(command) => void controlHome(activeHome, command)}
+          onClose={() => { setActiveHomeId(null); setHomeProblem(''); }}
+        />
+      ) : null}
       {activeRemote ? (
         <MapRemoteModal
           key={activeRemote.entity_id}

@@ -114,7 +114,7 @@ export type WallMapCast = { name: string; n: number };
 export type { WallMapAnchor } from './contract.ts';
 import type { WallMapAnchor } from './contract.ts';
 /** Where an open card sits: beside its mark when the floor said where, else over the mark's floor. */
-export type WallMapCardPlace = { floor: 1 | 2; anchor?: WallMapAnchor };
+export type WallMapCardPlace = { floor: 1 | 2; anchor?: WallMapAnchor; /** A taller card starts higher, so its Close stays on the sheet. */ tall?: boolean };
 
 type DrawLife = { ink: WallMapInk; round: number; replay: () => void; leave: () => void };
 
@@ -315,6 +315,8 @@ export type WallMapProps = {
   onSwitch: (device: MapDevice) => void;
   onCamera: (device: MapDevice, anchor?: WallMapAnchor) => void;
   onMedia: (device: MapDevice, anchor?: WallMapAnchor) => void;
+  /** A lock, garage door, fan or thermostat opens its card. */
+  onHome: (device: MapDevice, anchor?: WallMapAnchor) => void;
   /** The one open card (the music, a camera's still), and where it sits. */
   card: ReactNode;
   cardPlace: WallMapCardPlace | null;
@@ -349,25 +351,28 @@ function CastMoment({ cast }: { cast: WallMapCast }) {
 }
 
 const CARD_W = 520;
+/** Where the thermostat's card, the tallest, starts at the lowest: with every mode, a range and a refusal it still ends on the sheet. */
+const WALL_MAP_TALL_CARD_TOP = 270;
 /** The card's top-left on the sheet; with the side panel folded it rides with the floors. */
 export function wallMapCardAt(place: WallMapCardPlace, folded = false, alone = false): { left: number; top: number } {
+  const lowest = place.tall ? WALL_MAP_TALL_CARD_TOP : 420;
   // Folded, the one floor shown is the sideways one (ISC-19): its anchors are in that floor's box.
   if (folded) {
     const box = WALL_MAP_SIDE_BOX;
-    if (!place.anchor) return { left: box.left + (box.width - CARD_W) / 2, top: 230 };
+    if (!place.anchor) return { left: box.left + (box.width - CARD_W) / 2, top: Math.min(230, lowest) };
     const x = box.left + place.anchor.x;
     const y = box.top + place.anchor.y;
     const right = x + 56;
     const left = right + CARD_W <= WALL_MAP_SHEET.width - 8 ? right : x - 56 - CARD_W;
-    return { left: Math.max(8, left), top: Math.min(Math.max(16, y - 110), 420) };
+    return { left: Math.max(8, left), top: Math.min(Math.max(16, y - 110), lowest) };
   }
   const panel = LEFT_W + (alone || place.floor === 1 ? 0 : FLOOR_W);
-  if (!place.anchor) return { left: panel + ((alone ? ALONE_W : FLOOR_W) - CARD_W) / 2, top: 230 };
+  if (!place.anchor) return { left: panel + ((alone ? ALONE_W : FLOOR_W) - CARD_W) / 2, top: Math.min(230, lowest) };
   const x = panel + (alone ? ALONE_LEFT : FLOOR_LEFT) + place.anchor.x;
   const y = FLOOR_TOP + place.anchor.y;
   const right = x + 56;
   const left = right + CARD_W <= WALL_MAP_SHEET.width - 8 ? right : x - 56 - CARD_W;
-  return { left: Math.max(8, left), top: Math.min(Math.max(16, y - 110), 420) };
+  return { left: Math.max(8, left), top: Math.min(Math.max(16, y - 110), lowest) };
 }
 
 /** The sheet's scale inside THE HOUSE's body: 1 on the wall; smaller only when the body is (never larger). */
@@ -611,6 +616,7 @@ export function WallMap(props: WallMapProps) {
                   onSwitch={props.onSwitch}
                   onCamera={props.onCamera}
                   onMedia={props.onMedia}
+                  onHome={props.onHome}
                 />
               </div>
             </section>
@@ -636,6 +642,7 @@ export function WallMap(props: WallMapProps) {
                   onSwitch={props.onSwitch}
                   onCamera={props.onCamera}
                   onMedia={props.onMedia}
+                  onHome={props.onHome}
                 />
               </div>
             </section>

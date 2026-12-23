@@ -1453,9 +1453,10 @@ svg.perch-owl { width: 26px; height: 26px; color: var(--on-accent); }
 
   /* ONE FRAME. Every ordinary page's root is one centred column of one width
      on one left edge. The Map keeps its own full-bleed frame; a visually
-     hidden heading keeps its 1 px box. Specificity (0,3,0) on purpose: it
+     hidden heading keeps its 1 px box; the shade behind a Map card covers the
+     whole window. Specificity (0,3,0) on purpose: it
      outranks every module's own root width (.touch, .tasks-page, .mu-music…). */
-  .shell > .main > :not(.map-screen, .pvisually-hidden) {
+  .shell > .main > :not(.map-screen, .pvisually-hidden, .map-remote-modal-backdrop) {
     width: 100%;
     max-width: var(--frame-width);
     margin-inline: auto;

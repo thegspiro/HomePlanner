@@ -35,6 +35,7 @@ import {
 } from '../../demo/index.ts';
 import { ROOM_ART } from './roomart.ts';
 import { clearSampleDevices } from './samples.ts';
+import { homeCommand, homeControls, isHomeDeviceKind, mayOpenDoors } from './home-devices.ts';
 import {
   addPlanRoom,
   areaChoices,
@@ -108,7 +109,7 @@ const PANEL_ACTOR = {
   scopes: [],
 } as const satisfies Actor;
 
-type MapKind = 'light' | 'switch' | 'media' | 'camera' | 'door' | 'motion' | 'temp';
+type MapKind = 'light' | 'switch' | 'media' | 'camera' | 'door' | 'motion' | 'temp' | 'lock' | 'garage' | 'fan' | 'climate';
 type MapEntityRow = {
   entity_id: string;
   room: string | null;
@@ -449,6 +450,10 @@ function restoreMap(db: DB, files: readonly ExportFile[]): void {
     'door',
     'motion',
     'temp',
+    'lock',
+    'garage',
+    'fan',
+    'climate',
   ]);
   const roomFloors = new Map<string, 1 | 2>(
     ROOMS.map(({ id, floor }) => [id, floor] as const),
@@ -767,12 +772,15 @@ function mapDevice(
   haState: HAState | undefined,
   client?: HomeAssistantClient,
   includeAdults = false,
+  mayOpen = false,
 ) {
   const extra = entity.kind === 'media'
     ? mediaExtra(entity, haState, client, includeAdults)
     : entity.kind === 'door'
       ? { open: haState?.state === 'on' || haState?.state === 'open' }
-      : undefined;
+      : isHomeDeviceKind(entity.kind)
+        ? { home: homeControls(entity.kind, haState, mayOpen) }
+        : undefined;
   return {
     entity_id: entity.entity_id,
     kind: entity.kind,
@@ -803,6 +811,7 @@ function state(
   at = new Date(),
   includeAdultSpells = false,
   urls: (id: string) => string = mediaUrl,
+  mayOpen = false,
 ) {
   const entities = mapEntities(db, true);
   const byRoom = new Map<string, MapEntityRow[]>();
@@ -840,6 +849,7 @@ function state(
       client?.getState(entity.entity_id),
       client,
       includeAdultSpells,
+      mayOpen,
     )),
     spells: visibleMapSpells(db, includeAdultSpells),
     spellZones: house.spellZones,
@@ -1381,6 +1391,46 @@ async function remote(
   };
 }
 
+/** A lock, garage door, fan or thermostat. Tried, refused by Home Assistant or done, `said` is what the audit log gets. */
+async function homeDevice(
+  db: DB,
+  actor: string,
+  body: Record<string, unknown>,
+  mayOpen: boolean,
+  personId: string,
+  log: (entityId: string, meta: Record<string, unknown>) => void,
+): Promise<MapCommandResult> {
+  const row = entity(db, body.entity_id);
+  if (!isHomeDeviceKind(row.kind)) throw badRequest('that is not a lock, garage door, fan or thermostat');
+  const client = await requiredHomeAssistant();
+  const before = client.getState(row.entity_id);
+  // Refused before anything else is told of the device: who may open does not depend on its state.
+  const command = homeCommand(row.kind, before, body, mayOpen);
+  if (!client.getSync().fresh || !before || ['unavailable', 'unknown'].includes(before.state)) {
+    throw new HttpError(503, 'That device is out of reach right now.', 'unavailable');
+  }
+  authorizeDeviceCommand(db, { personId, clientId: body.client_id, controlToken: body.control_token }, [row.entity_id]);
+  let result: HACommandResult;
+  try {
+    result = await client.callService(actor, row.entity_id, command.domain, command.service, {
+      ...(command.data ? { data: command.data } : {}),
+      ...(command.desiredState ? { desiredState: command.desiredState } : {}),
+      // A stop right after a close must not wait out the pause every other command leaves a device.
+      ...(command.service === 'stop_cover' ? { momentary: true } : {}),
+    });
+  } catch (error) {
+    // It may still have happened (a slow answer), so the log keeps the try and the words do not promise either way.
+    log(row.entity_id, { ...command.said, ok: false, reason: 'no_answer' });
+    console.error(`map: ${command.domain}.${command.service} for ${row.entity_id} failed:`, error instanceof Error ? error.message : error);
+    throw new HttpError(502, row.kind === 'lock' && before.attributes.code_format
+      ? 'Home Assistant did not take it. This lock wants a code: set its default code in Home Assistant.'
+      : 'Home Assistant did not say it worked. Check the device before trying again.', 'unavailable');
+  }
+  log(row.entity_id, { ...command.said, ...(result.ok ? { ok: true, state: result.state?.state } : result) });
+  if (!result.ok || !result.state) return result;
+  return { ok: true, entity: mapDevice(row, result.state, client, false, mayOpen) };
+}
+
 async function snapshot(db: DB, entityId: unknown): Promise<Response> {
   const row = entity(db, entityId);
   if (row.kind !== 'camera') throw badRequest('that is not a camera');
@@ -1728,6 +1778,16 @@ async function panelApi(ctx: PanelApiCtx): Promise<Response | null> {
     return json(result);
   }
 
+  // A lock, garage door, fan or thermostat. The wall has no login, so it may lock and close but never unlock or open.
+  if (ctx.method === 'POST' && ctx.subPath === '/device') {
+    if (!onWallNets(ctx.ip)) throw notFound();
+    const body = await panelBody(ctx);
+    panelDevice(ctx.db, body.entity_id);
+    return json(await homeDevice(ctx.db, 'panel', body, false, 'panel', (entityId, meta) => {
+      auditPanel(ctx.db, 'map.panel.device', entityId, meta);
+    }));
+  }
+
   // The wall's TV remote (run ISA burrow-wall-map ISC-23 to 25): the phone's
   // command at kid level. A screen a parent kept for grown-ups is refused here
   // exactly as it is for a child signed in on a phone, before the house hears it.
@@ -1856,13 +1916,17 @@ export const map: BurrowModule = {
       name: 'map/013_floor_plan.sql',
       sql: readFileSync(join(import.meta.dir, 'migrations', '013_floor_plan.sql'), 'utf8'),
     },
+    {
+      name: 'map/014_home_devices.sql',
+      sql: readFileSync(join(import.meta.dir, 'migrations', '014_home_devices.sql'), 'utf8'),
+    },
   ],
 
   routes: [
     dinnerRoute,
     ...houseControlRoutes({ homeAssistant, current: currentHomeAssistant, person: mine,
       actor: ctx => actorKey(ctx.actor), spells: visibleMapSpells,
-      devices: (db, client, adults) => mapEntities(db, true).map(row => mapDevice(row, client?.getState(row.entity_id), client, adults)),
+      devices: (db, client, adults, mayOpen = false) => mapEntities(db, true).map(row => mapDevice(row, client?.getState(row.entity_id), client, adults, mayOpen)),
     }),
     {
       method: 'GET',
@@ -1872,7 +1936,7 @@ export const map: BurrowModule = {
         mine(ctx);
         const house = await homeAssistant();
         const dinner = dinnerControl(ctx, house);
-        return { ...state(ctx.db, house, new Date(), isAdmin(ctx.actor)), ...(dinner ? { dinner } : {}) };
+        return { ...state(ctx.db, house, new Date(), isAdmin(ctx.actor), undefined, mayOpenDoors(ctx.actor)), ...(dinner ? { dinner } : {}) };
       },
     },
     {
@@ -1906,6 +1970,18 @@ export const map: BurrowModule = {
           ...result,
         });
         return result;
+      },
+    },
+    {
+      method: 'POST',
+      path: '/device',
+      scope: 'map:write',
+      handler: async (ctx) => {
+        const body = await ctx.body<Record<string, unknown> | null>();
+        if (!body || typeof body !== 'object' || Array.isArray(body)) throw badRequest('expected a JSON object');
+        return homeDevice(ctx.db, actorKey(ctx.actor), body, mayOpenDoors(ctx.actor), mine(ctx), (entityId, meta) => {
+          audit(ctx.db, ctx.actor, 'map.device', entityId, meta);
+        });
       },
     },
     {
