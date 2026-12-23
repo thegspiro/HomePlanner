@@ -79,6 +79,8 @@ export type AdminConnection = {
   server?: AdminImmichServer;
   /** On a Vikunja card: whose it is (one card per adult). */
   vikunja?: AdminVikunja;
+  /** On Home Assistant's card: the sample house's devices saved on the Map as real ones, to clear. */
+  samples?: { entity_id: string; name: string }[];
   /** On the calendar's card: signing in and choosing calendars here. */
   page?: AdminCalendarPage;
 };
@@ -3378,6 +3380,8 @@ export const api = {
     }),
   refreshMapMapping: () =>
     call<MapRefreshReport>('/api/m/map/mapping/refresh', { method: 'POST' }),
+  mapSamplesClear: (entity_ids: string[]) =>
+    call<{ cleared: number }>('/api/m/map/samples/clear', { method: 'POST', body: JSON.stringify({ entity_ids }) }),
   mapPlanAreas: () => call<MapPlanAreas>('/api/m/map/plan/areas'),
   /** Multipart, like `uploadMedia`: the picture as it is, and the same drawing as ink. */
   async uploadMapPlan(floor: 1 | 2, picture: Blob, ink: Blob): Promise<MapMapping> {
