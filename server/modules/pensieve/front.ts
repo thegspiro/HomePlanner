@@ -11,10 +11,10 @@
  *
  * The wall reads them in its panel's Pensieve block (`front`), beside `live`:
  * which of today's slides move: a Live Photo whose silent H.264 clip
- * `motion.ts` has made and kept (ISC-162); every other lead photograph drifts
- * as a still. Nothing here serves a photograph: the front page shows only the
- * slides the wall's panel already carries, and their clips come from the
- * motion read.
+ * `motion.ts` has made and kept (ISC-162). With none of those the page shows
+ * today's slides as drifting stills, and on a day with no slides either, the
+ * photos in `library`: a few from the rest of the library (`standInsView`).
+ * Nothing here serves a photograph.
  *
  * Every write is audited in its handler; the audit row carries the two times,
  * which are the house's settings and no one's content.
@@ -32,6 +32,7 @@ import type { TextNormalization } from '../../lib/text.ts';
 import type { ExportFile, RestorePeople, Route, ViewCtx } from '../../module.ts';
 import { requireParent } from './mapping.ts';
 import * as motion from './motion.ts';
+import { standInsView, type PensieveStandIn } from './view.ts';
 import { isPensieveDemo } from '../../demo/index.ts';
 
 export const READY: boolean = true;
@@ -56,6 +57,8 @@ export type FrontView = {
   rest: { from: string; to: string };
   live: motion.MotionLiveEntry[];
   weather?: FrontWeather | null;
+  /** Photos from other days, only while the wall has none of this day. */
+  library?: PensieveStandIn[];
 };
 
 /** A time as the night hours take it: HH:MM, 00:00 to 23:45, on a quarter hour. */
@@ -91,7 +94,9 @@ export function restOf(db: DB): { from: string; to: string } {
  * making of the rest, in the background; this never waits for it.
  */
 export function panelFront(ctx: ViewCtx): FrontView | undefined {
-  if (!motion.READY) return { rest: restOf(ctx.db), live: [] };
+  const { slides } = standInsView(ctx.db);
+  const library = slides.length ? { library: slides } : {};
+  if (!motion.READY) return { rest: restOf(ctx.db), live: [], ...library };
   if (isPensieveDemo(ctx.db)) {
     return {
       rest: restOf(ctx.db),
@@ -100,10 +105,10 @@ export function panelFront(ctx: ViewCtx): FrontView | undefined {
     };
   }
   if (ctx.ip && inNets(ctx.ip, process.env.BURROW_WALL_NETS)) {
-    return { rest: restOf(ctx.db), live: motion.motionLive(ctx.db) };
+    return { rest: restOf(ctx.db), live: motion.motionLive(ctx.db), ...library };
   }
   motion.warmMotion(ctx.db);
-  return { rest: restOf(ctx.db), live: [] };
+  return { rest: restOf(ctx.db), live: [], ...library };
 }
 
 /** The parents' page: the two times, and whether a parent has set them. */

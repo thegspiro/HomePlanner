@@ -605,10 +605,22 @@ describe('what it says', () => {
     expect(source(`${FRONT_DIR}/front.ts`)).toContain('const who = slide.people.length ? inWords(slide.people) : null;');
   });
 
-  test('stays current: the lead turns on its interval, through today\'s playable Live Photos only, and the items are the panel the board reads', () => {
+  test('stays current: the lead turns on its interval, through today\'s playable Live Photos first, and the items are the panel the board reads', () => {
     expect(LEAD_TURN_MS).toBeLessThanOrEqual(60_000);
-    // Strict Live-Photo-only: empty front.live returns zero entries (never falls back to stills).
-    expect(leadOrder(SLIDES, { rest: { ...REST_DEFAULT }, live: [] })).toEqual([]);
+    // No Live Photo to play: today's own photos as stills (Gabriel, 2026-12-24), and `library` stays out while today has any.
+    const other = { year: 2021, ago: '5 years ago', people: [], place: null, src: '/api/panel/m/pensieve/asset/00000000-0000-4000-8000-000000000077/preview', taken: '2021-07-04' };
+    expect(leadOrder(SLIDES, { rest: { ...REST_DEFAULT }, live: [], library: [other] })).toEqual(SLIDES.map((slide) => ({ slide, motion: null })));
+    expect(leadOrder([], undefined)).toEqual([]);
+    // No photo of today at all: the library's, each with the date it was taken; never an address off the panel.
+    const { taken, ...otherSlide } = other;
+    expect(leadOrder([], { rest: { ...REST_DEFAULT }, live: [], library: [other, { ...other, src: 'https://evil.example/photo.jpg' }] })).toEqual([{ slide: otherSlide, motion: null, taken }]);
+    // A still that would not load is left out until its cooldown ends.
+    refusedClips.set(SLIDES[0]!.src, T0);
+    try {
+      expect(leadOrder(SLIDES, undefined, { now: T0 + 1_000 }).map((entry) => entry.slide.src)).toEqual(SLIDES.slice(1).map((slide) => slide.src));
+    } finally {
+      refusedClips.delete(SLIDES[0]!.src);
+    }
     // Partial front.live returns only those Live Photos and zero stills.
     const live = leadOrder(SLIDES, { rest: { ...REST_DEFAULT }, live: [{ src: SLIDES[2]!.src, motion: '/api/panel/m/pensieve/motion/x' }] });
     expect(live.map((entry) => entry.slide.src)).toEqual([SLIDES[2]!.src]);
@@ -660,7 +672,7 @@ describe('what it says', () => {
     expect(turning).toContain(`src="${SLIDES[1]!.src}"`);
   });
 
-  test('still-only day: opens with the day\'s news and the empty Live Photo frame, never showing a still', async () => {
+  test('still-only day: opens with the day\'s news and today\'s first photo as a still', async () => {
     const intervals = new Map<number, { run: () => void; ms: number }>();
     let next = 1;
     const dom = installTinyDom({
@@ -687,13 +699,11 @@ describe('what it says', () => {
       const tick = [...intervals.values()].find((entry) => entry.ms === 1_000)!;
       await act(() => { tick.run(); });
       expect(dom.container.findAll('data-front', 'layer')).toHaveLength(1);
-      const nophoto = dom.container.findAll('data-front-nophoto');
-      expect(nophoto).toHaveLength(1);
-      expect(nophoto[0]!.textContent).toContain('No Live Photos from this day in earlier years');
-      expect(dom.container.findAll('data-front-lead')).toHaveLength(0);
-      // Zero photo <img> elements (only the masthead / kit marks may exist, never a pensieve asset img).
+      expect(dom.container.findAll('data-front-nophoto')).toHaveLength(0);
+      expect(dom.container.findAll('data-front-lead')).toHaveLength(1);
+      expect(dom.container.findAll('data-front-motion', 'still')).toHaveLength(1);
       const photoImgs = dom.container.findAll('src').filter((el) => el.tagName.toLowerCase() === 'img' && (el.getAttribute('src') ?? '').includes('/pensieve/asset/'));
-      expect(photoImgs).toHaveLength(0);
+      expect(photoImgs.map((img) => img.getAttribute('src'))).toEqual([SLIDES[0]!.src]);
       // The day's news is still printed.
       expect(dom.container.textContent).toContain("Cora's piano lesson");
       await act(() => { root.unmount(); });
@@ -703,7 +713,21 @@ describe('what it says', () => {
     }
   });
 
-  test('failed Live Photo clips are dropped immediately until none remain, then shows the empty Live Photo frame', async () => {
+  test('a photo from another day says its own date, never "today", and is no control: the viewer holds only this day', () => {
+    const slide: PensieveSlide = { year: 2021, ago: '5 years ago', people: ['Papa'], place: 'Porch', src: '/api/panel/m/pensieve/asset/00000000-0000-4000-8000-000000000077/preview' };
+    const html = draw({ lead: { shown: { slide, motion: null, taken: '2021-07-04' }, coming: null } });
+    expect(html).toContain('From the Family Album');
+    expect(html).toContain('July 4, 2021 · five years ago · Porch');
+    expect(html).toContain('No photos from this day in earlier years');
+    expect(html).not.toContain('Years Ago Today');
+    expect(html).toContain('data-front-library=""');
+    expect(html).not.toContain('data-front-lead');
+    expect(html).not.toContain('data-photo-open');
+    // With nothing at all the page says so.
+    expect(draw({ lead: null })).toContain('No Photos Today');
+  });
+
+  test('failed Live Photo clips are dropped immediately until none remain, then today\'s photos show as stills', async () => {
     const intervals = new Map<number, { run: () => void; ms: number }>();
     let next = 1;
     class TestVideo extends TinyElement {
@@ -780,13 +804,12 @@ describe('what it says', () => {
       expect(dom.container.findAll('data-front-lead')).toHaveLength(1);
       expect(videos[videos.length - 1]!.getAttribute('src')).toBe(clipTwo);
 
-      // Second clip also fails: FrontPage drops it and renders the empty Live Photo frame, never a still.
+      // Second clip also fails: FrontPage drops it and shows today's first photo as a still.
       await act(() => { videos[videos.length - 1]!.fire('error'); });
       expect(refusedClips.has(clipTwo)).toBe(true);
-      expect(dom.container.findAll('data-front-lead')).toHaveLength(0);
-      const nophoto = dom.container.findAll('data-front-nophoto');
-      expect(nophoto).toHaveLength(1);
-      expect(nophoto[0]!.textContent).toContain('No Live Photos from this day in earlier years');
+      expect(dom.container.findAll('data-front-lead')).toHaveLength(1);
+      expect(dom.container.findAll('data-front-motion', 'still')).toHaveLength(1);
+      expect(dom.container.findAll('data-front-nophoto')).toHaveLength(0);
 
       await act(() => { root.unmount(); });
     } finally {

@@ -37,7 +37,7 @@ import { PRIMARY_SERVER, serverParam } from './servers.ts';
 import { exportMapping, familyPerson, mappingRows, MIGRATIONS as MAPPING_MIGRATIONS, requireParent, restoreMapping, setMapping } from './mapping.ts';
 import { MIGRATIONS as SYNC_MIGRATIONS, startPensieve } from './sync.ts';
 import {
-  dayView, libraryView, mappingView, memberView, memoriesView, panelView, peopleList, peopleView, personView, searchView, slidesView, todayView, wallDayHolds,
+  dayView, libraryView, mappingView, memberView, memoriesView, panelView, peopleList, peopleView, personView, searchView, slidesView, standInsView, todayView, wallDayHolds,
   wallDayView, wallImageIds, widgetView, yearView,
 } from './view.ts';
 import { demoFacePath, demoImageResponse, demoPhotoPath, isPensieveDemo } from '../../demo/index.ts';
@@ -60,7 +60,7 @@ const now = () => Date.now();
  * The wall's doors, all GET, none with a login.
  *
  * Anyone the wall answers gets a preview of a photo in today's slide set,
- * and nothing else (C22). The wall's own networks, the ones named in
+ * or of a stand-in while today has none, and nothing else (C22). The wall's own networks, the ones named in
  * `BURROW_WALL_NETS`, also get the memories viewer (wall memories ISA,
  * ISC-20, ISC-21, ISC-30): the stored set's photos by year, a preview or a
  * thumbnail of any of them, and, one year at a time, every photo of that
@@ -90,7 +90,7 @@ async function wallPhotosApi({ db, req, ip, method, subPath }: PanelApiCtx): Pro
   const id = uuid(match[2]);
   if (!server || !id) throw notFound('no such photo');
   const size = match[3] === 'thumb' ? 'thumbnail' : 'preview';
-  const slide = size === 'preview' && slidesView(db).ids.has(itemRef(server, id));
+  const slide = size === 'preview' && (slidesView(db).ids.has(itemRef(server, id)) || standInsView(db).ids.has(itemRef(server, id)));
   if (!(slide || (wide && (wallImageIds(db, server).has(id) || await wallDayHolds(db, server, id, now()))))) throw notFound('no such photo');
   return assetImageResponse(db, server, id, size, req.signal, { wall: true });
 }

@@ -4,9 +4,10 @@
  * the one front page file that draws a Pensieve memory, so
  * test/wall-memories.test.tsx names it among the memories: the whole photograph
  * is a control, and a tap on it opens the memories viewer on that photograph
- * (the shell's `openMemories`, handed down as `onOpen`). The photograph is
- * always one of the slides the wall's panel already carries (front.ts
- * `leadOrder`), so the viewer finds it.
+ * (the shell's `openMemories`, handed down as `onOpen`). Which photographs
+ * there are is front.ts `leadOrder`'s. One from another day (`taken`) is not
+ * in the viewer, which holds this day's memories, so it is no control: a touch
+ * on it takes the page down like a touch anywhere else.
  *
  * A still never stands frozen: it drifts, slowly and without end, by transform
  * only (the approved mockup's `drift2`). On its interval the page turns to the
@@ -30,13 +31,12 @@
  * nothing here plays sound (ISC-50).
  */
 import { useCallback, useEffect, useReducer, useRef, useState, useSyncExternalStore } from 'react';
-import type { PensieveSlide } from '../../api.ts';
+import type { LeadEntry } from './front.ts';
+export type { LeadEntry };
 import {
   CLIP_RETRY_AFTER_MS, clipClock, clipClockMs, clipDrawn, clipMayTry, clipPlays, clipShown, clipStart, clipStep, clipWanted, playRefused, refusedClips,
 } from './clip.ts';
 
-/** One lead photograph: a slide of today's set, and its moving half's wall address when it has one. */
-export type LeadEntry = { slide: PensieveSlide; motion: string | null };
 
 const REDUCED = '(prefers-reduced-motion: reduce)';
 const hasMedia = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function';
@@ -186,7 +186,11 @@ function Plate({ entry, moving, held, onClipFailed }: { entry: LeadEntry; moving
   return (
     <span className="wall-front-drift" data-front-motion={entry.motion ? 'live' : 'still'}>
       <span className="wall-front-plate">
-        <img src={entry.slide.src} alt="" draggable={false} />
+        <img src={entry.slide.src} alt="" draggable={false} onError={entry.motion ? undefined : () => {
+          // A still that will not load gives its place to the next photograph, as a clip does.
+          refusedClips.set(entry.slide.src, Date.now());
+          onClipFailed?.(entry.slide.src);
+        }} />
         {moving && entry.motion ? <LeadClip src={entry.motion} held={held} onClipFailed={onClipFailed} /> : null}
       </span>
     </span>
@@ -210,6 +214,22 @@ export function LeadPhoto({
 }) {
   const meant = coming ?? shown;
   const said = [meant.slide.people.length ? meant.slide.people.join(', ') : null, String(meant.slide.year)].filter(Boolean).join(', ');
+  const prints = (
+    <>
+      {coming ? (
+        <span className="wall-front-page wall-front-page-under" key={`under:${coming.slide.src}`}>
+          <span className="wall-front-face"><Plate entry={coming} moving={false} held onClipFailed={onClipFailed} /><i className="wall-front-screen" /><i className="wall-front-vign" /><i className="wall-front-shade" /></span>
+        </span>
+      ) : null}
+      <span className="wall-front-page wall-front-page-top" key={`top:${shown.slide.src}`}>
+        <span className="wall-front-face wall-front-face-front"><Plate entry={shown} moving held={held || Boolean(coming)} onClipFailed={onClipFailed} /><i className="wall-front-screen" /><i className="wall-front-vign" /><i className="wall-front-shade" /><i className="wall-front-curl" /></span>
+        <span className="wall-front-face wall-front-face-back" />
+      </span>
+    </>
+  );
+  if (meant.taken) {
+    return <div className="wall-front-lead" role="img" aria-label={said} data-front-library="" data-turning={coming ? 'true' : undefined}>{prints}</div>;
+  }
   return (
     <button
       type="button"
@@ -220,15 +240,7 @@ export function LeadPhoto({
       aria-label={`${said}. Open this photograph in the photo viewer`}
       onClick={() => onOpen(meant.slide.src)}
     >
-      {coming ? (
-        <span className="wall-front-page wall-front-page-under" key={`under:${coming.slide.src}`}>
-          <span className="wall-front-face"><Plate entry={coming} moving={false} held /><i className="wall-front-screen" /><i className="wall-front-vign" /><i className="wall-front-shade" /></span>
-        </span>
-      ) : null}
-      <span className="wall-front-page wall-front-page-top" key={`top:${shown.slide.src}`}>
-        <span className="wall-front-face wall-front-face-front"><Plate entry={shown} moving held={held || Boolean(coming)} onClipFailed={onClipFailed} /><i className="wall-front-screen" /><i className="wall-front-vign" /><i className="wall-front-shade" /><i className="wall-front-curl" /></span>
-        <span className="wall-front-face wall-front-face-back" />
-      </span>
+      {prints}
     </button>
   );
 }

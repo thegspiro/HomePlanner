@@ -197,16 +197,19 @@ export function inWords(names: readonly string[]): string {
 }
 
 const MONTH_DAY = new Intl.DateTimeFormat('en-US', { timeZone: HOUSE_TZ, month: 'long', day: 'numeric' });
+/** A date as written (YYYY-MM-DD), in no zone but its own. */
+const TAKEN_DAY = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'long', day: 'numeric' });
 
 /**
  * The caption under the lead (ISC-44, ISC-130): who is in it, as the Pensieve's
  * one name rule already gave the slide's names (a family member as the family
  * names them, anyone else by first name only, `wallPeople` on the server), and
  * the day, how long ago and the place. Nothing is added to the slide's names.
+ * The day is today's in the photo's year, or `taken` for a photo from another day.
  */
-export function leadCaption(slide: PensieveSlide, now: Date): { who: string | null; when: string } {
+export function leadCaption(slide: PensieveSlide, now: Date, taken?: string): { who: string | null; when: string } {
   const who = slide.people.length ? inWords(slide.people) : null;
-  const when = [`${MONTH_DAY.format(now)}, ${slide.year}`, agoWords(slide.year, now), slide.place].filter(Boolean).join(' · ');
+  const when = [`${taken ? TAKEN_DAY.format(new Date(`${taken}T00:00:00Z`)) : MONTH_DAY.format(now)}, ${slide.year}`, agoWords(slide.year, now), slide.place].filter(Boolean).join(' · ');
   return { who, when };
 }
 
@@ -224,10 +227,17 @@ export function captionPeople(slide: PensieveSlide, people: readonly WallPerson[
 
 export type LeadOrderOptions = { now?: number };
 
+/** One lead photograph: its slide, its moving half's wall address when it has one, and, for a photo from another day, the date it was taken. */
+export type LeadEntry = { slide: PensieveSlide; motion: string | null; taken?: string };
+
 /**
- * The lead photographs in the order the page turns through them: ONLY playable
- * Live Photos from `front.live` whose motion clip is not in cooldown and whose
- * slide resolves to a valid panel Pensieve address (never still photos).
+ * The lead photographs in the order the page turns through them:
+ * 1. today's playable Live Photos from `front.live`, alone, while there are any
+ *    (the clip not in cooldown, the slide a valid panel Pensieve address);
+ * 2. else today's other photos, the board's own slides, as stills;
+ * 3. else, on a day with no photo at all, `front.library`: photos from other
+ *    days, each carrying `taken` so the page never calls it today's.
+ * A still that would not load is left out until its cooldown ends, like a clip.
  * Under system `prefers-reduced-motion`, `LeadClip` suppresses `<video>`
  * playback while keeping the Live Photo's keyframe, headline, and caption.
  */
@@ -235,22 +245,30 @@ export function leadOrder(
   slides: readonly PensieveSlide[],
   front: PensieveFront | undefined,
   options: LeadOrderOptions = {},
-): { slide: PensieveSlide; motion: string }[] {
+): LeadEntry[] {
   const now = options.now ?? Date.now();
+  const onPanel = (slide: PensieveSlide) => pensieveSrc(slide.src)?.startsWith('/api/panel/m/pensieve/') === true;
   const bySrc = new Map(slides.map((slide) => [slide.src, slide]));
-  const out: { slide: PensieveSlide; motion: string }[] = [];
+  const out: LeadEntry[] = [];
   const seen = new Set<string>();
+  const add = (entry: LeadEntry) => {
+    if (!onPanel(entry.slide) || seen.has(entry.slide.src)) return;
+    seen.add(entry.slide.src);
+    out.push(entry);
+  };
   for (const entry of front?.live ?? []) {
     const motion = entry.motion;
     if (!motion || !motion.startsWith('/api/panel/m/pensieve/motion/')) continue;
     if (!clipWanted(motion, false) || !clipMayTry(refusedClips.get(motion), now)) continue;
     const slide = bySrc.get(entry.src) ?? entry.slide;
     if (!slide || slide.src !== entry.src) continue;
-    if (!pensieveSrc(slide.src)?.startsWith('/api/panel/m/pensieve/')) continue;
-    if (seen.has(slide.src)) continue;
-    seen.add(slide.src);
-    out.push({ slide, motion });
+    add({ slide, motion });
   }
+  if (out.length) return out;
+  const loads = (slide: PensieveSlide) => clipMayTry(refusedClips.get(slide.src), now);
+  for (const slide of slides) if (loads(slide)) add({ slide, motion: null });
+  if (out.length) return out;
+  for (const { taken, ...slide } of front?.library ?? []) if (loads(slide)) add({ slide, motion: null, taken });
   return out;
 }
 

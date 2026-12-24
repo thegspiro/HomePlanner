@@ -557,6 +557,38 @@ export function bothSlidesView(db: DB): {
 
 const WALL_MOUNT = '/api/panel/m/pensieve';
 
+/** A photo from another day standing in on the Daily Burrow: a slide, and the date it was taken (YYYY-MM-DD). */
+export type PensieveStandIn = PensieveSlide & { taken: string };
+
+/**
+ * The Daily Burrow's stand-ins: photos from the rest of the library, only
+ * while no server gives the wall a photo of this day. Each server's are held
+ * to its wall settings as its slides are (`wallYears`): a set stored under
+ * other settings than today's gives none. Named photos win, as for the slides (C41).
+ * `ids` holds each as `server:uuid` (`itemRef`).
+ */
+export function standInsView(db: DB): { slides: PensieveStandIn[]; ids: Set<string> } {
+  const none = { slides: [], ids: new Set<string>() };
+  if (!connected(db)) return none;
+  const sets = serverSets(db);
+  if (sets.some((set) => wallYears(db, set).some((year) => [...year.items, ...(year.live ?? [])].some(isImage)))) return none;
+  const items = interleave(sets.map(({ server, view }) => {
+    const current = (view.payload.wallFingerprint ?? 'all|') === wallFingerprint(wallSettings(db, server));
+    return current && Array.isArray(view.payload.standIns) ? tag(view.payload.standIns, server) : [];
+  })).filter(isImage);
+  const named = items.filter((item) => item.people.length > 0);
+  const chosen = (named.length ? named : items).slice(0, MAX_SLIDES);
+  const names = mappedNames(db, null);
+  const thisYear = Number(sets[0]?.view.day.slice(0, 4));
+  return {
+    slides: chosen.map((item) => ({
+      year: item.year, ago: agoWords(thisYear - item.year), people: wallPeople(item, names), place: item.place,
+      src: assetPath(WALL_MOUNT, serverOf(item), item.id, 'preview'), taken: item.takenAt.slice(0, 10),
+    })),
+    ids: new Set(chosen.map((item) => itemRef(serverOf(item), item.id))),
+  };
+}
+
 /**
  * Who is in a photo, as the login-free wall names them (wall memories ISA,
  * ISC-37; Alex, 2026-11-22: "First names only"). A person matched to someone

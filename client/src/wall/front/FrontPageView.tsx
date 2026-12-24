@@ -54,7 +54,7 @@ export type FrontPageViewProps = {
   now: Date;
   /** The header's words when the wall has lost the house, else null. */
   lost: string | null;
-  /** The lead photograph, and the one the page is turning to; null when today has no photograph. */
+  /** The lead photograph, and the one the page is turning to; null when there is no photograph to show. */
   lead: { shown: LeadEntry; coming: LeadEntry | null } | null;
   /**
    * The running timers, soonest first, as the timers' own front view gives them; left out, the page reads them
@@ -235,8 +235,8 @@ export function FrontPageView({ panel, now, lost, lead, timers, leaving = false,
   const rings = board ? taskRings(board) : [];
   const headline = (
     <div className="wall-front-hl">
-      <span className="wall-front-headline">{lead ? leadHeadline(lead.shown.slide.year, now) : 'No Live Photos Today'}</span>
-      {lead ? <span className="wall-front-byline">from the family album</span> : null}
+      <span className="wall-front-headline">{!lead ? 'No Photos Today' : lead.shown.taken ? 'From the Family Album' : leadHeadline(lead.shown.slide.year, now)}</span>
+      {lead && !lead.shown.taken ? <span className="wall-front-byline">from the family album</span> : null}
     </div>
   );
   const aheadRef = useRef<HTMLDivElement>(null);
@@ -244,7 +244,7 @@ export function FrontPageView({ panel, now, lost, lead, timers, leaving = false,
   useOneSize(girlsRef, rings.map((ring) => ring.name).join('|'));
   useWholeRows(aheadRef, ahead.rows.map((row) => `${row.id}:${row.title}`).join('|'));
 
-  const caption = lead ? leadCaption(lead.shown.slide, now) : null;
+  const caption = lead ? leadCaption(lead.shown.slide, now, lead.shown.taken) : null;
   const faces = lead ? captionPeople(lead.shown.slide, people) : [];
 
   return (
@@ -292,7 +292,7 @@ export function FrontPageView({ panel, now, lost, lead, timers, leaving = false,
               <LeadPhoto shown={lead.shown} coming={lead.coming} held={motionHeld} onOpen={onOpen} onClipFailed={onClipFailed} />
             ) : (
               <div className="wall-front-nophoto" data-front-nophoto="">
-                <p>No Live Photos from this day in earlier years</p>
+                <p>No photos from the family album to show yet</p>
               </div>
             )}
 
@@ -391,7 +391,7 @@ export function FrontPageView({ panel, now, lost, lead, timers, leaving = false,
         </div>
 
         <div className="wall-front-foot">
-          <span>{lead ? 'Touch the photograph to open the album at this picture' : 'The family album has no Live Photos for today'}</span>
+          <span>{!lead ? 'The family album has no photos for today' : lead.shown.taken ? 'No photos from this day in earlier years' : 'Touch the photograph to open the album at this picture'}</span>
           <span className="wall-front-mid">{houseWords().dailyTitle} · Page one</span>
           <span>Touch anywhere else for the board</span>
         </div>
