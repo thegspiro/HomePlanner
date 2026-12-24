@@ -539,7 +539,7 @@ const AI_KEY_UNREADABLE = 'The key can\'t be read, because BURROW_SECRET_KEY cha
 
 /** When the helper last wrote something since it was set up as it is now. */
 function lastAiAnswer(db: DB, since: string): string | null {
-  return db.query<{ at: string }, [string]>("SELECT at FROM audit_log WHERE action = 'ai.questions.ok' AND at >= ? ORDER BY at DESC LIMIT 1").get(since)?.at ?? null;
+  return db.query<{ at: string }, [string]>("SELECT at FROM audit_log WHERE action IN ('ai.questions.ok', 'ai.summary.ok') AND at >= ? ORDER BY at DESC LIMIT 1").get(since)?.at ?? null;
 }
 
 /** The AI helper: the one set up here, else a Claude key in `.env`, which still writes the study questions. */

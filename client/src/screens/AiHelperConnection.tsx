@@ -23,6 +23,7 @@ const about = (id: AdminAiProvider) => PROVIDERS.find((one) => one.id === id)!;
 
 const USES: { id: keyof NonNullable<AdminAiHelper['uses']>; name: string; sends: string }[] = [
   { id: 'questions', name: 'Study questions', sends: 'Sends the card you are adding.' },
+  { id: 'summary', name: 'Morning summary', sends: 'Sends that person\u2019s calendar, tasks and the weather for the day.' },
 ];
 
 const failure = (error: unknown): string => (error instanceof Error ? error.message : 'The Keeper\u2019s Desk did not answer.');
@@ -100,6 +101,7 @@ export function AiHomeView(p: AiHomeProps) {
           ))}
         </ul>
       </fieldset>
+      {helper.uses?.summary ? <p className="cn-aside">Choose whose slip it goes on under Daily printout, More.</p> : null}
       {p.testing ? <p className="cn-aside" role="status">Asking {name}. A model that is not loaded yet can take a minute or two.</p> : null}
       {p.removing ? (
         <div className="cn-confirm" role="alertdialog" aria-label="Remove the AI helper?">

@@ -11,9 +11,10 @@ import type { DB } from '../db.ts';
 import { badRequest, notFound } from '../lib/http.ts';
 import { rid } from '../lib/ids.ts';
 
-export const PRINT_SECTIONS = ['weather', 'calendar', 'tasks'] as const;
+/** `summary` is the AI helper's few sentences above the lists (server/printer/summary.ts); a slip never has it alone. */
+export const PRINT_SECTIONS = ['summary', 'weather', 'calendar', 'tasks'] as const;
 export type PrintSection = (typeof PRINT_SECTIONS)[number];
-export const DEFAULT_SECTIONS: readonly PrintSection[] = PRINT_SECTIONS;
+export const DEFAULT_SECTIONS: readonly PrintSection[] = ['weather', 'calendar', 'tasks'];
 
 export type PrintPerson = { user_id: string; enabled: boolean; fallback_time: string; ha_entity: string | null; sections: PrintSection[] };
 /** `note`: a slip that holds only notes sent to that person (server/printer/notes.ts). */
@@ -45,7 +46,7 @@ const person = (row: PersonRow): PrintPerson => ({
   sections: parseSections(row.sections) ?? [...DEFAULT_SECTIONS],
 });
 
-/** A stored or sent section list: known names, no repeats, at least one. Null when it is not one. */
+/** A stored or sent section list: known names, no repeats, at least one besides the summary. Null when it is not one. */
 export function parseSections(value: unknown): PrintSection[] | null {
   const list = typeof value === 'string' ? value.split(',') : value;
   if (!Array.isArray(list) || list.length === 0) return null;
@@ -54,7 +55,7 @@ export function parseSections(value: unknown): PrintSection[] | null {
     if (!(PRINT_SECTIONS as readonly unknown[]).includes(item) || out.includes(item as PrintSection)) return null;
     out.push(item as PrintSection);
   }
-  return out;
+  return out.some((section) => section !== 'summary') ? out : null;
 }
 
 export function printPeople(db: DB): PrintPerson[] {
@@ -79,7 +80,7 @@ export function printPersonPatch(input: unknown): Partial<Omit<PrintPerson, 'use
       patch.ha_entity = value === '' ? null : (value as string | null);
     } else if (key === 'sections') {
       const sections = Array.isArray(value) ? parseSections(value) : null;
-      if (!sections) throw badRequest(`sections is a list of one or more of ${PRINT_SECTIONS.join(', ')}, each once`);
+      if (!sections) throw badRequest(`sections is a list of one or more of ${DEFAULT_SECTIONS.join(', ')}, each once, with or without summary`);
       patch.sections = sections;
     } else {
       throw badRequest(`unknown printer setting: ${key}`);

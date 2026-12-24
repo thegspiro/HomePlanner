@@ -56,10 +56,11 @@ export const homeAssistantHelper: HelperReader = async (entityId) => {
 
 let timer: ReturnType<typeof setInterval> | undefined;
 
-/** Start the tick (once). The server calls this; createApp does not, so tests acquire no timer. */
-export function startPrinter(db: DB): void {
+/** Start the tick (once), and with it the summaries', which never waits on or holds up the printing. The server calls this; createApp does not, so tests acquire no timer. */
+export function startPrinter(db: DB, summaries: (db: DB, at: Date, readHelper: HelperReader) => Promise<void>): void {
   if (timer) return;
   const tick = () => {
+    summaries(db, new Date(), homeAssistantHelper).catch((error) => console.error('[printer] summary failed', error));
     printTick(db, new Date(), homeAssistantHelper).catch((error) => console.error('[printer] tick failed', error));
   };
   timer = setInterval(tick, PRINT_TICK_MS);

@@ -111,7 +111,7 @@ const COPY: Record<AdminConnectionId, { name: string; powers: string; links: Car
     how: {},
   },
   // Its card has steps of its own, in place of links and how (AiHelperConnection.tsx).
-  ai: { name: 'AI helper', powers: 'Study questions', links: [], how: {} },
+  ai: { name: 'AI helper', powers: 'Study questions, the morning summary', links: [], how: {} },
   // Its card has steps of its own, in place of links and how (VikunjaConnection.tsx).
   vikunja: { name: 'Vikunja', powers: 'Tasks, both ways', links: [], how: {} },
 };

@@ -616,15 +616,19 @@ const writerName = (writer: LocalWriter): string => `${writer.provider}:${writer
 export async function requestStructured(
   db: DB,
   actor: Actor,
-  input: { prompt: string; schema: object; action: string; maxTokens?: number; use?: HelperUse },
+  input: {
+    prompt: string; schema: object; action: string; maxTokens?: number; use?: HelperUse; target?: string;
+    /** The prompt holds someone's day: the audit row says that it was asked, not what. */
+    secretPrompt?: boolean;
+  },
 ): Promise<StructuredOutcome> {
   const writer = await writerFor(db, input.use ?? 'questions');
   const answer: JsonAnswer = writer.kind === 'none'
     ? { kind: 'unavailable', reason: writer.reason, detail: writer.detail }
     : writer.kind === 'claude' ? await askClaude(writer.key, input) : await askLocal(writer, input);
-  audit(db, actor, answer.kind === 'ok' ? `${input.action}.ok` : `${input.action}.fail`, null, {
+  audit(db, actor, answer.kind === 'ok' ? `${input.action}.ok` : `${input.action}.fail`, input.target ?? null, {
     model: writer.kind === 'local' ? writerName(writer) : 'claude',
-    prompt: input.prompt,
+    ...(input.secretPrompt ? {} : { prompt: input.prompt }),
     ...(answer.kind === 'ok' ? {} : { reason: answer.detail }),
   });
   return answer.kind === 'ok' ? answer : { kind: answer.kind, reason: answer.reason };

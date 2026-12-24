@@ -46,8 +46,8 @@ import type { HouseSettings } from '../../server/house-settings.ts';
 export type { HouseSettings } from '../../server/house-settings.ts';
 
 /** One part of the daily slip (server/printer/store.ts PRINT_SECTIONS), in the slip's order. */
-export type PrintSection = 'weather' | 'calendar' | 'tasks';
-export const PRINT_SECTIONS: readonly PrintSection[] = ['weather', 'calendar', 'tasks'];
+export type PrintSection = 'summary' | 'weather' | 'calendar' | 'tasks';
+export const PRINT_SECTIONS: readonly PrintSection[] = ['summary', 'weather', 'calendar', 'tasks'];
 /** One person's daily printout settings, as GET /api/admin/printer returns them. */
 export type AdminPrinterPerson = {
   user_id: string;
@@ -63,7 +63,11 @@ export type AdminPrinterPerson = {
   /** Whether the person has settings of their own yet; their first save makes them, switched on unless told otherwise. */
   saved: boolean;
 };
-export type AdminPrinter = { zone: string; pending: number; people: AdminPrinterPerson[] };
+/** `summaries`: the AI helper is switched on for the morning summary (server/printer/summary.ts). */
+export type AdminPrinter = { zone: string; pending: number; people: AdminPrinterPerson[]; summaries: boolean };
+/** Today's summary on a slip: not switched on, not written for the day as it is, could not be written, or ready. */
+export type AdminPrinterSummary = 'off' | 'none' | 'failed' | 'ready';
+export type AdminPrinterPreview = { text: string; sections: PrintSection[]; summary: AdminPrinterSummary | null };
 export type AdminPrinterPatch = Partial<{ enabled: boolean; fallback_time: string; ha_entity: string; sections: PrintSection[] }>;
 /** The Connections tab (server/connections.ts). Never a value from .env: names with set or not set, addresses as scheme, host and port. */
 export type AdminConnectionId = 'calendar' | 'immich' | 'home-assistant' | 'music' | 'printer' | 'ai' | 'tasks' | 'vikunja';
@@ -93,7 +97,7 @@ export type AdminAiHelper = {
   source: 'page' | 'env' | null;
   provider: AdminAiProvider | null;
   model: string | null;
-  uses: { questions: boolean } | null;
+  uses: { questions: boolean; summary: boolean } | null;
   key_saved: boolean;
   needs_key: boolean;
 };
@@ -4277,7 +4281,9 @@ export const api = {
   adminPrinterTest: (id: string) =>
     call<PrintJob>(`/api/admin/printer/test/${encodeURIComponent(id)}`, { method: 'POST' }),
   adminPrinterPreview: (id: string) =>
-    call<{ text: string; sections: PrintSection[] }>(`/api/admin/printer/preview/${encodeURIComponent(id)}`, { cache: 'no-store' }),
+    call<AdminPrinterPreview>(`/api/admin/printer/preview/${encodeURIComponent(id)}`, { cache: 'no-store' }),
+  adminPrinterSummary: (id: string) =>
+    call<{ state: AdminPrinterSummary | null }>(`/api/admin/printer/summary/${encodeURIComponent(id)}`, { method: 'POST' }),
   adminIlluminator: () => call<AdminIlluminator>('/api/admin/illuminator'),
   adminSetIlluminatorCap: (image_daily_cap: number) =>
     call<AdminIlluminator>('/api/admin/illuminator', {

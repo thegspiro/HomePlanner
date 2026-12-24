@@ -36,6 +36,7 @@ import { houseSettings, houseSettingsPatch, setHouseSettings } from './house-set
 import { houseWords } from './lib/house-words.ts';
 import { DEFAULT_PRINT_TIME, DEFAULT_SECTIONS, enqueue, pendingJobs, printPeople, printPerson, printPersonPatch, setPrintPerson } from './printer/store.ts';
 import { dailySheet, gatherSheet } from './printer/sheet.ts';
+import { summariesOn, summaryNow, writeSummary } from './printer/summary.ts';
 import { waitingNotes } from './printer/notes.ts';
 import { receiptText } from './printer/receipt.ts';
 import { dayOf, tz } from './modules/calendar/time.ts';
@@ -543,7 +544,7 @@ export async function printerOverview(db: DB, readHelper: HelperReader = homeAss
         saved: s !== undefined,
       };
     });
-  return { zone: tz(), people, pending: pendingJobs(db).length };
+  return { zone: tz(), people, pending: pendingJobs(db).length, summaries: summariesOn(db) };
 }
 
 /**
@@ -843,7 +844,22 @@ export async function handleAdmin(
     personOrThrow(db, id);
     const at = new Date();
     const sections = printPerson(db, id)?.sections ?? [...DEFAULT_SECTIONS];
-    return { text: receiptText(dailySheet(gatherSheet(db, id, dayOf(at.getTime()), at), sections, waitingNotes(db, id))), sections };
+    const day = dayOf(at.getTime());
+    const data = gatherSheet(db, id, day, at);
+    const summary = summaryNow(db, id, day, data, sections);
+    return { text: receiptText(dailySheet(data, sections, waitingNotes(db, id), summary?.words)), sections, summary: summary?.state ?? null };
+  }
+
+  // Today's summary for one slip, for the preview; the ask is audited with whose it is, never what it said.
+  const printerSummaryRoute = matchPath('/printer/summary/:id', sub);
+  if (printerSummaryRoute && req.method === 'POST') {
+    personOnly(actor, 'the morning summary');
+    const id = printerSummaryRoute.id!;
+    personOrThrow(db, id);
+    const at = new Date();
+    const written = await writeSummary(db, actor, id, dayOf(at.getTime()), at, { again: true });
+    audit(db, actor, 'admin.printer.summary', id, { state: written?.state ?? 'not on this slip' });
+    return { state: written?.state ?? null };
   }
 
   if (sub === '/illuminator' && req.method === 'PATCH') {
