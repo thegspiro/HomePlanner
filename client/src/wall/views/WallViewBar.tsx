@@ -7,6 +7,7 @@
  */
 import type { ReactNode } from 'react';
 import type { WallDoor } from '../contract.ts';
+import { inMemoryWords } from '../../words.ts';
 
 export const WALL_VIEW_TITLE: Record<WallDoor, { title: string; sub: string }> = {
   day: { title: 'THE DAY', sub: 'calendar · photos · the house list' },
@@ -54,7 +55,7 @@ export function WallViewBar({
         <WallDoorIcon door={door} />
         <div>
           <h1>{title}</h1>
-          <p>{sub}</p>
+          <p>{inMemoryWords(sub)}</p>
         </div>
       </div>
       {extra ?? null}
@@ -71,7 +72,7 @@ export function WallViewBar({
                 data-wall-page={one.id}
                 onClick={() => onPage?.(one.id)}
               >
-                <span>{one.label}</span>
+                <span>{inMemoryWords(one.label)}</span>
                 <small>{on ? 'showing' : 'tap to show'}</small>
               </button>
             );

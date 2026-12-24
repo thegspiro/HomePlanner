@@ -72,6 +72,11 @@ import { editGuidedPassage, guidedBeforeEdit, invalidateGuidedTask } from './gui
 import { exportGuided, parseGuidedRecords, restoreGuided, retiredCardId } from './guided/records.ts';
 import { generateVerseNote as legacyGenerateVerseNote } from './generate-v1.ts';
 import { deriveVerseStates, migrateScrambleLadders } from './verse-derive.ts';
+import { deckInUseSql, noteInUseSql, setsInstalled } from './set-scope.ts';
+import {
+  addSet, chooseSet, exportSets, learners, memoryView, memoryWords, pieceForWeek, POEMS_DECK, POEMS_SET, poems,
+  putDeckInSet, restoreSets, setForNewDeck, setOfDeck, SETS_EXPORT, VERSES_SET, type WeeklyPiece, wordsOfSet,
+} from './sets.ts';
 import { effort, statsFor } from './stats.ts';
 import { dayKey } from './day.ts';
 import { deckIdentity } from './deck-identity.ts';
@@ -527,6 +532,23 @@ export function removeMember(db: DB, deckId: string, userId: string): void {
   })();
 }
 
+/** The poems' deck, written the first time the set is chosen, for everyone who studies a deck already. */
+function stockPoems(db: DB): void {
+  const { id } = deckIdentity(POEMS_DECK);
+  if (!deckHolding(db, id)) upsertDeck(db, POEMS_DECK, 'Learned by heart, a line at a time.');
+  putDeckInSet(db, id, POEMS_SET);
+  poems().forEach((poem, sort) => upsertNote(db, id, { ...poem, kind: 'verse', source: 'poems.md', sort }));
+  enrolLearners(db, id);
+}
+
+function enrolLearners(db: DB, deckId: string): void {
+  for (const learner of learners(db)) {
+    addMember(db, deckId, learner);
+    ensureStates(db, learner);
+    ensureVerseStates(db, learner);
+  }
+}
+
 // ── the module ───────────────────────────────────────────────────────────────
 
 /**
@@ -735,6 +757,8 @@ export type IlluminatorDraftPayload = {
   image_model: ImageModel;
   /** The admin's own painting subject from the last repaint, for prefill. */
   custom_prompt?: string | null;
+  /** A piece whose words were pasted in, because it is not in the Bible: the deck it goes to. `verse.text` holds the words, line breaks kept. */
+  pasted?: { deck: string };
 };
 
 type DraftRow = {
@@ -789,11 +813,51 @@ function draftNote(
   };
 }
 
+const MAX_PASTED = 2000;
+
+/** A piece pasted into the desk, shaped as a passage: one numbered entry per line. */
+function pastedPassage(reference: string, text: string): ResolvedPassage {
+  const lines = text.split('\n').map((line) => line.trim()).filter(Boolean);
+  return { kind: 'ok', book: '', chapter: 0, canonical: reference, verses: lines.map((line, i) => ({ n: i + 1, text: line })) };
+}
+
+/**
+ * The cards of a pasted piece: the ones any titled text makes. First letters,
+ * chains and scrambles are cut verse by verse from the Bible text, so a pasted
+ * piece has none, and nothing extra is stored on its note.
+ */
+function pastedComponents(
+  passage: ResolvedPassage,
+  text: string,
+  mediaId: string | null,
+): { generated: GeneratedVerseNote; verse: IlluminatorComponent[] } {
+  const generated: GeneratedVerseNote = {
+    kind: 'verse',
+    reference: passage.canonical,
+    text,
+    masks: chooseMasks(text),
+    extras: { fl: [], chain: [], scr: [] },
+  };
+  const note: NoteRow = { ...draftNote(generated, mediaId), extras: null };
+  const whole = { text, caption: passage.canonical, set_aside: false, edited: false };
+  const verse: IlluminatorComponent[] = templatesFor(note).map((template) => {
+    const rendered = renderCard(note, template);
+    return { ...whole, id: `verse:${template}`, kind: componentKind(template), template, prompt: rendered.prompt, answer: rendered.answer, caption: rendered.caption };
+  });
+  if (mediaId) verse.push({ ...whole, id: 'verse:illum', kind: 'illumination', template: 'illum', prompt: passage.canonical, answer: text });
+  return { generated, verse };
+}
+
 function draftComponents(
   passage: ResolvedPassage,
   questions: Question[],
   mediaId: string | null,
+  pastedText?: string,
 ): { generated: GeneratedVerseNote; components: IlluminatorComponent[] } {
+  if (pastedText !== undefined) {
+    const { generated, verse } = pastedComponents(passage, pastedText, mediaId);
+    return { generated, components: [...verse, ...questionComponentsOf(passage, questions)] };
+  }
   const generated = generateVerseNote(passage, mediaId !== null);
   const note = draftNote(generated, mediaId);
   const verse = templatesFor(note).map((template) => {
@@ -810,11 +874,15 @@ function draftComponents(
       edited: false,
     } satisfies IlluminatorComponent;
   });
+  return { generated, components: [...verse, ...questionComponentsOf(passage, questions)] };
+}
+
+function questionComponentsOf(passage: ResolvedPassage, questions: Question[]): IlluminatorComponent[] {
   // A question that says "the verse" is unanswerable once it's shuffled into
   // a queue with other passages (Alex's catch, 2026-07-28) — every question
   // names its verse in the prompt itself, so the card is self-contained
   // everywhere it appears, not just where the caption renders.
-  const questionComponents = questions.map((question, index) => ({
+  return questions.map((question, index) => ({
     id: `question:${index + 1}`,
     kind: 'question' as const,
     template: 'basic',
@@ -825,7 +893,6 @@ function draftComponents(
     set_aside: false,
     edited: false,
   }));
-  return { generated, components: [...verse, ...questionComponents] };
 }
 
 function validDraftPayload(value: unknown): value is IlluminatorDraftPayload {
@@ -894,7 +961,8 @@ function validDraftPayload(value: unknown): value is IlluminatorDraftPayload {
     !statuses.includes(payload.art_status as DraftAiStatus) ||
     (payload.illustration_media_id !== null &&
       typeof payload.illustration_media_id !== 'string') ||
-    !IMAGE_MODELS.includes(payload.image_model as ImageModel)
+    !IMAGE_MODELS.includes(payload.image_model as ImageModel) ||
+    (payload.pasted !== undefined && typeof payload.pasted?.deck !== 'string')
   ) {
     return false;
   }
@@ -956,7 +1024,29 @@ function saveDraftPayload(
   return { ...row, payload: encoded, updated_at: updatedAt };
 }
 
+/** The words pasted into a draft, or undefined for a passage of the family Bible. */
+function pastedText(payload: IlluminatorDraftPayload): string | undefined {
+  return payload.pasted ? payload.verse.text : undefined;
+}
+
+/** The deck a draft is for. */
+function draftDeck(db: DB, payload: IlluminatorDraftPayload): DeckRow {
+  return deckBySlug(db, payload.pasted?.deck ?? 'family-verses');
+}
+
+/** A piece the house already keeps: under the same title in this deck, or with the same words anywhere. */
+function existingPiece(db: DB, deckId: string, reference: string, text: string): { reference: string } | null {
+  const plain = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const rows = db
+    .query<{ deck_id: string; reference: string | null; text: string }, []>("SELECT deck_id, reference, text FROM notes WHERE kind = 'verse' ORDER BY id")
+    .all();
+  const found = rows.find((row) => (row.deck_id === deckId && plain(row.reference ?? '') === plain(reference)) || plain(row.text) === plain(text));
+  return found ? { reference: found.reference ?? reference } : null;
+}
+
 function draftPassage(row: DraftRow): ResolvedPassage {
+  const payload = parseDraftPayload(row);
+  if (payload.pasted) return pastedPassage(row.reference, payload.verse.text);
   const passage = resolvePassage(row.reference);
   if (passage.kind === 'error') {
     throw conflict('the family Bible can no longer resolve this draft');
@@ -1000,7 +1090,7 @@ function reconcileLearners(
   db: DB,
   payload: IlluminatorDraftPayload,
 ): IlluminatorDraftPayload {
-  const deck = deckBySlug(db, 'family-verses');
+  const deck = draftDeck(db, payload);
   const stored = new Map(
     payload.learners.map((learner) => [learner.id, learner.checked]),
   );
@@ -1046,15 +1136,16 @@ function uniqueQuestions(questions: Question[]): Question[] {
 async function questionsForDraft(
   ctx: Ctx,
   passage: ResolvedPassage,
+  pasted?: string,
 ): Promise<{ status: DraftAiStatus; questions: Question[] }> {
   const adults = kidsOff(ctx.db);
   const outcome = await requestQuestions(ctx.db, ctx.actor, {
     prompt:
       `Write 2 to 4 clear comprehension questions for ${adults ? 'an adult' : 'a child'} about ` +
-      `${passage.canonical}. Use the supplied ESV text as source truth; do not ` +
+      `${passage.canonical}. Use the supplied ${pasted === undefined ? 'ESV text' : 'text'} as source truth; do not ` +
       `rewrite it. Each question is a plain flip card answered aloud from ` +
       `memory: never ask the ${adults ? 'reader' : 'child'} to put anything in order, unscramble, or ` +
-      `fill in blanks. Passage: ${passage.verses.map((verse) => verse.text).join(' ')}`,
+      `fill in blanks. ${pasted === undefined ? `Passage: ${passage.verses.map((verse) => verse.text).join(' ')}` : `Text:\n${pasted}`}`,
   });
   if (outcome.kind !== 'ok') return { status: outcome.kind, questions: [] };
   const questions = uniqueQuestions(
@@ -1078,6 +1169,7 @@ async function illustrationForDraft(
   passage: ResolvedPassage,
   model: ImageModel,
   customSubject?: string,
+  scripture = true,
 ): Promise<{ status: DraftAiStatus; mediaId: string | null }> {
   // A custom prompt is the admin taking the brush: their words go to the
   // painter VERBATIM — no house-style wrapper. The illumination's job is a
@@ -1091,6 +1183,7 @@ async function illustrationForDraft(
       `the scene of ${passage.canonical}: ` +
         passage.verses.map((verse) => verse.text).join(' '),
     raw: customSubject !== undefined,
+    scripture,
   });
   if (outcome.kind !== 'ok') {
     return {
@@ -1159,6 +1252,7 @@ function assertDraftInventory(
     passage,
     [],
     payload.illustration_media_id,
+    pastedText(payload),
   ).components;
   const expectedById = new Map(
     expected.map((component) => [component.id, component.template]),
@@ -1242,6 +1336,8 @@ export const scriptorium: BurrowModule = {
     { name: 'scriptorium/013_anki_deleted_notes.sql', sql: readFileSync(join(import.meta.dir, '013_anki_deleted_notes.sql'), 'utf8'), afterTables: true },
     // The second card store : new scriptorium_* tables only, dormant until study/state.ts studySwitched.
     { name: 'scriptorium/014_study.sql', sql: readFileSync(join(import.meta.dir, '014_study.sql'), 'utf8'), afterTables: true },
+    // What we memorize: the sets every deck belongs to (sets.ts).
+    { name: 'scriptorium/015_memory_sets.sql', sql: readFileSync(join(import.meta.dir, '015_memory_sets.sql'), 'utf8'), afterTables: true },
   ],
 
   // After the switch each route study/retired.ts names answers 410 before its handler runs (P10b, ISC-124).
@@ -1255,7 +1351,7 @@ export const scriptorium: BurrowModule = {
       admin: true,
       handler: async (ctx) => {
         const input = illustrateInput(await ctx.body<unknown>());
-        const outcome = await requestImage(ctx.db, ctx.actor, input);
+        const outcome = await requestImage(ctx.db, ctx.actor, { ...input, scripture: memoryWords(ctx.db).set === VERSES_SET });
         if (outcome.kind === 'unavailable') {
           return { outcome: 'unavailable' };
         }
@@ -1321,27 +1417,41 @@ export const scriptorium: BurrowModule = {
       scope: 'scriptorium:write',
       admin: true,
       handler: async (ctx) => {
-        const body = await ctx.body<{ ref?: unknown }>();
+        const body = await ctx.body<{ ref?: unknown; text?: unknown; deck?: unknown }>();
         if (typeof body?.ref !== 'string' || !body.ref.trim()) {
           throw badRequest('ref is required');
         }
-        const passage = resolvePassage(body.ref);
+        if (body.deck !== undefined && typeof body.deck !== 'string') throw badRequest('deck must be a deck');
+        const deck = deckBySlug(ctx.db, body.deck ?? 'family-verses');
+        // Scripture is looked up, never typed; any other set's piece is pasted, since there is nowhere to look it up.
+        const scripture = setOfDeck(ctx.db, deck.id) === VERSES_SET;
+        let pasted: string | undefined;
+        if (scripture) {
+          if (body.text !== undefined) throw badRequest('Bible verses are looked up in the family Bible, so leave the words out');
+        } else {
+          if (typeof body.text !== 'string' || !body.text.trim()) throw badRequest('paste the words of the piece');
+          pasted = body.text.replace(/\r\n?/g, '\n').trim();
+          if (pasted.length > MAX_PASTED) throw badRequest(`keep the piece under ${MAX_PASTED + 1} characters`);
+          assertNoteHeadingLines({ reference: body.ref });
+          if (body.ref.trim().length > 200) throw badRequest('keep the title under 201 characters');
+        }
+        const passage = pasted === undefined ? resolvePassage(body.ref) : pastedPassage(body.ref.trim(), pasted);
         if (passage.kind === 'error') throw notFound(passage.message);
-        const existing = findExistingPassage(ctx.db, passage);
+        const existing = pasted === undefined ? findExistingPassage(ctx.db, passage) : existingPiece(ctx.db, deck.id, passage.canonical, pasted);
         if (existing) {
           throw conflict(
             `that passage already exists as ${existing.reference || passage.canonical}`,
           );
         }
-        const deck = deckBySlug(ctx.db, 'family-verses');
         const [questionResult, artResult] = await Promise.all([
-          questionsForDraft(ctx, passage),
-          illustrationForDraft(ctx, passage, DEFAULT_IMAGE_MODEL),
+          questionsForDraft(ctx, passage, pasted),
+          illustrationForDraft(ctx, passage, DEFAULT_IMAGE_MODEL, undefined, scripture),
         ]);
         const built = draftComponents(
           passage,
           questionResult.questions,
           artResult.mediaId,
+          pasted,
         );
         const payload: IlluminatorDraftPayload = {
           version: 1,
@@ -1356,6 +1466,7 @@ export const scriptorium: BurrowModule = {
           art_status: artResult.status,
           illustration_media_id: artResult.mediaId,
           image_model: DEFAULT_IMAGE_MODEL,
+          ...(pasted === undefined ? {} : { pasted: { deck: deck.slug } }),
         };
         const id = rid('draft');
         const timestamp = now();
@@ -1416,11 +1527,12 @@ export const scriptorium: BurrowModule = {
         let next: IlluminatorDraftPayload;
         let action: string;
         if (body.action === 'regenerate') {
-          const questions = await questionsForDraft(ctx, passage);
+          const questions = await questionsForDraft(ctx, passage, pastedText(previous));
           const fresh = draftComponents(
             passage,
             questions.questions,
             previous.illustration_media_id,
+            pastedText(previous),
           );
           next = {
             ...previous,
@@ -1450,9 +1562,10 @@ export const scriptorium: BurrowModule = {
             passage,
             model,
             customSubject,
+            !previous.pasted,
           );
           if (painted.mediaId) {
-            const fresh = draftComponents(passage, [], painted.mediaId);
+            const fresh = draftComponents(passage, [], painted.mediaId, pastedText(previous));
             const oldVerse = previous.components.filter(
               (component) => component.kind !== 'question',
             );
@@ -1493,6 +1606,10 @@ export const scriptorium: BurrowModule = {
             if (typeof body.set_aside !== 'boolean') {
               throw badRequest('set_aside must be true or false');
             }
+            // Its text cards are not stored one by one, so there is nowhere to keep one out.
+            if (previous.pasted && component.kind !== 'question' && component.kind !== 'illumination') {
+              throw badRequest('only questions and the picture can be set aside from a pasted piece');
+            }
             changed = { ...changed, set_aside: body.set_aside };
           }
           const editing =
@@ -1502,7 +1619,7 @@ export const scriptorium: BurrowModule = {
           if (editing) {
             if (component.kind !== 'question') {
               throw badRequest(
-                'scripture cards stay word-perfect; only questions are edited',
+                previous.pasted ? 'only questions are edited here' : 'scripture cards stay word-perfect; only questions are edited',
               );
             }
             const prompt =
@@ -1541,10 +1658,10 @@ export const scriptorium: BurrowModule = {
             (learner) => learner.id === body.user_id,
           );
           if (learnerIndex < 0) throw notFound('no such learner in this draft');
-          const deck = deckBySlug(ctx.db, 'family-verses');
+          const deck = draftDeck(ctx.db, previous);
           if (!isDeckMember(ctx.db, deck.id, body.user_id)) {
             throw badRequest(
-              'that learner is not studying the family verse deck yet',
+              previous.pasted ? `that learner is not studying ${deck.name} yet` : 'that learner is not studying the family verse deck yet',
             );
           }
           const learners = [...previous.learners];
@@ -1606,7 +1723,8 @@ export const scriptorium: BurrowModule = {
         const payload = parseDraftPayload(row);
         const passage = draftPassage(row);
         assertDraftInventory(payload, passage);
-        const deck = deckBySlug(ctx.db, 'family-verses');
+        const deck = draftDeck(ctx.db, payload);
+        const pasted = pastedText(payload);
         const body = await ctx.body<{ user_ids?: unknown }>();
         if (
           !Array.isArray(body?.user_ids) ||
@@ -1627,7 +1745,7 @@ export const scriptorium: BurrowModule = {
         );
         if (body.user_ids.some((id) => !memberIds.has(id))) {
           throw badRequest(
-            'every selected learner must already study the family verse deck',
+            pasted === undefined ? 'every selected learner must already study the family verse deck' : `every selected learner must already study ${deck.name}`,
           );
         }
         const checked = currentMembers.filter((learner) =>
@@ -1662,7 +1780,7 @@ export const scriptorium: BurrowModule = {
         }
 
         const result = ctx.db.transaction(() => {
-          const existing = findExistingPassage(ctx.db, passage);
+          const existing = pasted === undefined ? findExistingPassage(ctx.db, passage) : existingPiece(ctx.db, deck.id, passage.canonical, pasted);
           if (existing) {
             throw conflict(
               `that passage already exists as ${existing.reference || passage.canonical}`,
@@ -1693,11 +1811,9 @@ export const scriptorium: BurrowModule = {
             const illuminationActive = activeVerse.some(
               (component) => component.template === 'illum',
             );
-            const generated = generateVerseNote(
-              passage,
-              illuminationActive &&
-                payload.illustration_media_id !== null,
-            );
+            const generated = pasted === undefined
+              ? generateVerseNote(passage, illuminationActive && payload.illustration_media_id !== null)
+              : payload.verse;
             const omitted = verseComponents
               .filter(
                 (component) =>
@@ -1708,7 +1824,7 @@ export const scriptorium: BurrowModule = {
               ...generated.extras,
               ...(omitted.length ? { omit: omitted } : {}),
             };
-            if (!parseVerseExtras(extras, passage, generated.masks.length)) {
+            if (pasted === undefined && !parseVerseExtras(extras, passage, generated.masks.length)) {
               throw conflict('the approved card selection is invalid');
             }
             const media: NoteMedia | null =
@@ -1732,7 +1848,7 @@ export const scriptorium: BurrowModule = {
               },
               {
                 createdBy,
-                prepared: { masks: generated.masks, extras },
+                prepared: { masks: generated.masks, extras: pasted === undefined ? extras : null },
               },
             );
             noteIds.push(id);
@@ -2189,6 +2305,46 @@ export const scriptorium: BurrowModule = {
         return { ladder: users.filter(user => usesOldScheduler(ctx.db, user)).flatMap((user) => ladderFor(ctx.db, user)) };
       },
     },
+    // ── what we memorize: the sets the house chooses from (sets.ts) ──
+    {
+      method: 'GET',
+      path: '/sets',
+      scope: 'scriptorium:read',
+      handler: (ctx) => studySwitched(ctx.db) ? { using: null, sets: [] } : memoryView(ctx.db),
+    },
+    {
+      method: 'POST',
+      path: '/sets',
+      scope: 'scriptorium:write',
+      admin: true,
+      handler: async (ctx) => {
+        const body = (await ctx.body<{ name?: unknown; one?: unknown }>()) ?? {};
+        const me = actorPerson(ctx.actor);
+        const made = addSet(ctx.db, body, (name, setId) => {
+          const id = createDeck(ctx.db, name, '', me);
+          putDeckInSet(ctx.db, id, setId);
+          enrolLearners(ctx.db, id);
+          return deckIdentity(name).slug;
+        });
+        audit(ctx.db, ctx.actor, 'scriptorium.set.add', made.id, { name: body.name });
+        return made;
+      },
+    },
+    {
+      method: 'PUT',
+      path: '/sets/using',
+      scope: 'scriptorium:write',
+      admin: true,
+      handler: async (ctx) => {
+        const body = await ctx.body<{ set?: unknown }>();
+        const before = memoryWords(ctx.db).set;
+        const view = chooseSet(ctx.db, body?.set, new Date(), (setId) => {
+          if (setId === POEMS_SET) stockPoems(ctx.db);
+        });
+        audit(ctx.db, ctx.actor, 'scriptorium.set.choose', view.using, { before });
+        return view;
+      },
+    },
     // ── the shelf: every deck, visible to everyone, with my own opt-in ──
     {
       method: 'GET',
@@ -2205,14 +2361,14 @@ export const scriptorium: BurrowModule = {
             : agentPerson(ctx.db, ctx.actor, ctx.url.searchParams.get('user'));
         return ctx.db
           .query<DeckRow & {
-            created_by: string | null; learn_in_order: number;
+            created_by: string | null; learn_in_order: number; set_id: string;
             notes: number; members: number; studying: number;
           }, [string]>(
-            `SELECT d.id, d.slug, d.name, d.description, d.created_by, d.learn_in_order,
+            `SELECT d.id, d.slug, d.name, d.description, d.created_by, d.learn_in_order, d.set_id,
                     (SELECT COUNT(*) FROM notes n WHERE n.deck_id = d.id) AS notes,
                     (SELECT COUNT(*) FROM deck_members m WHERE m.deck_id = d.id) AS members,
                     EXISTS (SELECT 1 FROM deck_members m WHERE m.deck_id = d.id AND m.user_id = ?1) AS studying
-               FROM decks d ORDER BY d.name`,
+               FROM decks d WHERE ${deckInUseSql(ctx.db, 'd.id')} ORDER BY d.name`,
           )
           .all(me)
           .map((deck) => ({
@@ -2245,12 +2401,14 @@ export const scriptorium: BurrowModule = {
       path: '/decks',
       scope: 'scriptorium:write',
       handler: async (ctx) => {
-        const b = await ctx.body<{ name: string; description?: string }>();
+        const b = await ctx.body<{ name: string; description?: string; set?: unknown }>();
         if (!b?.name?.trim()) throw badRequest('a deck needs a name');
+        const set = setForNewDeck(ctx.db, b.set);
         // 2026-09-06: an agent makes the deck AS its bound person, so the deck
         // has an owner and that person is studying it — the person lane's promise.
         const me = actorPerson(ctx.actor);
         const id = createDeck(ctx.db, b.name.trim(), b.description ?? '', me);
+        putDeckInSet(ctx.db, id, set);
         // Whoever made it is studying it — nobody creates a deck they did not
         // want, and an empty shelf on your own new deck reads as a bug.
         if (me) {
@@ -2303,7 +2461,7 @@ export const scriptorium: BurrowModule = {
               .query<NoteRow & { created_by: string | null }, [string]>('SELECT * FROM notes WHERE deck_id = ? ORDER BY sort, id LIMIT 500')
               .all(deck.id);
         return {
-          deck: { id: deck.id, slug: deck.slug, name: deck.name, description: deck.description },
+          deck: { id: deck.id, slug: deck.slug, name: deck.name, description: deck.description, ...(setOfDeck(ctx.db, deck.id) === VERSES_SET ? {} : { memory: wordsOfSet(ctx.db, setOfDeck(ctx.db, deck.id)) }) },
           notes: rows.map((n) => ({
             ...n,
             created_by: maskGuest(ctx.db, { id: n.created_by, name: null }, actorPerson(ctx.actor)).id,
@@ -2491,7 +2649,7 @@ export const scriptorium: BurrowModule = {
               `SELECT vs.note_id FROM verse_state vs
                  JOIN notes n ON n.id = vs.note_id
                  JOIN deck_members dm ON dm.deck_id = n.deck_id AND dm.user_id = ?1
-                WHERE vs.user_id = ?1
+                WHERE vs.user_id = ?1 AND ${deckInUseSql(ctx.db, 'n.deck_id')}
                   AND (?2 IS NULL OR n.deck_id = ?2)
                   AND (${{
                 'forget-deck': '1 = 1',
@@ -2526,6 +2684,8 @@ export const scriptorium: BurrowModule = {
             }
           }
 
+          // The decks in use: a set that is away keeps its schedules as they were.
+          const cardInUse = `card_id IN (SELECT id FROM cards WHERE ${noteInUseSql(ctx.db, 'note_id')})`;
           let cards: { card_id: string }[];
           switch (action) {
             case 'forget-deck':
@@ -2543,7 +2703,7 @@ export const scriptorium: BurrowModule = {
             case 'forget-all':
               cards = ctx.db
                 .query<{ card_id: string }, [string]>(
-                  'SELECT card_id FROM review_state WHERE user_id = ? ORDER BY card_id',
+                  `SELECT card_id FROM review_state WHERE user_id = ? AND ${cardInUse} ORDER BY card_id`,
                 )
                 .all(user);
               break;
@@ -2551,7 +2711,7 @@ export const scriptorium: BurrowModule = {
               cards = ctx.db
                 .query<{ card_id: string }, [string]>(
                   `SELECT card_id FROM review_state
-                    WHERE user_id = ? AND suspended = 1 ORDER BY card_id`,
+                    WHERE user_id = ? AND suspended = 1 AND ${cardInUse} ORDER BY card_id`,
                 )
                 .all(user);
               break;
@@ -2559,7 +2719,7 @@ export const scriptorium: BurrowModule = {
               cards = ctx.db
                 .query<{ card_id: string }, [string]>(
                   `SELECT card_id FROM review_state
-                    WHERE user_id = ? AND leech = 1 ORDER BY card_id`,
+                    WHERE user_id = ? AND leech = 1 AND ${cardInUse} ORDER BY card_id`,
                 )
                 .all(user);
               break;
@@ -2567,7 +2727,7 @@ export const scriptorium: BurrowModule = {
               cards = ctx.db
                 .query<{ card_id: string }, [string]>(
                   `SELECT card_id FROM review_state
-                    WHERE user_id = ? AND buried_on IS NOT NULL ORDER BY card_id`,
+                    WHERE user_id = ? AND buried_on IS NOT NULL AND ${cardInUse} ORDER BY card_id`,
                 )
                 .all(user);
               break;
@@ -2629,7 +2789,7 @@ export const scriptorium: BurrowModule = {
           `SELECT COUNT(*) AS n FROM verse_state vs
              JOIN notes n ON n.id = vs.note_id AND n.kind = 'verse'
              JOIN deck_members dm ON dm.deck_id = n.deck_id AND dm.user_id = vs.user_id
-            WHERE vs.user_id = ?`,
+            WHERE vs.user_id = ? AND ${deckInUseSql(ctx.db, 'n.deck_id')}`,
         )
         .get(ctx.userId)?.n ?? 0,
   }),
@@ -2756,7 +2916,7 @@ function deckBreakdown(db: DB, userId: string, at: Date) {
       `SELECT d.id, d.name
          FROM decks d
          JOIN deck_members dm ON dm.deck_id = d.id
-        WHERE dm.user_id = ?
+        WHERE dm.user_id = ? AND ${deckInUseSql(db, 'd.id')}
         ORDER BY d.name`,
     )
     .all(userId)
@@ -2772,27 +2932,18 @@ function deckBreakdown(db: DB, userId: string, at: Date) {
 }
 
 /** A stable pick that changes weekly, so the panel has one verse to sit under. */
-export function verseOfTheWeek(db: DB, at = new Date()): { reference: string; text: string } | null {
+export function verseOfTheWeek(db: DB, at = new Date()): WeeklyPiece | null {
   // After the switch the family's verses are the new Remembrall's live ones (P10b).
   if (studySwitched(db)) return studyVerseOfTheWeek(db, at);
-  const notes = db
-    .query<{ reference: string | null; text: string }, []>(
-      `SELECT n.reference, n.text FROM notes n JOIN decks d ON d.id = n.deck_id
-        WHERE n.kind = 'verse' AND d.learn_in_order = 0 ORDER BY n.sort, n.id`,
-    )
-    .all();
+  const set = setsInstalled(db) ? 'd.set_id' : `'${VERSES_SET}' AS set_id`;
+  const from = `SELECT n.reference, n.text, ${set} FROM notes n JOIN decks d ON d.id = n.deck_id
+        WHERE n.kind = 'verse' AND ${deckInUseSql(db, 'd.id')}`;
+  type Candidate = { reference: string | null; text: string; set_id: string };
+  const notes = db.query<Candidate, []>(`${from} AND d.learn_in_order = 0 ORDER BY n.sort, n.id`).all();
   // Prefer ordinary decks, but never leave the wall blank merely because a
   // Keeper put every verse deck in order.
-  const candidates = notes.length ? notes : db
-    .query<{ reference: string | null; text: string }, []>(
-      `SELECT n.reference, n.text FROM notes n JOIN decks d ON d.id = n.deck_id
-        WHERE n.kind = 'verse' ORDER BY n.sort, n.id`,
-    )
-    .all();
-  if (candidates.length === 0) return null;
-  const week = Math.floor(at.getTime() / (7 * 86_400_000));
-  const pick = candidates[week % candidates.length]!;
-  return { reference: pick.reference ?? '', text: pick.text };
+  const candidates = notes.length ? notes : db.query<Candidate, []>(`${from} ORDER BY n.sort, n.id`).all();
+  return pieceForWeek(candidates, Math.floor(at.getTime() / (7 * 86_400_000)));
 }
 
 /** What a person would recognise this card by, in a list. */
@@ -2899,6 +3050,10 @@ function exportScriptorium(db: DB, text = new TextNormalization()): ExportFile[]
         `<!-- kind:${notes[0]?.kind ?? 'verse'} deck-slug:${deck.slug}${deck.learn_in_order ? ' learn-in-order:1' : ''} -->\n\n${body}`,
     });
   }
+
+  // What the house memorizes, only once it differs from the shipped state (sets.ts).
+  const sets = exportSets(db);
+  if (sets !== null) files.push({ path: SETS_EXPORT, content: sets });
 
   // Who studies which deck. A person's choice, not derived state: leaving a
   // deck keeps her schedules (`removeMember`), so a restore that rebuilt this
@@ -3417,6 +3572,9 @@ function restoreScriptorium(
       }
     }
     ordered.forEach((note, i) => note.save(identities[i]!));
+
+    const setsText = read('sets.json');
+    if (setsText !== undefined) restoreSets(db, setsText, (slug) => deckByFile.get(slug));
 
     // Who studies which deck, exactly as the export wrote it (members.json,
     // 2026-11-15). Here, before every schedule, so nothing below adds a member:

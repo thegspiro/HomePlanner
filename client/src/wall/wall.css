@@ -405,7 +405,8 @@ button.wall-task-line { cursor: pointer; touch-action: manipulation; }
 
 /* ---------- this week: the verse and Today's Bread ---------- */
 .wall-verse { left: 1340px; top: 560px; width: 536px; height: 280px; padding: 22px 28px; display: flex; flex-direction: column; }
-.wall-v { flex: 1; min-height: 0; margin-top: 6px; overflow: hidden; font-size: 26px; line-height: 1.26; font-style: italic; }
+.wall-v { flex: 1; min-height: 0; margin-top: 6px; overflow: hidden; font-size: 26px; line-height: 1.26; font-style: italic; white-space: pre-line; }
+.wall-by { flex: none; margin: 6px 0 0; font-size: 20px; line-height: 1.25; color: var(--ink-2); }
 .wall-v[data-cut="true"] { display: -webkit-box; -webkit-box-orient: vertical; }
 .wall-v-none { font-style: normal; color: var(--ink-2); }
 .wall-bread {

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api, isRefusal, type DayLoad, type Person, type SchedulerPrefs, type Stats as StatsData, type StuckCard } from '../api.ts';
 import { readSince, saveLanded } from '../draft.ts';
 import { kept } from '../kept.ts';
+import { inMemoryWords, memoryWords } from '../words.ts';
 import { Masthead, plural } from '../ui.tsx';
 import { GuidedSettings } from '../GuidedSettings.tsx';
 
@@ -66,7 +67,7 @@ export function Stats({ me }: { me: Person }) {
           <p className="label">True retention</p>
           {r.all.retention === null ? (
             <p className="meta">
-              Nothing has come back round yet. This fills in once verses start returning after a
+              Nothing has come back round yet. This fills in once {memoryWords().many} start returning after a
               real gap — a card answered ten minutes after you first met it says nothing about
               whether you will have it in a month, so those are deliberately not counted.
             </p>
@@ -92,7 +93,7 @@ export function Stats({ me }: { me: Person }) {
                 <Bucket label="Still new" b={r.young} />
               </div>
               <p className="meta">
-                Of {plural(r.all.reviewed, 'verse')} that came back, {r.all.passed} were
+                Of {plural(r.all.reviewed, memoryWords().one, memoryWords().many)} that came back, {r.all.passed} were
                 remembered. Only <i>Again</i> counts as forgetting — <i>Hard</i> is a pass that hurt,
                 which is what <i>Hard</i> is for.
               </p>
@@ -162,7 +163,7 @@ export function Stats({ me }: { me: Person }) {
               </div>
             ))}
             <p className="meta">
-              Nothing has been hidden or suspended — these verses are still in the rotation. They
+              Nothing has been hidden or suspended — these {memoryWords().many} are still in the rotation. They
               are here because the answer to a child stuck on one passage is a person, not a
               scheduler.
             </p>
@@ -177,7 +178,7 @@ export function Stats({ me }: { me: Person }) {
           <Dial
             label="How often you want to remember"
             value={`${pct(prefs.desired_retention)}`}
-            hint="Higher means seeing a verse more often. Anki's default is 90%."
+            hint={inMemoryWords("Higher means seeing a verse more often. Anki's default is 90%.")}
           >
             <input
               className="slider"
@@ -187,7 +188,7 @@ export function Stats({ me }: { me: Person }) {
             />
           </Dial>
 
-          <Dial label="New verses a day" value={String(prefs.new_per_day)} hint="The biggest lever on whether this feels like a habit or a chore.">
+          <Dial label={inMemoryWords('New verses a day')} value={String(prefs.new_per_day)} hint="The biggest lever on whether this feels like a habit or a chore.">
             <input
               className="slider"
               type="range" min={0} max={40} step={1}
@@ -230,7 +231,7 @@ export function Stats({ me }: { me: Person }) {
           <p className="meta">
             Tap a day to make it lighter. Work does not disappear — it moves a day or two either
             side, inside the wobble the scheduler already allows, so no interval is distorted. All
-            seven start normal on purpose: in this house Sunday might be the heaviest scripture day
+            seven start normal on purpose: in this house Sunday might be the heaviest {memoryWords().set === 'verses' ? 'scripture' : 'practice'} day
             rather than the lightest.
           </p>
         </div>

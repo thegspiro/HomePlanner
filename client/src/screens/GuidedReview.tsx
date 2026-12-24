@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'rea
 import { type GuidedTask, type GuidedView } from '../api.ts';
 import { guidedCardsHref, guidedCommand, guidedFeedback, guidedInstruction, guidedTarget, saveGuided, type GuidedAction, type GuidedCommand } from '../guided-review.ts';
 import { ReviewMasthead } from './Review.tsx';
-import { words as houseWords } from '../words.ts';
+import { memoryWords, words as houseWords } from '../words.ts';
 
 export function GuidedLoadError({ onLeave, onRetry }: { onLeave: () => void; onRetry: () => void }) {
   return <div className="app guided-review"><div className="inner guided-inner">
@@ -92,8 +92,8 @@ export function GuidedPractice({ view, allowance, opening = false, busy, error, 
     <button type="button" className={`guided-button${outline ? ' guided-outline' : ''}`} disabled={busy || !!error}
       onClick={event => { if (event.detail < 2) onAction(action); }}>{text}</button>;
   return <div className="app guided-review"><div className="weave" /><div className="inner guided-inner">
-    <ReviewMasthead onLeave={onLeave} sub="A little scripture, learned together." />
-    <section aria-label="Scripture practice" aria-busy={busy || (opening && !error)}>
+    <ReviewMasthead onLeave={onLeave} sub={memoryWords().set === 'verses' ? 'A little scripture, learned together.' : `A few ${memoryWords().many}, learned together.`} />
+    <section aria-label={memoryWords().set === 'verses' ? 'Scripture practice' : 'Practice'} aria-busy={busy || (opening && !error)}>
       <div className="guided-session-line"><span>{label} · about {minutes}</span>
         <span>{Math.floor(view.spentMs / 60000)} of {minutes} used</span></div>
       {opening ? <p className="guided-status" role="status">Opening your practice…</p> : stopped ? <>

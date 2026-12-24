@@ -155,7 +155,10 @@ CARD and use `/cards/:id/act`.
 | `POST /verses/:noteId/act` | `{ action: suspend\|unsuspend\|bury\|due\|forget\|unleech, days? }` |
 | `GET /prefs` · `PATCH /prefs` | `{ desired_retention?, new_per_day?, new_verses_per_day?, max_reviews_per_day?, easy_days?, leech_threshold?, gate_days?, params_id? }` |
 | `GET /stats` · `GET /stuck` · `GET /ladder` · `GET /progress` | `?user` where noted |
-| `GET /decks` · `POST /decks` | `{ name, description? }` |
+| `GET /decks` · `POST /decks` | `{ name, description?, set? }`; the list holds the decks of the sets in use, and a new deck joins the set in use unless `set` names another |
+| `GET /sets` | what the house can memorize, and `using`: a set's id, `all`, or null once the new Remembrall is on |
+| `POST /sets` [admin] | `{ name, one }` — `one` is the word for one piece, such as `line`; makes the set and its first deck |
+| `PUT /sets/using` [admin] | `{ set }` — a set's id, or `all` |
 | `PATCH /decks/:slug` [admin] | `{ learn_in_order: boolean }`; needs `scriptorium:keeper` for a Keeper-bound token |
 | `POST /decks/:slug/study` | `{ studying?: boolean }` — anything but literal `false` subscribes |
 | `GET /decks/:slug/notes` | `?q` |
@@ -165,10 +168,10 @@ CARD and use `/cards/:id/act`.
 | `POST /decks/:slug/members` [admin] | `{ user_id }` |
 | `GET /overview` [admin] · `GET /ai-status` [admin] | — |
 | `GET /passage` [admin] | `?ref=` |
-| `POST /generate-set` [admin] | `{ ref }` (409 if that passage is already a note) |
+| `POST /generate-set` [admin] | `{ ref }` (409 if that passage is already a note) · for a deck outside Bible verses, `{ ref: "Title · Author", text, deck }` with the words themselves |
 | `POST /illustrate` [admin] | `{ prompt, model: nano-banana-2\|gpt-image-2.6-sunburst, raw? }` |
 | `PATCH /draft/:id` [admin] | `{action:'regenerate'}` · `{action:'illustrate', model?, prompt?}` · `{component_id, set_aside?, prompt?, answer?}` · `{user_id, checked}` |
-| `POST /draft/:id/approve` [admin] | `{ user_ids: string[] }`, each already on the `family-verses` shelf |
+| `POST /draft/:id/approve` [admin] | `{ user_ids: string[] }`, each already studying the draft's deck (`family-verses` for scripture) |
 | `DELETE /draft/:id` [admin] | drafts only; an approved draft is part of the record |
 | `POST /bulk` [admin] | `{ user, action: forget-deck\|forget-all\|unsuspend-all\|clear-leeches\|unbury-all, deck? }` |
 

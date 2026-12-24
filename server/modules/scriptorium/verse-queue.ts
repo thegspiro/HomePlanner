@@ -23,6 +23,7 @@ import {
 import { deriveVerseState } from './verse-derive.ts';
 import { forgetGuidedPassage, invalidateGuidedTask } from './guided/lifecycle.ts';
 import { guidedWaitingForParts } from './guided/store.ts';
+import { deckInUseSql, noteInUseSql } from './set-scope.ts';
 
 /**
  * THE VERSE PATH: what a day's scripture is, and what answering it does.
@@ -106,14 +107,14 @@ type VerseRow = VerseState & {
 type Candidate = VerseRow & { rungs: Rung[]; max_level: number };
 
 /** Everything the ladder and the render need, for one person, in one query. */
-const CANDIDATE_SQL = `SELECT vs.*, n.deck_id, d.name AS deck_name, d.learn_in_order, n.kind, n.reference,
+const candidateSql = (db: DB) => `SELECT vs.*, n.deck_id, d.name AS deck_name, d.learn_in_order, n.kind, n.reference,
                               n.text, n.prompt, n.masks, n.media, n.source, n.tags,
                               n.extras, n.sort
                          FROM verse_state vs
                          JOIN notes n ON n.id = vs.note_id
                          JOIN decks d ON d.id = n.deck_id
                          JOIN deck_members dm ON dm.deck_id = n.deck_id AND dm.user_id = ?1
-                        WHERE vs.user_id = ?1 AND n.kind = 'verse'
+                        WHERE vs.user_id = ?1 AND n.kind = 'verse' AND ${deckInUseSql(db, 'n.deck_id')}
                         ORDER BY n.sort, n.id`;
 
 /**
@@ -159,7 +160,7 @@ function cardsByNote(db: DB, noteIds: readonly string[]): Map<string, LadderOrde
 
 /** Shared read-only ladder source for grading, the ladder view and guided activation. */
 export function verseCandidatesFor(db: DB, userId: string): Candidate[] {
-  const rows = db.query<VerseRow, [string]>(CANDIDATE_SQL).all(userId);
+  const rows = db.query<VerseRow, [string]>(candidateSql(db)).all(userId);
   const cards = cardsByNote(db, rows.map((row) => row.note_id));
   return rows.map((row) => {
     const rungs = rungsFor(row, cards.get(row.note_id) ?? []);
@@ -507,7 +508,7 @@ export function renderVerses(
   if (noteIds.length === 0) return out;
   const wanted = new Set(noteIds);
   const { weights } = weightsFor(db, userId);
-  for (const row of db.query<VerseRow, [string]>(CANDIDATE_SQL).all(userId)) {
+  for (const row of db.query<VerseRow, [string]>(candidateSql(db)).all(userId)) {
     if (!wanted.has(row.note_id)) continue;
     const p4 = preview(
       { ...row, card_id: row.note_id },
@@ -899,7 +900,7 @@ export function stuckVerses(db: DB, userId?: string): StuckVerse[] {
          FROM verse_state vs
          JOIN users u ON u.id = vs.user_id
          JOIN notes n ON n.id = vs.note_id
-        WHERE u.role <> 'guest' AND vs.leech = 1 AND (?1 = '' OR vs.user_id = ?1)
+        WHERE u.role <> 'guest' AND vs.leech = 1 AND ${deckInUseSql(db, 'n.deck_id')} AND (?1 = '' OR vs.user_id = ?1)
         ORDER BY vs.lapses DESC, u.sort`,
     )
     .all(userId ?? '');
@@ -911,7 +912,7 @@ export function masteredVerses(db: DB, userId: string): number {
     db
       .query<{ n: number }, [string, number]>(
         `SELECT COUNT(*) AS n FROM verse_state
-          WHERE user_id = ? AND state = 2 AND scheduled_days >= ?`,
+          WHERE user_id = ? AND state = 2 AND scheduled_days >= ? AND ${noteInUseSql(db, 'note_id')}`,
       )
       .get(userId, MASTERED_DAYS)?.n ?? 0
   );

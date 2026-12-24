@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { WALL_DOCK, type WallDoor } from '../contract.ts';
+import { inMemoryWords } from '../../words.ts';
 
 const ICONS: Record<WallDoor, ReactNode> = {
   day: <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="7" y="10" width="34" height="31" rx="4" /><path d="M7 19h34M16 6v8M32 6v8M15 27h6M27 27h6M15 34h6" /></svg>,
@@ -21,7 +22,7 @@ export function Dock({ onDoor, pat }: { onDoor: (door: WallDoor) => void; pat: R
           <div key={door.id} className="wall-door-slot">
             <button type="button" className="wall-door" data-wall-door={door.id} onClick={() => onDoor(door.id)}>
               {ICONS[door.id]}
-              <span className="wall-door-words"><b>{door.label}</b><span>{door.sub}</span></span>
+              <span className="wall-door-words"><b>{door.label}</b><span>{inMemoryWords(door.sub)}</span></span>
             </button>
           </div>
         ))}

@@ -5,7 +5,7 @@ import { GuidedReview, GuidedLoadError } from './GuidedReview.tsx';
 import { CardFace, isUsableScramble } from '../CardFace.tsx';
 import { Masthead } from '../ui.tsx';
 import { Icon } from '../icons.tsx';
-import { words as houseWords } from '../words.ts';
+import { inMemoryWords, words as houseWords } from '../words.ts';
 
 type Rating = 1 | 2 | 3 | 4;
 /** 0 is "I read it" — only ever sent from the read rung. */
@@ -538,7 +538,7 @@ export function restingLine(
     return `${day.backlog} more are still waiting. They will come to you a few at a time — no rush.`;
   }
   if (day && day.growing > 0) {
-    return 'Some verses are still growing. Their next levels will come when they are ready.';
+    return inMemoryWords('Some verses are still growing. Their next levels will come when they are ready.');
   }
   if (day && day.waiting > 0) {
     return 'The rest of today\'s passages are resting until tomorrow, so you meet them fresh.';

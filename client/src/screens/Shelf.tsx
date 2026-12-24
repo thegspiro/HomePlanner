@@ -6,6 +6,7 @@ import {
   type Deck,
   type DeckStudy,
   type LadderPassage,
+  type MemorySets,
   type Person,
   type ScriptoriumWidget,
   waitingLine,
@@ -13,6 +14,7 @@ import {
 import { kept, keptPage } from '../kept.ts';
 import { TickGuard, tapPoint, type TapPoint } from '../tick.ts';
 import { Masthead, plural } from '../ui.tsx';
+import { inMemoryWords, memoryWords } from '../words.ts';
 
 /**
  * The shelf: every deck in the house.
@@ -30,6 +32,9 @@ export function Shelf({ go, me }: { go: (href: string) => void; me: Person }) {
   const [ladder, setLadder] = useState<LadderPassage[]>(() => kept(() => api.ladder(me.id))?.ladder ?? []);
   const [making, setMaking] = useState(false);
   const [name, setName] = useState('');
+  // Which set a new deck joins; asked only while every set is in use, since otherwise it joins the one that is.
+  const [sets, setSets] = useState<MemorySets['sets']>([]);
+  const [set, setSet] = useState('verses');
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
   const [orderError, setOrderError] = useState('');
@@ -64,12 +69,18 @@ export function Shelf({ go, me }: { go: (href: string) => void; me: Person }) {
     void loadLadder();
   }, []);
 
+  function startMaking() {
+    setMaking(true);
+    if (memoryWords().set !== 'all') return;
+    api.memorySets().then((answer) => setSets(answer.sets)).catch((err: unknown) => setNote(err instanceof Error ? err.message : 'the sets did not load'));
+  }
+
   async function create(e: React.FormEvent) {
     e.preventDefault();
     if (!name.trim() || busy) return;
     setBusy(true);
     try {
-      const made = await api.createDeck(name.trim());
+      const made = await api.createDeck(name.trim(), undefined, sets.length > 0 ? set : undefined);
       setName('');
       setMaking(false);
       go(`/decks/${made.slug}`);
@@ -204,6 +215,14 @@ export function Shelf({ go, me }: { go: (href: string) => void; me: Person }) {
               onChange={(e) => setName(e.target.value)}
               maxLength={80}
             />
+            {sets.length > 0 ? (
+              <label className="rm-deck-set">
+                <span className="label">Part of</span>
+                <select className="field" value={set} onChange={(e) => setSet(e.target.value)}>
+                  {sets.map((one) => <option key={one.id} value={one.id}>{one.name}</option>)}
+                </select>
+              </label>
+            ) : null}
             <div style={{ height: 12 }} />
             <button className="cta" type="submit" disabled={busy || !name.trim()}>Make it</button>
             <div style={{ height: 8 }} />
@@ -214,7 +233,7 @@ export function Shelf({ go, me }: { go: (href: string) => void; me: Person }) {
           </form>
         ) : (
           <div className="rm-shelf-actions">
-            <button className="cta" onClick={() => setMaking(true)}>＋ New deck</button>
+            <button className="cta" onClick={startMaking}>＋ New deck</button>
             <button className="cta quiet" onClick={() => go('/remembrall/stats')}>
               How it is going
             </button>
@@ -284,7 +303,7 @@ export function GrowingPassages({
   if (growing.length === 0) return null;
   return (
     <section className="card rm-growing-passages" aria-labelledby="rm-growing-heading">
-      <p className="label" id="rm-growing-heading">Verses growing now</p>
+      <p className="label" id="rm-growing-heading">{inMemoryWords('Verses growing now')}</p>
       <ul>
         {growing.map((passage) => {
           const progress = growingLevelProgress(passage);

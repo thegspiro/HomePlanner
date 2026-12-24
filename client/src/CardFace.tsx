@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { MediaSlot, RenderedCard } from './api.ts';
+import { inMemoryWords } from './words.ts';
 
 const BLANK = '————';
 
@@ -292,7 +293,7 @@ function ScrambleFace({
             ))
           ) : (
             <span className="scramble-answer-empty" role="listitem">
-              Tap the slips below to build the verse.
+              {inMemoryWords('Tap the slips below to build the verse.')}
             </span>
           )}
         </div>

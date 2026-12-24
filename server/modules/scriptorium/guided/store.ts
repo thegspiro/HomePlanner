@@ -24,6 +24,7 @@ import {
   type Stop,
   type Task,
 } from './rules.ts';
+import { deckInUseSql } from '../set-scope.ts';
 
 type Session = {
   revision: number;
@@ -60,7 +61,7 @@ export function loadGuided(db: DB, user: string, at: Date) {
               dm.user_id IS NOT NULL AS member, d.learn_in_order
          FROM notes n
          JOIN decks d ON d.id = n.deck_id
-         LEFT JOIN deck_members dm ON dm.deck_id = n.deck_id AND dm.user_id = ?1
+         LEFT JOIN deck_members dm ON dm.deck_id = n.deck_id AND dm.user_id = ?1 AND ${deckInUseSql(db, 'n.deck_id')}
          LEFT JOIN verse_state vs ON vs.note_id = n.id AND vs.user_id = ?1
         WHERE n.kind = 'verse' AND (dm.user_id IS NOT NULL OR EXISTS (
           SELECT 1 FROM guided_passages gp WHERE gp.note_id = n.id AND gp.user_id = ?1

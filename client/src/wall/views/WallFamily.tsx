@@ -15,6 +15,7 @@ import { TasksWall } from '../../screens/TasksWall.tsx';
 import { TellyPanelSection } from '../../screens/Panel.tsx';
 import { zoneWallScreen, type ZoneWallScreen } from '../../zone-mode.ts';
 import type { WallPanel } from '../contract.ts';
+import { inMemoryWords } from '../../words.ts';
 import { WallFit } from './WallFit.tsx';
 import { WallViewBar, type WallPage } from './WallViewBar.tsx';
 import type { WallAutoView } from './auto-view.ts';
@@ -49,7 +50,7 @@ function due(p: PanelProgress) {
 
 /** The Remembrall counts the old wall carried: due now, studied today, known by heart, one row per person. */
 export function WallRemembrall({ people }: { people: readonly PanelProgress[] }) {
-  if (people.length === 0) return <p className="wall-pane-empty">Nobody has verses on the wall yet.</p>;
+  if (people.length === 0) return <p className="wall-pane-empty">{inMemoryWords('Nobody has verses on the wall yet.')}</p>;
   return (
     <section className="wall-remembrall" aria-label="The Remembrall">
       <p className="label">The Remembrall</p>

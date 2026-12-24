@@ -30,6 +30,7 @@ const SCRIPTORIUM_MIGRATIONS = [
   'scriptorium/012_anki_publication.sql',
   'scriptorium/013_anki_deleted_notes.sql',
   'scriptorium/014_study.sql',
+  'scriptorium/015_memory_sets.sql',
 ];
 
 function scriptoriumMigrations(db: DB): MigrationRow[] {
@@ -70,14 +71,14 @@ describe('The Remembrall rename', () => {
     const first = scriptoriumMigrations(firstDb);
     firstDb.close();
 
-    expect(first).toHaveLength(14);
+    expect(first).toHaveLength(15);
     expect(first.map((migration) => migration.name)).toEqual(SCRIPTORIUM_MIGRATIONS);
 
     const reopenedDb = openDb(path, allMigrations());
     const reopened = scriptoriumMigrations(reopenedDb);
     reopenedDb.close();
 
-    expect(reopened).toHaveLength(14);
+    expect(reopened).toHaveLength(15);
     expect(reopened).toEqual(first);
   });
 

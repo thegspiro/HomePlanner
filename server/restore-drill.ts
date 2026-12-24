@@ -439,7 +439,7 @@ const CARRIED_COLUMNS: Record<string, readonly string[]> = {
   tasks_vikunja_projects: ['user_id','project_id','title','created'],
   ...GUIDED_COLUMNS,
   users: ['name', 'role', 'auth_kind', 'glyph', 'birthday', 'blurb', 'username', 'disabled_at', 'pronoun', 'called'],
-  decks: ['slug', 'name', 'description', 'learn_in_order'],
+  decks: ['slug', 'name', 'description', 'learn_in_order', 'set_id'],
   notes: ['kind', 'reference', 'text', 'prompt', 'masks', 'tags', 'media', 'extras'],
   reviews: ['rating', 'state_before', 'due_before', 'due_after', 'reviewed_at', 'duration_ms', 'undone_at', 'level_before', 'guided_recall'],
   review_state: ['due', 'stability', 'difficulty', 'elapsed_days', 'scheduled_days', 'learning_steps', 'reps', 'lapses', 'state', 'last_review', 'suspended', 'buried_on', 'leech', 'leech_at'],
@@ -450,6 +450,7 @@ const CARRIED_COLUMNS: Record<string, readonly string[]> = {
   draft_sets: ['id', 'reference', 'payload', 'status', 'created_by', 'created_at', 'updated_at'],
   ai_settings: ['key', 'value'],
   house_settings: ['key', 'value'],
+  memory_sets: ['id', 'name', 'one', 'sort', 'active', 'paused_at', 'stocked'],
   ai_helper: ['provider', 'url', 'model', 'questions', 'summary', 'set_at'],
   print_people: ['enabled', 'fallback_time', 'ha_entity', 'sections'],
   print_notes: ['id', 'send_id', 'words', 'ink', 'sent_at', 'printed_at'],
@@ -533,6 +534,14 @@ function difference(a: unknown, b: unknown, sides: Sides): string {
   const from = Math.max(0, at - 30);
   const near = (s: string) => `${from ? '…' : ''}${s.slice(from, at + 40)}${s.length > at + 40 ? '…' : ''}`;
   return `differs at character ${at + 1}: ${sides.a} ${JSON.stringify(near(a))}, ${sides.b} ${JSON.stringify(near(b))}`;
+}
+
+/** What the house memorizes, every column; a deck's set is compared with its deck. */
+function memorySetsOf(db: DB, columns: string[]): Map<string, Fields> {
+  return keyed(
+    db.query<Row, []>(`SELECT s.id AS "@id", ${selected('s', columns)} FROM memory_sets s ORDER BY s.id`).all(),
+    (row) => String(row['@id']),
+  );
 }
 
 /** Rows by identity: a key on one side only, or any field that differs, is named. */
@@ -922,6 +931,7 @@ export function contentDifferences(a: DB, b: DB, sides: Sides = LIVE_AND_RESTORE
     ...both('ai_settings', aiSettingsOf),
     ...both('ai_helper', aiHelperOf),
     ...both('house_settings', houseSettingsOf),
+    ...both('memory_sets', memorySetsOf),
     ...both('print_people', printPeopleOf),
     ...both('print_notes', printNotesOf),
     ...both('grocery_dinners', dinnersOf),

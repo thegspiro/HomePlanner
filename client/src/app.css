@@ -4717,6 +4717,7 @@ header.kd-section-head { display: grid; justify-content: start; gap: var(--sp-1)
   color: var(--ink-2);
   opacity: 1;
 }
+.il-paste { display: grid; gap: 6px; margin-top: 14px; }
 .il-primary {
   min-height: 46px;
   padding: 12px 20px;
@@ -7281,3 +7282,9 @@ header.kd-section-head { display: grid; justify-content: start; gap: var(--sp-1)
     transition-property: none;
   }
 }
+
+/* What we memorize: Add a set, at the Keeper's Desk, and a new deck's set on the shelf. */
+.kd-add-set { display: grid; gap: 10px; margin-top: 8px; }
+.kd-add-set p { margin: 0; }
+.kd-add-set .cta, .kd-add-set-open { justify-self: start; width: auto; min-height: 44px; padding: 0 20px; }
+.rm-deck-set { display: block; margin-top: 12px; }

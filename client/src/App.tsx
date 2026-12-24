@@ -448,9 +448,9 @@ export function App() {
     ) : path === '/remembrall' ? (
       <Shelf go={go} me={me} />
     ) : path === '/illuminator' && me.role === 'admin' ? (
-      <Illuminator go={go} />
+      <Illuminator go={go} deck={new URLSearchParams(window.location.search).get('deck')} />
     ) : path === '/admin' && me.role === 'admin' ? (
-      <Admin remembrall={me.remembrall} />
+      <Admin remembrall={me.remembrall} go={go} />
     ) : null);
 
   const screen = routed ?? (

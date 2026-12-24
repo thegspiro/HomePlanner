@@ -85,8 +85,14 @@ export async function loadIlluminatorDraft(
   client: IlluminatorLoader,
   rawReference: string,
   onPassage: (passage: IlluminatorPassage) => void,
+  pasted?: { text: string; deck: string },
 ): Promise<{ passage: IlluminatorPassage; draft: IlluminatorDraft | null }> {
   const reference = rawReference.trim();
+  if (pasted) {
+    // Nothing to look up: the draft's own passage is the words that were pasted.
+    const draft = await client.generateIlluminatorSet(reference, pasted);
+    return { passage: { ...draft.payload.passage, existing: null }, draft };
+  }
   const passage = await client.passage(reference);
   onPassage(passage);
   if (passage.existing) return { passage, draft: null };
@@ -96,12 +102,16 @@ export async function loadIlluminatorDraft(
 
 export function Illuminator({
   go,
+  deck = null,
   client = api,
 }: {
+  /** The deck a pasted piece goes to; without one, scripture is looked up for the family's verses. */
+  deck?: string | null;
   go: (href: string) => void;
   client?: IlluminatorClient;
 }) {
   const [reference, setReference] = useState('');
+  const [pieceText, setPieceText] = useState('');
   const [passage, setPassage] = useState<IlluminatorPassage | null>(null);
   const [draft, setDraft] = useState<IlluminatorDraft | null>(null);
   const [phase, setPhase] = useState<FlowPhase>('idle');
@@ -116,12 +126,13 @@ export function Illuminator({
   async function generate(event: FormEvent) {
     event.preventDefault();
     const requested = reference.trim();
-    if (!requested || working.current) return;
+    if (!requested || (deck && !pieceText.trim()) || working.current) return;
     working.current = true;
     setProblem('');
     setDraft(null);
     setApproved(null);
-    setPhase('resolving');
+    setPassage(null);
+    setPhase(deck ? 'generating' : 'resolving');
     try {
       const result = await loadIlluminatorDraft(
         client,
@@ -130,13 +141,14 @@ export function Illuminator({
           setPassage(resolved);
           if (!resolved.existing) setPhase('generating');
         },
+        deck ? { text: pieceText, deck } : undefined,
       );
       setReference(result.passage.canonical);
       setDraft(result.draft);
       setPhase('idle');
     } catch (error) {
       setPhase('idle');
-      setProblem(problemMessage(error, 'That reference did not resolve in the family Bible.'));
+      setProblem(problemMessage(error, deck ? 'That piece did not reach the desk.' : 'That reference did not resolve in the family Bible.'));
     } finally {
       working.current = false;
     }
@@ -205,10 +217,11 @@ export function Illuminator({
     <div className="il-page">
       <Masthead
         title="The Illuminator"
-        sub="Give it a passage. It sets the type; you approve the page."
+        sub={deck ? 'Paste a piece. It sets the type; you approve the page.' : 'Give it a passage. It sets the type; you approve the page.'}
       />
       <IlluminatorView
         reference={reference}
+        pasted={deck ? { text: pieceText, onText: (next) => { setPieceText(next); setProblem(''); } } : undefined}
         passage={passage}
         draft={draft}
         phase={phase}
@@ -247,7 +260,7 @@ export function Illuminator({
         onToggleLearner={(id, checked) =>
           void patchDraft({ user_id: id, checked })}
         onApprove={() => void approve()}
-        onKeepDraft={() => go('/decks/family-verses')}
+        onKeepDraft={() => go(`/decks/${deck ?? 'family-verses'}`)}
       />
     </div>
   );
@@ -255,6 +268,7 @@ export function Illuminator({
 
 export function IlluminatorView({
   reference,
+  pasted,
   passage,
   draft,
   phase,
@@ -280,6 +294,8 @@ export function IlluminatorView({
   onKeepDraft,
 }: {
   reference: string;
+  /** Set when the piece is pasted in, for a deck that is not scripture. */
+  pasted?: { text: string; onText: (value: string) => void };
   passage: IlluminatorPassage | null;
   draft: IlluminatorDraft | null;
   phase: FlowPhase;
@@ -321,7 +337,7 @@ export function IlluminatorView({
         type="text"
         maxLength={300}
         value={paintPrompt}
-        placeholder="any picture that will make this verse stick — cartoon, photo, anything"
+        placeholder={`any picture that will make this ${pasted ? 'piece' : 'verse'} stick — cartoon, photo, anything`}
         disabled={busy || phase === 'approved'}
         onChange={(event) => onPaintPrompt(event.target.value)}
       />
@@ -335,12 +351,13 @@ export function IlluminatorView({
   const groupedByLabel = new Map(groups.map((group) => [group.label, group]));
   const kinds = new Set(active.map((component) => component.kind)).size;
   const checked = draft ? approvedLearnerIds(draft) : [];
+  const place = pasted ? 'deck' : 'family deck';
 
   return (
     <div className="il-desk">
       <form className="card il-reference" onSubmit={onGenerate}>
         <label className="il-cap" htmlFor="illuminator-reference">
-          The passage
+          {pasted ? 'Title and author' : 'The passage'}
         </label>
         <div className="il-reference-row">
           <input
@@ -348,13 +365,13 @@ export function IlluminatorView({
             className="il-reference-input"
             value={reference}
             onChange={(event) => onReference(event.target.value)}
-            placeholder="Philippians 4:6–7"
+            placeholder={pasted ? 'Stopping by Woods · Robert Frost' : 'Philippians 4:6–7'}
             autoComplete="off"
           />
           <button
             className="il-primary btn"
             type="submit"
-            disabled={busy || !reference.trim()}
+            disabled={busy || !reference.trim() || (pasted !== undefined && !pasted.text.trim())}
           >
             {phase === 'resolving'
               ? 'Finding the passage…'
@@ -363,8 +380,21 @@ export function IlluminatorView({
                 : 'Generate the set'}
           </button>
         </div>
+        {pasted ? (
+          <label className="il-paste">
+            <span className="il-cap">The words</span>
+            <textarea
+              className="il-editbox"
+              rows={6}
+              maxLength={2000}
+              value={pasted.text}
+              onChange={(event) => pasted.onText(event.target.value)}
+              placeholder="Paste it here, one line under another."
+            />
+          </label>
+        ) : null}
 
-        {displayedPassage ? (
+        {displayedPassage && !pasted ? (
           <>
             <p className="il-passage">
               {displayedPassage.verses.map((verse) => (
@@ -406,8 +436,9 @@ export function IlluminatorView({
               {plural(active.length, 'card')} · {plural(kinds, 'kind')}
             </p>
             <p className="il-provenance">
-              Scripture is word-perfect from the family Bible — the models only
-              wrote the questions and the picture.
+              {pasted
+                ? 'The words are exactly as you pasted them — the models only wrote the questions and the picture.'
+                : 'Scripture is word-perfect from the family Bible — the models only wrote the questions and the picture.'}
             </p>
             <button
               className="il-ground-action"
@@ -542,10 +573,10 @@ export function IlluminatorView({
                 onClick={onApprove}
               >
                 {phase === 'approving'
-                  ? 'Sending to the family deck…'
+                  ? `Sending to the ${place}…`
                   : approved
                     ? `Approved ${plural(approved.cards, 'card')}`
-                    : `Approve ${plural(active.length, 'card')} → the family deck`}
+                    : `Approve ${plural(active.length, 'card')} → the ${place}`}
               </button>
               {onKeepDraft && !approved ? (
                 <button
@@ -562,7 +593,7 @@ export function IlluminatorView({
               {approved
                 ? `${plural(approved.cards, 'card')} ${
                     approved.cards === 1 ? 'is' : 'are'
-                  } now in the family deck for ${plural(
+                  } now in the ${place} for ${plural(
                     approved.learners.length,
                     'child',
                     'children',
@@ -648,7 +679,7 @@ function IlluminatorCard({
         editing ? ' il-card-editing' : ''
       }`}
     >
-      <p className="il-card-kind">{componentLabel(component)}</p>
+      <p className="il-card-kind">{componentLabel(component, draft.payload.pasted !== undefined)}</p>
 
       {editing ? (
         <>
@@ -753,14 +784,15 @@ function IlluminatorCard({
                 </button>
               </>
             ) : null}
-            <button
+            {/* A pasted piece's own cards come as one, so only its questions and picture can be left out. */}
+            {!draft.payload.pasted || component.kind === 'question' || component.kind === 'illumination' ? <button
               className="il-card-action il-warn"
               type="button"
               disabled={busy}
               onClick={() => onToggleAside(component)}
             >
               ✕ set aside
-            </button>
+            </button> : null}
           </>
         )}
       </div>
@@ -768,7 +800,9 @@ function IlluminatorCard({
   );
 }
 
-function componentLabel(component: IlluminatorComponent): string {
+function componentLabel(component: IlluminatorComponent, pasted: boolean): string {
+  if (pasted && component.template === 'ref2text') return 'Title → words';
+  if (pasted && component.template === 'text2ref') return 'Words → title';
   if (component.template === 'ref2text') return 'Reference → words';
   if (component.template === 'text2ref') return 'Words → reference';
   if (component.kind === 'ladder') {
@@ -788,10 +822,11 @@ function componentLabel(component: IlluminatorComponent): string {
 }
 
 function questionNote(draft: IlluminatorDraft): string {
+  const cards = draft.payload.pasted ? 'other cards' : 'scripture cards';
   return draft.payload.question_status === 'unavailable' ||
     draft.payload.question_status === 'declined'
-    ? 'The question writer wasn’t available today. The scripture cards are still ready.'
-    : 'The questions didn’t come back cleanly. The scripture cards are still ready.';
+    ? `The question writer wasn’t available today. The ${cards} are still ready.`
+    : `The questions didn’t come back cleanly. The ${cards} are still ready.`;
 }
 
 function artNote(draft: IlluminatorDraft): string {

@@ -67,6 +67,7 @@ import { encodeStatic } from './lib/static-encoding.ts';
 import type { BurrowModule, Ctx, SeasonCtx } from './module.ts';
 import { dressSeason, seasonForDay } from '../shared/christmas.ts';
 import { houseSettings } from './house-settings.ts';
+import { memoryField } from './modules/scriptorium/sets.ts';
 import { claimNext, DEFAULT_SECTIONS, enqueue, markPrinted, pendingJobs, printPerson } from './printer/store.ts';
 import { dailySheet, gatherSheet, noteSheet } from './printer/sheet.ts';
 import { summaryNow } from './printer/summary.ts';
@@ -366,6 +367,7 @@ async function api(db: DB, req: Request, url: URL, ip: string, secure: boolean):
       season: houseSeason(db, { userId: id, family: role !== 'guest', today: new Date() }),
       branding: readBranding(),
       house: houseSettings(db),
+      ...memoryField(db),
       ...(impersonating ? { impersonating } : {}),
     });
   }
@@ -391,7 +393,7 @@ async function api(db: DB, req: Request, url: URL, ip: string, secure: boolean):
     // `taps`: this caller may tick a task with no PIN (tasks' POST /tick); anyone else's tap still opens the PIN pad.
     // The wall belongs to the house, not a guest surface: it wears the house season.
     const season = houseSeason(db, { userId: null, family: true, today });
-    return json({ today: today.toISOString(), tz: houseTimeZone(), season, branding: readBranding(), house: houseSettings(db), ...(wallPinOff(db) && atTheWall(req, ip) ? { taps: true as const } : {}), blocks });
+    return json({ today: today.toISOString(), tz: houseTimeZone(), season, branding: readBranding(), house: houseSettings(db), ...memoryField(db), ...(wallPinOff(db) && atTheWall(req, ip) ? { taps: true as const } : {}), blocks });
   }
 
   // ── the daily printout: the wall's Print button and the Pi's print agent (server/printer) ──

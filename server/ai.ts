@@ -8,6 +8,8 @@ import { dayKey } from './modules/scriptorium/day.ts';
 
 export const HOUSE_STYLE =
   'A warm illuminated-storybook illustration, like a plate from a hand-painted family Bible: soft golden light, parchment warmth, gentle jewel tones, painterly texture. No text, letters, or writing anywhere in the image. Subject: ';
+/** The same hand for a piece that is not scripture. */
+export const STORYBOOK_STYLE = HOUSE_STYLE.replace('hand-painted family Bible', 'hand-painted book of poems');
 
 export const Q_SCHEMA = {
   type: 'object',
@@ -434,7 +436,7 @@ function auditMeta(
 export async function requestImage(
   db: DB,
   actor: Actor,
-  input: { model: ImageModel; prompt: string; raw?: boolean },
+  input: { model: ImageModel; prompt: string; raw?: boolean; /** False for a poem or a line of the house's own. */ scripture?: boolean },
 ): Promise<ImageOutcome> {
   const raw = input.raw === true;
   const provider = providers[input.model];
@@ -463,7 +465,7 @@ export async function requestImage(
       return outcome;
     }
 
-    const prompt = raw ? input.prompt : `${HOUSE_STYLE}${input.prompt}`;
+    const prompt = raw ? input.prompt : `${input.scripture === false ? STORYBOOK_STYLE : HOUSE_STYLE}${input.prompt}`;
     const result = await callProvider(provider, prompt, key);
     const outcome: ImageOutcome =
       result.kind === 'image'
