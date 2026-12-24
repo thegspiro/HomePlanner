@@ -300,6 +300,7 @@ describe('the Perch letter half and schema', () => {
     expect(tables).toEqual([
       '_migrations',
       'agent_tokens',
+      'ai_helper',
       'ai_settings',
       'anki_deleted_notes',
       'anki_publication',

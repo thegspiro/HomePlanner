@@ -43,7 +43,8 @@ import { homeAssistantHelper, printTimes, type HelperReader } from './printer/sc
 import {
   calendarChoices, cancelSignIn, disconnect, finishSignIn, replaceAccount, saveChoices, startSignIn, startWallSignIn,
 } from './modules/calendar/connect.ts';
-import { connectionsOverview, forgetImmichAnswer, forgetVikunjaAnswer, immichSetup, testImmich } from './connections.ts';
+import { helperChoice, helperModels, removeHelper, saveHelper, setHelperUses, testHelper } from './ai-check.ts';
+import { connectionsOverview, forgetAiAnswer, forgetImmichAnswer, forgetVikunjaAnswer, immichSetup, testImmich } from './connections.ts';
 import { forgetServerVerdicts } from './modules/pensieve/bytes.ts';
 import { exactKeys } from './lib/restore.ts';
 import { isAdult } from './modules/tasks/ahead.ts';
@@ -714,6 +715,47 @@ export async function handleAdmin(
     forgetImmichAnswer(id);
     forgetServerVerdicts(db, id);
     audit(db, actor, 'pensieve.server.remove', id, { id, name: gone.name, host: hostOf(gone.url) });
+    return { ok: true };
+  }
+
+  // ── The AI helper on the Connections tab (server/ai-check.ts): a parent's, every change audited with which AI, the
+  //    address's host and the model, never the key ──
+  if (sub === '/connections/ai/models' && req.method === 'POST') {
+    personOnly(actor, 'the AI helper');
+    // A read of the house's own AI: nothing is saved, so nothing is audited.
+    return await helperModels(await body<unknown>());
+  }
+  if (sub === '/connections/ai/test' && req.method === 'POST') {
+    personOnly(actor, 'the AI helper');
+    const choice = helperChoice(await body<unknown>());
+    const answer = await testHelper(db, choice);
+    // Nothing is saved, but Claude charges for the answer.
+    audit(db, actor, 'ai.helper.test', 'ai_helper', { provider: choice.provider, ok: answer.ok });
+    return answer;
+  }
+  if (sub === '/connections/ai' && req.method === 'PUT') {
+    const user = personOnly(actor, 'the AI helper');
+    const choice = helperChoice(await body<unknown>());
+    const saved = await saveHelper(db, choice, user.id);
+    if (saved.ok) {
+      forgetAiAnswer();
+      audit(db, actor, 'ai.helper.set', 'ai_helper', choice.provider === 'claude'
+        ? { provider: choice.provider, ...(choice.key ? { key: 'replaced' } : {}) }
+        : { provider: choice.provider, host: hostOf(choice.url), model: choice.model });
+    }
+    return saved;
+  }
+  if (sub === '/connections/ai' && req.method === 'PATCH') {
+    personOnly(actor, 'the AI helper');
+    const patch = setHelperUses(db, await body<unknown>());
+    audit(db, actor, 'ai.helper.uses', 'ai_helper', patch);
+    return { ok: true };
+  }
+  if (sub === '/connections/ai' && req.method === 'DELETE') {
+    personOnly(actor, 'the AI helper');
+    const provider = removeHelper(db);
+    forgetAiAnswer();
+    audit(db, actor, 'ai.helper.remove', 'ai_helper', { provider });
     return { ok: true };
   }
 

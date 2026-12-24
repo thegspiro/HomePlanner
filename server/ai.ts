@@ -1,6 +1,7 @@
 import type { Actor } from './auth.ts';
 import { actorRef } from './actor.ts';
 import { audit } from './audit.ts';
+import { modelId, writerFor, type HelperUse, type LocalWriter } from './ai-helper.ts';
 import type { DB } from './db.ts';
 import { classifyMedia } from './media.ts';
 import { dayKey } from './modules/scriptorium/day.ts';
@@ -193,7 +194,7 @@ const openai: AiProvider = {
   },
 };
 
-function validQuestions(value: unknown): value is { questions: Question[] } {
+export function validQuestions(value: unknown): value is { questions: Question[] } {
   if (!value || typeof value !== 'object') return false;
   const object = value as Record<string, unknown>;
   if (Object.keys(object).length !== 1 || !Array.isArray(object.questions)) return false;
@@ -218,6 +219,12 @@ function validQuestions(value: unknown): value is { questions: Question[] } {
 const CLAUDE_MODEL = 'claude-opus-5-6';
 const CLAUDE_EFFORT = 'medium';
 const CLAUDE_MAX_TOKENS = 16_000;
+
+/**
+ * How long a writer has to answer. An AI at home may first load its model, and then writes at the pace of the
+ * computer it runs on. `requestTimeoutSeconds` lets the routes that wait on one stay quiet for longer than this.
+ */
+export const WRITER_DEADLINE_MS = 180_000;
 
 /** Why Claude stopped with an answer that cannot be used, or null when it finished. */
 function unfinished(stopReason: unknown): string | null {
@@ -375,7 +382,8 @@ async function callProvider(
 
   try {
     // A submitted generation may bill. This call is deliberately singular: no retry loop.
-    const response = await aiFetch(provider.url, provider.request(prompt, key));
+    const init = provider.request(prompt, key);
+    const response = await aiFetch(provider.url, provider.kind === 'questions' ? { ...init, signal: AbortSignal.timeout(WRITER_DEADLINE_MS) } : init);
     if (!response.ok) {
       return {
         kind: 'failed',
@@ -478,97 +486,172 @@ export async function requestImage(
 
 export type StructuredOutcome = { kind: 'ok'; value: unknown } | NonOkOutcome;
 
-/**
- * One structured-JSON ask of the questions model, for callers whose shape is
- * not the Remembrall's prompt/answer pairs (The Daily Bread's questions and
- * plans, #54). Additive beside requestQuestions on purpose: the existing
- * callers and their tests are untouched, while this rides the same test seam
- * (`setAiFetch`), the same key, and the same no-retry, audit-everything rules.
- * The CALLER validates the decoded value — only it knows its schema.
- */
-export async function requestStructured(
-  db: DB,
-  actor: Actor,
-  input: { prompt: string; schema: object; action: string; maxTokens?: number },
-): Promise<StructuredOutcome> {
-  const key = process.env.BURROW_ANTHROPIC_KEY;
-  const finish = (result: StructuredOutcome, detail?: string): StructuredOutcome => {
-    audit(db, actor, result.kind === 'ok' ? `${input.action}.ok` : `${input.action}.fail`, null, {
-      model: 'claude',
-      prompt: input.prompt,
-      ...(result.kind === 'ok'
-        ? {}
-        : { reason: detail ?? ('reason' in result ? result.reason : result.kind) }),
-    });
-    return result;
-  };
-  if (!key) {
-    return finish(
-      { kind: 'unavailable', reason: 'key' },
-      'BURROW_ANTHROPIC_KEY is missing',
-    );
-  }
+/** One JSON answer, before its caller checks the shape. `detail` is for the audit row: never a key, a body or an exception's words. */
+export type JsonAnswer = { kind: 'ok'; value: unknown } | { kind: 'unavailable' | 'failed'; reason: string; detail: string };
+export type JsonAsk = { prompt: string; schema: object; maxTokens?: number; signal?: AbortSignal };
 
+const failed = (reason: string, detail: string): JsonAnswer => ({ kind: 'failed', reason, detail });
+
+/** A fetch that threw. Its own words are deliberately not echoed: request headers can hold the key. */
+const threw = (error: unknown): JsonAnswer =>
+  error instanceof Error && error.name === 'TimeoutError' ? failed('timeout', 'provider did not answer in time') : failed('provider', 'provider request failed');
+
+/** One structured-JSON ask of Claude. A submitted generation may bill, so it is deliberately singular: no retry loop. */
+export async function askClaude(key: string, ask: JsonAsk): Promise<JsonAnswer> {
   try {
-    // A submitted generation may bill. Deliberately singular: no retry loop.
     const response = await aiFetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: jsonHeaders({ 'x-api-key': key, 'anthropic-version': '2023-06-01' }),
       body: JSON.stringify({
         model: CLAUDE_MODEL,
-        max_tokens: input.maxTokens ?? CLAUDE_MAX_TOKENS,
-        output_config: { effort: CLAUDE_EFFORT, format: { type: 'json_schema', schema: input.schema } },
-        messages: [{ role: 'user', content: input.prompt }],
+        max_tokens: ask.maxTokens ?? CLAUDE_MAX_TOKENS,
+        output_config: { effort: CLAUDE_EFFORT, format: { type: 'json_schema', schema: ask.schema } },
+        messages: [{ role: 'user', content: ask.prompt }],
       }),
+      signal: ask.signal ?? AbortSignal.timeout(WRITER_DEADLINE_MS),
     });
-    if (!response.ok) {
-      return finish(
-        { kind: 'failed', reason: 'provider' },
-        `provider returned HTTP ${response.status}`,
-      );
-    }
+    if (!response.ok) return failed('provider', `provider returned HTTP ${response.status}`);
     const payload = (await response.json()) as {
       stop_reason?: unknown;
       content?: { type?: unknown; text?: unknown }[];
     };
-    if (payload.stop_reason === 'refusal') {
-      return finish({ kind: 'unavailable', reason: 'refusal' }, 'Anthropic refusal');
-    }
+    if (payload.stop_reason === 'refusal') return { kind: 'unavailable', reason: 'refusal', detail: 'Anthropic refusal' };
     const cutShort = unfinished(payload.stop_reason);
-    if (cutShort) return finish({ kind: 'failed', reason: 'response' }, cutShort);
-    const textBlocks = (payload.content ?? []).filter(
-      (block) => block.type === 'text' && typeof block.text === 'string',
-    );
-    if (textBlocks.length !== 1) {
-      return finish(
-        { kind: 'failed', reason: 'response' },
-        `Anthropic returned ${textBlocks.length} text blocks`,
-      );
-    }
+    if (cutShort) return failed('response', cutShort);
+    const textBlocks = (payload.content ?? []).filter((block) => block.type === 'text' && typeof block.text === 'string');
+    if (textBlocks.length !== 1) return failed('response', `Anthropic returned ${textBlocks.length} text blocks`);
     try {
-      return finish({ kind: 'ok', value: JSON.parse(textBlocks[0]!.text as string) });
+      return { kind: 'ok', value: JSON.parse(textBlocks[0]!.text as string) };
     } catch {
-      return finish({ kind: 'failed', reason: 'response' }, 'invalid structured JSON');
+      return failed('response', 'invalid structured JSON');
     }
-  } catch {
-    // Fetch exceptions are deliberately not echoed: request headers hold the key.
-    return finish({ kind: 'failed', reason: 'provider' }, 'provider request failed');
+  } catch (error) {
+    return threw(error);
   }
 }
 
+/**
+ * One structured-JSON ask of an AI on the house's own network. Ollama and LM Studio both answer OpenAI's chat
+ * completions and take the schema as `response_format`
+ * (https://docs.ollama.com/api/openai-compatibility, https://lmstudio.ai/docs/developer/openai-compat/structured-output).
+ * A redirect is refused, so what is asked never follows one out of the house.
+ */
+export async function askLocal(writer: LocalWriter, ask: JsonAsk): Promise<JsonAnswer> {
+  try {
+    const response = await aiFetch(`${writer.base}/v1/chat/completions`, {
+      method: 'POST',
+      headers: jsonHeaders({}),
+      body: JSON.stringify({
+        model: writer.model,
+        messages: [{ role: 'user', content: ask.prompt }],
+        response_format: { type: 'json_schema', json_schema: { name: 'answer', strict: true, schema: ask.schema } },
+        stream: false,
+      }),
+      redirect: 'error',
+      signal: ask.signal ?? AbortSignal.timeout(WRITER_DEADLINE_MS),
+    });
+    if (!response.ok) return failed('provider', `provider returned HTTP ${response.status}`);
+    const payload = (await response.json()) as { choices?: { finish_reason?: unknown; message?: { content?: unknown } }[] } | null;
+    const choice = Array.isArray(payload?.choices) ? payload.choices[0] : undefined;
+    if (choice?.finish_reason === 'length') return failed('response', 'the answer was cut off at the model\'s limit');
+    const content = choice?.message?.content;
+    if (typeof content !== 'string') return failed('response', 'the answer held no text');
+    try {
+      // Some thinking models write their thoughts into the answer, ahead of the JSON.
+      return { kind: 'ok', value: JSON.parse(content.replace(/^\s*<think>[\s\S]*?<\/think>/, '')) };
+    } catch {
+      return failed('response', 'invalid structured JSON');
+    }
+  } catch (error) {
+    return threw(error);
+  }
+}
+
+/** An AI that could not be read: `status` is null when nothing answered. */
+export class AiDoorError extends Error {
+  constructor(readonly status: number | null) {
+    super(status === null ? 'the AI could not be reached' : `the AI answered ${status}`);
+  }
+}
+
+async function look(url: string, init: RequestInit): Promise<unknown> {
+  let response: Response;
+  let text: string;
+  try {
+    response = await aiFetch(url, { ...init, redirect: 'error' });
+    text = await response.text();
+  } catch {
+    throw new AiDoorError(null);
+  }
+  if (!response.ok) throw new AiDoorError(response.status);
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new AiDoorError(response.status);
+  }
+}
+
+/** The ids of the models a server at home has. */
+export async function localModels(base: string, signal: AbortSignal): Promise<string[]> {
+  const answer = (await look(`${base}/v1/models`, { signal })) as { data?: unknown } | null;
+  // Ollama with no models yet sends `null` for its list.
+  if (!answer || typeof answer !== 'object' || !('data' in answer) || !(answer.data === null || Array.isArray(answer.data))) throw new AiDoorError(200);
+  const ids = ((answer.data ?? []) as { id?: unknown }[]).flatMap((one) => modelId(one?.id) ?? []);
+  return [...new Set(ids)].sort((a, b) => a.localeCompare(b));
+}
+
+/** Resolves when Anthropic accepts the key for the model the planner uses. Reads only; it bills nothing. */
+export async function claudeAnswers(key: string, signal: AbortSignal): Promise<void> {
+  await look(`https://api.anthropic.com/v1/models/${CLAUDE_MODEL}`, { headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' }, signal });
+}
+
+const writerName = (writer: LocalWriter): string => `${writer.provider}:${writer.model}`;
+
+/**
+ * One structured-JSON ask of the house's AI helper, for callers whose shape is
+ * not the Remembrall's prompt/answer pairs. It rides the same test seam
+ * (`setAiFetch`), the same helper, and the same no-retry, audit-everything rules.
+ * The CALLER validates the decoded value — only it knows its schema.
+ */
+export async function requestStructured(
+  db: DB,
+  actor: Actor,
+  input: { prompt: string; schema: object; action: string; maxTokens?: number; use?: HelperUse },
+): Promise<StructuredOutcome> {
+  const writer = await writerFor(db, input.use ?? 'questions');
+  const answer: JsonAnswer = writer.kind === 'none'
+    ? { kind: 'unavailable', reason: writer.reason, detail: writer.detail }
+    : writer.kind === 'claude' ? await askClaude(writer.key, input) : await askLocal(writer, input);
+  audit(db, actor, answer.kind === 'ok' ? `${input.action}.ok` : `${input.action}.fail`, null, {
+    model: writer.kind === 'local' ? writerName(writer) : 'claude',
+    prompt: input.prompt,
+    ...(answer.kind === 'ok' ? {} : { reason: answer.detail }),
+  });
+  return answer.kind === 'ok' ? answer : { kind: answer.kind, reason: answer.reason };
+}
+
+/** Study questions, from whichever AI the house chose (server/ai-helper.ts). */
 export async function requestQuestions(
   db: DB,
   actor: Actor,
   input: { prompt: string },
 ): Promise<QuestionsOutcome> {
   const provider = providers.claude;
-  if (!provider || provider.kind !== 'questions') {
-    const outcome: QuestionsOutcome = { kind: 'unavailable', reason: 'model' };
-    audit(db, actor, 'ai.questions.fail', null, auditMeta('claude', input.prompt, false, outcome));
-    return outcome;
+  const writer = await writerFor(db, 'questions');
+  const model = writer.kind === 'local' ? writerName(writer) : 'claude';
+  let result: ProviderOutcome;
+  if (writer.kind === 'none') {
+    result = { kind: 'unavailable', reason: writer.reason, detail: writer.detail };
+  } else if (writer.kind === 'local') {
+    const answer = await askLocal(writer, { prompt: input.prompt, schema: Q_SCHEMA });
+    result = answer.kind !== 'ok' ? answer
+      : validQuestions(answer.value) ? { kind: 'questions', questions: answer.value.questions }
+      : { kind: 'failed', reason: 'response', detail: 'question schema mismatch' };
+  } else if (!provider || provider.kind !== 'questions') {
+    result = { kind: 'unavailable', reason: 'model' };
+  } else {
+    result = await callProvider(provider, input.prompt, writer.key);
   }
-
-  const result = await callProvider(provider, input.prompt);
   const outcome: QuestionsOutcome =
     result.kind === 'questions'
       ? { kind: 'ok', questions: result.questions }
@@ -582,7 +665,7 @@ export async function requestQuestions(
     actor,
     outcome.kind === 'ok' ? 'ai.questions.ok' : 'ai.questions.fail',
     null,
-    auditMeta('claude', input.prompt, false, result),
+    auditMeta(model, input.prompt, false, result),
   );
   return outcome;
 }

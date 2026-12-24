@@ -16,6 +16,7 @@ import { precheckExport } from './restore-precheck.ts';
 import { FAMILY_ONLY_MODULES, familyGrants, listGrants, setGrants, type Role } from './auth.ts';
 import { fillParentWords, PERSON_WORDS_MARKER } from './lib/person-words.ts';
 import { PRINT_NOTES_EXPORT_PATH, restorePrintNotes } from './printer/notes.ts';
+import { AI_HELPER_EXPORT_PATH, restoreAiHelper } from './ai-helper.ts';
 import { PRINTER_EXPORT_PATH, restorePrinter } from './printer/store.ts';
 
 /**
@@ -289,6 +290,8 @@ export const NOT_COMPARED_COLUMNS: Record<string, Record<string, string>> = {
   },
   // Faces (wall beats Skylight F1): pensieve/faces.json names each row by its person.
   pensieve_faces: { user_id: 'an id; the row is named by its person' },
+  // The AI helper: one row for the house, always id 1, which ai-helper.json does not write.
+  ai_helper: { id: 'always 1: the house has one AI helper' },
   print_people: { user_id: 'an id; the row is named by its person (username in printer.md)' },
   print_notes: {
     user_id: 'an id; the row is named by its person (username in printer-notes.json)',
@@ -446,6 +449,7 @@ const CARRIED_COLUMNS: Record<string, readonly string[]> = {
   draft_sets: ['id', 'reference', 'payload', 'status', 'created_by', 'created_at', 'updated_at'],
   ai_settings: ['key', 'value'],
   house_settings: ['key', 'value'],
+  ai_helper: ['provider', 'url', 'model', 'questions', 'set_at'],
   print_people: ['enabled', 'fallback_time', 'ha_entity', 'sections'],
   print_notes: ['id', 'send_id', 'words', 'ink', 'sent_at', 'printed_at'],
   // Dinner, one line a day (wall beats Skylight F10): grocery/dinner.md carries every column, the setter by name.
@@ -724,6 +728,11 @@ function houseSettingsOf(db: DB, columns: string[]): Map<string, Fields> {
   );
 }
 
+/** The AI helper (core migration 019): the house's one row. */
+function aiHelperOf(db: DB, columns: string[]): Map<string, Fields> {
+  return keyed(db.query<Row, []>(`SELECT ${selected('h', columns)} FROM ai_helper h`).all(), () => 'the house');
+}
+
 function aiSettingsOf(db: DB, columns: string[]): Map<string, Fields> {
   return keyed(
     db.query<Row, []>(`SELECT s.key AS "@key", ${selected('s', columns)} FROM ai_settings s ORDER BY s.key`).all(),
@@ -910,6 +919,7 @@ export function contentDifferences(a: DB, b: DB, sides: Sides = LIVE_AND_RESTORE
     ...both('anki_deleted_notes', deletedNotesOf),
     ...both('draft_sets', draftSetsOf),
     ...both('ai_settings', aiSettingsOf),
+    ...both('ai_helper', aiHelperOf),
     ...both('house_settings', houseSettingsOf),
     ...both('print_people', printPeopleOf),
     ...both('print_notes', printNotesOf),
@@ -1065,6 +1075,8 @@ export function restore(exportDir: string, targetDbPath: string, mediaDir?: stri
   // House settings travel in house.md only when one was changed (server/house-settings.ts).
   const housePath = join(exportDir, HOUSE_EXPORT_PATH);
   if (existsSync(housePath)) restoreHouseSettings(db, readFileSync(housePath, 'utf8'));
+  const helperPath = join(exportDir, AI_HELPER_EXPORT_PATH);
+  if (existsSync(helperPath)) restoreAiHelper(db, readFileSync(helperPath, 'utf8'));
   // The daily printout's people, by username, once the people are in (server/printer/store.ts).
   const printerPath = join(exportDir, PRINTER_EXPORT_PATH);
   if (existsSync(printerPath)) restorePrinter(db, readFileSync(printerPath, 'utf8'));

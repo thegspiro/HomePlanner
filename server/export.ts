@@ -22,6 +22,7 @@ import { carriedAnkiManifest, publishAnkiManifest } from './lib/anki-manifest.ts
 import { sidecarExportPath } from './lib/export-differences.ts';
 import { HOUSE_EXPORT_PATH, houseSettingsExport } from './house-settings.ts';
 import { PRINT_NOTES_EXPORT_PATH, printNotesExport } from './printer/notes.ts';
+import { AI_HELPER_EXPORT_PATH, aiHelperExport } from './ai-helper.ts';
 import { PRINTER_EXPORT_PATH, printerExport } from './printer/store.ts';
 
 const EXPORT_DIR = process.env.BURROW_EXPORT ?? join(import.meta.dir, '..', 'export');
@@ -71,6 +72,9 @@ export function collectExport(db: DB, mods = MODULES, priorDir?: string): Export
   // changed a setting exports exactly what it did before (server/house-settings.ts).
   const house = houseSettingsExport(db);
   if (house !== null) files.push({ path: HOUSE_EXPORT_PATH, content: house });
+  // The AI helper, only when a parent set one up, and never its key (server/ai-helper.ts).
+  const helper = aiHelperExport(db);
+  if (helper !== null) files.push({ path: AI_HELPER_EXPORT_PATH, content: helper });
   // The daily printout's people, only when someone has printout settings (server/printer/store.ts).
   const printer = printerExport(db);
   if (printer !== null) files.push({ path: PRINTER_EXPORT_PATH, content: printer });
