@@ -51,6 +51,11 @@ function setup() {
   return { dir, home, calls, push, head: () => git(home, 'rev-parse', 'HEAD') };
 }
 
+/** As a run leaves it: the checkout's commit is the one in the container. */
+function deployed(c: ReturnType<typeof setup>) {
+  writeFileSync(join(c.home, '.git', 'homeplanner-update.deployed'), `${c.head()}\n`);
+}
+
 function run(c: ReturnType<typeof setup>, fail = '', ...args: string[]) {
   return runWith(c, { FAKE_DOCKER_FAIL: fail }, ...args);
 }
@@ -103,6 +108,7 @@ afterAll(() => rmSync(tmp, { recursive: true, force: true }));
 describe('auto-update.sh', () => {
   test('main has not moved: says so and touches nothing', () => {
     const c = setup();
+    deployed(c);
     const before = c.head();
     const r = run(c);
     expect(r.code, r.out).toBe(0);
@@ -123,6 +129,27 @@ describe('auto-update.sh', () => {
       .toEqual(['snapshot', 'build', 'up', 'health']);
     expect(steps[0]).toContain('BURROW_BACKUP=/app/var/backups');
     expect(r.out).toContain(`updated to ${target.slice(0, 7)}`);
+  });
+
+  test('code pulled by hand and never rebuilt is deployed, once', () => {
+    const c = setup();
+    deployed(c);
+    const target = c.push('two');
+    git(c.home, 'pull', '-q', '--ff-only');
+    const built = (r: ReturnType<typeof run>) => r.calls.filter((l) => l.includes('compose build')).length;
+    const dry = run(c, '', '--dry-run');
+    expect(dry.out).toContain('the container may be older');
+    expect(built(dry)).toBe(0);
+    // A failed build is tried again; the code was there already, so it stays.
+    expect(run(c, 'build').code).toBe(1);
+    expect(c.head()).toBe(target);
+    const r = run(c);
+    expect(r.code, r.out).toBe(0);
+    expect(r.out).toContain(`updated to ${target.slice(0, 7)}`);
+    expect(built(r)).toBe(2);
+    const again = run(c);
+    expect(again.out).toContain('already up to date');
+    expect(built(again)).toBe(2);
   });
 
   test('a failed snapshot stops the update before the code moves', () => {

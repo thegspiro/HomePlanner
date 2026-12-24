@@ -13,7 +13,9 @@
 # build fails, the checkout goes back to where it was and the old container
 # keeps running, so the next night tries again. A run stopped after the code
 # moved but before the container was recreated leaves a pending mark in .git,
-# and the next run finishes that deploy. If the new server does not answer,
+# and the next run finishes that deploy. So does code pulled by hand and never
+# rebuilt: a commit this script has not deployed itself is deployed once, even
+# when the checkout already has it. If the new server does not answer,
 # that is reported and left for a person: its migrations may already have run,
 # so the old code is not put back automatically.
 #
@@ -68,6 +70,8 @@ trap 'rmdir "$LOCK" 2>/dev/null' EXIT
 # Written before the code moves, removed once the new container is up: while it
 # exists the running container may be older than the checkout.
 PENDING="$GITDIR/homeplanner-update.pending"
+# The commit this script last put into a running container.
+DEPLOYED="$GITDIR/homeplanner-update.deployed"
 trap 'exit 130' INT TERM HUP
 
 UPSTREAM=$(git rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null) \
@@ -83,8 +87,10 @@ short() { printf '%.7s' "$1"; }
 
 WAS_PENDING=0
 [ -f "$PENDING" ] && WAS_PENDING=1
+HERE=0
+[ -f "$DEPLOYED" ] && [ "$(cat "$DEPLOYED")" = "$OLD" ] && HERE=1
 
-if [ "$OLD" = "$NEW" ] && [ "$WAS_PENDING" -eq 0 ]; then
+if [ "$OLD" = "$NEW" ] && [ "$WAS_PENDING" -eq 0 ] && [ "$HERE" -eq 1 ]; then
   log "already up to date at $(short "$OLD")"
   exit 0
 fi
@@ -95,7 +101,9 @@ if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
   fail "this checkout has local changes to tracked files (git status); left as it is"
 fi
 
-if [ "$OLD" = "$NEW" ]; then
+if [ "$OLD" = "$NEW" ] && [ "$WAS_PENDING" -eq 0 ]; then
+  log "the checkout is at $(short "$NEW"), but this script has not deployed it, so the container may be older; rebuilding it"
+elif [ "$OLD" = "$NEW" ]; then
   log "the last update (to $(short "$NEW")) stopped before the container was recreated; finishing it"
 else
   COUNT=$(git rev-list --count "$OLD..$NEW")
@@ -137,6 +145,7 @@ log "restarting the container"
 docker compose up -d \
   || fail "docker compose up -d failed at $(short "$NEW"); the next run tries again, or run it by hand. The pre-update snapshot is in /app/var/backups"
 rm -f "$PENDING"
+printf '%s\n' "$NEW" > "$DEPLOYED" || log "could not write $DEPLOYED; the next run will rebuild $(short "$NEW") again"
 
 log "waiting up to ${WAIT}s for the server to answer"
 # Over loopback, but with BURROW_ALLOWED_HOSTS set the server refuses the name

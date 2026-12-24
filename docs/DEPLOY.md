@@ -126,7 +126,9 @@ Data lives in the `burrow-data` volume and survives rebuilds.
 ### Updating automatically every night
 
 `tools/auto-update.sh` does the update above on its own, only when `main` has
-new commits, and backs up first. In order it:
+new commits, and backs up first. It also rebuilds once when the folder already
+has a version the script never deployed, such as after a `git pull` with no
+rebuild, and on its first run. In order it:
 
 1. takes a verified snapshot of the database inside the running container, into
    the data volume at `/app/var/backups` (the newest 14 are kept);
