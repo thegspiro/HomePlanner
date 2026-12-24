@@ -3,6 +3,8 @@ import { matchPath } from './http.ts';
 
 export const TTS_PROVIDER_TIMEOUT_MS = 60_000;
 export const PROBE_DEADLINE_MS = 10_000;
+/** Longer than the house's AI may take to write (WRITER_DEADLINE_MS, 180 s, in server/ai.ts), with room to send the answer. */
+export const WRITER_QUIET_SECONDS = 210;
 
 /**
  * Bun closes a request that has sent nothing for 10 seconds. Making Dad's voice
@@ -26,8 +28,12 @@ export function requestTimeoutSeconds(method: string, pathname: string, listener
   // verse's meaning questions (study/meaning.ts) after the verse is saved.
   if (method === 'POST' && pathname.startsWith('/api/m/scriptorium/study/')) {
     const rest = pathname.slice('/api/m/scriptorium'.length);
-    if (matchPath('/study/decks/:slug/verses', rest) || matchPath('/study/verses/:id/meaning', rest)) return 75;
+    if (matchPath('/study/decks/:slug/verses', rest) || matchPath('/study/verses/:id/meaning', rest)) return WRITER_QUIET_SECONDS;
   }
+  // Generate a set waits on the same writer.
+  if (method === 'POST' && matchPath('/api/m/scriptorium/generate-set', pathname)) return WRITER_QUIET_SECONDS;
+  // The AI helper on the Connections page (server/ai-check.ts): a look of 8 s, and for Test an answer of up to 120 s.
+  if (matchPath('/api/admin/connections/ai', pathname) || matchPath('/api/admin/connections/ai/:step', pathname)) return 150;
   // The wall's add waits on up to four Google calls of 6 s each (token, access proof, insert, get),
   // and a parent's check on two (wall beats F7, calendar write plan v3 section 8).
   if (method === 'POST' && (pathname === '/api/panel/m/calendar/wall/events' || pathname === '/api/m/calendar/wall/check')) return 35;

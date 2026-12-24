@@ -269,3 +269,7 @@
 /* The sample devices' confirm on Home Assistant's card. */
 .cn-confirm summary { min-height: 44px; display: list-item; align-content: center; cursor: pointer; }
 .cn-confirm details p { margin: 0; color: var(--ink-2); font-size: 13px; overflow-wrap: anywhere; }
+
+/* What the AI helper is switched on for. */
+.cn-uses { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.cn-uses legend { margin-bottom: 8px; padding: 0; }

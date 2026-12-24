@@ -33,6 +33,8 @@ import {
 import { badRequest, notFound } from './lib/http.ts';
 import { serverPeopleErrors, serverSyncState } from './modules/pensieve/sync.ts';
 import { secretsReady } from './secrets.ts';
+import { helperProblem, needsKey, reachHelper } from './ai-check.ts';
+import { aiHelper, claudeKeyProblem, envClaudeKey, HELPER_NAME, helperWriter, type AiHelper, type HelperProvider, type HelperUse, type Writer } from './ai-helper.ts';
 import { family, tasksIn } from './modules/tasks/model.ts';
 import { isAdult } from './modules/tasks/ahead.ts';
 import { troubleWith, vikunjaAccount, vikunjaProblem, type VikunjaConfig } from './modules/tasks/vikunja/client.ts';
@@ -46,7 +48,7 @@ import { isProvidedHabit } from './daily-habits.ts';
 import { CLAIM_TIMEOUT_MS, lastPrinted, pendingJobs, printPeople } from './printer/store.ts';
 import { homeAssistantHelper, printTimes, type HelperReader } from './printer/schedule.ts';
 
-export type ConnectionId = 'calendar' | 'immich' | 'home-assistant' | 'music' | 'printer' | 'tasks' | 'vikunja';
+export type ConnectionId = 'calendar' | 'immich' | 'home-assistant' | 'music' | 'printer' | 'ai' | 'tasks' | 'vikunja';
 export type ConnectionState = 'live' | 'demo' | 'off' | 'problem' | 'waiting' | 'house';
 export type ConnectionFact = { label: string; value: string };
 export type ConnectionVar = { name: string; set: boolean };
@@ -77,6 +79,18 @@ export type Connection = {
     needs_token: boolean;
     trouble?: 'offline' | 'refused' | 'other';
   };
+  /** On the AI helper's card: which AI, and what it is switched on for (server/ai-helper.ts). Never the key. */
+  ai?: {
+    /** Set up on the page, a Claude key in `.env` alone, or neither. */
+    source: 'page' | 'env' | null;
+    provider: HelperProvider | null;
+    model: string | null;
+    uses: Record<HelperUse, boolean> | null;
+    /** A Claude key is sealed here, in use or not. */
+    key_saved: boolean;
+    /** The key is to be entered again: none is saved, it cannot be opened, or Anthropic refused it. */
+    needs_key: boolean;
+  };
   /** On Home Assistant's card: the sample house's devices saved on the Map as real ones, to clear (server/modules/map/samples.ts). */
   samples?: SavedSample[];
   /** On the calendar's card: signing in and choosing calendars on the page (server/modules/calendar/connect.ts). */
@@ -106,6 +120,8 @@ type House = Pick<HomeAssistantClient, 'getSync' | 'getStates'>;
 export type ConnectionDeps = {
   probeImmich: (cfg: ImmichConfig) => Promise<void>;
   homeAssistant: () => Promise<House | undefined>;
+  /** Null when the AI helper answers and has its model, or what is missing; throws when it does not answer. */
+  probeAi: (writer: Writer) => Promise<string | null>;
   /** Resolves when Vikunja answers to the token. */
   probeVikunja: (cfg: VikunjaConfig) => Promise<void>;
   /** Resolves when Home Assistant's Music Assistant integration answers a one-item library read. */
@@ -122,6 +138,7 @@ export const HELPER_DEADLINE_MS = 2_000;
 const DEFAULT_DEPS: ConnectionDeps = {
   probeImmich: async (cfg) => { await timelineBuckets(cfg, AbortSignal.timeout(PROBE_TIMEOUT_MS)); },
   probeVikunja: async (cfg) => { await vikunjaAccount(cfg, AbortSignal.timeout(PROBE_TIMEOUT_MS)); },
+  probeAi: (writer) => reachHelper(writer, AbortSignal.timeout(PROBE_TIMEOUT_MS)),
   homeAssistant: () => sharedHomeAssistant(AbortSignal.timeout(PROBE_TIMEOUT_MS)),
   probeMusic: async () => {
     const client = await sharedHomeAssistant(AbortSignal.timeout(PROBE_TIMEOUT_MS));
@@ -238,8 +255,12 @@ type Answer = { problem: string; trouble: Trouble } | null;
 const immichAnswers = new Map<string, { at: number; base: string; answer: Answer }>();
 /** What each person's Vikunja last answered, and the address it was asked at. */
 const vikunjaAnswers = new Map<string, { at: number; base: string; answer: Answer }>();
-/** Forget the last Immich and Vikunja answers (tests). */
-export function resetConnectionsCache(): void { immichAnswers.clear(); vikunjaAnswers.clear(); }
+/** What the AI helper last answered; `asked` is the setup it was asked for. */
+let aiAnswer: { at: number; asked: string; answer: Answer } | null = null;
+/** Forget the last Immich, Vikunja and AI helper answers (tests). */
+export function resetConnectionsCache(): void { immichAnswers.clear(); vikunjaAnswers.clear(); aiAnswer = null; }
+/** Forget what the AI helper last answered: it was set up again, or is gone. */
+export function forgetAiAnswer(): void { aiAnswer = null; }
 /** Forget what one person's Vikunja last answered: its address, token or account changed, or it is gone. */
 export function forgetVikunjaAnswer(user: string): void { vikunjaAnswers.delete(user); }
 /** Forget what one server last answered: its key, address or name changed, or it is gone, so the next read asks again. */
@@ -513,6 +534,52 @@ function tasks(db: DB, at: Date): Connection {
   return card('tasks', 'house', { facts });
 }
 
+const AI_KEY_GONE = 'No key is saved for Claude. Enter it again.';
+const AI_KEY_UNREADABLE = 'The key can\'t be read, because BURROW_SECRET_KEY changed. Enter it again.';
+
+/** When the helper last wrote something since it was set up as it is now. */
+function lastAiAnswer(db: DB, since: string): string | null {
+  return db.query<{ at: string }, [string]>("SELECT at FROM audit_log WHERE action = 'ai.questions.ok' AND at >= ? ORDER BY at DESC LIMIT 1").get(since)?.at ?? null;
+}
+
+/** The AI helper: the one set up here, else a Claude key in `.env`, which still writes the study questions. */
+async function ai(db: DB, deps: ConnectionDeps, at: Date, fresh: boolean): Promise<Connection> {
+  const helper = aiHelper(db);
+  const key_saved = claudeKeyProblem(db) === null;
+  const key = envClaudeKey();
+  if (!helper && !key) return card('ai', 'off', { ai: { source: null, provider: null, model: null, uses: null, key_saved, needs_key: false } });
+  const provider = helper?.provider ?? 'claude';
+  const local = helper !== null && helper.provider !== 'claude';
+  const last = lastAiAnswer(db, helper?.set_at ?? '');
+  const facts: ConnectionFact[] = [
+    { label: 'AI', value: HELPER_NAME[provider] },
+    ...(local ? [addressFact(helper.url), { label: 'Model', value: helper.model! }] : []),
+    ...(helper ? [] : [{ label: 'Key', value: 'Set in .env, for study questions' }]),
+    { label: 'Last answer', value: last ? when(last, at) : 'None yet' },
+  ];
+  const about = { source: helper ? 'page' as const : 'env' as const, provider, model: helper?.model ?? null, uses: helper?.uses ?? null, key_saved };
+  const make = (state: ConnectionState, problem: string | null, needs_key: boolean) =>
+    card('ai', state, { address: helper?.url ?? null, facts, problem, vars: helper ? [] : vars('BURROW_ANTHROPIC_KEY'), ai: { ...about, needs_key } });
+  const writer = helper ? await helperWriter(db, helper) : { kind: 'claude' as const, key };
+  if (writer.kind === 'none') return make('problem', claudeKeyProblem(db) === 'no_key' ? AI_KEY_GONE : AI_KEY_UNREADABLE, true);
+  const answer = await probeAi(deps, provider, writer, helper, at, fresh);
+  return make(answer ? 'problem' : 'live', answer?.problem ?? null, provider === 'claude' && answer?.trouble === 'refused');
+}
+
+async function probeAi(deps: ConnectionDeps, provider: HelperProvider, writer: Writer, helper: AiHelper | null, at: Date, fresh: boolean): Promise<Answer> {
+  const asked = helper ? `page ${helper.set_at}` : 'env';
+  if (!fresh && aiAnswer?.asked === asked && at.getTime() - aiAnswer.at < IMMICH_PROBE_TTL_MS) return aiAnswer.answer;
+  let answer: Answer = null;
+  try {
+    const problem = await deps.probeAi(writer);
+    if (problem) answer = { problem, trouble: 'other' };
+  } catch (error) {
+    answer = { problem: helperProblem(provider, error), trouble: needsKey(error) ? 'refused' : 'other' };
+  }
+  aiAnswer = { at: at.getTime(), asked, answer };
+  return answer;
+}
+
 const TOKEN_GONE = 'No token is saved for this connection. Enter it again.';
 const TOKEN_UNREADABLE = 'The token can\'t be read, because BURROW_SECRET_KEY changed. Enter it again.';
 
@@ -587,13 +654,13 @@ export async function connectionsOverview(
     const [tunes, slips] = await Promise.all([music(deps, house.client, house.card.state), printer(db, deps, at, house.card.state === 'live')]);
     return { house, tunes, slips };
   });
-  const [dates, photos, { house, tunes, slips }, lists] = await Promise.all([
-    calendar(db, at), immichCards(db, deps, at, fresh), houseSide, vikunjaCards(db, deps, at, fresh),
+  const [dates, photos, { house, tunes, slips }, lists, helper] = await Promise.all([
+    calendar(db, at), immichCards(db, deps, at, fresh), houseSide, vikunjaCards(db, deps, at, fresh), ai(db, deps, at, fresh),
   ]);
   return {
     checked_at: at.toISOString(),
     me: actor.kind === 'user' ? { user_id: actor.user.id, name: actor.user.name } : null,
-    connections: [dates, ...photos, house.card, tunes, slips, tasks(db, at), ...lists],
+    connections: [dates, ...photos, house.card, tunes, slips, helper, tasks(db, at), ...lists],
     immichSetup: immichSetup(db),
   };
 }

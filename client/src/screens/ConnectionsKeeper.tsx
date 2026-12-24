@@ -11,7 +11,8 @@
  * `.env` one, named and changed in `.env`, and up to three a parent adds here with a key that is sealed on the server
  * and never sent back. Add, Edit, Test, Replace and Remove all live on the cards.
  *
- * Vikunja has one card per adult (VikunjaConnection.tsx).
+ * Vikunja has one card per adult (VikunjaConnection.tsx), and the AI helper sets itself up on its own
+ * (AiHelperConnection.tsx).
  */
 import { Fragment, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import {
@@ -19,6 +20,7 @@ import {
 } from '../api.ts';
 import { kept } from '../kept.ts';
 import { words as houseWords } from '../words.ts';
+import { AiHelperConnection } from './AiHelperConnection.tsx';
 import { CalendarConnection } from './CalendarConnection.tsx';
 import { VikunjaConnection } from './VikunjaConnection.tsx';
 import './connections-keeper.css';
@@ -36,6 +38,7 @@ const ICON: Record<AdminConnectionId, ReactNode> = {
   'home-assistant': <><path d="M3 11l9-7 9 7" /><path d="M5.5 9.5V20h13V9.5" /><path d="M10 20v-5h4v5" /></>,
   music: <><path d="M9 18V6l11-2v12" /><circle cx="6.5" cy="18" r="2.5" /><circle cx="17.5" cy="16" r="2.5" /></>,
   printer: <><path d="M7 9V3.5h10V9" /><rect x="3.5" y="9" width="17" height="7.5" rx="1.5" /><path d="M7 14h10v6.5H7z" /><path d="M9.5 17h5" /></>,
+  ai: <><path d="M10 4l1.8 4.7L16.5 10.5l-4.7 1.8L10 17l-1.8-4.7L3.5 10.5l4.7-1.8z" /><path d="M18 15l.8 2.2L21 18l-2.2.8L18 21l-.8-2.2L15 18l2.2-.8z" /></>,
   tasks: <><path d="M19 3l-7 9" /><path d="M12 12c-3 0-6 2-7 8 4 0 8-1 10-4z" /></>,
   vikunja: <><path d="M4 7l1.5 1.5L8.5 5M4 16l1.5 1.5L8.5 14" /><path d="M12 7h8M12 16h8" /></>,
 };
@@ -107,6 +110,8 @@ const COPY: Record<AdminConnectionId, { name: string; powers: string; links: Car
     ],
     how: {},
   },
+  // Its card has steps of its own, in place of links and how (AiHelperConnection.tsx).
+  ai: { name: 'AI helper', powers: 'Study questions', links: [], how: {} },
   // Its card has steps of its own, in place of links and how (VikunjaConnection.tsx).
   vikunja: { name: 'Vikunja', powers: 'Tasks, both ways', links: [], how: {} },
 };
@@ -659,6 +664,16 @@ export function ConnectionsKeeperArea({ active, onOpenArea }: { active: boolean;
                       onOpenArea={onOpenArea} onPrintMine={() => {}} pill={parts.pill} body={parts.body} />
                   )}
                 </CalendarConnection>
+              )];
+            }
+            if (connection.ai && read.immichSetup) {
+              return [(
+                <AiHelperConnection key={connection.id} connection={{ ...connection, ai: connection.ai }} secrets={read.immichSetup} onChanged={() => load(false)}>
+                  {(parts) => (
+                    <ConnectionCardView connection={parts.facts ? { ...connection, facts: parts.facts } : connection} me={read.me} busy={false} note={null}
+                      onOpenArea={onOpenArea} onPrintMine={() => {}} pill={parts.pill} body={parts.body} />
+                  )}
+                </AiHelperConnection>
               )];
             }
             if (connection.vikunja && read.immichSetup) {

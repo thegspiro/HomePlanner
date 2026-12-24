@@ -33,7 +33,7 @@ const ENV_NAMES = [
   'BURROW_MUSIC_ASSISTANT_URL', 'BURROW_MUSIC_ASSISTANT_TOKEN', 'BURROW_MUSIC_ASSISTANT_ENTRY', 'BURROW_MUSIC_ASSISTANT_PROVIDER',
   'BURROW_SONOS_INDEPENDENT_VERIFIED', 'BURROW_CAL_CLIENT_ID', 'BURROW_CAL_CLIENT_SECRET', 'BURROW_CAL_FAMILY_REFRESH_TOKEN',
   'BURROW_CAL_FAMILY_CALENDAR_ID', 'BURROW_CAL_WORK_REFRESH_TOKEN', 'BURROW_CAL_WALL_REFRESH_TOKEN', 'BURROW_CAL_WALL_ACCOUNT',
-  'BURROW_SECRET_KEY', 'BURROW_IMMICH_NAME',
+  'BURROW_SECRET_KEY', 'BURROW_IMMICH_NAME', 'BURROW_ANTHROPIC_KEY',
 ];
 const saved = new Map(ENV_NAMES.map((name) => [name, process.env[name]]));
 function setEnv(values: Record<string, string>) {
@@ -59,6 +59,7 @@ function deps(over: Partial<ConnectionDeps> = {}): ConnectionDeps & { probes: nu
     probes: 0,
     probeImmich: async () => { made.probes += 1; },
     probeVikunja: async () => {},
+    probeAi: async () => null,
     homeAssistant: async () => ({ getSync: () => sync(), getStates: () => [] }),
     probeMusic: async () => {},
     readHelper: async () => undefined,
@@ -97,7 +98,7 @@ describe('the cards', () => {
     setEnv({});
     const db = freshDb();
     const read = await connectionsOverview(db, userActor(db, ALEX), deps(), { at: AT });
-    expect(read.connections.map((c) => c.id)).toEqual(['calendar', 'immich', 'home-assistant', 'music', 'printer', 'tasks', 'vikunja', 'vikunja']);
+    expect(read.connections.map((c) => c.id)).toEqual(['calendar', 'immich', 'home-assistant', 'music', 'printer', 'ai', 'tasks', 'vikunja', 'vikunja']);
     expect(read.me).toEqual({ user_id: ALEX, name: 'Alex' });
     expect(read.checked_at).toBe(AT.toISOString());
   });
@@ -212,7 +213,7 @@ describe('Home Assistant', () => {
     const db = freshDb();
     const read = await connectionsOverview(db, userActor(db, ALEX), deps({ homeAssistant: async () => { throw new Error('Home Assistant is unavailable.'); } }), { at: AT });
     expect(read.connections.find((c) => c.id === 'home-assistant')).toMatchObject({ state: 'problem', problem: 'Home Assistant is unavailable.' });
-    expect(read.connections).toHaveLength(8);
+    expect(read.connections).toHaveLength(9);
   });
 
   test('the older BURROW_HA_* names count as set', async () => {

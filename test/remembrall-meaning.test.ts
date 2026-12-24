@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { resetAiFetch, setAiFetch, type AiFetch, type Question } from '../server/ai.ts';
 import { setHouseSettings } from '../server/house-settings.ts';
-import { requestTimeoutSeconds } from '../server/lib/request-timeout.ts';
+import { requestTimeoutSeconds, WRITER_QUIET_SECONDS } from '../server/lib/request-timeout.ts';
 import { tz } from '../server/modules/calendar/time.ts';
 import { faceText } from '../server/modules/scriptorium/study/import.ts';
 import { previewCard } from '../server/modules/scriptorium/study/answer.ts';
@@ -179,8 +179,8 @@ describe('ISC-65 · adding a verse produces between two and four drafted meaning
   });
 
   test('Save and Draft again may stay quiet while the writer writes', () => {
-    expect(requestTimeoutSeconds('POST', '/api/m/scriptorium/study/decks/family-verses/verses')).toBe(75);
-    expect(requestTimeoutSeconds('POST', '/api/m/scriptorium/study/verses/sverse_x/meaning')).toBe(75);
+    expect(requestTimeoutSeconds('POST', '/api/m/scriptorium/study/decks/family-verses/verses')).toBe(WRITER_QUIET_SECONDS);
+    expect(requestTimeoutSeconds('POST', '/api/m/scriptorium/study/verses/sverse_x/meaning')).toBe(WRITER_QUIET_SECONDS);
     expect(requestTimeoutSeconds('GET', '/api/m/scriptorium/study/decks/family-verses/verses')).toBeNull();
     expect(requestTimeoutSeconds('POST', '/api/m/scriptorium/study/decks/family-verses/notes')).toBeNull();
   });
