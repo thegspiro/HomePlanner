@@ -1,5 +1,6 @@
 import type { NavItem } from './api.ts';
 import type { IconName } from './icons.tsx';
+import { memoryWords } from './words.ts';
 
 /**
  * THE MENU, GROUPED — the desk sidebar and the phone's More sheet.
@@ -32,7 +33,7 @@ export function groupNavigation(nav: readonly NavItem[]): { groups: NavGroup[]; 
       placed.add(href);
       return [item];
     });
-    return { id: group.id, title: group.title, items };
+    return { id: group.id, title: group.id === 'scripture' ? memoryWords().menu : group.title, items };
   });
   const strays = nav.filter((item) => !placed.has(item.href));
   if (strays.length > 0) groups[groups.length - 1]!.items.push(...strays);

@@ -1,4 +1,4 @@
-import { byKids, kidsOff } from './words.ts';
+import { byKids, inMemoryWords, kidsOff } from './words.ts';
 import type {
   CopyworkWidget,
   DevotionFace,
@@ -162,7 +162,7 @@ function versesLine(widget: ScriptoriumWidget | AnkiWidget | StudyWidget | undef
   if (!widget) return {};
   if (widget.mode === 'study') return studyLine(widget);
   if (widget.mode === 'anki') return { pending: {
-    key: 'verses', icon: 'orb', title: 'Your verses in Anki',
+    key: 'verses', icon: 'orb', title: inMemoryWords('Your verses in Anki'),
     meta: widget.due === null ? ('state' in widget.status && widget.status.state === 'switching' ? 'Moving to Anki' : 'Anki is not connected') : `${widget.due} waiting in Anki`,
     href: '/remembrall', slot: 'any', cta: 'Open the Remembrall',
   } };
@@ -179,7 +179,7 @@ function versesLine(widget: ScriptoriumWidget | AnkiWidget | StudyWidget | undef
       pending: {
         key: 'verses',
         icon: 'orb',
-        title: 'Your verses',
+        title: inMemoryWords('Your verses'),
         meta: decks.length > 0 ? `${waiting} waiting · ${joinWords(decks)}` : `${waiting} waiting`,
         href: choose ? '/remembrall' : '/review',
         slot: 'any',
@@ -193,7 +193,7 @@ function versesLine(widget: ScriptoriumWidget | AnkiWidget | StudyWidget | undef
     done: {
       key: 'verses',
       icon: 'orb',
-      title: 'Your verses',
+      title: inMemoryWords('Your verses'),
       meta: `${widget.studied_today.reviews} reviewed`,
       href: '/remembrall',
       slot: 'any',
@@ -423,7 +423,10 @@ const DONE_WORDS: Partial<Record<HomeItem['key'], { words: string; plural: boole
 /** "Your reading and your verses are done." */
 export function doneLine(done: readonly HomeItem[]): string {
   if (done.length === 0) return '';
-  const named = done.map((item) => DONE_WORDS[item.key] ?? { words: item.title.toLocaleLowerCase(), plural: false });
+  const named = done.map((item) => {
+    const known = DONE_WORDS[item.key];
+    return known ? { ...known, words: inMemoryWords(known.words) } : { words: item.title.toLocaleLowerCase(), plural: false };
+  });
   const plural = named.length > 1 || named[0]!.plural;
   const sentence = `${joinWords(named.map((n) => n.words))} ${plural ? 'are' : 'is'} done.`;
   return sentence[0]!.toLocaleUpperCase() + sentence.slice(1);

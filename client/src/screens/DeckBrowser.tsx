@@ -5,7 +5,8 @@ import { back, forgetOpened, initialOpened, useOpened } from '../navigation.ts';
 import { saysGone } from '../read-failure.ts';
 import { Masthead, plural } from '../ui.tsx';
 import { NoteEditor } from './NoteEditor.tsx';
-import { words as houseWords } from '../words.ts';
+import { SHIPPED_MEMORY, type MemoryWords } from '../../../shared/memory.ts';
+import { inMemoryWords, words as houseWords } from '../words.ts';
 
 /** The card editor's opened level (O19): the card's id, or the new-card marker. Never the card itself. */
 type DeckEditorLevel = string;
@@ -17,6 +18,10 @@ const KIND_LABEL: Record<NoteKind, string> = {
   cloze: 'Fill the blank',
   verse: 'Verse',
 };
+
+/** The deck whose next opening starts on a new card (the Keeper's Desk, after adding a set). Taken once. */
+let startOnNewCard: string | null = null;
+export function openWithNewCard(slug: string): void { startOnNewCard = slug; }
 
 type DeckPage = Awaited<ReturnType<typeof api.deckNotes>>;
 
@@ -32,7 +37,8 @@ export function DeckBrowser({
   // empty search it sends. One copy feeds the five states below.
   const firstPage = (slug: string): DeckPage | undefined => { const query = ''; return kept(() => api.deckNotes(slug, query)); };
   const [first] = useState(() => firstPage(slug));
-  const [deck, setDeck] = useState<{ name: string; description: string | null } | null>(first?.deck ?? null);
+  const [deck, setDeck] = useState<{ name: string; description: string | null; memory?: MemoryWords } | null>(first?.deck ?? null);
+  const memory = deck?.memory ?? SHIPPED_MEMORY;
   const [notes, setNotes] = useState<BrowserNote[]>(first?.notes ?? []);
   const [q, setQ] = useState('');
   // The card editor is an opened thing (CONTRACT §8.1 O19): Back closes it to the deck's list, as Never mind does.
@@ -183,6 +189,12 @@ export function DeckBrowser({
     }
   }
   useEffect(() => { void load(''); }, [slug]);
+  // After the first read, so the editor opens in the words of the deck's set.
+  useEffect(() => {
+    if (!deck || startOnNewCard !== slug) return;
+    startOnNewCard = null;
+    openEditor(NEW_CARD);
+  }, [deck, slug]);
 
   // Search as you type, but debounced — a nine-year-old types slowly and a
   // request per keystroke over the LAN is a lot of thrash for no benefit.
@@ -198,12 +210,16 @@ export function DeckBrowser({
         slug={slug}
         note={editing === NEW_CARD ? null : editorNote}
         me={me}
+        memory={memory}
         // A save closes only the editor it was made from: one a Back or Forward opened since stays open (fix9).
         onDone={() => { const savedFrom = editing; writes.current += 1; if (editingNow.current === savedFrom) closeEditor(); void load(); }}
         onCancel={closeEditor}
       />
     );
   }
+
+  // Scripture is looked up by its reference; any other deck's pieces are pasted into it.
+  const illuminator = deck?.memory ? `/illuminator?deck=${encodeURIComponent(slug)}` : '/illuminator';
 
   return (
     <div className="touch scripture-page db-page">
@@ -216,10 +232,10 @@ export function DeckBrowser({
           {me.role === 'admin' ? (
             <a
               className="cta quiet"
-              href="/illuminator"
+              href={illuminator}
               onClick={(event) => {
                 event.preventDefault();
-                go('/illuminator');
+                go(illuminator);
               }}
             >
               ✦ The Illuminator
@@ -247,7 +263,7 @@ export function DeckBrowser({
               <div className="grow">
                 <div className="name">{summarise(n)}</div>
                 <div className="meta">
-                  {KIND_LABEL[n.kind] ?? n.kind} · {plural(n.cards, 'card')}
+                  {n.kind === 'verse' ? inMemoryWords(KIND_LABEL.verse, memory) : KIND_LABEL[n.kind] ?? n.kind} · {plural(n.cards, 'card')}
                   {n.tags ? ` · ${n.tags}` : ''}
                 </div>
               </div>
@@ -262,6 +278,7 @@ export function DeckBrowser({
                   <NoteDeleteControl
                     allowed={n.kind === 'verse' ? canDeleteVerse : canChange}
                     confirming={confirming === n.id}
+                    memory={memory}
                     deleteEverywhere={n.kind === 'verse' && deleteEverywhere}
                     onConfirm={() => setConfirming(n.id)}
                     onDelete={async () => { try { await api.deleteNote(n.id); } finally { writes.current += 1; } setConfirming(null); void load(); }}
@@ -287,8 +304,8 @@ export function DeckBrowser({
   );
 }
 
-export function NoteDeleteControl({allowed,confirming,deleteEverywhere=false,onConfirm,onDelete,onKeep}: {
-  allowed:boolean; confirming:boolean; deleteEverywhere?:boolean; onConfirm:()=>void; onDelete:()=>void; onKeep:()=>void;
+export function NoteDeleteControl({allowed,confirming,deleteEverywhere=false,memory=SHIPPED_MEMORY,onConfirm,onDelete,onKeep}: {
+  allowed:boolean; confirming:boolean; deleteEverywhere?:boolean; memory?:MemoryWords; onConfirm:()=>void; onDelete:()=>void; onKeep:()=>void;
 }) {
   if (!allowed) return null;
   if (!confirming) return <button className="pill btn btn-quiet btn-danger" onClick={onConfirm}>delete</button>;
@@ -297,7 +314,7 @@ export function NoteDeleteControl({allowed,confirming,deleteEverywhere=false,onC
     <button className="pill btn btn-quiet" onClick={onKeep}>keep it</button>
   </>;
   return deleteEverywhere ? <div className="stack">
-    <p className="meta" style={{margin:0}}>This removes the verse from {houseWords().house.mid} and erases everyone’s {houseWords().house.bare} history for it. The verse will be removed from everyone’s Anki, phones included, on their next sync. Anki keeps its old answers only in its stats.</p>
+    <p className="meta" style={{margin:0}}>This removes the {memory.one} from {houseWords().house.mid} and erases everyone’s {houseWords().house.bare} history for it. The {memory.one} will be removed from everyone’s Anki, phones included, on their next sync. Anki keeps its old answers only in its stats.</p>
     <div className="row">{buttons}</div>
   </div> : buttons;
 }

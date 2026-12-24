@@ -14,7 +14,7 @@ import { Masthead } from '../ui.tsx';
 import { back } from '../navigation.ts';
 import { familyLine, formatBirthday } from './Family.tsx';
 import { LayeredLetter, letterLayers, positionedTextReadingOrder, postDay, voiceLength } from './Owlery.tsx';
-import { words as houseWords } from '../words.ts';
+import { inMemoryWords, words as houseWords } from '../words.ts';
 
 export type ProfileLetter = {
   direction: 'from' | 'to';
@@ -176,7 +176,7 @@ export function Profile({
         <section className="card fc-profile-card" aria-labelledby="fc-memory">
           <h2 id="fc-memory">Memorisation</h2>
           <dl className="fc-facts">
-            <div><dt>Verses known</dt><dd>{progress?.mastered ?? '—'}</dd></div>
+            <div><dt>{inMemoryWords('Verses known')}</dt><dd>{progress?.mastered ?? '—'}</dd></div>
             <div><dt>Due today</dt><dd>{progress?.due ?? '—'}</dd></div>
             <div>
               <dt>Studied today</dt>

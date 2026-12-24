@@ -13,7 +13,8 @@ import {
 } from '../api.ts';
 import { CardFace } from '../CardFace.tsx';
 import { Masthead } from '../ui.tsx';
-import { words as houseWords } from '../words.ts';
+import { SHIPPED_MEMORY, type MemoryWords } from '../../../shared/memory.ts';
+import { inMemoryWords, words as houseWords } from '../words.ts';
 
 const KINDS: { id: NoteKind; label: string; blurb: string }[] = [
   { id: 'basic', label: 'Basic', blurb: 'a question on the front, an answer on the back' },
@@ -21,6 +22,14 @@ const KINDS: { id: NoteKind; label: string; blurb: string }[] = [
   { id: 'cloze', label: 'Fill the blank', blurb: 'hide a word inside a sentence' },
   { id: 'verse', label: 'Verse', blurb: 'scripture — reference, text, and blanks made for you' },
 ];
+
+/** The kinds as this deck says them: only the verse is named for what the deck's set holds. */
+export function kindsFor(memory: MemoryWords): typeof KINDS {
+  if (memory.set === SHIPPED_MEMORY.set) return KINDS;
+  return KINDS.map((kind) => kind.id === 'verse'
+    ? { ...kind, label: inMemoryWords(kind.label, memory), blurb: 'to learn by heart — title, words, and blanks made for you' }
+    : kind);
+}
 
 type MediaFace = 'front' | 'back';
 type MediaKind = 'image' | 'audio';
@@ -171,15 +180,17 @@ export function NotePreview({
  * it will make.
  */
 export function NoteEditor({
-  slug, note, me, onDone, onCancel,
+  slug, note, me, memory = SHIPPED_MEMORY, onDone, onCancel,
 }: {
   slug: string;
+  /** What this deck's set calls its pieces. */
+  memory?: MemoryWords;
   note: BrowserNote | null;
   me: Person;
   onDone: () => void;
   onCancel: () => void;
 }) {
-  const [kind, setKind] = useState<NoteKind>(note?.kind ?? 'basic');
+  const [kind, setKind] = useState<NoteKind>(note?.kind ?? (memory.set === SHIPPED_MEMORY.set ? 'basic' : 'verse'));
   const [prompt, setPrompt] = useState(note?.prompt ?? '');
   const [text, setText] = useState(note?.text ?? '');
   const [reference, setReference] = useState(note?.reference ?? '');
@@ -261,8 +272,9 @@ export function NoteEditor({
     }
   }
 
-  const frontLabel = kind === 'verse' ? 'Reference' : 'Front';
-  const backLabel = kind === 'cloze' ? 'The sentence' : kind === 'verse' ? 'The verse' : 'Back';
+  const scripture = memory.set === SHIPPED_MEMORY.set;
+  const frontLabel = kind === 'verse' ? (scripture ? 'Reference' : 'Title and author') : 'Front';
+  const backLabel = kind === 'cloze' ? 'The sentence' : kind === 'verse' ? inMemoryWords('The verse', memory) : 'Back';
   const canGenerate = me.role === 'admin';
 
   return (
@@ -292,7 +304,7 @@ export function NoteEditor({
         <div className="card">
           <p className="label">What kind?</p>
           <div className="kinds">
-            {KINDS.map((k) => (
+            {kindsFor(memory).map((k) => (
               <button
                 key={k.id}
                 className={`kind ${kind === k.id ? 'on' : ''}`}
@@ -315,7 +327,7 @@ export function NoteEditor({
                 style={{ marginTop: 0 }}
                 value={kind === 'verse' ? reference : prompt}
                 onChange={(e) => (kind === 'verse' ? setReference(e.target.value) : setPrompt(e.target.value))}
-                placeholder={kind === 'verse' ? 'Psalm 46:10' : 'the question'}
+                placeholder={kind !== 'verse' ? 'the question' : scripture ? 'Psalm 46:10' : 'Stopping by Woods · Robert Frost'}
               />
             </>
           ) : null}
@@ -338,7 +350,7 @@ export function NoteEditor({
             rows={kind === 'cloze' || kind === 'verse' ? 5 : 3}
             value={text}
             onChange={(e) => setText(e.target.value)}
-            placeholder={kind === 'cloze' ? 'Be still, and know that I am God.' : 'the answer'}
+            placeholder={kind === 'cloze' ? 'Be still, and know that I am God.' : kind === 'verse' && !scripture ? 'the words, one line under another' : 'the answer'}
           />
 
           {kind === 'cloze' ? (

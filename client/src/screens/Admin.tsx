@@ -36,7 +36,8 @@ import { MusicKeeperArea } from './Music.tsx';
 import { PrinterKeeperArea } from './PrinterKeeper.tsx';
 import { ConnectionsKeeperArea } from './ConnectionsKeeper.tsx';
 import { PinChoice } from './HousePin.tsx';
-import { byKids, words as houseWords } from '../words.ts';
+import { inMemoryWords, memoryWords, byKids, words as houseWords } from '../words.ts';
+import { MemorySetChoice } from './MemorySets.tsx';
 
 type AdminView = 'people' | 'memory' | 'map' | 'tasks' | 'stats' | 'history' | 'keys' | 'music' | 'house' | 'printer' | 'connections';
 type PersonForm = {
@@ -69,7 +70,7 @@ const AREAS: { id: AdminView; label: string; note: string }[] = [
   { id: 'stats', label: 'Family activity', note: 'counts & recent work' },
   { id: 'history', label: 'Sessions & the log', note: 'devices & changes' },
   { id: 'keys', label: 'Agent keys', note: 'careful access' },
-  { id: 'house', label: 'House', note: 'theme & children' },
+  { id: 'house', label: 'House', note: 'theme, children & memorizing' },
   { id: 'printer', label: 'Daily printout', note: 'slips each morning' },
   { id: 'connections', label: 'Connections', note: 'calendar, photos, house' },
 ];
@@ -334,7 +335,7 @@ export function RemembrallMoved() {
   );
 }
 
-export function Admin({ remembrall }: { remembrall?: Person['remembrall'] } = {}) {
+export function Admin({ remembrall, go }: { remembrall?: Person['remembrall']; go?: (href: string) => void } = {}) {
   const [view, setView] = useState<AdminView>(() =>
     adminViewFromHash(typeof window === 'undefined' ? '' : window.location.hash),
   );
@@ -383,7 +384,7 @@ export function Admin({ remembrall }: { remembrall?: Person['remembrall'] } = {}
         <div hidden={view !== 'stats'}><ActivityStatsArea /></div>
         <div hidden={view !== 'history'}><SessionsLogArea /></div>
         <div hidden={view !== 'keys'}><AgentKeysArea /></div>
-        <div hidden={view !== 'house'}><HouseArea /></div>
+        <div hidden={view !== 'house'}><HouseArea go={go} /></div>
         <div hidden={view !== 'printer'}><PrinterKeeperArea active={view === 'printer'} onConnections={() => setView('connections')} /></div>
         <div hidden={view !== 'connections'}><ConnectionsKeeperArea active={view === 'connections'} onOpenArea={setView} /></div>
       </div>
@@ -1477,7 +1478,7 @@ function RemembrallArea() {
             fortnight away, or a hard week. The server refuses it from anyone
             who is not a grown-up.
           */}
-          <AdminDial label="New verses a day" value={String(prefs.new_verses_per_day)}>
+          <AdminDial label={inMemoryWords('New verses a day')} value={String(prefs.new_verses_per_day)}>
             <input
               className="slider"
               type="range"
@@ -1543,12 +1544,12 @@ function RemembrallArea() {
           <div className="kd-card-title">
             <div>
               <p className="label">Passage ladders</p>
-              <h2 id="kd-ladder-heading">Where {person.name}'s verses are growing</h2>
+              <h2 id="kd-ladder-heading">Where {person.name}'s {memoryWords().many} are growing</h2>
             </div>
           </div>
           <div className="kd-ladder-list">
             {ladder.length === 0 ? (
-              <p className="kd-ladder-empty">No verse passages are on this shelf yet.</p>
+              <p className="kd-ladder-empty">{memoryWords().set === 'verses' ? 'No verse passages are on this shelf yet.' : `No ${memoryWords().many} are on this shelf yet.`}</p>
             ) : null}
             {ladder.map((passage) => (
               <LadderPassageRow passage={passage} key={passage.passage_key} />
@@ -1961,7 +1962,7 @@ const THEME_CHOICES: { id: HouseSettings['theme']; label: string }[] = [
   { id: 'middle-earth', label: 'Middle-earth (the Shire, changing with the seasons)' },
 ];
 
-function HouseArea() {
+function HouseArea({ go }: { go?: (href: string) => void }) {
   const [house, setHouse] = useState<HouseSettings | null>(() => kept(() => api.adminHouse()) ?? null);
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -1993,7 +1994,7 @@ function HouseArea() {
 
   return (
     <section>
-      <h2>House · theme and children</h2>
+      <h2>House · theme, children and memorizing</h2>
       <p>
         The theme sets the look of every screen, and the house&apos;s default name, front page title and
         coin name. Names you set in the household roster stay as they are. The kitchen wall follows within a minute.
@@ -2016,6 +2017,7 @@ function HouseArea() {
           ))}
         </fieldset>
       ) : null}
+      <MemorySetChoice go={go} />
       {house ? <KidsChoice kids={house.kids} disabled={pending} onChoose={(kids) => void choose({ kids })} /> : null}
       {house?.kids === 'off' ? <PinChoice pin={house.pin} disabled={pending} onChoose={(pin) => void choose({ pin })} /> : null}
     </section>

@@ -4,6 +4,7 @@ import { MASTERED_DAYS } from './scheduler.ts';
 import { prefsFor } from './prefs.ts';
 import { loadGuided } from './guided/store.ts';
 import type { Stage } from './guided/rules.ts';
+import { deckInUseSql, noteInUseSql } from './set-scope.ts';
 
 /**
  * Is this actually working?
@@ -177,7 +178,7 @@ function verseSchedules(db: DB, userId?: string, at = new Date()): VerseSchedule
     `SELECT vs.user_id, vs.note_id, vs.due, vs.state, vs.scheduled_days, vs.suspended, vs.leech
        FROM verse_state vs JOIN notes n ON n.id = vs.note_id AND n.kind = 'verse'
        JOIN deck_members dm ON dm.deck_id = n.deck_id AND dm.user_id = vs.user_id
-      WHERE (?1 = '' OR vs.user_id = ?1)`,
+      WHERE (?1 = '' OR vs.user_id = ?1) AND ${deckInUseSql(db, 'n.deck_id')}`,
   ).all(userId ?? '');
   for (const user of new Set(rows.map(row => row.user_id))) {
     if (!prefsFor(db, user).guided_learning) continue;
@@ -206,12 +207,13 @@ export function forecast(db: DB, userId: string, days = 21, at = new Date()): Fo
          JOIN cards c ON c.id = rs.card_id
          JOIN notes n ON n.id = c.note_id
          JOIN deck_members dm ON dm.deck_id = n.deck_id AND dm.user_id = ?1
-        WHERE rs.user_id = ?1 AND rs.suspended = 0 AND rs.state <> 0 AND rs.due <= ?2`,
+        WHERE rs.user_id = ?1 AND rs.suspended = 0 AND rs.state <> 0 AND rs.due <= ?2 AND ${deckInUseSql(db, 'n.deck_id')}`,
     )
     .all(userId, until);
   const house = db
     .query<{ due: string }, [string]>(
-      'SELECT due FROM review_state WHERE suspended = 0 AND state <> 0 AND due <= ?',
+      `SELECT rs.due FROM review_state rs JOIN cards c ON c.id = rs.card_id
+        WHERE rs.suspended = 0 AND rs.state <> 0 AND rs.due <= ? AND ${noteInUseSql(db, 'c.note_id')}`,
     )
     .all(until);
   const verses = verseSchedules(db, undefined, at).filter(row =>
@@ -297,7 +299,7 @@ export function shelf(db: DB, userId: string): Shelf {
          JOIN cards c ON c.id = rs.card_id
          JOIN notes n ON n.id = c.note_id
          JOIN deck_members dm ON dm.deck_id = n.deck_id AND dm.user_id = ?1
-        WHERE rs.user_id = ?1`,
+        WHERE rs.user_id = ?1 AND ${deckInUseSql(db, 'n.deck_id')}`,
     )
     .all(userId);
 

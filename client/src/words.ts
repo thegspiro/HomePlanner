@@ -1,4 +1,5 @@
 import { DEFAULT_THEME, lexicon, type LexiconInput, type ThemeId, type Words } from '../../shared/lexicon.ts';
+import { SHIPPED_MEMORY, type MemoryWords } from '../../shared/memory.ts';
 
 /**
  * The house's words on this screen (see shared/lexicon.ts). `/api/session` and
@@ -47,6 +48,26 @@ export function byKids(withKids: string, without: string): string {
 /** The switch alone, from a read that carries no branding: the wall's, where nobody is signed in. */
 export function setKids(kids: 'on' | 'off' | null | undefined): void {
   withoutKids = kids === 'off';
+}
+
+let memory: MemoryWords = SHIPPED_MEMORY;
+
+/** What the house memorizes now (shared/memory.ts), from the same reads. An answer that says nothing means Bible verses. */
+export function memoryWords(): MemoryWords {
+  return memory;
+}
+
+export function setMemory(words: MemoryWords | null | undefined): void {
+  memory = words ?? SHIPPED_MEMORY;
+}
+
+/** A label written for verses, said for what is memorized: "Your verses" is "Your lines". For fixed labels only, never for text somebody wrote. */
+export function inMemoryWords(label: string, as: MemoryWords = memory): string {
+  if (as.set === SHIPPED_MEMORY.set) return label;
+  return label.replace(/\b(verses?)\b/gi, (found) => {
+    const word = /s$/i.test(found) ? as.many : as.one;
+    return found[0] === 'V' ? word[0]!.toUpperCase() + word.slice(1) : word;
+  });
 }
 
 export function setWords(input: LexiconInput & { kids?: 'on' | 'off' | null }): void {

@@ -1,5 +1,7 @@
 import { useRef } from 'react';
-import type { DevotionsPanelBlock } from '../../api.ts';
+import type { DevotionsPanelBlock, WeeklyVerse } from '../../api.ts';
+import { attribution } from '../../../../shared/memory.ts';
+import { inMemoryWords } from '../../words.ts';
 import { useFitText, VERSE_SIZES } from './fit.ts';
 
 /** The read tick, drawn: the Pi's P052 face has no check-mark glyph. */
@@ -25,18 +27,21 @@ export function VerseCard({
   verse,
   bread,
 }: {
-  verse: { reference: string; text: string } | null | undefined;
+  verse: WeeklyVerse | null | undefined;
   bread: DevotionsPanelBlock | null | undefined;
 }) {
   const text = useRef<HTMLParagraphElement>(null);
-  useFitText(text, VERSE_SIZES, verse?.text ?? '', breadLayoutKey(bread));
+  // Scripture is named by its reference in the heading; anything else by its author and title under the words.
+  const by = verse?.set && verse.reference ? attribution(verse.reference) : null;
+  useFitText(text, VERSE_SIZES, verse?.text ?? '', `${breadLayoutKey(bread)}|${by ? verse!.reference : ''}`);
   return (
     <section className="wall-card wall-verse" data-wall-card="verse" data-bread={bread ? 'true' : 'false'} aria-label="This week">
-      <h2 className="wall-label">This week {verse?.reference ? <em>{verse.reference}</em> : null}</h2>
+      <h2 className="wall-label">This week {verse?.reference && !by ? <em>{verse.reference}</em> : null}</h2>
       {verse
         ? <p ref={text} className="wall-v">{verse.text}</p>
         // The house sends null when no verse is set; a block the wall does not hold is not that.
-        : <p ref={text} className="wall-v wall-v-none">{verse === null ? 'No verse set for this week' : 'The verse is not on the wall'}</p>}
+        : <p ref={text} className="wall-v wall-v-none">{verse === null ? inMemoryWords('No verse set for this week') : inMemoryWords('The verse is not on the wall')}</p>}
+      {by ? <p className="wall-by">{by.author ? `${by.author}, ` : ''}<cite>{by.title}</cite></p> : null}
       {bread ? (
         <div className="wall-bread" aria-label="Today's Bread" data-paused={bread.paused ? 'true' : 'false'}>
           {/* Its name and the day's reading on one line of their own, the reading whole (never cut to

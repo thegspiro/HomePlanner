@@ -41,7 +41,8 @@ import type { CardNode } from '../../server/modules/scriptorium/study/sanitize.t
 import type { GuidedView } from '../../server/modules/scriptorium/guided/store.ts';
 import type { Answer as GuidedAnswer } from '../../server/modules/scriptorium/guided/rules.ts';
 import type { DinnerResult } from '../../server/modules/map/dinner.ts';
-import { byKids, setKids, setWords } from './words.ts';
+import { byKids, setKids, setMemory, setWords } from './words.ts';
+import type { MemoryWords } from '../../shared/memory.ts';
 import type { HouseSettings } from '../../server/house-settings.ts';
 export type { HouseSettings } from '../../server/house-settings.ts';
 
@@ -253,6 +254,8 @@ export type SessionPayload = {
   branding?: HouseBranding;
   /** The house-wide settings (theme, children's features). */
   house?: HouseSettings;
+  /** What is memorized now; left out while it is Bible verses. */
+  memory?: MemoryWords;
   impersonating?: {
     as: { id: string; name: string; glyph: string };
     real: { id: string; name: string };
@@ -274,6 +277,15 @@ export type Deck = {
   /** SQLite returns 0/1 for EXISTS, not a boolean. */
   studying: number;
   learn_in_order: boolean;
+};
+
+/** The wall's piece for the week; `set` names its set when it is not scripture. */
+export type WeeklyVerse = { reference: string; text: string; set?: string };
+
+/** What the house can memorize (server/modules/scriptorium/sets.ts). `using` is a set's id, `all`, or null where sets do not apply. */
+export type MemorySets = {
+  using: string | null;
+  sets: { id: string; name: string; one: string; pieces: number; cards: number }[];
 };
 
 export type BrowserNote = {
@@ -355,6 +367,7 @@ export type IlluminatorDraft = {
     illustration_media_id: string | null;
     image_model: AiImageModel;
     custom_prompt?: string | null;
+    pasted?: { deck: string };
   };
 };
 export type IlluminatorDraftPatch = {
@@ -2645,7 +2658,8 @@ function never<T>(): Promise<T> {
  * marked so a screen's catch can tell it from a failure (`isRefusal`, ruling iv).
  */
 /** Take the house's words from an answer that carries them, before any screen draws it. */
-export function withHouseWords<T extends { branding?: Partial<HouseBranding>; house?: HouseSettings }>(answer: T): T {
+export function withHouseWords<T extends { branding?: Partial<HouseBranding>; house?: HouseSettings; memory?: MemoryWords }>(answer: T): T {
+  if (answer.branding || answer.house) setMemory(answer.memory);
   if (answer.branding || answer.house) setWords({ theme: answer.house?.theme, branding: answer.branding, kids: answer.house?.kids });
   return answer;
 }
@@ -3951,11 +3965,12 @@ export const api = {
       season?: SeasonPayload;
       branding?: HouseBranding;
       house?: HouseSettings;
+      memory?: MemoryWords;
       /** This wall may tick a task with no PIN. */
       taps?: true;
       blocks: {
         christmas?: ChristmasPanelBlock;
-        scriptorium?: { people: PanelProgress[]; verse: { reference: string; text: string } | null };
+        scriptorium?: { people: PanelProgress[]; verse: WeeklyVerse | null };
         owlery?: OwleryPanelBlock;
         copywork?: CopyworkPanelBlock;
         tasks?: TasksBoard;
@@ -4301,10 +4316,15 @@ export const api = {
         body: JSON.stringify({ learn_in_order }),
       },
     ),
-  createDeck: (name: string, description?: string) =>
+  memorySets: () => call<MemorySets>('/api/m/scriptorium/sets'),
+  addMemorySet: (name: string, one: string) =>
+    call<{ id: string; deck: string }>('/api/m/scriptorium/sets', { method: 'POST', body: JSON.stringify({ name, one }) }),
+  useMemorySet: (set: string) =>
+    call<MemorySets>('/api/m/scriptorium/sets/using', { method: 'PUT', body: JSON.stringify({ set }) }),
+  createDeck: (name: string, description?: string, set?: string) =>
     call<{ id: string; slug: string }>('/api/m/scriptorium/decks', {
       method: 'POST',
-      body: JSON.stringify({ name, description }),
+      body: JSON.stringify({ name, description, set }),
     }),
   study: (slug: string, studying: boolean) =>
     call<{ ok: true; studying: boolean; due: number }>(`/api/m/scriptorium/decks/${slug}/study`, {
@@ -4312,7 +4332,7 @@ export const api = {
       body: JSON.stringify({ studying }),
     }),
   deckNotes: (slug: string, q = '') =>
-    call<{ deck: { id: string; slug: string; name: string; description: string | null }; notes: BrowserNote[]; can_change: boolean; can_delete_verse: boolean; delete_everywhere: boolean }>(
+    call<{ deck: { id: string; slug: string; name: string; description: string | null; memory?: MemoryWords }; notes: BrowserNote[]; can_change: boolean; can_delete_verse: boolean; delete_everywhere: boolean }>(
       `/api/m/scriptorium/decks/${slug}/notes${q ? `?q=${encodeURIComponent(q)}` : ''}`,
     ),
   createNote: (slug: string, draft: NoteDraft) =>
@@ -4342,10 +4362,11 @@ export const api = {
     call<IlluminatorPassage>(
       `/api/m/scriptorium/passage?ref=${encodeURIComponent(reference)}`,
     ),
-  generateIlluminatorSet: (reference: string) =>
+  /** `pasted` is a piece that is not scripture: its words, and the deck it goes to. */
+  generateIlluminatorSet: (reference: string, pasted?: { text: string; deck: string }) =>
     call<IlluminatorDraft>('/api/m/scriptorium/generate-set', {
       method: 'POST',
-      body: JSON.stringify({ ref: reference }),
+      body: JSON.stringify({ ref: reference, ...pasted }),
     }),
   updateIlluminatorDraft: (id: string, patch: IlluminatorDraftPatch) =>
     call<IlluminatorDraft>(`/api/m/scriptorium/draft/${encodeURIComponent(id)}`, {

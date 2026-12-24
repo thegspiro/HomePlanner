@@ -27,7 +27,7 @@ test('the bar marks More for a parents-only path and Today for "/", so the seam 
 test('App resolves a URL nobody may open through one seam that lands on "/"', () => {
   const source = readFileSync(new URL('../client/src/App.tsx', import.meta.url), 'utf8');
   // The route chain ends in null, never in a Home render that leaves the path behind.
-  expect(source).toContain("    ) : path === '/admin' && me.role === 'admin' ? (\n      <Admin remembrall={me.remembrall} />\n    ) : null);");
+  expect(source).toContain("    ) : path === '/admin' && me.role === 'admin' ? (\n      <Admin remembrall={me.remembrall} go={go} />\n    ) : null);");
   expect(source).not.toMatch(/\) : \(\n\s+<Home key=/);
   // Today renders inside HomeDoor, the one seam that rewrites the address and the path state together.
   expect(source).toContain("const screen = routed ?? (\n    <HomeDoor path={path} land={() => { window.history.replaceState({}, '', '/'); setPath('/'); }}>");

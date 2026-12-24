@@ -48,6 +48,7 @@ export {
   type VerseAction,
   type VerseGradeResult,
 } from './verse-queue.ts';
+import { deckInUseSql, noteInUseSql } from './set-scope.ts';
 
 /**
  * What a day's work is, and what answering a card does to it.
@@ -214,7 +215,7 @@ function inventoryFor(db: DB, userId: string, gateDays: number): Candidate[] {
          JOIN notes n ON n.id = c.note_id
          JOIN decks d ON d.id = n.deck_id
          JOIN deck_members dm ON dm.deck_id = n.deck_id AND dm.user_id = ?1
-        WHERE rs.user_id = ?1 AND n.kind <> 'verse' AND c.ord >= 0
+        WHERE rs.user_id = ?1 AND n.kind <> 'verse' AND c.ord >= 0 AND ${deckInUseSql(db, 'n.deck_id')}
         ORDER BY n.sort, c.ord`,
     )
     .all(userId);
@@ -1158,7 +1159,7 @@ export function stuckCards(db: DB, at = new Date(), userId?: string): StuckCard[
          JOIN cards c ON c.id = rs.card_id
          JOIN notes n ON n.id = c.note_id
         WHERE u.role <> 'guest'
-          AND rs.leech = 1
+          AND rs.leech = 1 AND ${deckInUseSql(db, 'n.deck_id')}
           AND (?1 = '' OR rs.user_id = ?1)
         ORDER BY rs.lapses DESC, u.sort`,
     )
@@ -1188,7 +1189,7 @@ export function masteredCount(db: DB, userId: string): number {
     .query<ReviewStateRow & { note_id: string }, [string]>(
       `SELECT rs.*, c.note_id FROM review_state rs
          JOIN cards c ON c.id = rs.card_id
-        WHERE rs.user_id = ?`,
+        WHERE rs.user_id = ? AND ${noteInUseSql(db, 'c.note_id')}`,
     )
     .all(userId);
   const byNote = new Set<string>();

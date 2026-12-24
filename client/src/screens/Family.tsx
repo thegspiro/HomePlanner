@@ -1,4 +1,4 @@
-import { byKids } from '../words.ts';
+import { byKids, inMemoryWords } from '../words.ts';
 import { useEffect, useState } from 'react';
 import {
   api,
@@ -277,7 +277,7 @@ export function Family({
               <p className="yr">{familyLine(p, people)}</p>
               <dl>
                 <div><dt>Birthday</dt><dd>{formatBirthday(p.birthday)}</dd></div>
-                <div><dt>Verses known</dt><dd>{prog ? prog.mastered : '—'}</dd></div>
+                <div><dt>{inMemoryWords('Verses known')}</dt><dd>{prog ? prog.mastered : '—'}</dd></div>
                 <div><dt>Due today</dt><dd>{prog ? prog.due : '—'}</dd></div>
                 <div>
                   <dt>Studied today</dt>
