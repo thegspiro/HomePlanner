@@ -27,7 +27,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DB, Migration } from '../../db.ts';
 import { dayOf, shiftDay, startOfDay, tz } from '../calendar/time.ts';
-import { ImmichError, listAlbums, listPeople, listTags, MIN_FILTER_VERSION, searchMetadataAll, serverVersion, timelineBuckets, versionAtLeast, type ImmichConfig, type TimelineBucket } from './immich.ts';
+import { ImmichError, listAlbums, listPeople, listTags, MIN_FILTER_VERSION, searchMetadataAll, searchMetadataPage, serverVersion, timelineBuckets, versionAtLeast, type ImmichConfig, type TimelineBucket } from './immich.ts';
 import { assetPeople, rankImages, rankYear, YEAR_ITEMS, storedItems, type PensieveStatus, type StoredItem, type StoredPerson } from './items.ts';
 import { sweepOrphans } from './cache.ts';
 import { isPensieveDemo } from '../../demo/index.ts';
@@ -79,7 +79,9 @@ export type LibraryYear = { year: number; count: number };
  */
 export type TodayPayload = { total: number; years: StoredYear[]; library?: LibraryYear[];
   /** The plan's fingerprint; present only when the wall pool was filtered. */
-  wallFingerprint?: string };
+  wallFingerprint?: string;
+  /** Present only when the wall may show no photo from this day: photos from the rest of the library to stand in (`pullStandIns`). */
+  standIns?: StoredItem[] };
 
 type SyncRow = {
   server: string;
@@ -282,8 +284,14 @@ export function libraryYears(buckets: readonly TimelineBucket[], thisYear: numbe
  * Which of one day's assets the plan's albums and tags hold: one ask per id,
  * unioned. A failed ask throws, so the sync keeps its last good set.
  */
-export async function dayMembership(cfg: ImmichConfig, key: string, plan: WallPlan, zone = tz(), signal?: AbortSignal): Promise<DayMembership> {
-  const window = dayWindow(key, zone);
+export function dayMembership(cfg: ImmichConfig, key: string, plan: WallPlan, zone = tz(), signal?: AbortSignal): Promise<DayMembership> {
+  return windowMembership(cfg, dayWindow(key, zone), plan, signal);
+}
+
+/** The same for any window of time. */
+async function windowMembership(
+  cfg: ImmichConfig, window: { takenAfter: string; takenBefore: string }, plan: WallPlan, signal?: AbortSignal,
+): Promise<DayMembership> {
   const ask = async (field: 'albumIds' | 'tagIds', id: string): Promise<string[]> =>
     (await searchMetadataAll(cfg, { ...window, [field]: [id], size: DAY_SIZE, order: 'asc' }, signal))
       .map((raw) => (raw as { id?: unknown })?.id)
@@ -337,10 +345,104 @@ export async function pullToday(cfg: ImmichConfig, day: string, zone = tz(), sig
     };
   });
   const kept = found.filter((year): year is StoredYear => year !== null);
+  const wallHasPhoto = kept.some((year) => (walled ? year.wall ?? [] : year.items).some((item) => item.kind === 'image'));
+  const standIns = wallHasPhoto ? [] : await pullStandIns(cfg, buckets, day, zone, signal, walled ?? undefined).catch(() => {
+    // The day itself was read well: its set is kept, and the next poll asks for stand-ins again.
+    console.warn('[pensieve] no photos from this day, and the rest of the library could not be read; trying again at the next poll');
+    return [];
+  });
   return {
     total: kept.reduce((sum, year) => sum + year.count, 0), years: kept, library: libraryYears(buckets, thisYear),
     ...(walled ? { wallFingerprint: walled.fingerprint } : {}),
+    ...(standIns.length ? { standIns } : {}),
   };
+}
+
+/** At most this many months of the library are read for one day's stand-ins, and this many photos kept from each. */
+export const STAND_IN_MONTHS = 8;
+export const STAND_INS_PER_MONTH = 3;
+/** How many photos of a month are looked through for its three. */
+const STAND_IN_LOOK = 100;
+/** How many albums, tags and people of a "matching" wall are asked which months they hold. */
+const STAND_IN_SOURCES = 8;
+
+type SourceFilter = { albumIds?: string[]; tagIds?: string[]; personIds?: string[] };
+
+/** The same list in an order that belongs to `day`: the same all day, another tomorrow. */
+function dealt<T>(items: readonly T[], day: string, key: (item: T) => string): T[] {
+  return items.map((item) => ({ item, at: Bun.hash.crc32(`${day}|${key(item)}`), key: key(item) }))
+    .sort((a, b) => a.at - b.at || a.key.localeCompare(b.key))
+    .map(({ item }) => item);
+}
+
+/** A local calendar month (`2019-08`) as the UTC window Immich searches. */
+function monthWindow(month: string, zone: string): { takenAfter: string; takenBefore: string } {
+  const [y, m] = month.split('-').map(Number) as [number, number];
+  const next = m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`;
+  return {
+    takenAfter: new Date(startOfDay(`${month}-01`, zone)).toISOString(),
+    takenBefore: new Date(startOfDay(next, zone) - 1).toISOString(),
+  };
+}
+
+/** Taken by a camera, as far as Immich knows: a screenshot or a saved picture names no camera. */
+function byCamera(raw: unknown): boolean {
+  const make = (raw as { exifInfo?: { make?: unknown } | null } | null)?.exifInfo?.make;
+  return typeof make === 'string' && make.trim() !== '';
+}
+
+/**
+ * Photos from the rest of the library, for a day the wall has none of its own:
+ * a few from each of up to STAND_IN_MONTHS months, drawn by the date, so every
+ * poll of a day finds the same ones and the next day finds others. Only photos
+ * the wall may show: a "matching" wall draws from its own albums, tags and
+ * people alone, and nothing kept off the wall is taken. In each month, photos
+ * a camera took come before screenshots, and photos of named people first.
+ */
+export async function pullStandIns(
+  cfg: ImmichConfig, buckets: readonly TimelineBucket[], day: string, zone = tz(), signal?: AbortSignal, plan?: WallPlan,
+): Promise<StoredItem[]> {
+  const thisYear = Number(day.slice(0, 4));
+  const earlier = (item: StoredItem) => item.kind === 'image' && item.takenAt.slice(0, 10) < day;
+  let months: { month: string; filter: SourceFilter }[];
+  if (plan?.mode === 'matching') {
+    const sources: SourceFilter[] = [
+      ...plan.includeAlbums.map((id) => ({ albumIds: [id] })),
+      ...plan.includeTags.map((id) => ({ tagIds: [id] })),
+      ...[...plan.includePeople].map((id) => ({ personIds: [id] })),
+    ];
+    const found = await pooled(dealt(sources, day, (s) => JSON.stringify(s)).slice(0, STAND_IN_SOURCES), 4, async (filter) => {
+      const { items } = await searchMetadataPage(cfg, { ...filter, type: 'IMAGE', size: DAY_SIZE, order: 'desc' }, signal);
+      return [...new Set(storedItems(items).filter(earlier).map((item) => item.takenAt.slice(0, 7)))].map((month) => ({ month, filter }));
+    });
+    months = found.flat();
+  } else {
+    months = buckets
+      .filter((bucket) => bucketYear(bucket, thisYear) !== null && /^\d{4}-\d{2}/.test(bucket.timeBucket) && bucket.timeBucket.slice(0, 7) <= day.slice(0, 7))
+      .map((bucket) => ({ month: bucket.timeBucket.slice(0, 7), filter: {} }));
+  }
+  const excluding = plan && (plan.excludeAlbums.length || plan.excludeTags.length) ? { ...plan, includeAlbums: [], includeTags: [] } : null;
+  const picked = await pooled(dealt(months, day, (m) => JSON.stringify(m)).slice(0, STAND_IN_MONTHS), 4, async ({ month, filter }) => {
+    const window = monthWindow(month, zone);
+    const { items } = await searchMetadataPage(cfg, {
+      ...window, ...filter, type: 'IMAGE', size: STAND_IN_LOOK, withExif: true, withPeople: true, order: 'asc',
+    }, signal);
+    const off = excluding && items.length ? (await windowMembership(cfg, window, excluding, signal)).excluded : new Set<string>();
+    const allowed = (raws: readonly unknown[]) => storedItems(raws).filter((item) => earlier(item) && !off.has(item.id));
+    const camera = allowed(items.filter(byCamera));
+    return rankImages(dealt(camera.length ? camera : allowed(items), day, (item) => item.id)).slice(0, STAND_INS_PER_MONTH);
+  });
+  const seen = new Set<string>();
+  const out: StoredItem[] = [];
+  for (let round = 0; round < STAND_INS_PER_MONTH; round++) {
+    for (const month of picked) {
+      const item = month[round];
+      if (!item || seen.has(item.id)) continue;
+      seen.add(item.id);
+      out.push(item);
+    }
+  }
+  return out;
 }
 
 /** Named, unhidden people, in Immich's own order. */

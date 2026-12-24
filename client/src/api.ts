@@ -2312,9 +2312,10 @@ export type PensieveSlide = { year: number; ago: string; people: string[]; place
 export type WallPerson = { id: string; name: string; names: string[]; face: string | null };
 /**
  * The Daily Burrow's settings (F5, ISC-49, ISC-113, ISC-154): the night hours as HH:MM in the house's zone,
- * and which of today's slides move, each with its wall-only motion route.
+ * which of today's slides move, each with its wall-only motion route, and, while the wall has no photo of this day,
+ * photos from the rest of the library with the date each was taken (YYYY-MM-DD).
  */
-export type PensieveFront = { rest: { from: string; to: string }; live: { src: string; motion: string; slide?: PensieveSlide }[] };
+export type PensieveFront = { rest: { from: string; to: string }; live: { src: string; motion: string; slide?: PensieveSlide }[]; library?: (PensieveSlide & { taken: string })[] };
 export type PensievePanelBlock = {
   status: PensieveStatus;
   asOf: string | null;

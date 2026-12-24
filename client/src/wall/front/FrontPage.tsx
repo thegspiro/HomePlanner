@@ -31,7 +31,7 @@ import {
 
 export const READY: boolean = true;
 
-/** The lead photograph's turn: which of the day's Live Photos is anchored on screen, and whether the page is turning to the next. */
+/** The lead photograph's turn: which of the lead photographs is anchored on screen, and whether the page is turning to the next. */
 type LeadTurn = { at: number; shownSrc: string | null; comingSrc: string | null; turning: boolean };
 
 /**
@@ -132,7 +132,7 @@ function FrontPageLayer({ panel, now, lost, patActive, openPhoto }: WallFrontPag
   const letGo = useCallback(() => dispatch({ kind: 'let-go', at: Date.now() }), []);
   const lifted = useCallback(() => { window.setTimeout(letGo, FRONT_LET_GO_MS); }, [letGo]);
 
-  // The lead photograph: only playable Live Photos, turning on an interval while the page is up.
+  // The lead photograph: today's Live Photos, else today's stills, else the library's (`leadOrder`), turning on an interval while the page is up.
   const [, bumpClips] = useState(0);
   const liveEntries = panel?.blocks.pensieve?.front?.live;
   const onClipFailed = useCallback(() => bumpClips((n) => n + 1), []);
