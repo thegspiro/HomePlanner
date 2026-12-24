@@ -115,7 +115,7 @@ describe('an AI at home', () => {
 
     expect((await call(app, 'PUT', '/ai', local())).json).toEqual({ ok: true });
     const card = await cardOf(app);
-    expect(card).toMatchObject({ state: 'live', address: base(), vars: [], ai: { source: 'page', provider: 'ollama', model: 'llama3.1:8b', uses: { questions: false }, needs_key: false } });
+    expect(card).toMatchObject({ state: 'live', address: base(), vars: [], ai: { source: 'page', provider: 'ollama', model: 'llama3.1:8b', uses: { questions: false, summary: false }, needs_key: false } });
     expect(card.facts).toEqual([{ label: 'AI', value: 'Ollama' }, { label: 'Address', value: base() }, { label: 'Model', value: 'llama3.1:8b' }, { label: 'Last answer', value: 'None yet' }]);
 
     // Off until turned on.
@@ -129,7 +129,7 @@ describe('an AI at home', () => {
 
     // Another model on the same machine keeps what was switched on.
     await call(app, 'PUT', '/ai', local({ model: 'qwen3:14b' }));
-    expect(aiHelper(app.db)).toMatchObject({ model: 'qwen3:14b', uses: { questions: true } });
+    expect(aiHelper(app.db)).toMatchObject({ model: 'qwen3:14b', uses: { questions: true, summary: false } });
     expect((await call(app, 'DELETE', '/ai')).json).toEqual({ ok: true });
     expect(aiHelper(app.db)).toBeNull();
     expect((await call(app, 'DELETE', '/ai')).status).toBe(404);
@@ -227,7 +227,7 @@ describe('Claude', () => {
     await call(app, 'PATCH', '/ai', { questions: true });
     const answers = [(await call(app, 'POST', '/ai/test', { provider: 'claude', key: KEY })), (await call(app, 'PUT', '/ai', { provider: 'claude', key: KEY }))];
     expect(answers.map((a) => a.json)).toEqual([{ ok: true }, { ok: true }]);
-    expect(aiHelper(app.db)).toMatchObject({ provider: 'claude', url: null, model: null, uses: { questions: false } });
+    expect(aiHelper(app.db)).toMatchObject({ provider: 'claude', url: null, model: null, uses: { questions: false, summary: false } });
     await call(app, 'PATCH', '/ai', { questions: true });
     expect((await requestQuestions(app.db, actor(app), { prompt: 'p' })).kind).toBe('ok');
     expect(anthropic.at(-1)).toEqual({ url: 'https://api.anthropic.com/v1/messages', key: KEY });
@@ -275,6 +275,8 @@ describe('Claude', () => {
     expect((await requestQuestions(app.db, actor(app), { prompt: 'p' })).kind).toBe('ok');
     await call(app, 'PUT', '/ai', local());
     expect(await writerFor(app.db, 'questions')).toMatchObject({ kind: 'none', reason: 'off' });
+    // The morning summary was never the .env key's to write.
+    expect(await writerFor(freshApp().db, 'summary')).toMatchObject({ kind: 'none', reason: 'off' });
   });
 });
 
@@ -326,6 +328,10 @@ describe('the rules', () => {
       expect(contentDifferences(app.db, db).some((d) => JSON.stringify(d).includes('ai_helper'))).toBe(false);
     }
     const good = JSON.parse(aiHelperExport(app.db)!);
+    // A backup from before the morning summary says nothing of it: off.
+    const older = back();
+    restoreAiHelper(older, JSON.stringify({ ...good, uses: { questions: true } }));
+    expect(aiHelper(older)!.uses).toEqual({ questions: true, summary: false });
     for (const bad of ['{', '[]', 'null', JSON.stringify({ ...good, key: 'x' }), JSON.stringify({ ...good, provider: 'ollama' }), JSON.stringify({ ...good, uses: { questions: 1 } }), JSON.stringify({ ...good, set_at: 'soon' })]) {
       expect(() => restoreAiHelper(back(), bad)).toThrow(/ai-helper\.json/);
     }

@@ -123,7 +123,7 @@ function tomorrowLines(names: readonly string[]): ReceiptLine[] {
   return lines;
 }
 
-const SECTION_LINES: Record<PrintSection, (data: SheetData) => ReceiptLine[]> = {
+const SECTION_LINES: Record<Exclude<PrintSection, 'summary'>, (data: SheetData) => ReceiptLine[]> = {
   weather: weatherLines,
   calendar: calendarLines,
   tasks: taskLines,
@@ -165,13 +165,25 @@ export function noteSheet(data: SheetHead, notes: readonly SheetNote[]): Receipt
   return [...headLines(data), ...noteLines(notes), { kind: 'rule', char: '=' }];
 }
 
-/** The sheet: a heading, any notes, then the chosen sections in the chosen order, each set off by a rule. */
-export function dailySheet(data: SheetData, sections: readonly PrintSection[] = DEFAULT_SECTIONS, notes: readonly SheetNote[] = []): ReceiptLine[] {
-  const lines = [...headLines(data), ...noteLines(notes)];
-  sections.forEach((section, i) => {
-    if (i > 0 || notes.length > 0) lines.push({ kind: 'rule', char: '-' });
-    lines.push(...SECTION_LINES[section](data));
-  });
+/** The AI helper's few sentences about the day. */
+function summaryLines(summary: string): ReceiptLine[] {
+  return [{ kind: 'text', text: 'YOUR DAY', bold: true }, ...wrap(summary, RECEIPT_COLUMNS - 1).map((text) => ({ kind: 'text', text: ` ${text}` }) as const)];
+}
+
+/**
+ * The sheet: a heading, the summary when one is ready, any notes, then the chosen sections in the chosen order, each set
+ * off by a rule.
+ */
+export function dailySheet(
+  data: SheetData, sections: readonly PrintSection[] = DEFAULT_SECTIONS, notes: readonly SheetNote[] = [], summary: string | null = null,
+): ReceiptLine[] {
+  const blocks = [
+    ...(summary ? [summaryLines(summary)] : []),
+    ...(notes.length ? [noteLines(notes)] : []),
+    ...sections.flatMap((section) => (section === 'summary' ? [] : [SECTION_LINES[section](data)])),
+  ];
+  const lines = headLines(data);
+  blocks.forEach((block, i) => lines.push(...(i > 0 ? [{ kind: 'rule', char: '-' } as const] : []), ...block));
   if (data.tomorrow?.length && sections.includes('tasks')) lines.push(...tomorrowLines(data.tomorrow));
   lines.push({ kind: 'rule', char: '=' });
   return lines;

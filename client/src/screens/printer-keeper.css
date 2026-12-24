@@ -31,7 +31,8 @@
 }
 .pr-row:last-child { border-bottom: 0; }
 .pr-row > .pr-more { width: 100%; }
-.pr-row .kd-person-copy small.pr-warn { color: var(--gold-ink); }
+.pr-row .kd-person-copy small.pr-warn,
+.pr-panel small.pr-warn { color: var(--gold-ink); }
 
 .pr-sr {
   position: absolute; width: 1px; height: 1px; overflow: hidden;
@@ -140,4 +141,15 @@
   .pr-row .pr-time { grid-column: 2; }
   .pr-row .pr-switch { grid-column: 3; justify-self: end; }
   .pr-panel { grid-template-columns: minmax(0, 1fr); }
+}
+
+.pr-link {
+  min-height: var(--tap-target);
+  padding: 0;
+  border: 0;
+  background-color: transparent;
+  color: var(--accent-ink);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
 }

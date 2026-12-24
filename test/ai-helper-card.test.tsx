@@ -6,7 +6,7 @@ import type { AdminAiHelper } from '../client/src/api.ts';
 import { aiChoice, AiFormView, AiHomeView, claudeBlocked, type AiFormProps, type AiHomeProps } from '../client/src/screens/AiHelperConnection.tsx';
 
 const nothing = () => {};
-const page: AdminAiHelper = { source: 'page', provider: 'ollama', model: 'llama3.1:8b', uses: { questions: true }, key_saved: false, needs_key: false };
+const page: AdminAiHelper = { source: 'page', provider: 'ollama', model: 'llama3.1:8b', uses: { questions: true, summary: false }, key_saved: false, needs_key: false };
 const home = (over: Partial<AiHomeProps> = {}) => renderToStaticMarkup(createElement(AiHomeView, {
   helper: page, problem: null, answer: null, busy: false, testing: false, removing: false,
   onSetUp: nothing, onUse: nothing, onTest: nothing, onRemove: nothing, onConfirmRemove: nothing, onKeep: nothing, ...over,
@@ -27,7 +27,10 @@ describe('at rest', () => {
   test('set up: what it helps with, what that sends, and Edit, Test, Remove', () => {
     const out = home();
     for (const words of ['What it helps with', 'checked=""', 'Study questions', 'Sends the card you are adding.', '>Edit<', '>Test<', '>Remove<']) expect(out).toContain(words);
-    expect(home({ helper: { ...page, uses: { questions: false } } })).not.toContain('checked=""');
+    expect(home({ helper: { ...page, uses: { questions: false, summary: false } } })).not.toContain('checked=""');
+    expect(out).toContain('Sends that person\u2019s calendar, tasks and the weather for the day.');
+    expect(out).not.toContain('Choose whose slip');
+    expect(home({ helper: { ...page, uses: { questions: false, summary: true } } })).toContain('Choose whose slip it goes on under Daily printout');
     expect(home({ answer: { ok: true } })).toContain('The model answered in the right form.');
   });
   test('a key to enter again is the first button, and Remove says what is forgotten', () => {

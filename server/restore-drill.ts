@@ -58,6 +58,7 @@ export const NOT_IN_THE_EXPORT: Record<string, string> = {
     'index of the bounded disk cache of thumbnails, previews and faces; the images are copies of what Immich holds, outside the export, and re-read on demand',
   _migrations: 'schema ledger — openDb rebuilds it',
   print_jobs: 'transient print queue: each sheet is built from the day\'s data when claimed, and jobs are swept after two days',
+  print_summaries: 'transient: the newest morning summary per person, written again each day from that day\'s calendar and tasks',
   sessions: 'secret — a restore must never resurrect a login',
   agent_tokens: 'secret',
   connection_secrets: 'encrypted connection keys; a restore asks a parent to enter them again',
@@ -449,7 +450,7 @@ const CARRIED_COLUMNS: Record<string, readonly string[]> = {
   draft_sets: ['id', 'reference', 'payload', 'status', 'created_by', 'created_at', 'updated_at'],
   ai_settings: ['key', 'value'],
   house_settings: ['key', 'value'],
-  ai_helper: ['provider', 'url', 'model', 'questions', 'set_at'],
+  ai_helper: ['provider', 'url', 'model', 'questions', 'summary', 'set_at'],
   print_people: ['enabled', 'fallback_time', 'ha_entity', 'sections'],
   print_notes: ['id', 'send_id', 'words', 'ink', 'sent_at', 'printed_at'],
   // Dinner, one line a day (wall beats Skylight F10): grocery/dinner.md carries every column, the setter by name.

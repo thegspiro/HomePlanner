@@ -69,6 +69,7 @@ import { dressSeason, seasonForDay } from '../shared/christmas.ts';
 import { houseSettings } from './house-settings.ts';
 import { claimNext, DEFAULT_SECTIONS, enqueue, markPrinted, pendingJobs, printPerson } from './printer/store.ts';
 import { dailySheet, gatherSheet, noteSheet } from './printer/sheet.ts';
+import { summaryNow } from './printer/summary.ts';
 import { notePeople, printNoteNow, sendNote, takeNoteBack, takeNotes } from './printer/notes.ts';
 import { homeAssistantHelper } from './printer/schedule.ts';
 import { receiptBytes } from './printer/receipt.ts';
@@ -446,7 +447,7 @@ async function api(db: DB, req: Request, url: URL, ip: string, secure: boolean):
     if (!claimed) return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
     const sections = printPerson(db, claimed.user_id)?.sections ?? [...DEFAULT_SECTIONS];
     const data = gatherSheet(db, claimed.user_id, claimed.day, at);
-    const bytes = receiptBytes(claimed.reason === 'note' ? noteSheet(data, notes) : dailySheet(data, sections, notes));
+    const bytes = receiptBytes(claimed.reason === 'note' ? noteSheet(data, notes) : dailySheet(data, sections, notes, summaryNow(db, claimed.user_id, claimed.day, data, sections)?.words));
     audit(db, { kind: 'anon', scopes: [] }, 'printer.claim', claimed.id, { for: claimed.user_id, reason: claimed.reason });
     return new Response(bytes, {
       status: 200,

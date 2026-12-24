@@ -15,18 +15,20 @@ import {
   type AdminPrinter,
   type AdminPrinterPatch,
   type AdminPrinterPerson,
+  type AdminPrinterPreview,
   type PrintSection,
 } from '../api.ts';
 import { kept } from '../kept.ts';
 import './printer-keeper.css';
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
-const SECTION_WORD: Record<PrintSection, string> = { weather: 'Weather', calendar: 'Calendar', tasks: 'Tasks' };
+const SECTION_WORD: Record<PrintSection, string> = { summary: 'Summary', weather: 'Weather', calendar: 'Calendar', tasks: 'Tasks' };
 
-/** The section list after one tap: on goes off, off comes on in the slip's own order; the last one never goes off. */
+/** The section list after one tap: on goes off, off comes on in the slip's own order. One list always stays on: the summary never prints alone. */
 export function toggleSection(current: readonly PrintSection[], section: PrintSection): PrintSection[] {
   if (current.includes(section)) {
-    return current.length === 1 ? [...current] : current.filter((s) => s !== section);
+    const next = current.filter((s) => s !== section);
+    return next.some((s) => s !== 'summary') ? next : [...current];
   }
   return PRINT_SECTIONS.filter((s) => s === section || current.includes(s));
 }
@@ -53,16 +55,23 @@ export type PrinterRowViewProps = {
   /** The server's own words for the last change that failed on this row. */
   problem: string | null;
   /** Today's slip as it will print, once read. */
-  preview: string | null;
+  preview: Pick<AdminPrinterPreview, 'text' | 'summary'> | null;
+  /** The summary is being written now. */
+  writing: boolean;
+  /** The AI helper is switched on for the summary. */
+  summaries: boolean;
   /** What became of the last test print. */
   testNote: string | null;
   onPatch: (patch: AdminPrinterPatch) => void;
   onToggleOpen: () => void;
   onTest: () => void;
+  onSummary: () => void;
+  /** Opens the desk's Connections tab. */
+  onConnections: () => void;
 };
 
 /** One person's row, and their More panel when it is open. A plain function of its props. */
-export function PrinterRowView({ person, open, busy, problem, preview, testNote, onPatch, onToggleOpen, onTest }: PrinterRowViewProps) {
+export function PrinterRowView({ person, open, busy, problem, preview, writing, summaries, testNote, onPatch, onToggleOpen, onTest, onSummary, onConnections }: PrinterRowViewProps) {
   const summary = personSummary(person);
   const fromHelper = person.enabled && person.effective?.from === 'home-assistant';
   const panelId = `pr-more-${person.user_id}`;
@@ -141,7 +150,10 @@ export function PrinterRowView({ person, open, busy, problem, preview, testNote,
                   </button>
                 ))}
               </div>
-              <small>At least one stays on.</small>
+              <small>At least one of Weather, Calendar and Tasks stays on.</small>
+              {person.sections.includes('summary') && !summaries ? (
+                <small className="pr-warn">The summary needs the AI helper. Turn on Morning summary at <button className="pr-link" type="button" onClick={() => onConnections()}>Connections</button>.</small>
+              ) : null}
             </div>
             <label className="kd-field">
               Home Assistant time helper
@@ -163,7 +175,14 @@ export function PrinterRowView({ person, open, busy, problem, preview, testNote,
           </div>
           <div className="pr-panel-slip">
             <span className="kd-field">Today&apos;s slip</span>
-            <pre className="pr-slip" aria-label={`${person.name}'s slip for today`}>{preview ?? 'Reading the slip…'}</pre>
+            <pre className="pr-slip" aria-label={`${person.name}'s slip for today`}>{preview?.text ?? 'Reading the slip…'}</pre>
+            {writing ? <small role="status">Writing the summary. This can take a minute or two.</small>
+              : preview?.summary === 'failed' ? (
+                <>
+                  <small className="pr-warn" role="status">The AI helper could not write the summary. The slip prints without it.</small>
+                  <button className="kd-button" type="button" disabled={busy} onClick={() => onSummary()}>Try the summary again</button>
+                </>
+              ) : null}
           </div>
         </div>
       ) : null}
@@ -176,13 +195,14 @@ function message(error: unknown): string {
 }
 
 /** The tab itself: reads the desk, and saves each change on its own. */
-export function PrinterKeeperArea() {
+export function PrinterKeeperArea({ active, onConnections }: { active: boolean; onConnections: () => void }) {
   const [printer, setPrinter] = useState<AdminPrinter | null>(() => kept(() => api.adminPrinter()) ?? null);
   const [notice, setNotice] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [problems, setProblems] = useState<Record<string, string>>({});
-  const [previews, setPreviews] = useState<Record<string, string>>({});
+  const [previews, setPreviews] = useState<Record<string, AdminPrinterPreview>>({});
+  const [writing, setWriting] = useState<string | null>(null);
   const [testNotes, setTestNotes] = useState<Record<string, string>>({});
   // A change on its way, set at the tap so a second tap on the same desk before the next draw sends nothing.
   const sending = useRef(false);
@@ -196,13 +216,43 @@ export function PrinterKeeperArea() {
       });
   }
 
+  const asking = useRef(false);
+
+  /** Reads the slip again, and has today's summary written when it has none yet. */
   function readPreview(id: string) {
     api.adminPrinterPreview(id)
-      .then((read) => setPreviews((all) => ({ ...all, [id]: read.text })))
+      .then((read) => {
+        setPreviews((all) => ({ ...all, [id]: read }));
+        if (read.summary === 'none') void writeSummary(id);
+      })
       .catch((error: unknown) => setProblems((all) => ({ ...all, [id]: message(error) })));
   }
 
-  useEffect(() => { load(); }, []);
+  async function writeSummary(id: string) {
+    if (asking.current) return;
+    asking.current = true;
+    setWriting(id);
+    try {
+      await api.adminPrinterSummary(id);
+      const read = await api.adminPrinterPreview(id);
+      setPreviews((all) => ({ ...all, [id]: read }));
+    } catch (error) {
+      const words = message(error);
+      setProblems((all) => ({ ...all, [id]: words }));
+    } finally {
+      asking.current = false;
+      setWriting(null);
+    }
+  }
+
+  // Read once on arrival, and again each time the tab is shown: the AI helper is switched on in another tab.
+  const loaded = useRef(false);
+  useEffect(() => {
+    if (loaded.current && !active) return;
+    loaded.current = true;
+    load();
+    if (active && open) readPreview(open);
+  }, [active]);
 
   async function patch(id: string, change: AdminPrinterPatch) {
     if (sending.current) return;
@@ -277,10 +327,14 @@ export function PrinterKeeperArea() {
               busy={busy === person.user_id}
               problem={problems[person.user_id] ?? null}
               preview={previews[person.user_id] ?? null}
+              writing={writing === person.user_id}
+              summaries={printer.summaries}
               testNote={testNotes[person.user_id] ?? null}
               onPatch={(change) => void patch(person.user_id, change)}
               onToggleOpen={() => toggleOpen(person.user_id)}
               onTest={() => void testPrint(person.user_id)}
+              onSummary={() => void writeSummary(person.user_id)}
+              onConnections={onConnections}
             />
           ))}
         </div>

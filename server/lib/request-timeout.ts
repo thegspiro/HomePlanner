@@ -32,6 +32,8 @@ export function requestTimeoutSeconds(method: string, pathname: string, listener
   }
   // Generate a set waits on the same writer.
   if (method === 'POST' && matchPath('/api/m/scriptorium/generate-set', pathname)) return WRITER_QUIET_SECONDS;
+  // Today's summary for the slip's preview (server/printer/summary.ts) waits on it too.
+  if (method === 'POST' && matchPath('/api/admin/printer/summary/:id', pathname)) return WRITER_QUIET_SECONDS;
   // The AI helper on the Connections page (server/ai-check.ts): a look of 8 s, and for Test an answer of up to 120 s.
   if (matchPath('/api/admin/connections/ai', pathname) || matchPath('/api/admin/connections/ai/:step', pathname)) return 150;
   // The wall's add waits on up to four Google calls of 6 s each (token, access proof, insert, get),

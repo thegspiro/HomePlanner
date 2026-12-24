@@ -361,6 +361,7 @@ describe('the Perch letter half and schema', () => {
       'print_jobs',
       'print_notes',
       'print_people',
+      'print_summaries',
       'review_state',
       'reviews',
       'scheduler_params',

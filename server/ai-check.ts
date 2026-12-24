@@ -97,7 +97,7 @@ async function writerOf(db: DB, choice: HelperChoice): Promise<Writer | { proble
   if (choice.provider !== 'claude') return { kind: 'local', provider: choice.provider, base: choice.url, model: choice.model };
   if (choice.key) return { kind: 'claude', key: choice.key };
   if (claudeKeyProblem(db) === 'no_key') throw badRequest(KEY_NEEDED);
-  const saved = await helperWriter(db, { provider: 'claude', url: null, model: null, uses: { questions: false }, set_at: '' });
+  const saved = await helperWriter(db, { provider: 'claude', url: null, model: null, uses: { questions: false, summary: false }, set_at: '' });
   return saved.kind === 'none' ? { problem: KEY_UNUSABLE } : saved;
 }
 
@@ -149,7 +149,7 @@ export async function saveHelper(db: DB, choice: HelperChoice, setBy: string): P
       provider: choice.provider,
       url: choice.provider === 'claude' ? null : choice.url,
       model: choice.provider === 'claude' ? null : choice.model,
-      uses: { questions: !leavesHome && now?.uses.questions === true },
+      uses: now && !leavesHome ? now.uses : { questions: false, summary: false },
       set_at: at,
     });
     if (sealed) writeSealed(db, sealed, AI_SECRET_KIND, setBy, at);

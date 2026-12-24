@@ -17,7 +17,7 @@ export type LocalProvider = (typeof LOCAL_PROVIDERS)[number];
 export type HelperProvider = LocalProvider | 'claude';
 export const HELPER_NAME: Record<HelperProvider, string> = { ollama: 'Ollama', 'lm-studio': 'LM Studio', claude: 'Claude' };
 /** What the helper may be asked for; each is a switch on its card. */
-export const HELPER_USES = ['questions'] as const;
+export const HELPER_USES = ['questions', 'summary'] as const;
 export type HelperUse = (typeof HELPER_USES)[number];
 
 export const CLAUDE_SECRET = 'ai:claude';
@@ -29,7 +29,7 @@ export type ClaudeWriter = { kind: 'claude'; key: string };
 export type Writer = LocalWriter | ClaudeWriter;
 export type NoWriter = { kind: 'none'; reason: 'off' | 'key'; detail: string };
 
-type Row = { provider: HelperProvider; url: string | null; model: string | null; questions: number; set_at: string };
+type Row = { provider: HelperProvider; url: string | null; model: string | null; questions: number; summary: number; set_at: string };
 export type AiHelper = {
   provider: HelperProvider; url: string | null; model: string | null; uses: Record<HelperUse, boolean>; set_at: string;
 };
@@ -38,16 +38,16 @@ export const isLocal = (value: unknown): value is LocalProvider => (LOCAL_PROVID
 
 /** The helper a parent set up, or null. */
 export function aiHelper(db: DB): AiHelper | null {
-  const row = db.query<Row, []>('SELECT provider, url, model, questions, set_at FROM ai_helper WHERE id = 1').get();
-  return row ? { provider: row.provider, url: row.url, model: row.model, uses: { questions: row.questions === 1 }, set_at: row.set_at } : null;
+  const row = db.query<Row, []>('SELECT provider, url, model, questions, summary, set_at FROM ai_helper WHERE id = 1').get();
+  return row ? { provider: row.provider, url: row.url, model: row.model, uses: { questions: row.questions === 1, summary: row.summary === 1 }, set_at: row.set_at } : null;
 }
 
 export function putHelper(db: DB, next: AiHelper): void {
   db.query(
-    `INSERT INTO ai_helper (id, provider, url, model, questions, set_at) VALUES (1, ?, ?, ?, ?, ?)
+    `INSERT INTO ai_helper (id, provider, url, model, questions, summary, set_at) VALUES (1, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (id) DO UPDATE SET provider = excluded.provider, url = excluded.url, model = excluded.model,
-       questions = excluded.questions, set_at = excluded.set_at`,
-  ).run(next.provider, next.url, next.model, next.uses.questions ? 1 : 0, next.set_at);
+       questions = excluded.questions, summary = excluded.summary, set_at = excluded.set_at`,
+  ).run(next.provider, next.url, next.model, next.uses.questions ? 1 : 0, next.uses.summary ? 1 : 0, next.set_at);
 }
 
 /** The key in `.env`, which counts only while no helper is set up on the page. */
@@ -72,6 +72,7 @@ export async function helperWriter(db: DB, helper: AiHelper): Promise<Writer | N
 export async function writerFor(db: DB, use: HelperUse): Promise<Writer | NoWriter> {
   const helper = aiHelper(db);
   if (helper) return helper.uses[use] ? helperWriter(db, helper) : { kind: 'none', reason: 'off', detail: `${use} is off for the AI helper` };
+  if (use !== 'questions') return { kind: 'none', reason: 'off', detail: 'no AI helper is set up' };
   const key = envClaudeKey();
   return key ? { kind: 'claude', key } : { kind: 'none', reason: 'key', detail: 'BURROW_ANTHROPIC_KEY is missing' };
 }
@@ -108,8 +109,9 @@ export function restoreAiHelper(db: DB, content: string): void {
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || !exactKeys(parsed as Record<string, unknown>, KEYS)) return fail();
   const one = parsed as Record<string, unknown>;
-  const uses = one.uses as Record<string, unknown> | null;
-  if (!uses || typeof uses !== 'object' || !exactKeys(uses, [...HELPER_USES]) || !HELPER_USES.every((use) => typeof uses[use] === 'boolean') || !validIso(one.set_at)) return fail();
+  // A backup from before the morning summary has no `summary`: it was off.
+  const uses = one.uses && typeof one.uses === 'object' ? { summary: false, ...one.uses } as Record<string, unknown> : null;
+  if (!uses || !exactKeys(uses, [...HELPER_USES]) || !HELPER_USES.every((use) => typeof uses[use] === 'boolean') || !validIso(one.set_at)) return fail();
   const common = { uses: uses as Record<HelperUse, boolean>, set_at: one.set_at as string };
   if (one.provider === 'claude') {
     if (one.url !== null || one.model !== null) return fail();

@@ -7,7 +7,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { AdminPrinterPerson } from '../client/src/api.ts';
 import { adminViewFromHash } from '../client/src/screens/Admin.tsx';
-import { helperPatch, personSummary, PrinterRowView, toggleSection } from '../client/src/screens/PrinterKeeper.tsx';
+import { helperPatch, personSummary, PrinterRowView, toggleSection, type PrinterRowViewProps } from '../client/src/screens/PrinterKeeper.tsx';
 
 const person = (over: Partial<AdminPrinterPerson> = {}): AdminPrinterPerson => ({
   user_id: 'user_maya', name: 'Maya', glyph: '🦊', enabled: true, fallback_time: '07:00', ha_entity: null,
@@ -15,7 +15,7 @@ const person = (over: Partial<AdminPrinterPerson> = {}): AdminPrinterPerson => (
 });
 
 const row = (p: AdminPrinterPerson) => renderToStaticMarkup(createElement(PrinterRowView, {
-  person: p, open: false, busy: false, problem: null, preview: null, testNote: null,
+  person: p, open: false, busy: false, problem: null, preview: null, writing: false, summaries: true, testNote: null, onSummary: () => {}, onConnections: () => {},
   onPatch: () => {}, onToggleOpen: () => {}, onTest: () => {},
 }));
 
@@ -27,6 +27,28 @@ describe('what prints', () => {
     expect(toggleSection(['weather', 'tasks'], 'weather')).toEqual(['tasks']);
     expect(toggleSection(['tasks'], 'weather')).toEqual(['weather', 'tasks']);
     expect(toggleSection(['weather', 'tasks'], 'calendar')).toEqual(['weather', 'calendar', 'tasks']);
+  });
+});
+
+describe('the summary', () => {
+  const open = (over: Partial<PrinterRowViewProps> = {}) => renderToStaticMarkup(createElement(PrinterRowView, {
+    person: person({ sections: ['summary', 'tasks'] }), open: true, busy: false, problem: null, preview: { text: 'slip', summary: 'ready' }, writing: false, summaries: true,
+    testNote: null, onPatch: () => {}, onToggleOpen: () => {}, onTest: () => {}, onSummary: () => {}, onConnections: () => {}, ...over,
+  }));
+  test('turns on ahead of the lists, and never leaves a slip with only itself', () => {
+    expect(toggleSection(['weather', 'tasks'], 'summary')).toEqual(['summary', 'weather', 'tasks']);
+    expect(toggleSection(['summary', 'tasks'], 'tasks')).toEqual(['summary', 'tasks']);
+    expect(toggleSection(['summary', 'tasks'], 'summary')).toEqual(['tasks']);
+    expect(personSummary(person({ sections: ['summary', 'weather'] })).text).toBe('Summary \u00b7 weather');
+  });
+  test('says when the AI helper is not on for it, when it is being written, and when it could not be', () => {
+    for (const words of ['needs the AI helper', 'Writing the summary', 'could not write']) expect(open()).not.toContain(words);
+    expect(open({ summaries: false })).toContain('The summary needs the AI helper.');
+    expect(open({ summaries: false, person: person() })).not.toContain('needs the AI helper');
+    expect(open({ writing: true })).toContain('Writing the summary.');
+    const failed = open({ preview: { text: 'slip', summary: 'failed' } });
+    expect(failed).toContain('The slip prints without it.');
+    expect(failed).toContain('Try the summary again');
   });
 });
 
@@ -63,7 +85,7 @@ describe('the row', () => {
     expect(off).toMatch(/<input[^>]*type="time"[^>]*disabled/);
   });
   test('the time saves when the field is left, never while it is being typed', () => {
-    const element = PrinterRowView({ person: person(), open: false, busy: false, problem: null, preview: null, testNote: null, onPatch: () => {}, onToggleOpen: () => {}, onTest: () => {} });
+    const element = PrinterRowView({ person: person(), open: false, busy: false, problem: null, preview: null, writing: false, summaries: true, testNote: null, onSummary: () => {}, onConnections: () => {}, onPatch: () => {}, onToggleOpen: () => {}, onTest: () => {} });
     const found: { type: unknown; props: Record<string, unknown> }[] = [];
     (function walk(node: unknown): void {
       if (Array.isArray(node)) { node.forEach(walk); return; }
@@ -79,7 +101,7 @@ describe('the row', () => {
 
   const editsOf = (p: AdminPrinterPerson) => {
     const sent: unknown[] = [];
-    const element = PrinterRowView({ person: p, open: true, busy: false, problem: null, preview: null, testNote: null, onPatch: (patch) => sent.push(patch), onToggleOpen: () => {}, onTest: () => {} });
+    const element = PrinterRowView({ person: p, open: true, busy: false, problem: null, preview: null, writing: false, summaries: true, testNote: null, onSummary: () => {}, onConnections: () => {}, onPatch: (patch) => sent.push(patch), onToggleOpen: () => {}, onTest: () => {} });
     const found: { type: unknown; props: Record<string, any> }[] = [];
     (function walk(node: unknown): void {
       if (Array.isArray(node)) { node.forEach(walk); return; }
