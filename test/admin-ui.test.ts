@@ -48,7 +48,7 @@ describe('keeper desk client policy', () => {
     expect(visibleScopeOptions(options)).toEqual(options.slice(0, 2));
     expect(labelsForScopes(['memory:write', 'gone:read'], options)).toEqual([
       'The Remembrall — write',
-      'retired scope',
+      'permission no longer in use',
     ]);
   });
 
@@ -99,12 +99,12 @@ describe('keeper desk client policy', () => {
       onStandingChange: () => undefined,
     }));
 
-    expect(html).toContain('Rooms this guest can enter');
+    expect(html).toContain('What this guest can open');
     expect(html).toContain('The Remembrall');
     expect(html).toContain("Marauder&#x27;s Map");
     expect(html.match(/type="checkbox"/g)).toHaveLength(2);
     expect(html).toMatch(/<input(?=[^>]*value="map")(?=[^>]*checked="")[^>]*>/);
-    expect(html).toContain('Disable this guest');
+    expect(html).toContain('Turn off sign-in');
   });
 
   test('guest creation, one-time reveal, and family separation stay explicit', () => {
@@ -119,7 +119,7 @@ describe('keeper desk client policy', () => {
       /api\.adminCreatePerson\(\{[\s\S]*personDraft\(adding\)[\s\S]*setSecretFlow\(\{[\s\S]*step: 'revealed'/,
     );
     expect(adminSource).toContain("step: 'revealed'");
-    expect(adminSource).toContain("Once this panel closes, {houseWords().house.name} cannot show it again.");
+    expect(adminSource).toContain("Write it down now. After you close this, {houseWords().house.name} cannot show it again.");
   });
 
   test('guest types, mutations, Home tolerance, and the admin render gate are wired', () => {
@@ -272,12 +272,12 @@ describe('keeper desk client policy', () => {
   });
 
   test("the Remembrall pairs tricky-card policy before the gate, then hands a grown-up the new-verses dial", () => {
-    const leechDial = adminSource.indexOf('When a card becomes tricky');
-    const gateDial = adminSource.indexOf('When the next level appears');
+    const leechDial = adminSource.indexOf('Mark a card as tricky after');
+    const gateDial = adminSource.indexOf('Show a card’s next level after');
     expect(leechDial).toBeGreaterThan(-1);
     expect(gateDial).toBeGreaterThan(leechDial);
     expect(adminSource).toContain("value={plural(prefs.gate_days, 'day')}");
-    expect(adminSource).toContain('When a card becomes tricky');
+    expect(adminSource).toContain('Mark a card as tricky after');
     // Successor to the retired `ladderBlockerDiagnosis(...)` assertion: since
     // tracked issue there are no blockers to diagnose, and what now sits beside the
     // gate is the grown-up's new-verses dial. Same strength — the label, its
@@ -322,11 +322,11 @@ describe('keeper desk client policy', () => {
   test('a climbed rung, the rung she is on, and a rung ahead are three distinct rows', () => {
     expect(ladderRungPresentation({ status: 'done' })).toEqual({
       className: 'kd-ladder-rung-done',
-      status: 'climbed',
+      status: 'done',
     });
     expect(ladderRungPresentation({ status: 'current' })).toEqual({
       className: 'kd-ladder-rung-current',
-      status: 'current rung',
+      status: 'working on this',
     });
     expect(ladderRungPresentation({ status: 'ahead' })).toEqual({
       className: 'kd-ladder-rung-ahead',
@@ -361,11 +361,11 @@ describe('keeper desk client policy', () => {
     );
     expect(ahead).toContain('class="kd-ladder-rung-ahead"');
     expect(ahead).toContain('not yet');
-    expect(ahead).not.toContain('climbed');
+    expect(ahead).not.toContain('done');
     expect(done).toContain('class="kd-ladder-rung-done"');
-    expect(done).toContain('climbed');
+    expect(done).toContain('· done');
     expect(current).toContain('class="kd-ladder-rung-current"');
-    expect(current).toContain('current rung');
+    expect(current).toContain('working on this');
     // The rung's own index IS its level — no separate card level any more.
     for (const html of [ahead, done, current]) {
       expect(html).toContain('Level 2');
@@ -384,7 +384,7 @@ describe('keeper desk client policy', () => {
   });
 
   test('the Keeper names an empty ladder and keeps every new cream-card status readable', () => {
-    expect(adminSource).toContain('No verse passages are on this shelf yet.');
+    expect(adminSource).toContain('No verse passages to learn yet.');
 
     const ladderCss = cssSource.match(/\.kd-ladder-list[\s\S]*?(?=\.kd-bulk-grid)/)?.[0] ?? '';
     const shelfCss = cssSource.match(/\.rm-growing-passages[\s\S]*?(?=\.field\.area)/)?.[0] ?? '';

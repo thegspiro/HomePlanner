@@ -80,7 +80,7 @@ docker compose start burrow
 
 ## 3. After the first seed
 
-From then on, manage people in the app at `/admin` → **People & secrets**:
+From then on, manage people in the app at `/admin` → **People & passwords**:
 add people, edit their details, reset passwords, or disable someone. Disabling
 keeps their history. The roster file is only read when the database is seeded.
 

@@ -448,7 +448,7 @@ describe('C25 the settings form sends only what changed; empty music means voice
     expect(zoneSettingsPatch(saved, draft({ lines: { ...saved.lines, stop: ' ' } }))).toBe('Every line needs some words.');
   });
   test('the form says what an empty music field means, and lives in the Tasks keeper desk', () => {
-    expect(source('client/src/screens/ZoneSettings.tsx')).toContain('Empty means voice and lights only.');
+    expect(source('client/src/screens/ZoneSettings.tsx')).toContain('Leave empty for voice and lights only.');
     expect(source('client/src/screens/TasksKeeper.tsx')).toContain('<ZoneSettingsSection request={request}/>');
   });
 });

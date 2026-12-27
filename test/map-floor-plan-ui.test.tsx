@@ -157,25 +157,25 @@ describe("the Keeper's page", () => {
     const markup = renderToStaticMarkup(<KeeperFloorPlan mapping={plain} floor={1} onFloor={nothing} onMapping={nothing} />);
     expect(markup).toContain('Choose a picture');
     expect(markup).toContain('replaces the sample house');
-    expect(markup).not.toContain('Box each room');
+    expect(markup).not.toContain('Draw a box around each room');
   });
 
   test('shows the picture as uploaded, with a box over each room', () => {
     const markup = renderToStaticMarkup(<KeeperFloorPlan mapping={mapping} floor={1} onFloor={nothing} onMapping={nothing} />);
     expect(markup).toContain('src="/api/media/picture"');
     expect(markup.match(/data-plan-room=/g)).toHaveLength(2);
-    expect(markup).toContain('Turning is for before the rooms are boxed.');
+    expect(markup).toContain('You can only turn the picture before you draw rooms on it.');
   });
 
   test('keeps a mark\'s settings beside the plan, never over its neighbours', () => {
     const quiet = editor();
-    expect(quiet).toContain('Tap a mark to see its settings here');
+    expect(quiet).toContain('Tap a device to see its settings here');
     expect(quiet).not.toContain('kd-map-marker-hero-toggle');
     expect(quiet).toMatch(/Waiting for a spot <span>1<\/span>/);
     const plan = (markup: string) => markup.slice(markup.indexOf('class="kd-map-plan"'), markup.indexOf('<aside'));
     const picked = editor({ selectedEntityId: 'light.desk', onSendToDrawer: nothing });
     expect(picked).toContain('<dd>light.desk</dd>');
-    for (const action of ['Hide', 'Rename', 'Send to drawer']) {
+    for (const action of ['Hide', 'Rename', 'Take off map']) {
       expect(picked.slice(picked.indexOf('<aside'), picked.indexOf('</aside>'))).toContain(action);
       expect(plan(picked)).not.toContain(`>${action}<`);
     }

@@ -57,7 +57,7 @@ export function illustrationFailureMessage(outcome: AiImageOutcome): string {
     case 'unavailable':
       return "The paints aren't out today.";
     case 'cap':
-      return "That's enough painting for today — the dial is on the Keeper's Desk.";
+      return "That's enough painting for today — the daily limit is set on the Keeper's Desk.";
     case 'failed':
       return "The paint didn't take — try a different prompt.";
   }

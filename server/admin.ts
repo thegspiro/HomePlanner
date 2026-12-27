@@ -292,10 +292,10 @@ function auditWords(action: string, target: string | null, houseName: string): s
   if (action === 'map.media') return `used the ${entityWords(target)}`;
   if (action === 'session.login') return 'signed in';
   if (action === 'session.logout') return 'signed out';
-  if (action.startsWith('scriptorium.')) return 'tended The Remembrall';
-  if (action.startsWith('owlery.')) return 'tended The Owlery';
+  if (action.startsWith('scriptorium.')) return 'made a change in The Remembrall';
+  if (action.startsWith('owlery.')) return 'made a change in The Owlery';
   if (action.startsWith('ai.') || action.includes('illuminator')) return 'made an illustration';
-  if (action.startsWith('admin.')) return "changed something at the Keeper's Desk";
+  if (action.startsWith('admin.')) return "changed a setting on the Keeper's Desk";
   return `changed something in ${houseName}`;
 }
 
@@ -481,14 +481,14 @@ function scopeOptions(db: DB) {
   // labels are written by hand here — one line each, beside the scope that
   // earned it. A scope with no label would render as an unnamed checkbox on a
   // page that hands out access; there is no derivation to fall back on.
-  labels.set('scriptorium:keeper', "The Remembrall · keeper's desk (acts for a Keeper)");
-  labels.set('owlery:keeper', "The Owlery · keeper's desk (acts for a Keeper)");
-  labels.set('grocery:keeper', "Groceries · keeper's desk (acts for a Keeper)");
-  labels.set('calendar:keeper', "The Calendar · keeper's desk (acts for a Keeper)");
+  labels.set('scriptorium:keeper', "The Remembrall · admin settings (acts for a Keeper)");
+  labels.set('owlery:keeper', "The Owlery · admin settings (acts for a Keeper)");
+  labels.set('grocery:keeper', "Groceries · admin settings (acts for a Keeper)");
+  labels.set('calendar:keeper', "The Calendar · admin settings (acts for a Keeper)");
   labels.set('music:keeper', "Music · home speakers (acts for a Keeper)");
   labels.set('pensieve:keeper', "Pensieve · who is who in the photos (acts for a Keeper)");
-  labels.set('tasks:keeper', "Tasks · keeper's desk (acts for a Keeper); never Burrow Koin's gifts, takes, prices or approvals, what a task pays, who earns, the shape of a paying task or a PIN: those are a parent's on a phone");
-  labels.set('map:keeper', "The Marauder's Map · keeper's desk (acts for a Keeper)");
+  labels.set('tasks:keeper', `Tasks · admin settings (acts for a Keeper). Cannot set PINs, change a task that pays, or change ${houseWords(db).coinName} gifts, prices, approvals or who earns`);
+  labels.set('map:keeper', "The Marauder's Map · admin settings (acts for a Keeper)");
   return mintableScopes().map((scope) => ({
     scope, label: labels.get(scope)!, family_only: FAMILY_ONLY_MODULES.has(scope.split(':')[0]),
   }));
