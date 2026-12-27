@@ -180,7 +180,7 @@ export function bulkConfirmation(
     case 'clear-leeches':
       return `No card is marked tricky for ${person} any more. The cards keep their review dates.`;
     case 'unbury-all':
-      return `Cards ${person} skipped with “Not today” can come up again now — every due date stays where it is.`;
+      return `Cards set aside for today can come up again now for ${person}, both the ones skipped with “Not today” and the ones held back automatically — every due date stays where it is.`;
   }
 }
 
@@ -1588,7 +1588,7 @@ function RemembrallArea() {
               Unmark all tricky cards
             </button>
             <button className="kd-button btn btn-quiet" type="button" onClick={() => setPendingBulk({ action: 'unbury-all' })}>
-              Bring back cards skipped with “Not today”
+              Bring back cards set aside for today
             </button>
           </div>
         </div>
