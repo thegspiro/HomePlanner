@@ -233,7 +233,7 @@ describe('Immich servers (mockup frames A to F)', () => {
 
   test('the foot says where keys live', () => {
     const src = readFileSync(new URL('../client/src/screens/ConnectionsKeeper.tsx', import.meta.url), 'utf8');
-    expect(src).toContain('Keys in .env stay in .env. Keys added on this page are sealed under BURROW_SECRET_KEY and never shown again.');
+    expect(src).toContain('Keys in .env stay in .env. Keys added on this page are encrypted with BURROW_SECRET_KEY and never shown again.');
   });
 });
 

@@ -29,8 +29,8 @@ const ANSWERS: Record<string, unknown> = {
 };
 
 /** The words and fields of the old dials, each a thing the switch takes away. */
-const OLD = ['Guided learning', 'guided-settings', 'Minutes a day', 'Save minutes', 'How often to remember', 'When the next level appears',
-  'New verses a day', 'Passage ladders', 'kd-ladder', 'Level 2 of 5', 'shelf, one at a time'];
+const OLD = ['Guided learning', 'guided-settings', 'Minutes a day', 'Save minutes', 'Share of cards to remember', 'Show a card’s next level after',
+  'New verses a day', 'How far ', 'kd-ladder', 'Level 2 of 5', 'Study settings, one person at a time'];
 
 const realFetch = globalThis.fetch;
 const realStorage = (globalThis as { localStorage?: unknown }).localStorage;

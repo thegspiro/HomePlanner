@@ -27,7 +27,7 @@ export function TaskParent({payload,selectedDay,busy,onPick,onDay,onEdit,onAdd,o
   const selectedTasks=new Set(day.items.map(item=>item.id)),rows=taskRows(day.items,payload.today.current_part);
   return <section className="tasks-phone">
     {/* deskHead: the page's shared masthead carries "Tasks · the Keeper's desk" at desk width. */}
-    <header className="tasks-bar"><h1 className={deskHead?'page-title touch-only':'page-title'}>Tasks</h1><span className={deskHead?'label touch-only':'label'}>Keeper</span></header><p className="tasks-sub">Who are you setting up?</p>
+    <header className="tasks-bar"><h1 className={deskHead?'page-title touch-only':'page-title'}>Tasks</h1><span className={deskHead?'label touch-only':'label'}>Keeper</span></header><p className="tasks-sub">Whose tasks do you want to change?</p>
     <TaskFaces people={payload.people} user={payload.user_id} busy={busy} onPick={onPick} wall={wall}/>
     <div className="tasks-week" aria-label="Week ahead">{payload.week.map(d=><button key={d.day} className="btn btn-quiet" aria-pressed={d.day===day.day} onClick={()=>onDay(d.day)}><span>{taskWeekday(d.day,true)}</span><b>{Number(d.day.slice(-2))}</b><small>{new Set(d.items.map(item=>item.id)).size} due</small></button>)}</div>
     <section className="card"><h2 className="label">{person.name} · {taskDayLabel(day.day,true)} · tap a task to change it</h2>
@@ -35,8 +35,8 @@ export function TaskParent({payload,selectedDay,busy,onPick,onDay,onEdit,onAdd,o
       {!rows.length?<p className="tasks-meta">Nothing on this day.</p>:null}
     </section>
     <button className="btn tasks-main" onClick={onAdd} disabled={busy}>+ Add a task for {person.name}</button><button className="btn tasks-ground-button" onClick={onRecord} disabled={busy}>See the last two weeks</button>
-    <details className="card"><summary className="label">Other tasks · people and wall settings</summary>
-      {payload.tasks.filter(t=>!t.archived_at&&!selectedTasks.has(t.id)).map(t=><button key={t.id} className="btn btn-quiet tasks-future" disabled={busy} onClick={()=>onEdit(t)}><TaskPictureMark picture={t.picture} name={t.name} size={32}/> {t.name}<span className="tasks-meta">{!t.who.length?'Unassigned':'Change task or assignment'}</span></button>)}
+    <details className="card"><summary className="label">Tasks for other days, reading aloud and wall PIN</summary>
+      {payload.tasks.filter(t=>!t.archived_at&&!selectedTasks.has(t.id)).map(t=><button key={t.id} className="btn btn-quiet tasks-future" disabled={busy} onClick={()=>onEdit(t)}><TaskPictureMark picture={t.picture} name={t.name} size={32}/> {t.name}<span className="tasks-meta">{!t.who.length?'Not assigned to anyone':'Tap to change'}</span></button>)}
       <label className="tasks-toggle"><span>Read it out loud<small>For {person.name}’s list</small></span><input type="checkbox" disabled={busy} checked={payload.read_aloud} onChange={e=>onRead(e.currentTarget.checked)}/></label>
       <form className="tasks-field" onSubmit={async e=>{e.preventDefault();const value=pin;setPin('');setPinMessage('');try{await onPin(value);setPinMessage('PIN saved.');}catch(error){setPinMessage(error instanceof Error?error.message:'PIN could not be saved.');}}}><label className="tasks-field">{payload.pin_set?'Change':'Set'} {person.name}’s wall PIN<input type="password" inputMode="numeric" autoComplete="new-password" pattern="[0-9]{4}" minLength={4} maxLength={4} required value={pin} onChange={e=>setPin(e.currentTarget.value.replace(/\D/g,''))}/></label><button className="btn btn-quiet" disabled={busy}>Save PIN</button><p role="status" className="tasks-meta">{pinMessage}</p></form>
     </details>

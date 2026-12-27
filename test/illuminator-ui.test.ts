@@ -289,7 +289,7 @@ describe('Illuminator editor UI', () => {
       "The paints aren't out today.",
     );
     expect(illustrationFailureMessage('cap')).toBe(
-      "That's enough painting for today — the dial is on the Keeper's Desk.",
+      "That's enough painting for today — the daily limit is set on the Keeper's Desk.",
     );
     expect(illustrationFailureMessage('failed')).toBe(
       "The paint didn't take — try a different prompt.",

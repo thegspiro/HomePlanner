@@ -357,18 +357,18 @@ export function mapRoomLabel(
 
 export function mapRefreshNotice(report: MapRefreshReport): string {
   if (!report.inserted && !report.renamed && !report.missing.length) {
-    return 'The house answered: nothing new, every name agrees.';
+    return 'Home Assistant answered: no new devices or name changes.';
   }
   const parts = [
-    `${report.inserted} new mark${report.inserted === 1 ? '' : 's'}`,
-    `${report.renamed} name${report.renamed === 1 ? '' : 's'} corrected`,
+    `${report.inserted} new device${report.inserted === 1 ? '' : 's'}`,
+    `${report.renamed} name${report.renamed === 1 ? '' : 's'} updated`,
   ];
   if (report.missing.length) {
     parts.push(
-      `${report.missing.length} the house no longer answers for`,
+      `${report.missing.length} no longer in Home Assistant`,
     );
   }
-  return `The house answered: ${parts.join(', ')}.`;
+  return `Home Assistant answered: ${parts.join(', ')}.`;
 }
 
 export function replaceMappedDevice(
@@ -411,7 +411,7 @@ export function applyMapMappingPatch(
   };
 }
 
-/** The side panel lists the first few waiting marks; the drawer has them all. */
+/** The side panel lists the first few waiting devices; the list below has them all. */
 const WAITING_SHOWN = 8;
 
 type MapDeviceActionsProps = {
@@ -463,7 +463,7 @@ function MapDeviceActions({
           disabled={busyEntity !== null}
           onClick={() => onToggleHero(device)}
         >
-          {device.hero === 1 ? 'Remove hero' : 'Make hero'}
+          {device.hero === 1 ? 'Show only in its room' : 'Show on whole floor'}
         </button>
       ) : null}
       {device.room !== null && onOpenFineTune ? (
@@ -474,18 +474,18 @@ function MapDeviceActions({
           disabled={busyEntity !== null}
           onClick={() => onOpenFineTune(device)}
         >
-          Fine tune room
+          Adjust spot in room
         </button>
       ) : null}
       {device.room !== null && onSendToDrawer ? (
         <button
           className="kd-button btn btn-quiet"
           type="button"
-          aria-label={`Send ${device.display_name} back to the unsorted drawer`}
+          aria-label={`Send ${device.display_name} back to the devices waiting for a room`}
           disabled={busyEntity !== null}
           onClick={() => onSendToDrawer(device)}
         >
-          Send to drawer
+          Take off map
         </button>
       ) : null}
     </div>
@@ -510,7 +510,7 @@ function MapRename({
   return (
     <div className="kd-map-rename">
       <label className="kd-field">
-        <span>Map name</span>
+        <span>Name on the map</span>
         <input
           value={rename.value}
           autoFocus
@@ -556,7 +556,7 @@ function MapDriveByField({
   if (device.kind !== 'media' || !remoteCapable) return null;
   return (
     <label className="kd-field kd-map-drive">
-      <span>Who may drive</span>
+      <span>Who can control it</span>
       <select
         value={device.drive_by ?? 'adults'}
         disabled={busyEntity !== null}
@@ -685,7 +685,7 @@ function KeeperRoomFineTune({
             disabled={busyEntity !== null}
             onClick={() => onToggleHero(device)}
           >
-            {device.hero === 1 ? 'Remove hero' : 'Make hero'}
+            {device.hero === 1 ? 'Show only in its room' : 'Show on whole floor'}
           </button>
           <button
             className="kd-button btn btn-quiet"
@@ -693,7 +693,7 @@ function KeeperRoomFineTune({
             disabled={busyEntity !== null || (device.room_x === null && device.room_y === null)}
             onClick={() => onReset(device)}
           >
-            Reset to floor position
+            Undo room adjustment
           </button>
         </div>
       </div>
@@ -890,7 +890,7 @@ export function KeeperMapEditor({
       <div className="kd-section-head">
         <div>
           <p className="label">The Marauder&apos;s Map</p>
-          <h1 id="kd-map-heading">Put every mark in its proper place</h1>
+          <h1 id="kd-map-heading">Put each device where it belongs</h1>
         </div>
         {onRefresh ? (
           <button
@@ -899,7 +899,7 @@ export function KeeperMapEditor({
             disabled={refreshing || busyEntity !== null}
             onClick={onRefresh}
           >
-            {refreshing ? 'Asking the house…' : 'Ask the house'}
+            {refreshing ? 'Checking Home Assistant…' : 'Check for new devices'}
           </button>
         ) : null}
       </div>
@@ -923,18 +923,18 @@ export function KeeperMapEditor({
 
       <div className="card kd-card kd-map-filter">
         <label className="kd-field kd-map-filter-search">
-          <span>Find a mark</span>
+          <span>Find a device</span>
           <input
             type="search"
             value={query}
-            placeholder="name or entity id…"
+            placeholder="name or Home Assistant ID…"
             onChange={(event) => onQueryChange(event.currentTarget.value)}
           />
         </label>
         <div
           className="kd-map-filter-kinds"
           role="group"
-          aria-label="Filter marks by kind"
+          aria-label="Filter devices by kind"
         >
           {MAP_KIND_FILTERS.map(({ kind, label }) => (
             <button
@@ -953,12 +953,12 @@ export function KeeperMapEditor({
         <div className="kd-map-board-head">
           <div>
             <p className="label">{floorName(selectedFloor)} floor</p>
-            <h2>{mapping.planPictures ? '3. Place your devices' : 'Drag a mark to move it'}</h2>
+            <h2>{mapping.planPictures ? '3. Place your devices' : 'Drag a device to move it'}</h2>
           </div>
           <div className="kd-map-board-note">
             <p id="kd-map-placement-help">
             {placing
-              ? `Choose a point for ${placingDevice?.display_name ?? 'this mark'}.`
+              ? `Choose a point for ${placingDevice?.display_name ?? 'this device'}.`
               : `${placed.length} placed on this floor`}
             </p>
             <button
@@ -968,7 +968,7 @@ export function KeeperMapEditor({
               aria-checked={showNames}
               onClick={() => onShowNamesChange(!showNames)}
             >
-              <span>Names</span>
+              <span>Show names</span>
               <span className="kd-map-names-track" aria-hidden="true">
                 <span className="kd-map-names-knob" />
               </span>
@@ -1027,7 +1027,7 @@ export function KeeperMapEditor({
                   style={keeperMarkerStyle(point)}
                   data-entity-id={device.entity_id}
                   aria-label={`Move ${device.display_name}${
-                    device.hidden ? ' (hidden from the family map)' : ''
+                    device.hidden ? ' (hidden from everyone’s map)' : ''
                   }. Use arrow keys for precise placement, or press for its settings`}
                   aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight"
                   title={`${device.display_name} (${device.entity_id}) · drag to reposition`}
@@ -1088,7 +1088,7 @@ export function KeeperMapEditor({
           </div>
           {undrawn ? <p className="kd-plan-undrawn">Add a picture of this floor above to place devices on it.</p> : null}
         </div>
-        <aside className="kd-map-picked" aria-label="The selected mark">
+        <aside className="kd-map-picked" aria-label="The selected device">
           {picked ? (
             <>
               <div className="kd-map-picked-head">
@@ -1096,7 +1096,7 @@ export function KeeperMapEditor({
                 <button className="kd-button btn btn-quiet" type="button" onClick={() => onSelect(null)}>Close</button>
               </div>
               <dl className="kd-map-picked-facts">
-                <dt>Home Assistant item</dt>
+                <dt>Home Assistant ID</dt>
                 <dd>{picked.entity_id}</dd>
               </dl>
               <label className="kd-field">
@@ -1140,11 +1140,11 @@ export function KeeperMapEditor({
                 />
               ) : null}
               <p className="kd-map-drawer-help">
-                A hero shows on the whole floor of the family Map. The others show when you open their room.
+                “Show on whole floor” keeps a device in view on the whole-floor Map. Other devices show when you open their room.
               </p>
             </>
           ) : (
-            <p className="kd-map-drawer-help">Tap a mark to see its settings here. Drag it to its real spot.</p>
+            <p className="kd-map-drawer-help">Tap a device to see its settings here. Drag it to its real spot.</p>
           )}
           <div className="kd-map-waiting">
             <h3>Waiting for a spot <span>{unsortedAll.length}</span></h3>
@@ -1162,7 +1162,7 @@ export function KeeperMapEditor({
                 </button>
               </div>
             ))}
-            {unsorted.length > WAITING_SHOWN ? <p className="kd-map-drawer-help">{unsorted.length - WAITING_SHOWN} more in the drawer below.</p> : null}
+            {unsorted.length > WAITING_SHOWN ? <p className="kd-map-drawer-help">{unsorted.length - WAITING_SHOWN} more in the list below.</p> : null}
             {unsorted.length > 0 && !selected?.rooms.length ? <p className="kd-map-drawer-help">Box a room on this floor first.</p> : null}
           </div>
         </aside>
@@ -1172,20 +1172,21 @@ export function KeeperMapEditor({
       <div className="card kd-card kd-map-placed">
         <div className="kd-card-title">
           <div>
-            <p className="label">Placed marks</p>
-            <h2>Marks on the {floorName(selectedFloor)} floor</h2>
+            <p className="label">On the map</p>
+            <h2>Devices on the {floorName(selectedFloor)} floor</h2>
           </div>
           <span className="kd-state">
             {filterActive
-              ? `${mappedOnFloor.length} of ${mappedOnFloorAll.length} mapped`
-              : `${mappedOnFloorAll.length} mapped`}
+              ? `${mappedOnFloor.length} of ${mappedOnFloorAll.length} on the map`
+              : `${mappedOnFloorAll.length} on the map`}
           </span>
         </div>
         <p className="kd-map-drawer-help">
-          Hidden marks stay here so a Keeper can show or rename them again.
-          Pick a different room and choose move to re-home a mark, or send it
-          back to the drawer. Arrow keys move a focused mark one step; hold
-          Shift for five.
+          To change a device&apos;s room, pick the room and choose “Move on map”.
+          “Take off map” puts it back with the devices waiting for a room.
+          Hidden devices stay in this list so you can show them again. With a
+          keyboard, arrow keys move the selected device one step; hold Shift
+          for five.
         </p>
         <div className="kd-map-placed-list">
           {mappedOnFloor.map((device) => {
@@ -1203,9 +1204,9 @@ export function KeeperMapEditor({
                       {roomLabels.get(device.room!) ?? device.room}
                       {' · '}
                       {device.entity_id}
-                      {device.hidden ? ' · hidden from the family map' : ' · visible'}
+                      {device.hidden ? ' · hidden from everyone’s map' : ' · visible'}
                       {missingFromHouse?.has(device.entity_id)
-                        ? ' · the house no longer answers'
+                        ? ' · no longer in Home Assistant'
                         : ''}
                     </small>
                   </span>
@@ -1271,9 +1272,9 @@ export function KeeperMapEditor({
             );
           })}
           {mappedOnFloorAll.length === 0 ? (
-            <p className="meta">No marks belong to this floor yet.</p>
+            <p className="meta">No devices on this floor yet.</p>
           ) : mappedOnFloor.length === 0 ? (
-            <p className="meta">No marks on this floor match the filter.</p>
+            <p className="meta">No devices on this floor match your search.</p>
           ) : null}
         </div>
       </div>
@@ -1281,8 +1282,8 @@ export function KeeperMapEditor({
       <div className="card kd-card kd-map-drawer">
         <div className="kd-card-title">
           <div>
-            <p className="label">Unsorted drawer</p>
-            <h2>Marks waiting for a room</h2>
+            <p className="label">Not on the map yet</p>
+            <h2>Devices waiting for a room</h2>
           </div>
           <span className="kd-state">
             {filterActive
@@ -1291,8 +1292,8 @@ export function KeeperMapEditor({
           </span>
         </div>
         <p className="kd-map-drawer-help">
-          Pick a room, choose place, then tap the right spot on that floor.
-          Hiding removes a mark from the family map without forgetting it.
+          Pick a room, choose “Place on map”, then tap the right spot. Hide a
+          device you never want on the map; it stays in this list.
         </p>
         <div className="kd-map-drawer-list">
           {unsorted.map((device) => {
@@ -1308,9 +1309,9 @@ export function KeeperMapEditor({
                     <strong>{device.display_name}</strong>
                     <small>
                       {device.kind} · {device.entity_id}
-                      {device.hidden ? ' · hidden from the family map' : ''}
+                      {device.hidden ? ' · hidden from everyone’s map' : ''}
                       {missingFromHouse?.has(device.entity_id)
-                        ? ' · the house no longer answers'
+                        ? ' · no longer in Home Assistant'
                         : ''}
                     </small>
                   </span>
@@ -1374,11 +1375,11 @@ export function KeeperMapEditor({
             );
           })}
           {mapping.devices.length === 0 ? (
-            <p className="meta">No devices yet. Choose “Ask the house” above to bring them in from Home Assistant.</p>
+            <p className="meta">No devices yet. Choose “Check for new devices” above to bring them in from Home Assistant.</p>
           ) : unsortedAll.length === 0 ? (
-            <p className="meta">Every imported mark has a room.</p>
+            <p className="meta">Every device has a room.</p>
           ) : unsorted.length === 0 ? (
-            <p className="meta">No waiting marks match the filter.</p>
+            <p className="meta">No waiting devices match your search.</p>
           ) : null}
         </div>
       </div>
@@ -1456,19 +1457,19 @@ export function KeeperSpellsManager({
       <div className="kd-card-title">
         <div>
           <p className="label">Spells</p>
-          <h2 id="kd-map-spells-heading">Curate the house spells</h2>
+          <h2 id="kd-map-spells-heading">Choose the spells on the Map</h2>
         </div>
-        <span className="kd-state">{spells.length} in the book</span>
+        <span className="kd-state">{spells.length} added</span>
       </div>
       <p className="kd-map-spells-help">
-        Choose from the house&apos;s scenes, scripts, and automations. The family
-        will only see the spells kept in this book.
+        A spell is a button on the Map that runs a Home Assistant scene, script,
+        or automation. Only the ones you add here appear on the Map.
       </p>
       {notice ? <p className="kd-notice" role="status">{notice}</p> : null}
 
       <div className="kd-map-spells-grid">
-        <div className="kd-map-spellbook" aria-label="Curated spells">
-          <h3>In the spellbook</h3>
+        <div className="kd-map-spellbook" aria-label="Spells on the Map">
+          <h3>On the Map</h3>
           {spells.map((spell, index) => (
             <form
               className="kd-map-spell-row"
@@ -1476,12 +1477,12 @@ export function KeeperSpellsManager({
               onSubmit={(event) => submitEdit(event, spell)}
             >
               <label className="kd-field kd-map-spell-glyph">
-                <span>Glyph</span>
+                <span>Symbol</span>
                 <input
                   name="glyph"
                   defaultValue={spell.glyph}
                   maxLength={8}
-                  aria-label={`Glyph for ${spell.display_name}`}
+                  aria-label={`Symbol for ${spell.display_name}`}
                   disabled={busy}
                 />
               </label>
@@ -1496,7 +1497,7 @@ export function KeeperSpellsManager({
                 <small>{spell.entity_id}</small>
               </label>
               <label className="kd-field kd-map-spell-audience">
-                <span>Who may cast</span>
+                <span>Who can use it</span>
                 <select name="cast_by" defaultValue={spell.cast_by} disabled={busy}>
                   <option value="adults">Adults only</option>
                   <option value="all">Everyone</option>
@@ -1553,18 +1554,18 @@ export function KeeperSpellsManager({
             </form>
           ))}
           {spells.length === 0 ? (
-            <p className="meta">The spellbook is waiting for its first spell.</p>
+            <p className="meta">No spells yet. Add one from the list of Home Assistant items.</p>
           ) : null}
         </div>
 
         <div className="kd-map-spell-browser">
-          <h3>Browse the house</h3>
+          <h3>Add from Home Assistant</h3>
           <label className="kd-field">
             <span>Find a scene, script, or automation</span>
             <input
               type="search"
               value={query}
-              placeholder="Search the house…"
+              placeholder="Search by name…"
               onChange={(event) => onQueryChange(event.currentTarget.value)}
             />
           </label>
@@ -1589,8 +1590,8 @@ export function KeeperSpellsManager({
             {available.length === 0 ? (
               <p className="meta">
                 {candidates.length === 0
-                  ? 'Ask the house to reveal its available spells.'
-                  : 'No uncurated house spells match this search.'}
+                  ? 'Choose “Check for new devices” above to load them from Home Assistant.'
+                  : 'Nothing left to add matches this search.'}
               </p>
             ) : null}
           </div>
@@ -1823,7 +1824,7 @@ export function KeeperMapArea({
       (updated) => (
         movedInto
           ? `${updated.display_name} moved into the ${movedInto}.`
-          : `${updated.display_name} is pinned in its new place.`
+          : `${updated.display_name} is in its new spot.`
       ),
     );
   }
@@ -1857,7 +1858,7 @@ export function KeeperMapArea({
     event.stopPropagation();
     void save(
       { entity_id: device.entity_id, x: point.x, y: point.y },
-      (updated) => `${updated.display_name} is pinned in its new place.`,
+      (updated) => `${updated.display_name} is in its new spot.`,
     );
   }
 
@@ -1926,7 +1927,7 @@ export function KeeperMapArea({
     }
     void save(
       { entity_id: device.entity_id, room_x: point.x, room_y: point.y },
-      (updated) => `${updated.display_name} is placed on the room sheet.`,
+      (updated) => `${updated.display_name} has its new spot in the room.`,
     );
   }
 
@@ -1957,7 +1958,7 @@ export function KeeperMapArea({
     event.preventDefault();
     void save(
       { entity_id: device.entity_id, room_x: point.x, room_y: point.y },
-      (updated) => `${updated.display_name} is placed on the room sheet.`,
+      (updated) => `${updated.display_name} has its new spot in the room.`,
     );
   }
 
@@ -1966,8 +1967,8 @@ export function KeeperMapArea({
       { entity_id: device.entity_id, hero: device.hero === 1 ? 0 : 1 },
       (updated) => (
         updated.hero === 1
-          ? `${updated.display_name} is now a hero mark.`
-          : `${updated.display_name} stays inside its room.`
+          ? `${updated.display_name} now shows on the whole floor.`
+          : `${updated.display_name} now shows only in its room.`
       ),
     );
   }
@@ -1975,7 +1976,7 @@ export function KeeperMapArea({
   function resetRoomPosition(device: MapMappingDevice) {
     void save(
       { entity_id: device.entity_id, room_x: null, room_y: null },
-      (updated) => `${updated.display_name} follows its floor position again.`,
+      (updated) => `${updated.display_name} is back to its usual spot in the room.`,
     );
   }
 
@@ -1993,7 +1994,7 @@ export function KeeperMapArea({
         room_x: null,
         room_y: null,
       },
-      (updated) => `${updated.display_name} waits in the drawer.`,
+      (updated) => `${updated.display_name} is off the map and waiting for a room.`,
     );
   }
 
@@ -2036,7 +2037,7 @@ export function KeeperMapArea({
         spells: [...current.spells, spell]
           .toSorted((left, right) => left.sort - right.sort || left.id - right.id),
       } : current);
-      setNotice(`${spell.display_name} is now in the spellbook.`);
+      setNotice(`${spell.display_name} is now on the Map.`);
     } catch (error) {
       setNotice(mapKeeperMessage(error));
     } finally {
@@ -2057,7 +2058,7 @@ export function KeeperMapArea({
       if ('sort' in patch) {
         const refreshed = await api.mapMapping();
         setMapping(refreshed);
-        setNotice(`${updated.display_name} moved in the spellbook.`);
+        setNotice(`${updated.display_name} moved in the list.`);
       } else {
         setNotice(`${updated.display_name} has been updated.`);
       }
@@ -2083,7 +2084,7 @@ export function KeeperMapArea({
           .filter((candidate) => candidate.id !== spell.id)
           .map((candidate, sort) => ({ ...candidate, sort })),
       } : current);
-      setNotice(`${spell.display_name} has left the spellbook.`);
+      setNotice(`${spell.display_name} is off the Map.`);
     } catch (error) {
       setNotice(mapKeeperMessage(error));
     } finally {
@@ -2104,7 +2105,7 @@ export function KeeperMapArea({
     setPlacementPoint(point);
     setNotice(
       `Choose a point on the ${floorName(floor)} floor for ${device.display_name}. `
-      + 'Use the arrow keys and Enter, or tap the art.',
+      + 'Use the arrow keys and Enter, or tap the map.',
     );
   }
 
@@ -2131,7 +2132,7 @@ export function KeeperMapArea({
   /** The room editor above shares this floor, and turning it would drop a room that is not saved yet. */
   function mayTurnTo(floor: FloorNumber): boolean {
     if (floor === selectedFloor || !leaveRoomDraft.current || leaveRoomDraft.current()) return true;
-    setNotice('Save or cancel the room you are boxing first.');
+    setNotice('Save or cancel the room you are drawing first.');
     return false;
   }
 
@@ -2232,7 +2233,7 @@ export function KeeperMapArea({
         <div className="kd-section-head">
           <div>
             <p className="label">The Marauder&apos;s Map</p>
-            <h1 id="kd-map-heading">Put every mark in its proper place</h1>
+            <h1 id="kd-map-heading">Put each device where it belongs</h1>
           </div>
         </div>
         {notice ? (
@@ -2321,7 +2322,7 @@ export function KeeperMapArea({
           { entity_id: device.entity_id, hidden: !device.hidden },
           (updated) => (
             updated.hidden
-              ? `${updated.display_name} is hidden from the family map.`
+              ? `${updated.display_name} is hidden from everyone’s map.`
               : `${updated.display_name} is visible again.`
           ),
         );
@@ -2334,8 +2335,8 @@ export function KeeperMapArea({
           { entity_id: device.entity_id, drive_by: driveBy },
           (updated) => (
             updated.drive_by === 'all'
-              ? `Everyone may drive ${updated.display_name}.`
-              : `Only adults may drive ${updated.display_name}.`
+              ? `Everyone can control ${updated.display_name}.`
+              : `Only adults can control ${updated.display_name}.`
           ),
         );
       }}
@@ -2348,7 +2349,7 @@ export function KeeperMapArea({
         const sent = renameEdit?.edit ?? null;
         void save(
           { entity_id: draft.entityId, display_name: draft.value.trim() },
-          (updated) => `${updated.display_name} has its new map name.`,
+          (updated) => `${updated.display_name} has its new name on the map.`,
         ).then((updated) => {
           // Saved: the rename closes, unless the Keeper typed on while it was in flight.
           if (updated) setRenameEdit((current) => current && current.edit === sent ? null : current);
@@ -2375,7 +2376,7 @@ export function KeeperMapArea({
 function mapKeeperMessage(error: unknown): string {
   return error instanceof Error
     ? error.message
-    : 'The map drawer did not answer.';
+    : 'The map settings did not load.';
 }
 
 function releaseMapPointer(

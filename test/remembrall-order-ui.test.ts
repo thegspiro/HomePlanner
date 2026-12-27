@@ -195,7 +195,7 @@ describe('Remembrall in-order client', () => {
     const normal = renderToStaticMarkup(createElement(LadderPassageRow, {
       passage: { ...passage, waiting_for: undefined },
     }));
-    expect(normal).toContain('Level 0 of 8 · growing');
+    expect(normal).toContain('Level 0 of 8 · in progress');
     expect(normal).not.toContain('Opens');
   });
 });

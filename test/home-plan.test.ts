@@ -315,7 +315,7 @@ describe('ISC-14 For the Keepers: admins only, and only when a parent is needed'
 
   test('ISC-3: Keeper Desk includes a link to /wall-settings', () => {
     const adminSrc = readFileSync(new URL('../client/src/screens/Admin.tsx', import.meta.url), 'utf8');
-    expect(adminSrc).toContain('<a className="cta quiet" href="/wall-settings">The kitchen wall</a>');
+    expect(adminSrc).toContain('<a className="cta quiet" href="/wall-settings">Kitchen wall settings</a>');
   });
 });
 

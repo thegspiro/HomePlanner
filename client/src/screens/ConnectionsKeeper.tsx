@@ -639,7 +639,7 @@ export function ConnectionsKeeperArea({ active, onOpenArea }: { active: boolean;
         <div>
           <p className="label">Connections</p>
           <h1 id="cn-heading">What the house is connected to</h1>
-          <p className="cn-lede">Keys set here are stored sealed; the page never shows one back.</p>
+          <p className="cn-lede">Keys you enter here are stored encrypted and never shown again.</p>
         </div>
       </div>
       <div className="cn-summary">
@@ -728,7 +728,7 @@ export function ConnectionsKeeperArea({ active, onOpenArea }: { active: boolean;
       ) : null}
       {read?.immichSetup ? <AddServerRow setup={read.immichSetup} adding={open?.id === null}
         onAdd={() => { setRemoving(null); setChecked(null); setOpen({ id: null, replacing: false, confirming: false }); }} /> : null}
-      <p className="cn-foot">Keys in .env stay in .env. Keys added on this page are sealed under BURROW_SECRET_KEY and never shown again.</p>
+      <p className="cn-foot">Keys in .env stay in .env. Keys added on this page are encrypted with BURROW_SECRET_KEY and never shown again.</p>
     </section>
   );
 }

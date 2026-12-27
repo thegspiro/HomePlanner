@@ -12,14 +12,14 @@ import { byKids } from '../words.ts';
 export const ZONE_LINE_LABELS: [keyof ZoneSettings['lines'], string][] = [
   ['start', 'When it starts'],
   ['finished', 'When a kid finishes'],
-  ['fifteen', 'Halftime'],
+  ['fifteen', 'Halfway, or fifteen minutes left'],
   ['five', 'Five minutes left'],
   ['one', 'Last call, one minute left'],
-  ['sweep', 'Every zone done (the sweep)'],
-  ['buzzer', 'Time’s up (the buzzer)'],
-  ['extend', 'Five more minutes'],
-  ['stop', 'Stopped'],
-  ['restart', 'Started over'],
+  ['sweep', 'Every zone is done'],
+  ['buzzer', 'Time’s up'],
+  ['extend', 'Five minutes added'],
+  ['stop', 'When it is stopped early'],
+  ['restart', 'When it starts over'],
 ];
 
 type Draft = { minutes: string; music: string; lines: ZoneSettings['lines'] };
@@ -72,20 +72,20 @@ export function ZoneSettingsSection({ request }: { request: TaskTransport }) {
   };
   return (
     <details className="card zone-settings">
-      <summary className="label">Zone mode · minutes, music and what Pat says</summary>
+      <summary className="label">Zone mode · timed clean-up: minutes, music and what Pat says</summary>
       <form className="tasks-form" onSubmit={e => { e.preventDefault(); void save(); }}>
-        <label className="tasks-field">How many minutes
+        <label className="tasks-field">How long it runs, in minutes
           <input type="number" inputMode="numeric" min={5} max={120} step={1} required value={draft.minutes} disabled={busy}
             onChange={e => { const minutes = e.currentTarget.value; setDraft(d => d && { ...d, minutes }); }} />
         </label>
         <label className="tasks-field">Music (a playlist name or link)
           <input type="text" maxLength={500} value={draft.music} disabled={busy} placeholder="None yet"
             onChange={e => { const music = e.currentTarget.value; setDraft(d => d && { ...d, music }); }} />
-          <span className="tasks-meta">Empty means voice and lights only.</span>
+          <span className="tasks-meta">Leave empty for voice and lights only.</span>
         </label>
         <fieldset className="tasks-field">
           <legend className="label">What Pat says</legend>
-          <p className="tasks-meta">{'{name}'} is the {byKids('kid', 'person')} who finished, {'{minutes}'} the minutes, {'{open}'} who still has which zones.</p>
+          <p className="tasks-meta">These are filled in when Pat speaks: {'{name}'} is the {byKids('kid', 'person')} who finished, {'{minutes}'} is the number of minutes, and {'{open}'} is who still has which zones.</p>
           {ZONE_LINE_LABELS.map(([key, label]) => (
             <label className="tasks-field" key={key}>{key === 'finished' ? byKids(label, 'When someone finishes') : label}
               <input type="text" maxLength={400} required value={draft.lines[key]} disabled={busy}

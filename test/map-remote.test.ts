@@ -1099,17 +1099,17 @@ describe("Marauder's Map remote client contract", () => {
 
     const eligible = editor(null, new Set([MEDIA_ENTITY, light.entity_id]));
     const driveField = eligible.slice(
-      eligible.indexOf('Who may drive'),
-      eligible.indexOf('</label>', eligible.indexOf('Who may drive')),
+      eligible.indexOf('Who can control it'),
+      eligible.indexOf('</label>', eligible.indexOf('Who can control it')),
     );
-    expect(eligible.match(/Who may drive/g)).toHaveLength(1);
+    expect(eligible.match(/Who can control it/g)).toHaveLength(1);
     expect(driveField).toContain('<option value="adults" selected="">Adults only</option>');
     expect(driveField).toContain('<option value="all">Everyone</option>');
     expect(driveField).not.toContain('<select disabled=""');
     expect(editor('another-write', new Set([MEDIA_ENTITY]))).toMatch(
-      /Who may drive<\/span><select disabled=""/,
+      /Who can control it<\/span><select disabled=""/,
     );
-    expect(editor(null, new Set())).not.toContain('Who may drive');
+    expect(editor(null, new Set())).not.toContain('Who can control it');
 
     const opened = applyMapMappingPatch(mapping, {
       entity_id: MEDIA_ENTITY,
@@ -1147,7 +1147,7 @@ describe("Marauder's Map remote client contract", () => {
     expect(remoteHandler.indexOf('await api.controlMapRemote')).toBeLessThan(
       remoteHandler.indexOf('setState'),
     );
-    expect(keeperSource).toContain('Who may drive');
+    expect(keeperSource).toContain('Who can control it');
     expect(keeperSource).toContain('remoteCapableEntityIds.has(device.entity_id)');
     expect(keeperSource).toContain(
       "if (device.kind !== 'media' || !remoteCapable) return null",

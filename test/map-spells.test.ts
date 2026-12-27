@@ -391,7 +391,7 @@ describe("Marauder's Map spells registry", () => {
       onRemove: () => undefined,
     }));
 
-    expect(html).toContain('Curate the house spells');
+    expect(html).toContain('Choose the spells on the Map');
     expect(html).toContain('Where it applies');
     expect(html).toContain('<option value="">The whole house</option>');
     expect(html).toContain('<optgroup label="Areas">');

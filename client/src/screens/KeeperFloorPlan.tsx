@@ -338,7 +338,7 @@ export function KeeperFloorPlan({ mapping, floor, onFloor, onMapping, leave }: {
           <h3>1. Add your floor plan</h3>
           <p>PNG, JPG or WebP, one picture for each floor. A photo of a drawing works.</p>
           {uploaded ? null : (
-            <p>The first picture replaces the sample house on the Map. Devices you already placed wait in the drawer below until
+            <p>The first picture replaces the sample house on the Map. Devices you already placed wait in the list below until
               they have a new spot. Remove the picture and the old house comes back as it was.</p>
           )}
           <div className="kd-actions">
@@ -352,7 +352,7 @@ export function KeeperFloorPlan({ mapping, floor, onFloor, onMapping, leave }: {
               </>
             ) : null}
           </div>
-          {picture && rooms.length > 0 ? <p className="kd-plan-hint">Turning is for before the rooms are boxed.</p> : null}
+          {picture && rooms.length > 0 ? <p className="kd-plan-hint">You can only turn the picture before you draw rooms on it.</p> : null}
           {asking === 'picture' ? (
             <div className="kd-plan-ask" role="group" aria-label="Remove the picture">
               <p>Take this picture off the Map? Your rooms and device spots are kept.</p>
@@ -365,7 +365,7 @@ export function KeeperFloorPlan({ mapping, floor, onFloor, onMapping, leave }: {
 
           {picture ? (
             <>
-              <h3>2. Box each room</h3>
+              <h3>2. Draw a box around each room</h3>
               {draft ? (
                 <form className="kd-plan-form" onSubmit={(event) => { event.preventDefault(); void saveRoom(); }}>
                   <label className="kd-field">
