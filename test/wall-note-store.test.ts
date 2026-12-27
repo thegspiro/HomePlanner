@@ -151,7 +151,7 @@ describe('the note store: every finished line reaches the house, once (ISC-54, I
     r.board.draw(line('lineAAAA1'));
     await settle();
     expect(r.board.state()).toMatchObject({ saving: 'not-here', owed: 1 });
-    expect(savingWords(r.board.state())).toEqual({ line: 'Not saved', sub: 'this screen may not write the note', saved: false });
+    expect(savingWords(r.board.state())).toEqual({ line: 'Not saved', sub: "this screen isn't allowed to change it", saved: false });
     expect(r.stored().map((op) => op.id)).toEqual(['lineAAAA1']);
   });
 

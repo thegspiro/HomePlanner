@@ -66,10 +66,10 @@ export function trinkets(flights: number): {
 
 export function careWords(state: OwlCareState, owlName: string): string {
   if (state.resting) return `${owlName} is resting`;
-  if (state.hungry && state.ruffled) return `${owlName} came home hungry and ruffled`;
-  if (state.hungry) return `${owlName} came home hungry`;
-  if (state.ruffled) return `${owlName} is ruffled`;
-  return `${owlName} is content`;
+  if (state.hungry && state.ruffled) return `${owlName} is hungry and needs brushing`;
+  if (state.hungry) return `${owlName} is hungry`;
+  if (state.ruffled) return `${owlName} needs brushing`;
+  return `${owlName} is happy`;
 }
 
 export function lastFlightHome(db: DB, userId: string, at: Date): string | null {

@@ -55,14 +55,14 @@ export function WallGroceries({ state, needs, problem }: { state: GroceryPanelSt
 export function WallPost({ post }: { post: OwleryPanelBlock | null | undefined }) {
   if (!post || (post.flights.length === 0 && post.broadcasts.length === 0)) return null;
   return (
-    <section className="ow-panel-post" aria-label="The post">
-      <p className="label">The post</p>
+    <section className="ow-panel-post" aria-label="Letters">
+      <p className="label">Letters</p>
       {post.flights.length > 0 ? (
         <div className="ow-panel-flights">
           {post.flights.map((flight, index) => (
             <div className="ow-panel-flight" key={`${flight.to}-${index}`}>
               <FlyingOwl />
-              <span>An owl is winging its way to {flight.to}…</span>
+              <span>A letter is on its way to {flight.to}…</span>
             </div>
           ))}
         </div>
@@ -82,7 +82,7 @@ export function WallPost({ post }: { post: OwleryPanelBlock | null | undefined }
           ))}
         </div>
       ) : null}
-      <p className="ow-panel-quiet">Sealed letters stay sealed. The wall only ever knows that an owl flew.</p>
+      <p className="ow-panel-quiet">Only letters to everyone show here. The rest are private.</p>
     </section>
   );
 }

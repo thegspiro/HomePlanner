@@ -295,7 +295,7 @@ describe('ISC-33 THE DAY opens today\'s calendar with the Pensieve\'s photos and
     expect(html).toContain('class="pv-panel"');
     expect(html).toContain('class="bread-panel"');
     expect(html).toContain('Groceries · 2 needed');
-    expect(html).toContain('An owl is winging its way to Leo');
+    expect(html).toContain('A letter is on its way to Leo');
     expect(html).toContain('The Quill');
   });
 

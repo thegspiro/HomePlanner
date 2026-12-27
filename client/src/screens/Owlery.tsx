@@ -86,20 +86,20 @@ export function owlCornerCopy(care: OwlCareState, owlName: string) {
   const status = care.resting
     ? `${owlName} is resting`
     : care.hungry && care.ruffled
-      ? `${owlName} came home hungry and ruffled`
+      ? `${owlName} is hungry and needs brushing`
       : care.hungry
-        ? `${owlName} came home hungry`
+        ? `${owlName} is hungry`
         : care.ruffled
-          ? `${owlName} is ruffled`
-          : `${owlName} is content`;
+          ? `${owlName} needs brushing`
+          : `${owlName} is happy`;
 
   return {
     status,
     feedLabel: `Give ${owlName} a treat`,
-    preenLabel: `Preen ${owlName}`,
+    preenLabel: `Brush ${owlName}`,
     small:
       !care.resting && !care.hungry && !care.ruffled
-        ? `${owlName} would love one anyway`
+        ? `You can still give ${owlName} a treat or a brush.`
         : null,
   };
 }
@@ -867,7 +867,7 @@ export function VoiceBlock({
     <div className={`ow-voiceblock${draft ? ' ow-voice-draft' : ''}`}>
       <span className="ow-voicepill">
         {draft ? (
-          <>🎙 Your voice rides along · {voiceLength(voice.seconds)}</>
+          <>🎙 Your recording · {voiceLength(voice.seconds)}</>
         ) : (
           <>▶ {also ? `${from} also sent their voice` : `${from}'s voice`} ·{' '}
             {voiceLength(voice.seconds)}</>
@@ -1068,7 +1068,7 @@ function ComposeView({
     }
     if (!ownsActiveCapture || session.lifecycle.discarded || !mountedRef.current) return;
     if (chunks.length === 0) {
-      setNotice('your owl could not hear that voice — please try once more');
+      setNotice('That recording did not work. Please record it again.');
       return;
     }
 
@@ -1100,7 +1100,7 @@ function ComposeView({
         mountedRef.current &&
         recorderCompletionOwns(recordingGenerationRef.current, generation)
       ) {
-        setNotice(error instanceof Error ? error.message : 'that voice did not upload');
+        setNotice(error instanceof Error ? error.message : 'Your recording did not upload. Please record it again.');
       }
     } finally {
       if (recorderCompletionOwns(recordingGenerationRef.current, generation)) {
@@ -1183,7 +1183,7 @@ function ComposeView({
       };
       recorder.onerror = () => {
         if (mountedRef.current) {
-          setNotice('your owl could not hear that voice — please try once more');
+          setNotice('That recording did not work. Please record it again.');
         }
         stopRecording(true);
       };
@@ -1457,7 +1457,7 @@ function ComposeView({
       keyboardDrawingRef.current = gesture.accepted;
       inkGestureAcceptedRef.current = gesture.accepted;
       if (gesture.accepted) setStrokes(gesture.strokes);
-      else setNotice('The parchment is full — this letter is ready to fly.');
+      else setNotice('This letter is full. Send it, or take something off first.');
       return;
     }
     if (event.key === 'Escape') {
@@ -1483,7 +1483,7 @@ function ComposeView({
       keyboardDrawingRef.current = gesture.accepted;
       inkGestureAcceptedRef.current = gesture.accepted;
       if (!gesture.accepted) {
-        setNotice('The parchment is full — this letter is ready to fly.');
+        setNotice('This letter is full. Send it, or take something off first.');
       }
       return gesture.strokes;
     });
@@ -1552,7 +1552,7 @@ function ComposeView({
     const id = `text_${crypto.randomUUID()}`;
     const next = createPositionedTextBox(textBoxes, point, id);
     if (next === textBoxes) {
-      setNotice('The parchment is full — this letter is ready to fly.');
+      setNotice('This letter is full. Send it, or take something off first.');
       return;
     }
     setTextBoxes(next);
@@ -1585,7 +1585,7 @@ function ComposeView({
     try {
       await sent(await api.mailbox());
     } catch {
-      setNotice('The letter is flying, but the mailbox did not open yet.');
+      setNotice('Your letter was sent, but the Owlery did not reload.');
     } finally {
       if (mountedRef.current) setPending(false);
     }
@@ -1628,10 +1628,10 @@ function ComposeView({
     } catch (error) {
       setNotice(
         letterSentRef.current
-          ? 'The letter is flying, but the mailbox did not open yet.'
+          ? 'Your letter was sent, but the Owlery did not reload.'
           : error instanceof Error
             ? error.message
-            : 'that letter did not leave',
+            : 'That letter was not sent. Please try again.',
       );
     } finally {
       if (mountedRef.current) setPending(false);
@@ -1689,12 +1689,12 @@ function ComposeView({
           disabled={pending}
           onClick={() => sentAwaitingMailbox ? void retryMailbox() : back()}
         >
-          {sentAwaitingMailbox ? 'Try the mailbox again' : '← back'}
+          {sentAwaitingMailbox ? 'Reload the Owlery' : '← back'}
         </button>
         {beneath ? <p className="ow-error" role="status">{beneath}</p> : null}
         <form className="card ow-compose" onSubmit={giveToOwl}>
           <fieldset className="ow-fieldset" disabled={draftLocked}>
-            <legend className="label">To whom?</legend>
+            <legend className="label">Who is it for?</legend>
             <div className="ow-recipients">
               {recipients.map((person) => (
                 <button
@@ -1719,7 +1719,7 @@ function ComposeView({
             className={`ow-parch ow-tool-${tool}${carriedStamp ? ' ow-stamp-holding' : ''}`}
             ref={parchmentRef}
             role="group"
-            aria-label={carriedStamp ? `Place the carried ${carriedStamp} stamp` : 'Letter parchment'}
+            aria-label={carriedStamp ? `Place the carried ${carriedStamp} stamp` : 'Your letter'}
             tabIndex={carriedStamp && !draftLocked ? 0 : -1}
             onPointerDown={handleParchmentPointerDown}
             onKeyDown={keyCarriedStamp}
@@ -1764,7 +1764,7 @@ function ComposeView({
                     )) {
                       element.style.height = `${previousHeight}px`;
                       element.value = box.text;
-                      setNotice('The parchment is full — this letter is ready to fly.');
+                      setNotice('This letter is full. Send it, or take something off first.');
                       return;
                     }
                     element.style.height = `${nextHeight}px`;
@@ -2007,7 +2007,7 @@ function ComposeView({
           ) : null}
 
           {uploadingVoice ? (
-            <p className="ow-voice-status" aria-live="polite">Your voice is joining the letter…</p>
+            <p className="ow-voice-status" aria-live="polite">Adding your recording to the letter…</p>
           ) : null}
           {voice ? (
             <VoiceBlock
@@ -2035,18 +2035,18 @@ function ComposeView({
           ) : null}
 
           <p className="ow-disclosure">
-            <b>{byKids('Mommy and Daddy can read the post.', 'A Keeper can read the post.')}</b>{' '}
-            That is the house rule, said out loud — the owls keep everything else to themselves.
+            <b>{byKids('Mommy and Daddy can read every letter.', 'A Keeper can read every letter.')}</b>{' '}
+            Otherwise, only the people you send it to can.
           </p>
           {notice ? <p className="ow-error" aria-live="polite">{notice}</p> : null}
           <button className="cta ow-compose-send" type="submit" disabled={!ready}>
             {sentAwaitingMailbox
-              ? 'Try the mailbox again'
-              : recording ? 'Finish your recording first' : `Give it to ${mailbox.owl.name}`}
+              ? 'Reload the Owlery'
+              : recording ? 'Finish your recording first' : `Send with ${mailbox.owl.name}`}
           </button>
         </form>
         <p className="ow-quiet">
-          {mailbox.owl.name} takes somewhere between two and ten minutes. She has her ways.
+          Delivery takes 2 to 10 minutes. You can send another letter once {mailbox.owl.name} is back.
         </p>
       </div>
     </main>
@@ -2097,7 +2097,7 @@ function LetterView({
       unsealed(truth);
       refreshed(mailbox);
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : 'the seal did not open');
+      setNotice(error instanceof Error ? error.message : 'That letter did not open. Please try again.');
     } finally {
       setPending(false);
     }
@@ -2119,7 +2119,7 @@ function LetterView({
             </div>
             <div className="ow-address">
               <div className="ow-to">For {me.name}</div>
-              <p className="ow-byline">from {from} · carried by {owleryCarrierName(letter.carried_by)}</p>
+              <p className="ow-byline">from {from} · brought by {owleryCarrierName(letter.carried_by)}</p>
             </div>
             {notice ? <p className="ow-error" aria-live="polite">{notice}</p> : null}
             <button
@@ -2128,10 +2128,10 @@ function LetterView({
               disabled={pending}
               onClick={() => void breakSeal()}
             >
-              Break the seal ❧
+              Open the letter ❧
             </button>
           </article>
-          <p className="ow-quiet">It waited, sealed, until you came.</p>
+          <p className="ow-quiet">{from} will be able to see that you opened it.</p>
         </div>
       </main>
     );
@@ -2161,10 +2161,10 @@ function LetterView({
             type="button"
             onClick={() => sendBack(opened.sender)}
           >
-            Send one back ❧
+            Write back ❧
           </button>
         </article>
-        <p className="ow-quiet">It settles into your keepsake chest on its own.</p>
+        <p className="ow-quiet">This letter is kept in your saved letters.</p>
       </div>
     </main>
   );
@@ -2204,7 +2204,7 @@ function ChestView({
           setLetters(null);
           setAllLetters(null);
         }
-        setNotice(error instanceof Error ? error.message : 'the chest did not open');
+        setNotice(error instanceof Error ? error.message : 'Your saved letters did not open. Please try again.');
       });
     return () => {
       active = false;
@@ -2220,7 +2220,7 @@ function ChestView({
       setLetters(result.letters);
       setFilter(nextFilter);
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : 'those letters did not open');
+      setNotice(error instanceof Error ? error.message : 'Those letters did not open. Please try again.');
     } finally {
       setPending(false);
     }
@@ -2232,17 +2232,17 @@ function ChestView({
     { value: '', label: 'All' },
     ...senders.map((person) => ({ value: person.id, label: `From ${person.name}` })),
     { value: 'grownups', label: byKids('From Mommy & Daddy', 'From a Keeper') },
-    { value: 'sent', label: 'You sent' },
+    { value: 'sent', label: 'Sent by you' },
   ];
   const total = allLetters?.length ?? 0;
 
   return (
-    <main className="touch wide" aria-label={`${me.name}'s keepsake chest`}>
-      <h1 className="pvisually-hidden">The keepsake chest</h1>
-      <Masthead title="The keepsake chest" sub={allLetters ? `${total} kept` : undefined} />
+    <main className="touch wide" aria-label={`${me.name}'s saved letters`}>
+      <h1 className="pvisually-hidden">Saved letters</h1>
+      <Masthead title="Saved letters" sub={allLetters ? `${total} saved` : undefined} />
       <div className="pad">
         <button className="ow-back" type="button" onClick={back}>← back</button>
-        <nav className="ow-filters" aria-label="Filter the keepsake chest">
+        <nav className="ow-filters" aria-label="Filter your saved letters">
           {filters.map((option) => (
             <button
               className="ow-filter"
@@ -2258,7 +2258,7 @@ function ChestView({
         </nav>
         {notice ? <p className="ow-error" aria-live="polite">{notice}</p> : null}
         {letters === null ? (
-          <p className="ow-quiet">The chest is opening…</p>
+          <p className="ow-quiet">Loading your saved letters…</p>
         ) : (
           <div className="ow-chest">
             {letters.map((kept) => {
@@ -2280,7 +2280,7 @@ function ChestView({
           </div>
         )}
         <p className="ow-quiet">
-          {total} {total === 1 ? 'letter' : 'letters'}. This chest only grows.
+          {total} {total === 1 ? 'letter' : 'letters'}. They are kept for good.
         </p>
       </div>
     </main>
@@ -2312,10 +2312,10 @@ function OutboxView({
   function statusCopy(letter: OutboxLetter): string {
     if (letter.status === 'flying') {
       return letter.audience === 'everyone'
-        ? 'Flying to everyone…'
-        : `Flying to ${owleryAudienceName(letter.audience, roster)} — ${owleryCarrierName(letter.carried_by)} has her ways`;
+        ? 'On its way to everyone…'
+        : `On its way to ${owleryAudienceName(letter.audience, roster)} with ${owleryCarrierName(letter.carried_by)}`;
     }
-    if (letter.status === 'landed') return `Landed ${letter.landed} — still sealed`;
+    if (letter.status === 'landed') return `Delivered ${letter.landed}, not opened yet`;
     if (letter.status === 'opened') return `Opened ${letter.opened_day}`;
     return 'Sent to everyone';
   }
@@ -2327,7 +2327,7 @@ function OutboxView({
       <div className="pad">
         <button className="ow-back" type="button" onClick={back}>← back</button>
         {loading ? (
-          <p className="ow-quiet">The sent letters are gathering…</p>
+          <p className="ow-quiet">Loading your sent letters…</p>
         ) : error ? (
           <div className="ow-column">
             <p className="ow-error" aria-live="polite">{error}</p>
@@ -2340,7 +2340,7 @@ function OutboxView({
           </div>
         ) : null}
         {loading || error ? null : letters?.length === 0 ? (
-          <p className="ow-quiet">No letters have flown from your owl yet.</p>
+          <p className="ow-quiet">You haven't sent any letters yet.</p>
         ) : letters ? (
           <div className="ow-chest ow-outbox">
             {letters.map((letter) => {
@@ -2542,7 +2542,7 @@ export function Owlery({ me }: { me: Person }) {
       const { care } = await api.feedOwl();
       setMailbox((current) => (current ? { ...current, care } : current));
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : 'the treat did not reach your owl');
+      setNotice(error instanceof Error ? error.message : 'Your owl could not be fed. Please try again.');
     } finally {
       setFeeding(false);
     }
@@ -2556,7 +2556,7 @@ export function Owlery({ me }: { me: Person }) {
       const { care } = await api.preenOwl();
       setMailbox((current) => (current ? { ...current, care } : current));
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : 'your owl could not be preened');
+      setNotice(error instanceof Error ? error.message : 'Your owl could not be brushed. Please try again.');
     } finally {
       setPreening(false);
     }
@@ -2765,7 +2765,7 @@ export function Owlery({ me }: { me: Person }) {
               </div>
             </fieldset>
 
-            <label className="label ow-name-label" htmlFor="owl-name">And her name?</label>
+            <label className="label ow-name-label" htmlFor="owl-name">What is her name?</label>
             <input
               id="owl-name"
               className="field"
@@ -2777,13 +2777,13 @@ export function Owlery({ me }: { me: Person }) {
                 setNotice(null);
               }}
             />
-            <p className="ow-hint">She will carry every letter you ever send. Choose well.</p>
+            <p className="ow-hint">She delivers every letter you send. You can't change her later.</p>
             {notice ? <p className="ow-error" aria-live="polite">{notice}</p> : null}
             <button className="cta ow-claim-button" type="submit" disabled={!owlName.trim() || pending}>
-              She's mine ❧
+              Choose this owl ❧
             </button>
           </form>
-          <p className="ow-quiet">You can visit her whenever you like. She likes that.</p>
+          <p className="ow-quiet">After this, you can write letters to anyone in the house.</p>
         </div>
       </main>
     );
@@ -2811,7 +2811,7 @@ export function Owlery({ me }: { me: Person }) {
       <Masthead title="The Owlery" sub={SHORT_DATE(new Date())} />
       <div className="pad ow-mailbox">
         <div className="ow-column">
-          <section className="ow-owlrow" aria-label={`${mailbox.owl.name}'s flight status`}>
+          <section className="ow-owlrow" aria-label={`${mailbox.owl.name}'s delivery status`}>
             <span className="ow-ring" data-care={owlRingState(mailbox.care)}>
               <OwlPortrait portrait={mailbox.owl.portrait} />
               {mailbox.care?.hungry || mailbox.care?.ruffled ? (
@@ -2825,9 +2825,9 @@ export function Owlery({ me }: { me: Person }) {
               <div className="ow-name">{mailbox.owl.name}</div>
               <div className="ow-status">
                 {mailbox.owl_away ? (
-                  <><b>Away</b> — flying your letter to {mailbox.flying_to}.</>
+                  <><b>Away</b>, taking your letter to {mailbox.flying_to}.</>
                 ) : (
-                  <><b>Home.</b> Ready to fly.</>
+                  <><b>Home.</b> Ready to take a letter.</>
                 )}
               </div>
             </div>
@@ -2857,14 +2857,14 @@ export function Owlery({ me }: { me: Person }) {
                   disabled={preening}
                   onClick={() => void preenOwnOwl()}
                 >
-                  {preening ? 'Preening…' : 'Preen'}
+                  {preening ? 'Brushing…' : 'Brush'}
                 </button>
               </div>
               {notice ? <p className="ow-error" aria-live="polite">{notice}</p> : null}
               {cornerCopy.small ? <p className="ow-care-note">{cornerCopy.small}</p> : null}
-              <p className="ow-care-jar">🫙 The treat jar is full — it always is.</p>
+              <p className="ow-care-jar">🫙 Treats never run out.</p>
               <div className="ow-care-shelf">
-                <p className="label">Trinket shelf</p>
+                <p className="label">Trinkets earned by sending letters</p>
                 {mailbox.care.trinkets.earned.length > 0 ? (
                   <ul
                     className="ow-trinkets"
@@ -2891,18 +2891,19 @@ export function Owlery({ me }: { me: Person }) {
                     ) : null}
                   </ul>
                 ) : (
-                  <p className="ow-care-first">Her first trinket comes at 5 letters.</p>
+                  <p className="ow-care-first">Her first trinket comes after 5 letters.</p>
                 )}
               </div>
               <p className="ow-care-flights">
-                {mailbox.owl.name} has flown {mailbox.care.flights} letters
+                {mailbox.owl.name} has delivered {mailbox.care.flights}{' '}
+                {mailbox.care.flights === 1 ? 'letter' : 'letters'}
               </p>
             </section>
           ) : null}
 
           {mailbox.owl_away ? (
             <>
-              <section className="ow-flight ow-outbound-flight" aria-label="Owl in flight">
+              <section className="ow-flight ow-outbound-flight" aria-label="Your letter is on its way">
                 <FlyingOwl />
               </section>
               <p className="ow-quiet">
@@ -2916,15 +2917,15 @@ export function Owlery({ me }: { me: Person }) {
             <section className="ow-flight">
               <FlyingOwl />
               <div>
-                An owl is winging its way to you…
-                <span>You'll know whose when it lands.</span>
+                A letter is on its way to you…
+                <span>You'll see who it's from when it arrives.</span>
               </div>
             </section>
           ) : null}
 
           <section className={mailbox.sealed.length === 0 ? 'card ow-inbox-empty' : undefined}>
-            <p className="label">Sealed letters</p>
-            {mailbox.sealed.length === 0 ? <p className="meta">—</p> : null}
+            <p className="label">New letters</p>
+            {mailbox.sealed.length === 0 ? <p className="meta">No new letters.</p> : null}
             <div className="ow-column">
               {mailbox.sealed.map((letter) => {
                 const from = senderName(letter);
@@ -2934,7 +2935,7 @@ export function Owlery({ me }: { me: Person }) {
                     <div className="ow-from">
                       <div className="ow-name">From {from}</div>
                       <div className="ow-when">
-                        landed {letter.landed} · carried by {owleryCarrierName(letter.carried_by)}
+                        arrived {letter.landed} · brought by {owleryCarrierName(letter.carried_by)}
                       </div>
                     </div>
                     <button
@@ -2946,7 +2947,7 @@ export function Owlery({ me }: { me: Person }) {
                         setView('letter');
                       }}
                     >
-                      Break the seal
+                      Open the letter
                     </button>
                   </article>
                 );
@@ -3012,12 +3013,12 @@ export function Owlery({ me }: { me: Person }) {
             </button>
             {mailbox.owl_away ? (
               <p className="ow-quiet">
-                The button waits with you. That's the whole rate limit.
+                You can send another letter once {mailbox.owl.name} is back.
               </p>
             ) : null}
             <div className="ow-secondary-actions">
               <button className="cta ow-chest-button" type="button" onClick={() => setView('chest')}>
-                The keepsake chest · {mailbox.chest_count}
+                Saved letters · {mailbox.chest_count}
               </button>
               <button className="cta ow-chest-button" type="button" onClick={openOutbox}>
                 Sent letters · {outbox === null ? '…' : outbox.length}

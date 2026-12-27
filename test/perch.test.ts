@@ -443,7 +443,7 @@ describe('the Perch client contract', () => {
     expect(app).toContain('const waiting = letters > 0;');
     expect(app).toContain('1 letter waits in the Owlery');
     expect(app).toContain('${letters} letters wait in the Owlery');
-    expect(app).toContain('Nothing waits. All is well.');
+    expect(app).toContain('No new letters.');
 
     expect(api).toContain("call<Perch>('/api/perch')");
     expect(api).toContain("call<{ ok: true }>('/api/perch/seen'");

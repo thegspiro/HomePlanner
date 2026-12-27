@@ -249,16 +249,16 @@ describe('owl care pure state', () => {
       'Athena is resting',
     );
     expect(careWords({ resting: false, hungry: true, ruffled: true }, 'Athena')).toBe(
-      'Athena came home hungry and ruffled',
+      'Athena is hungry and needs brushing',
     );
     expect(careWords({ resting: false, hungry: true, ruffled: false }, 'Athena')).toBe(
-      'Athena came home hungry',
+      'Athena is hungry',
     );
     expect(careWords({ resting: false, hungry: false, ruffled: true }, 'Athena')).toBe(
-      'Athena is ruffled',
+      'Athena needs brushing',
     );
     expect(careWords({ resting: false, hungry: false, ruffled: false }, 'Athena')).toBe(
-      'Athena is content',
+      'Athena is happy',
     );
   });
 });
@@ -283,32 +283,32 @@ describe("her owl's corner", () => {
     expect(owlCornerCopy(resting, 'Athena')).toEqual({
       status: 'Athena is resting',
       feedLabel: 'Give Athena a treat',
-      preenLabel: 'Preen Athena',
+      preenLabel: 'Brush Athena',
       small: null,
     });
     expect(owlCornerCopy(hungryAndRuffled, 'Athena')).toEqual({
-      status: 'Athena came home hungry and ruffled',
+      status: 'Athena is hungry and needs brushing',
       feedLabel: 'Give Athena a treat',
-      preenLabel: 'Preen Athena',
+      preenLabel: 'Brush Athena',
       small: null,
     });
     expect(owlCornerCopy(hungry, 'Athena')).toEqual({
-      status: 'Athena came home hungry',
+      status: 'Athena is hungry',
       feedLabel: 'Give Athena a treat',
-      preenLabel: 'Preen Athena',
+      preenLabel: 'Brush Athena',
       small: null,
     });
     expect(owlCornerCopy(ruffled, 'Athena')).toEqual({
-      status: 'Athena is ruffled',
+      status: 'Athena needs brushing',
       feedLabel: 'Give Athena a treat',
-      preenLabel: 'Preen Athena',
+      preenLabel: 'Brush Athena',
       small: null,
     });
     expect(owlCornerCopy(content, 'Athena')).toEqual({
-      status: 'Athena is content',
+      status: 'Athena is happy',
       feedLabel: 'Give Athena a treat',
-      preenLabel: 'Preen Athena',
-      small: 'Athena would love one anyway',
+      preenLabel: 'Brush Athena',
+      small: 'You can still give Athena a treat or a brush.',
     });
   });
 
@@ -340,8 +340,8 @@ describe("her owl's corner", () => {
     expect(owlerySource).toContain('className="ow-care-badge"');
     expect(owlerySource).toContain('className="ow-care card"');
     expect(owlerySource).toContain('className="ow-trinkets"');
-    expect(owlerySource).toContain('🫙 The treat jar is full — it always is.');
-    expect(owlerySource).toContain('Her first trinket comes at 5 letters.');
+    expect(owlerySource).toContain('🫙 Treats never run out.');
+    expect(owlerySource).toContain('Her first trinket comes after 5 letters.');
     expect(owlerySource).not.toContain('<use ');
     expect(owlerySource.match(/<svg\b/g) ?? []).toHaveLength(6);
     expect(cornerSource).toContain(
@@ -483,15 +483,15 @@ describe('one line on her Family card', () => {
 
   test('familyOwlLine names all five care states and the delivered flight count', () => {
     expect(familyOwlLine(owl({ resting: true, hungry: false, ruffled: false, flights: 0 })))
-      .toEqual({ dt: 'Athena', dd: 'is resting · 0 letters flown' });
+      .toEqual({ dt: 'Athena', dd: 'is resting · 0 letters delivered' });
     expect(familyOwlLine(owl({ resting: false, hungry: true, ruffled: true, flights: 2 })))
-      .toEqual({ dt: 'Athena', dd: 'came home hungry and ruffled · 2 letters flown' });
+      .toEqual({ dt: 'Athena', dd: 'is hungry and needs brushing · 2 letters delivered' });
     expect(familyOwlLine(owl({ resting: false, hungry: true, ruffled: false, flights: 3 })))
-      .toEqual({ dt: 'Athena', dd: 'came home hungry · 3 letters flown' });
+      .toEqual({ dt: 'Athena', dd: 'is hungry · 3 letters delivered' });
     expect(familyOwlLine(owl({ resting: false, hungry: false, ruffled: true, flights: 4 })))
-      .toEqual({ dt: 'Athena', dd: 'is ruffled · 4 letters flown' });
+      .toEqual({ dt: 'Athena', dd: 'needs brushing · 4 letters delivered' });
     expect(familyOwlLine(owl({ resting: false, hungry: false, ruffled: false, flights: 5 })))
-      .toEqual({ dt: 'Athena', dd: 'is content · 5 letters flown' });
+      .toEqual({ dt: 'Athena', dd: 'is happy · 5 letters delivered' });
   });
 
   test('the Family source fetches owls once and renders one owl-row site', () => {
