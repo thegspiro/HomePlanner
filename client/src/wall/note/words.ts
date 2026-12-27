@@ -15,17 +15,17 @@ export function savingWords(state: Pick<NoteBoardState, 'saving' | 'owed' | 'sav
     case 'saving':
       return { line: 'Saving', sub: state.owed === 1 ? 'one change on its way' : `${state.owed} changes on their way`, saved: false };
     case 'waiting':
-      return { line: 'Not saved yet', sub: 'kept here, sent when the house answers', saved: false };
+      return { line: 'Not saved yet', sub: 'it saves when the wall reconnects', saved: false };
     case 'not-here':
-      return { line: 'Not saved', sub: 'this screen may not write the note', saved: false };
+      return { line: 'Not saved', sub: "this screen isn't allowed to change it", saved: false };
     case 'full':
       return { line: 'The note is full', sub: 'clear it to write more', saved: false };
     case 'refused':
-      return { line: 'That line was not kept', sub: 'the house could not save it', saved: false };
+      return { line: 'That line did not save', sub: 'the house could not save it', saved: false };
     case 'saved': {
-      if (!state.savedAt) return { line: 'Saved', sub: 'kept when a finger lifts', saved: true };
+      if (!state.savedAt) return { line: 'Saved', sub: 'it saves when you lift your finger', saved: true };
       const clock = houseClock(new Date(state.savedAt));
-      return { line: `Saved · ${clock.time} ${clock.half}`, sub: 'kept when a finger lifts', saved: true };
+      return { line: `Saved · ${clock.time} ${clock.half}`, sub: 'it saves when you lift your finger', saved: true };
     }
   }
 }
@@ -44,7 +44,7 @@ export function clearWords(state: Pick<NoteBoardState, 'strokes'>): { sub: strin
 /** The bar's Send: the house sends the note it holds, so a line still on its way goes first. */
 export function sendWords(state: Pick<NoteBoardState, 'strokes' | 'owed'>): { sub: string; can: boolean } {
   if (state.strokes.length === 0) return { sub: 'nothing to send', can: false };
-  if (state.owed > 0) return { sub: 'saving first', can: false };
+  if (state.owed > 0) return { sub: 'wait, still saving', can: false };
   return { sub: 'print it for someone', can: true };
 }
 

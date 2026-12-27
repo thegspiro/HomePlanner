@@ -29,7 +29,7 @@ describe('the button', () => {
   }));
   test('it says why it waits: nothing written, or a line still on its way', () => {
     expect(button(0, 0)).toMatch(/data-note-send="" disabled=""[^]*nothing to send/);
-    expect(button(1, 1)).toMatch(/data-note-send="" disabled=""[^]*saving first/);
+    expect(button(1, 1)).toMatch(/data-note-send="" disabled=""[^]*wait, still saving/);
     expect(button(1, 0)).toContain('print it for someone');
     expect(button(1, 0)).not.toContain('disabled');
   });
@@ -45,7 +45,7 @@ describe('what is said', () => {
     expect(sentWords(all).body).toBe("Maya tomorrow at 6:30 AM. Alex on the first slip after it's turned on. Sam on the slip waiting to print.");
   });
   test('while a slip is off', () => {
-    expect(offWords(person(ALEX))).toEqual({ title: "Alex's morning slip is off", body: "Print the note by itself now, or keep it for the first slip after it's turned on." });
+    expect(offWords(person(ALEX))).toEqual({ title: "Alex's morning slip is off", body: "Print the note by itself now, or later on the first slip after it's turned on." });
     expect(offWords(all).body).toBe("Print the note for everyone now, or send it to each next slip and keep it for Alex until it's turned on.");
   });
 });
@@ -69,7 +69,7 @@ describe('the sheet', () => {
     expect(many(25)).toContain('page 1 of 3');
   });
   test('each answer offers what can still be done', () => {
-    expect(labels(sheet({ step: 'off', to: person(ALEX) }))).toEqual(['Cancel', 'Keep it', 'Print it now']);
+    expect(labels(sheet({ step: 'off', to: person(ALEX) }))).toEqual(['Cancel', 'Print it later', 'Print it now']);
     expect(labels(sheet({ step: 'sent', id: 'send_0001', to: person(MAYA) }))).toEqual(['Take it back', 'Print it now', 'Done']);
     expect(labels(sheet({ step: 'printing', to: person(MAYA) }))).toEqual(['Done']);
     expect(labels(sheet({ step: 'failed', reason: null, again: { kind: 'load' } }))).toEqual(['Close', 'Try again']);

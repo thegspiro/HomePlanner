@@ -183,7 +183,7 @@ describe('the house list', () => {
       const html = pane(quiet, read(null, 'The grocery list lost the house.'), kiosk);
       expect(html, `kiosk ${kiosk}`).toContain('The grocery list lost the house.');
       expect(html, `kiosk ${kiosk}`).not.toContain('needed');
-      expect(html, `kiosk ${kiosk}`).not.toContain('The post');
+      expect(html, `kiosk ${kiosk}`).not.toContain('>Letters<');
       expect(html, `kiosk ${kiosk}`).not.toContain('The Quill');
     }
   });

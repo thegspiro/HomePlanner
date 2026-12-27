@@ -403,7 +403,7 @@ describe('owlery flight physics and validation', () => {
         new Date('2026-07-27T12:01:59.999Z'),
         600,
       ),
-    ).toThrow("Athena is still away — she can carry the next letter when she's home");
+    ).toThrow("Athena is still delivering your last letter. You can send another when she's back.");
 
     const secondAt = new Date('2026-07-27T12:02:00.000Z');
     expect(owlAway(db, maya, secondAt)).toBe(false);
@@ -1564,28 +1564,28 @@ describe('owlery client surface contract', () => {
     }
     for (const copy of [
       'Home.',
-      'Ready to fly.',
+      'Ready to take a letter.',
       'Away',
-      '— flying your letter to',
-      'An owl is winging its way to you…',
-      "You'll know whose when it lands.",
-      'Sealed letters',
-      'Break the seal',
+      ', taking your letter to',
+      'A letter is on its way to you…',
+      "You'll see who it's from when it arrives.",
+      'New letters',
+      'Open the letter',
       'To everyone',
       '✒ Send a letter',
-      "The button waits with you. That's the whole rate limit.",
+      "You can send another letter once {mailbox.owl.name} is back.",
       'Sent letters ·',
-      'Flying to everyone…',
-      'has her ways',
-      'Landed ',
-      'still sealed',
+      'On its way to everyone…',
+      'On its way to ${',
+      'Delivered ${letter.landed}',
+      'not opened yet',
       'Opened ',
       'Sent to everyone',
       'Choose your owl',
-      'And her name?',
-      'She will carry every letter you ever send. Choose well.',
-      "She's mine ❧",
-      'You can visit her whenever you like. She likes that.',
+      'What is her name?',
+      "She delivers every letter you send. You can't change her later.",
+      'Choose this owl ❧',
+      'After this, you can write letters to anyone in the house.',
     ]) {
       expect(source).toContain(copy);
     }
@@ -1612,7 +1612,7 @@ describe('owlery client surface contract', () => {
     expect(source).toContain("aria-label={`Play ${from}'s voice`}");
     expect(source).toContain('Send a letter');
     expect(source).toContain('A letter');
-    expect(source).toContain('The keepsake chest');
+    expect(source).toContain('Saved letters');
     expect(source).toContain('← back');
   });
 
@@ -1676,16 +1676,16 @@ describe('owlery client surface contract', () => {
     const css = client('app.css');
 
     for (const copy of [
-      'To whom?',
+      'Who is it for?',
       '✎ Write',
       '✏ Draw',
       '✪ Stamp',
       '🎙 Voice',
-      '🎙 Your voice rides along ·',
-      'Mommy and Daddy can read the post.',
-      'That is the house rule, said out loud — the owls keep everything else to themselves.',
-      'Give it to',
-      'takes somewhere between two and ten minutes. She has her ways.',
+      '🎙 Your recording ·',
+      'Mommy and Daddy can read every letter.',
+      'Otherwise, only the people you send it to can.',
+      'Send with',
+      'Delivery takes 2 to 10 minutes.',
     ]) {
       expect(source).toContain(copy);
     }
@@ -1755,11 +1755,11 @@ describe('owlery client surface contract', () => {
     expect(source).toContain('mountedRef.current = true;');
     expect(source).toContain('letterSentRef.current');
     expect(source).toContain('sentAwaitingMailbox');
-    expect(source).toContain('Try the mailbox again');
-    expect(source).toContain('The letter is flying, but the mailbox did not open yet.');
+    expect(source).toContain('Reload the Owlery');
+    expect(source).toContain('Your letter was sent, but the Owlery did not reload.');
     expect(source).toContain('if (!positionedTextAcceptsGrowth(');
     expect(source).not.toContain('scrollHeight > event.currentTarget.clientHeight');
-    expect(source).toContain('The parchment is full — this letter is ready to fly.');
+    expect(source).toContain('This letter is full. Send it, or take something off first.');
     expect(source).toContain('requestingVoice');
     expect(source).toContain('Asking for the microphone…');
     expect(source).toContain('your microphone did not open — please ask a grown-up to check it');
@@ -1852,17 +1852,17 @@ describe('owlery client surface contract', () => {
     for (const copy of [
       'For ',
       'from ',
-      'carried by',
-      'Break the seal ❧',
-      'It waited, sealed, until you came.',
+      'brought by',
+      'Open the letter ❧',
+      'will be able to see that you opened it.',
       'Delivered by',
-      'Send one back ❧',
-      'It settles into your keepsake chest on its own.',
-      'The keepsake chest',
+      'Write back ❧',
+      'This letter is kept in your saved letters.',
+      'Saved letters',
       'All',
       'From Mommy & Daddy',
-      'You sent',
-      'This chest only grows.',
+      'Sent by you',
+      'They are kept for good.',
     ]) {
       expect(source).toContain(copy);
     }
@@ -1905,11 +1905,11 @@ describe('owlery client surface contract', () => {
     expect(plan).not.toContain('opened_at');
 
     expect(panel).toContain('<WallPost key="post" post={blocks.owlery} />,');
-    expect(panel).toContain('The post');
-    expect(panel).toContain('An owl is winging its way to {flight.to}…');
+    expect(panel).toContain('>Letters<');
+    expect(panel).toContain('A letter is on its way to {flight.to}…');
     expect(panel).toContain('post.broadcasts.map');
     expect(panel).toContain('<LayeredLetter');
-    expect(panel).toContain('Sealed letters stay sealed. The wall only ever knows that an owl flew.');
+    expect(panel).toContain('Only letters to everyone show here. The rest are private.');
     // Its approved position: one tap from the home board, behind THE DAY; since 2026-11-22 the home board also
     // carries the family's note from this block (run ISA wall-kit F6, mockup beats-1-home).
     expect(contract).toContain("owlery: ['home', 'day'],");

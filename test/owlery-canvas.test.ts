@@ -184,7 +184,7 @@ describe('owlery positioned text boxes', () => {
     expect(source).toContain('event.target !== event.currentTarget');
     expect(source).toContain('autoFocus={focusedTextBoxId === box.id}');
     expect(source).toContain('positionedTextAcceptsGrowth(');
-    expect(source).toContain('setNotice(\'The parchment is full — this letter is ready to fly.\')');
+    expect(source).toContain('setNotice(\'This letter is full. Send it, or take something off first.\')');
     expect(source).not.toContain('className="ow-letter-text"');
     expect(canvasCss).toContain('.ow-positioned-text');
     expect(canvasCss).toContain('width: 70%;');
@@ -229,7 +229,7 @@ describe('owlery voice controls', () => {
       }),
     );
 
-    expect(html).toContain('Your voice rides along · 0:08');
+    expect(html).toContain('Your recording · 0:08');
     expect(html).toContain('<audio');
     expect(html).toContain('controls=""');
     expect(html).toContain('aria-label="Play your recorded voice"');

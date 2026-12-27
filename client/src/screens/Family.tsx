@@ -73,7 +73,7 @@ export function familyOwlLine(owl: Owl & { care: NonNullable<Owl['care']> }): {
   const status = owlCornerCopy(owl.care, owl.name).status;
   return {
     dt: owl.name,
-    dd: `${status.slice(owl.name.length + 1)} · ${owl.care.flights} letters flown`,
+    dd: `${status.slice(owl.name.length + 1)} · ${owl.care.flights} letters delivered`,
   };
 }
 

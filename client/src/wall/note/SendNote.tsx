@@ -127,7 +127,7 @@ function Picker({ people, strokes, onPick, onClose }: { people: readonly NotePer
   return (
     <>
       <div className="wall-pr-head">
-        <h1 className="wall-pr-title">Send to whom?<em>it prints on their morning slip</em></h1>
+        <h1 className="wall-pr-title">Who is it for?<em>it prints on their morning slip</em></h1>
         <button type="button" className="wall-pr-close" onClick={onClose}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19" /></svg>
           Cancel
@@ -197,7 +197,7 @@ export function SendSheet({ state, strokes, onAsk, onState, onClose, onTouch }: 
         <Answer
           who={face(to)}
           {...offWords(to)}
-          acts={[{ label: 'Cancel', run: onClose }, { label: 'Keep it', run: () => send(false) }, { label: 'Print it now', run: () => send(true), main: true }]}
+          acts={[{ label: 'Cancel', run: onClose }, { label: 'Print it later', run: () => send(false) }, { label: 'Print it now', run: () => send(true), main: true }]}
         />
       );
       break;

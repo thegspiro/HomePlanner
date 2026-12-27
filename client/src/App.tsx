@@ -753,7 +753,7 @@ function PerchBell({
       <button
         className="perch-trigger"
         type="button"
-        aria-label={waiting ? 'Open The Perch; something waits' : 'Open The Perch; all is well'}
+        aria-label={waiting ? 'Letters: something new is waiting' : 'Letters: nothing new'}
         aria-expanded={open}
         onClick={onToggle}
       >
@@ -770,7 +770,7 @@ function PerchBell({
                 : `${letters} letters wait in the Owlery`}
             </button>
           ) : (
-            <p className="perch-line">Nothing waits. All is well.</p>
+            <p className="perch-line">No new letters.</p>
           )}
         </div>
       ) : null}

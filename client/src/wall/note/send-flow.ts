@@ -97,7 +97,7 @@ export function offWords(to: SendTo): { title: string; body: string } {
     title: one ? `${off[0]!.name}'s morning slip is off` : `Morning slips are off for ${names(off)}`,
     body: others
       ? `Print the note for everyone now, or send it to each next slip and keep it for ${names(off)} until ${one ? "it's" : "they're"} turned on.`
-      : `Print the note by itself now, or keep it for the first slip after ${one ? "it's" : "they're"} turned on.`,
+      : `Print the note by itself now, or later on the first slip after ${one ? "it's" : "they're"} turned on.`,
   };
 }
 
