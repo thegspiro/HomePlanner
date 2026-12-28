@@ -178,6 +178,11 @@ export function positionedPixels(
   return [(object.x / 1000) * width, (object.y / 1000) * height];
 }
 
+/** Where placed words are down the page: `top` for any browser, and `--ow-y` for the rule they sit on (owlery-canvas.css). */
+function wordsTop(y: number): CSSProperties {
+  return { top: `${y / 10}%`, '--ow-y': `${y / 10}%` } as CSSProperties;
+}
+
 export function movePositionedObject<T extends LetterObject>(
   object: T,
   delta: [number, number],
@@ -258,6 +263,31 @@ export function inkGroupBounds(
     width: Math.max(64, right - left),
     height: Math.max(64, bottom - top),
   };
+}
+
+/** The box a drag keeps on the paper. Words draw up to a line above their stored place, so theirs is measured from it. */
+export function dragBounds(
+  parchment: InkBounds,
+  rendered: InkBounds,
+  target: { kind: CanvasObjectKind; origin: Pick<LetterObject, 'x' | 'y'> },
+): InkBounds {
+  if (target.kind !== 'text') return rendered;
+  return {
+    left: rendered.left,
+    top: parchment.top + (target.origin.y / 1000) * parchment.height,
+    width: rendered.width,
+    height: rendered.height,
+  };
+}
+
+/** One press of an arrow key: words go up or down by a whole line of the paper, or they would seem not to move. */
+export function canvasKeyDelta(
+  kind: CanvasObjectKind | 'ink',
+  delta: [number, number],
+  parchmentHeight: number,
+): [number, number] {
+  if (kind !== 'text' || delta[1] === 0 || parchmentHeight <= 0) return delta;
+  return [delta[0], Math.sign(delta[1]) * Math.ceil((28 / parchmentHeight) * 1000)];
 }
 
 export function inkHandlePlacement(bounds: InkGroupBounds): InkHandlePlacement {
@@ -761,7 +791,7 @@ export function LayeredLetter({
 
   if (drawsPositioned) {
     return (
-      <div className={`${className} ow-positioned-reader`}>
+      <div className={`${className} ow-positioned-reader${hasPositionedText ? ' ow-placed-words' : ''}`}>
         {!hasPositionedText && layers.text ? (
           <p className="ow-message">{layers.text}</p>
         ) : null}
@@ -809,7 +839,7 @@ export function LayeredLetter({
             key={object.id}
             style={{
               left: `${object.x / 10}%`,
-              top: `${object.y / 10}%`,
+              ...wordsTop(object.y),
               zIndex: canvasLayer('text', positionedOrder.get(object.id) ?? 0),
             }}
           >
@@ -1291,10 +1321,10 @@ function ComposeView({
     const extent =
       target.kind === 'ink'
         ? EMPTY_CANVAS_EXTENT
-        : renderedObjectExtent(parchmentBounds, renderedBounds, target.origin);
+        : renderedObjectExtent(parchmentBounds, dragBounds(parchmentBounds, renderedBounds, target), target.origin);
     event.preventDefault();
     event.stopPropagation();
-    applyCanvasMovement(target, delta, extent);
+    applyCanvasMovement(target, canvasKeyDelta(target.kind, delta, parchmentBounds.height), extent);
   }
 
   function beginCanvasDrag(
@@ -1320,7 +1350,7 @@ function ComposeView({
       extent:
         target.kind === 'ink'
           ? EMPTY_CANVAS_EXTENT
-          : renderedObjectExtent(parchmentBounds, renderedBounds, target.origin),
+          : renderedObjectExtent(parchmentBounds, dragBounds(parchmentBounds, renderedBounds, target), target.origin),
       active: !touch,
       holdTimer: null,
     };
@@ -1730,7 +1760,7 @@ function ComposeView({
                 key={box.id}
                 style={{
                   left: `${box.x / 10}%`,
-                  top: `${box.y / 10}%`,
+                  ...wordsTop(box.y),
                   zIndex: canvasLayer('text', stamps.length + index),
                 }}
               >

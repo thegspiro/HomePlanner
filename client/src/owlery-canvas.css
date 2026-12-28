@@ -19,11 +19,21 @@
   pointer-events: auto;
 }
 
+/* Placed words sit on the paper's rules: the line they were put on, at any size of paper. `--ow-y` is their
+   stored place down the page; the half pixel keeps a place exactly on a rule from falling a line short. */
+@supports (top: round(down, 1px, 1px)) {
+  .ow-positioned-text-shell,
+  .ow-positioned-reader-text { top: round(down, var(--ow-y) + .5px, 28px) !important; }
+}
+.ow-placed-words { background-position: 0 0; }
+/* Read on paper as tall as it was written on (.ow-parch), so words placed apart never land on each other. */
+.ow-placed-words:not(.fc-letter-body) { min-height: 240px; }
+
 .ow-positioned-text {
   position: relative;
   width: 100%;
   min-height: 52px;
-  padding: 5px 7px;
+  padding: 0 7px 10px;
   overflow: hidden;
   resize: none;
   background-color: transparent;

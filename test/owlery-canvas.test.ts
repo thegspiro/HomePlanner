@@ -25,6 +25,8 @@ import {
   positionedTextAcceptsGrowth,
   positionedTextBodyText,
   renderedObjectExtent,
+  dragBounds,
+  canvasKeyDelta,
   removePositionedStamp,
   shouldPutDownCarriedStamp,
   toggleCarriedStamp,
@@ -188,6 +190,49 @@ describe('owlery positioned text boxes', () => {
     expect(source).not.toContain('className="ow-letter-text"');
     expect(canvasCss).toContain('.ow-positioned-text');
     expect(canvasCss).toContain('width: 70%;');
+  });
+});
+
+describe('words sit on the ruled paper', () => {
+  const paper = { left: 10, top: 100, width: 320, height: 240 };
+
+  test('a drag measures words from their stored place, not the rule they are drawn on', () => {
+    const origin = { x: 500, y: 200 };                       // 48px down, drawn on the rule at 28px
+    const drawn = { left: 58, top: 128, width: 224, height: 66 };
+    const bounds = dragBounds(paper, drawn, { kind: 'text', origin });
+    expect(bounds).toEqual({ left: 58, top: 148, width: 224, height: 66 });
+    const extent = renderedObjectExtent(paper, bounds, origin);
+    expect(extent.top).toBe(0);
+    expect(extent.bottom).toBe(275);                         // their whole height stays on the paper
+    expect(dragBounds(paper, drawn, { kind: 'stamp', origin })).toEqual(drawn);
+  });
+
+  test('an arrow key moves words a whole line, and everything else as before', () => {
+    const [, down] = canvasKeyDelta('text', [0, 25], paper.height);
+    expect((down / 1000) * paper.height).toBeGreaterThanOrEqual(28);
+    expect(canvasKeyDelta('text', [0, -25], paper.height)).toEqual([0, -down]);
+    expect(canvasKeyDelta('text', [25, 0], paper.height)).toEqual([25, 0]);
+    expect(canvasKeyDelta('stamp', [0, 25], paper.height)).toEqual([0, 25]);
+    expect(canvasKeyDelta('ink', [0, 25], paper.height)).toEqual([0, 25]);
+  });
+
+  test('every paper is ruled to the height of its words', () => {
+    const appCss = readFileSync('client/src/app.css', 'utf8');
+    const canvasCss = readFileSync('client/src/owlery-canvas.css', 'utf8');
+    const rule = (css: string, selector: string) => css.split(`\n${selector} {`)[1]?.split('}')[0] ?? '';
+    for (const [selector, top] of [['.ow-bcast-letter', '12px'], ['.ow-open-parch,\n.ow-chest-parch', '13px']] as const) {
+      const css = rule(appCss, selector);
+      expect(css).toContain('background-size: 100% 28px;');
+      expect(css).toContain(`background-position: 0 ${top};`);
+      expect(css).toContain(`padding: ${top} 14px`);
+    }
+    expect(rule(appCss, '.ow-parch')).toContain('background-size: 100% 28px;');
+    expect(rule(appCss, '.ow-message')).toContain('line-height: 28px;');
+    expect(appCss).not.toMatch(/\.ow-panel-broadcast \.ow-message \{[^}]*line-height/);
+    expect(canvasCss).toContain('top: round(down, var(--ow-y) + .5px, 28px) !important;');
+    expect(rule(canvasCss, '.ow-positioned-text')).toContain('padding: 0 7px 10px;');
+    expect(rule(appCss, '.ow-parch')).toContain('min-height: 240px;');
+    expect(canvasCss).toContain('.ow-placed-words:not(.fc-letter-body) { min-height: 240px; }');
   });
 });
 

@@ -3092,6 +3092,8 @@ body > .tasks-family-modal > .tasks-overlay {
   text-align: center;
   text-transform: uppercase;
 }
+/* The paper is ruled every 28px, the height of a line of handwriting, and each rule falls under a line of
+   words, never through one. Placed words sit on the same rules (owlery-canvas.css). */
 .ow-bcast-letter {
   position: relative;
   min-height: 110px;
@@ -3099,8 +3101,9 @@ body > .tasks-family-modal > .tasks-overlay {
   padding: 12px 14px;
   overflow: hidden;
   background-color: var(--surface);
-  background-image:
-    repeating-linear-gradient(to bottom, transparent 0 27px, var(--line-soft) 27px 28px);
+  background-image: linear-gradient(to bottom, transparent 27px, var(--line-soft) 27px);
+  background-size: 100% 28px;
+  background-position: 0 12px;
   border: 1px solid var(--line-soft);
   border-radius: var(--radius-sm);
   color: var(--ink);
@@ -3346,8 +3349,8 @@ body > .tasks-family-modal > .tasks-overlay {
   min-height: 240px;
   overflow: hidden;
   background-color: var(--surface-2);
-  background-image:
-    repeating-linear-gradient(to bottom, transparent 0 27px, var(--line-soft) 27px 28px);
+  background-image: linear-gradient(to bottom, transparent 27px, var(--line-soft) 27px);
+  background-size: 100% 28px;
   border: 1px solid var(--line-soft);
   border-radius: var(--radius-sm);
   color: var(--ink);
@@ -3555,8 +3558,9 @@ body > .tasks-family-modal > .tasks-overlay {
   padding: 13px 14px 15px;
   overflow: hidden;
   background-color: var(--surface-2);
-  background-image:
-    repeating-linear-gradient(to bottom, transparent 0 27px, var(--line-soft) 27px 28px);
+  background-image: linear-gradient(to bottom, transparent 27px, var(--line-soft) 27px);
+  background-size: 100% 28px;
+  background-position: 0 13px;
   border: 1px solid var(--line-soft);
   border-radius: var(--radius-sm);
   color: var(--ink);
@@ -3672,7 +3676,7 @@ body > .tasks-family-modal > .tasks-overlay {
   padding: 12px 14px;
 }
 .ow-panel-broadcast .ow-bcast-letter { min-height: 92px; }
-.ow-panel-broadcast .ow-message { font-size: 17px; line-height: 25px; }
+.ow-panel-broadcast .ow-message { font-size: 17px; }
 .ow-panel-quiet {
   margin: 14px 0 0;
   color: var(--on-bg-3);
