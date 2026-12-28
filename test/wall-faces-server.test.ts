@@ -507,6 +507,11 @@ describe('links on the Faces page', () => {
       { server: 's2', serverName: 'Gran', personId: GRAN.id, immichName: GRAN.name, face: null },
     ]);
     expect(body.library.some((f: { server: string }) => f.server === 's2')).toBe(false);
+    // The stale link can still be removed: the DELETE succeeds and the row is gone.
+    const removed = await unlink(h, 'Maya', 's2', GRAN.id);
+    expect(removed.status).toBe(200);
+    expect(removed.body.people.find((p: { id: string }) => p.id === h.ids.Maya).links).toEqual([]);
+    expect(mappingRowsOf(h).some((row) => row.person_id === GRAN.id)).toBe(false);
   });
 
   test('a library face says who it is linked to', async () => {

@@ -266,7 +266,7 @@ describe('the Pensieve and Map seams, while their lanes are off', () => {
     app.db.close();
   });
 
-  test('lane C1 is on (beats/faces, joined): its table, its three parents\' routes, its one file, and a face read only inside the wall\'s networks', async () => {
+  test('lane C1 is on (beats/faces, joined): its table, its parents\' routes, its one file, and a face read only inside the wall\'s networks', async () => {
     // test/wall-faces-server.test.ts holds the lane whole; this holds what it adds to the seams.
     expect(faces.READY).toBe(true);
     expect(faces.MIGRATIONS.map(({ name }) => name)).toEqual(['pensieve/002_faces.sql']);

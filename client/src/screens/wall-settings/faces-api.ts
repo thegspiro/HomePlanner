@@ -38,6 +38,15 @@ export const facesApi = {
   /** The names a title may call this person; none goes back to their first name. */
   names: (userId: string, names: string[]) =>
     call<FacesPage>(`${BASE}/${encodeURIComponent(userId)}/names`, { method: 'PUT', body: JSON.stringify({ names }) }),
+  /** Link an Immich person to this member; one held by someone else is a 409 (`ApiError`) unless `move` is true. */
+  link: (userId: string, person: { server: string; personId: string }, move?: boolean) =>
+    call<FacesPage>(`${BASE}/${encodeURIComponent(userId)}/links`, {
+      method: 'PUT',
+      body: JSON.stringify(move ? { server: person.server, personId: person.personId, move: true } : { server: person.server, personId: person.personId }),
+    }),
+  /** Unlink one of this member's Immich people, stale or not. */
+  unlink: (userId: string, server: string, personId: string) =>
+    call<FacesPage>(`${BASE}/${encodeURIComponent(userId)}/links/${encodeURIComponent(server)}/${encodeURIComponent(personId)}`, { method: 'DELETE' }),
 };
 
 /** A typed line of names, as the page sends it: split on commas, each trimmed, blanks dropped. */

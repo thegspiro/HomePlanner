@@ -105,3 +105,47 @@
 .wsf-library button > b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 21px; font-weight: 600; line-height: 1.1; }
 .wsf-library button[aria-pressed="true"] { border: 3px solid var(--accent); background: var(--surface-2); }
 .wsf-chosen { padding: 0 8px; border-radius: 6px; background: var(--accent); color: var(--surface); font-size: 20px; font-weight: 700; }
+
+/* ============================================================
+   People linking (plan 2026-12-21-people-linking, Task 3;
+   approved mockup var/mockup-people-linking.html, frames A to E2).
+   ============================================================ */
+
+/* A card's "In Immich" block: each link a row with a small face and a remove cross, then Link. */
+.wsf-immich { margin-top: 10px; }
+.wsf-immich-label { margin: 0 0 4px 72px; font-size: 20px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gold-ink); }
+.wsf-immich ul { list-style: none; margin: 0; padding: 0; }
+.wsf-link { display: flex; align-items: center; gap: 12px; min-height: 72px; }
+.wsf-link .wsf-ring { --s: 48px; margin: 0 6px; }
+.wsf-link .wsf-ring > b { font-size: 23px; }
+.wsf-linkwho { flex: 1; min-width: 0; font-size: 20px; line-height: 1.2; overflow-wrap: anywhere; }
+.wsf-linkwho b { display: block; font-size: 22px; font-weight: 600; }
+.wsf-linkwho span { display: block; color: var(--ink-2); }
+.wsf-unlink { flex: none; display: grid; place-items: center; width: 64px; height: 64px; padding: 0; border: 0; background: transparent; cursor: pointer; }
+.wsf-unlink:disabled { cursor: default; }
+.wsf-unlink svg { width: 26px; height: 26px; fill: none; stroke: var(--accent-ink); stroke-width: 3; stroke-linecap: round; pointer-events: none; }
+.wsf-immich-none { margin: 0 0 8px 72px; font-size: 20px; line-height: 1.3; color: var(--ink-2); }
+.wsf-linkbtn { margin: 4px 0 0 72px; min-width: 120px; }
+.wsf-immich-problem { margin-left: 72px; }
+@media (max-width: 360px) {
+  .wsf-immich-label, .wsf-immich-none, .wsf-linkbtn, .wsf-immich-problem { margin-left: 0; }
+}
+
+/* The Link picker and the portrait chooser: a face's server under its name (multi-server houses), and who holds it. */
+.wsf-library button { justify-content: flex-start; text-align: center; }
+.wsf-library button:disabled { cursor: default; }
+.wsf-server { font-size: 20px; line-height: 1.15; color: var(--ink-2); }
+.wsf-linked { font-size: 20px; line-height: 1.15; padding: 2px 6px; border-radius: 6px; background: var(--surface-3); color: var(--ink); }
+/* The picker's refusal sits on the ground, so it takes the ground's accent. */
+.wsf-picker-problem { margin: 0 4px; color: var(--on-accent); }
+
+/* The move confirm, over the picker. */
+.wsf-scrim { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; padding: 16px; background: var(--backdrop); }
+.wsf-confirm { box-sizing: border-box; width: 100%; max-width: 488px; text-align: center; padding: 18px 16px; }
+.wsf-confirm-face { display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 20px; color: var(--ink-2); }
+.wsf-confirm h2 { margin: 12px 0 6px; font-size: 28px; font-weight: 600; color: var(--ink); }
+.wsf-confirm p { margin: 0 0 6px; font-size: 20px; line-height: 1.3; color: var(--ink); }
+.wsf-go { background: var(--accent); border-color: var(--accent); color: var(--surface); }
+.wsf-go:disabled { border-style: solid; color: var(--surface); }
+/* The preview's own `b` rule set the big ring's letter to a block, so it sat in the ring's corner; the mockup draws it centred. */
+.wsf-preview .wsf-ring > b { display: grid; font-size: 50px; }
