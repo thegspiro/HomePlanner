@@ -324,31 +324,41 @@ describe('the Link picker', () => {
     }
   });
 
-  test('the move confirm takes focus on "Keep with" and Escape keeps', async () => {
+  test('the move confirm is a modal dialog: it opens modal, focuses "Keep with", Escape keeps, focus goes back to the face', async () => {
     const dom = installTinyDom();
-    const focused: string[] = [];
-    const proto = Object.getPrototypeOf(dom.container) as { focus: () => void };
+    const calls: string[] = [];
+    const proto = Object.getPrototypeOf(dom.container) as Record<string, unknown>;
     const realFocus = proto.focus;
-    proto.focus = function (this: { textContent: string }) { focused.push(this.textContent); };
+    proto.focus = function (this: { textContent: string }) { calls.push(`focus ${this.textContent}`); };
+    // The tiny DOM has no <dialog>: these stand in for the browser's, so the test sees the order of calls.
+    proto.showModal = function (this: { localName: string; open?: boolean }) { calls.push(`showModal ${this.localName}`); this.open = true; };
+    proto.close = function (this: { open?: boolean }) { calls.push('close'); this.open = false; };
     try {
       const { createRoot } = await import('react-dom/client');
       const { act } = await import('react');
       const root = createRoot(dom.container as unknown as HTMLElement);
       const kept: string[] = [];
       const coraReed = MULTI.library.find((f) => f.immichName === 'Cora Reed')!;
-      await act(async () => {
-        root.render(createElement(LinkPicker, { person: MULTI.people[2]!, page: MULTI, busy: false, problem: null, moving: coraReed, onPick: () => {}, onMove: () => {}, onKeep: () => { kept.push('keep'); }, onBack: () => {} }));
-      });
-      expect(focused).toEqual(['Keep with Cora']);
-      const scrim = dom.container.querySelector('.wsf-scrim')!;
-      const props = Object.entries(scrim as object).find(([key]) => key.startsWith('__reactProps$'))![1] as { onKeyDown: (e: unknown) => void };
-      await act(async () => { props.onKeyDown({ key: 'Enter', preventDefault: () => {} }); });
-      expect(kept).toEqual([]);
-      await act(async () => { props.onKeyDown({ key: 'Escape', preventDefault: () => {} }); });
+      const props = { person: MULTI.people[2]!, page: MULTI, busy: false, problem: null, onPick: () => {}, onMove: () => {}, onKeep: () => { kept.push('keep'); }, onBack: () => {} };
+      await act(async () => { root.render(createElement(LinkPicker, { ...props, moving: coraReed })); });
+      // Modal first (the browser then makes the picker behind it inert), then the safe answer takes focus.
+      expect(calls).toEqual(['showModal dialog', 'focus Keep with Cora']);
+      const box = dom.container.querySelector('dialog.wsf-scrim')!;
+      const handlers = Object.entries(box as object).find(([key]) => key.startsWith('__reactProps$'))![1] as { onCancel: (e: unknown) => void };
+      let prevented = false;
+      // Escape is the dialog's cancel: it means Keep, and React (not the browser) closes the dialog.
+      await act(async () => { handlers.onCancel({ preventDefault: () => { prevented = true; } }); });
       expect(kept).toEqual(['keep']);
+      expect(prevented).toBe(true);
+      calls.length = 0;
+      await act(async () => { root.render(createElement(LinkPicker, { ...props, moving: null })); });
+      // Closed, and focus is back on the face that opened it.
+      expect(calls).toEqual(['close', 'focus Cora ReedLinked to Cora']);
       await act(async () => { root.unmount(); });
     } finally {
       proto.focus = realFocus;
+      delete proto.showModal;
+      delete proto.close;
       dom.restore();
     }
   });

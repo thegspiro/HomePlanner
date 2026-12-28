@@ -34,12 +34,35 @@ function MoveConfirm({ person, face, multiServer, busy, onMove, onKeep }: {
   onKeep: () => void;
 }) {
   const holder = face.linkedTo?.name ?? '';
-  // The safe answer takes focus when the confirm opens, and Escape means it too.
+  // A native modal <dialog>: the browser draws it in the top layer (above the phone bar) and makes the picker behind
+  // it inert, so Tab cannot reach a face there. The safe answer takes focus once it is open; Escape (the dialog's
+  // cancel) means it too. When it closes, focus goes back to the face that opened it, if that face is still there.
+  const box = useRef<HTMLDialogElement | null>(null);
   const keep = useRef<HTMLButtonElement | null>(null);
-  useEffect(() => { keep.current?.focus(); }, []);
+  useEffect(() => {
+    const dialog = box.current;
+    if (!dialog) return undefined;
+    if (!dialog.open) dialog.showModal();
+    keep.current?.focus();
+    const opener = face.id;
+    // The picker the dialog sits in, held now: once React removes the dialog it has no parent.
+    const picker = dialog.parentElement;
+    return () => {
+      if (dialog.open) dialog.close();
+      const tile = [...(picker?.querySelectorAll<HTMLElement>('[data-link-choice]') ?? [])]
+        .find((node) => node.getAttribute('data-link-choice') === opener);
+      tile?.focus();
+    };
+  }, [face.id]);
   return (
-    <div className="wsf-scrim" onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); onKeep(); } }}>
-      <div className="wsf-card wsf-confirm" role="alertdialog" aria-modal="true" aria-labelledby="wsf-move-title">
+    <dialog
+      ref={box}
+      className="wsf-scrim"
+      role="alertdialog"
+      aria-labelledby="wsf-move-title"
+      onCancel={(event) => { event.preventDefault(); onKeep(); }}
+    >
+      <div className="wsf-card wsf-confirm">
         <div className="wsf-confirm-face">
           <Ring face={face.face} name={face.immichName} big />
           <span>{multiServer ? `${face.immichName} · ${face.serverName}` : face.immichName}</span>
@@ -49,7 +72,7 @@ function MoveConfirm({ person, face, multiServer, busy, onMove, onKeep }: {
         <button type="button" className="wsf-btn wsf-wide wsf-go" disabled={busy} onClick={onMove}>{`Move to ${person.name}`}</button>
         <button ref={keep} type="button" className="wsf-btn wsf-wide" onClick={onKeep}>{`Keep with ${holder}`}</button>
       </div>
-    </div>
+    </dialog>
   );
 }
 
