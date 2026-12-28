@@ -499,7 +499,7 @@ export function canPrintDraft(text: string, strokes: readonly InkStroke[]): bool
 }
 
 /** What the slip's printer has letters for, once accents are dropped (server/printer/receipt.ts `asciiOnly`). */
-const NO_PRINT = /[^\t\r\n -~\u0300-\u036f\u200d\ufe0e\ufe0f‘’‚′“”„″–—−…·•°\u00a0ßæÆøØ]/u;
+const NO_PRINT = /[^\t\r\n -~\u0300-\u036f\u200d\ufe0e\ufe0f‘’‚′“”„″–—−…·•°\u00a0⁄ßæÆøØ]/u;
 
 /** The line under "Print it too": `line` is printWords' own; the rest is what this draft would lose on paper. */
 export function printHint(line: string, text: string, strokes: readonly InkStroke[], voice: DraftVoice | null): string {
