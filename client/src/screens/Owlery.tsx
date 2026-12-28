@@ -1,3 +1,4 @@
+import { byRow, letterRow, rowTop } from '../../../shared/letter-rows.ts';
 import { byKids } from '../words.ts';
 import {
   useEffect,
@@ -31,6 +32,7 @@ import { forgetOpened, initialOpened, replaceAddress, useOpened } from '../navig
 import { saysGone } from '../read-failure.ts';
 import { Masthead, SHORT_DATE } from '../ui.tsx';
 import { Icon } from '../icons.tsx';
+import { LetterReactions, ReactionMarks, ReactionNews } from './LetterReactions.tsx';
 // The ink pad's pure rules live in one file, shared with the family's note on the kitchen wall (wall/note/).
 import {
   beginInkGesture,
@@ -282,12 +284,12 @@ export function dragBounds(
 
 /** One press of an arrow key: words go up or down by a whole line of the paper, or they would seem not to move. */
 export function canvasKeyDelta(
-  kind: CanvasObjectKind | 'ink',
+  kind: CanvasObjectKind,
   delta: [number, number],
-  parchmentHeight: number,
+  y: number,
 ): [number, number] {
-  if (kind !== 'text' || delta[1] === 0 || parchmentHeight <= 0) return delta;
-  return [delta[0], Math.sign(delta[1]) * Math.ceil((28 / parchmentHeight) * 1000)];
+  if (kind !== 'text' || delta[1] === 0) return delta;
+  return [delta[0], rowTop(letterRow(y) + Math.sign(delta[1])) - y];
 }
 
 export function inkHandlePlacement(bounds: InkGroupBounds): InkHandlePlacement {
@@ -374,15 +376,32 @@ export function createPositionedTextBox(
   boxes: readonly PositionedText[],
   point: [number, number],
   id: string,
+  /** How many lines each box's words take, by box id; one when not given. */
+  lines: ReadonlyMap<string, number> = new Map(),
 ): PositionedText[] {
   if (boxes.length >= MAX_POSITIONED_TEXTS) return boxes as PositionedText[];
+  // Boxes are wide enough to share part of any line, so a new one goes on the nearest free line: below, else above.
+  let y = Math.max(30, Math.min(720, point[1]));
+  const taken = new Set(boxes.flatMap((box) =>
+    Array.from({ length: lines.get(box.id) ?? 1 }, (_, line) => letterRow(box.y) + line)));
+  const tapped = letterRow(y);
+  if (taken.has(tapped)) {
+    const last = letterRow(720);
+    const rows = [
+      ...Array.from({ length: Math.max(0, last - tapped) }, (_, i) => tapped + 1 + i),
+      ...Array.from({ length: tapped }, (_, i) => tapped - 1 - i),
+    ];
+    const free = rows.find((row) => !taken.has(row));
+    if (free === undefined) return boxes as PositionedText[];
+    y = Math.max(30, rowTop(free));
+  }
   return [
     ...boxes,
     {
       id,
       type: 'text',
       x: Math.max(350, Math.min(650, point[0])),
-      y: Math.max(30, Math.min(720, point[1])),
+      y,
       text: '',
     },
   ];
@@ -393,12 +412,7 @@ export function positionedTextReadingOrder(
 ): PositionedText[] {
   return objects
     .filter((object): object is PositionedText => object.type === 'text')
-    .sort(
-      (a, b) =>
-        a.y - b.y ||
-        a.x - b.x ||
-        (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
-    );
+    .sort(byRow);
 }
 
 export function positionedTextBodyText(boxes: readonly PositionedText[]): string {
@@ -1324,7 +1338,7 @@ function ComposeView({
         : renderedObjectExtent(parchmentBounds, dragBounds(parchmentBounds, renderedBounds, target), target.origin);
     event.preventDefault();
     event.stopPropagation();
-    applyCanvasMovement(target, canvasKeyDelta(target.kind, delta, parchmentBounds.height), extent);
+    applyCanvasMovement(target, target.kind === 'ink' ? delta : canvasKeyDelta(target.kind, delta, target.origin.y), extent);
   }
 
   function beginCanvasDrag(
@@ -1580,7 +1594,12 @@ function ComposeView({
     const pointer = { clientX: event.clientX, clientY: event.clientY };
     const point = normalizeInkPoint(bounds, pointer);
     const id = `text_${crypto.randomUUID()}`;
-    const next = createPositionedTextBox(textBoxes, point, id);
+    // Each box's words are measured as drawn: 28px a line and 10px of padding. One line is 52px tall at least, so round down.
+    const lines = new Map(Array.from(
+      event.currentTarget.querySelectorAll<HTMLTextAreaElement>('.ow-positioned-text'),
+      (words, index) => [textBoxes[index]?.id ?? '', Math.max(1, Math.floor((words.scrollHeight - 10) / 28))] as const,
+    ));
+    const next = createPositionedTextBox(textBoxes, point, id, lines);
     if (next === textBoxes) {
       setNotice('This letter is full. Send it, or take something off first.');
       return;
@@ -2186,6 +2205,15 @@ function LetterView({
             Delivered by {owleryCarrierName(opened.carried_by)} · {postDay(opened.deliver_at)} ·{' '}
             {postHour(opened.deliver_at)}
           </div>
+          <LetterReactions
+            letter={opened}
+            from={from}
+            me={me}
+            changed={(truth) => {
+              setOpenedLetter(truth);
+              unsealed(truth);
+            }}
+          />
           <button
             className="ow-seal-button ow-reply"
             type="button"
@@ -2256,6 +2284,12 @@ function ChestView({
     }
   }
 
+  function reacted(truth: Letter) {
+    const swap = (all: Letter[] | null) => all?.map((letter) => (letter.id === truth.id ? truth : letter)) ?? null;
+    setLetters(swap);
+    setAllLetters(swap);
+  }
+
   const roster = new Map(people.map((person) => [person.id, person]));
   const senders = chestPeople(allLetters ?? [], people, me.id);
   const filters = [
@@ -2304,6 +2338,7 @@ function ChestView({
                   </div>
                   <LayeredLetter letter={kept} from={from} className="ow-chest-parch" />
                   {kept.voice ? <VoiceBlock from={from} voice={kept.voice} /> : null}
+                  <LetterReactions letter={kept} from={from} me={me} changed={reacted} />
                 </article>
               );
             })}
@@ -2381,6 +2416,7 @@ function OutboxView({
                   <div className="ow-outbox-status">{statusCopy(letter)}</div>
                   <LayeredLetter letter={letter} from={me.name} className="ow-chest-parch" />
                   {letter.voice ? <VoiceBlock from={me.name} voice={letter.voice} /> : null}
+                  <ReactionMarks reactions={letter.reactions} />
                 </article>
               );
             })}
@@ -2667,9 +2703,11 @@ export function Owlery({ me }: { me: Person }) {
     try {
       const sent = await api.outbox();
       setOutbox(sent.letters);
+      return sent;
     } catch (error) {
       if (isRefusal(error)) setOutbox(null);
       setOutboxError('Sent letters did not open. Try once more.');
+      return null;
     } finally {
       setOutboxLoading(false);
     }
@@ -2680,7 +2718,20 @@ export function Owlery({ me }: { me: Person }) {
     // The sent letters come from the store at the moment the page opens, then the read below refreshes them.
     const copy = kept(() => api.outbox());
     if (copy) setOutbox(copy.letters);
-    void refreshOutbox(copy !== undefined || outbox !== null);
+    void showOutbox(copy !== undefined || outbox !== null);
+  }
+
+  // Sent letters show every reaction, so the new ones that came with them are news no longer. One given since then
+  // stays new, and so do all of them if this fails.
+  async function showOutbox(showing?: boolean) {
+    const sent = await refreshOutbox(showing);
+    if (!sent?.new_reactions || pageNow.current.view !== 'outbox') return;
+    try {
+      await api.reactionsSeen(sent.new_reactions);
+      setMailbox(await api.mailbox());
+    } catch {
+      // The card stays in the mailbox, and the next visit here tries again.
+    }
   }
 
   if (view === 'compose' && mailbox?.owl) {
@@ -2759,7 +2810,7 @@ export function Owlery({ me }: { me: Person }) {
         loading={outboxLoading}
         error={outbox === null ? outboxError : null}
         stale={outbox !== null && outboxError !== null}
-        retry={() => void refreshOutbox()}
+        retry={() => void showOutbox()}
         back={backToMailbox}
       />
     );
@@ -2841,6 +2892,8 @@ export function Owlery({ me }: { me: Person }) {
       <Masthead title="The Owlery" sub={SHORT_DATE(new Date())} />
       <div className="pad ow-mailbox">
         <div className="ow-column">
+          <ReactionNews reacted={mailbox.reacted} open={openOutbox} />
+
           <section className="ow-owlrow" aria-label={`${mailbox.owl.name}'s delivery status`}>
             <span className="ow-ring" data-care={owlRingState(mailbox.care)}>
               <OwlPortrait portrait={mailbox.owl.portrait} />
@@ -3022,6 +3075,15 @@ export function Owlery({ me }: { me: Person }) {
                       <div className="ow-postmark">
                         By {owleryCarrierName(letter.carried_by)} · {postDay(letter.deliver_at)}
                       </div>
+                      <LetterReactions
+                        letter={letter}
+                        from={from}
+                        me={me}
+                        changed={(truth) => setMailbox((now) => now && {
+                          ...now,
+                          broadcasts: now.broadcasts.map((one) => (one.id === truth.id ? truth : one)),
+                        })}
+                      />
                     </article>
                   );
                 })}

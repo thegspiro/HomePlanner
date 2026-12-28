@@ -350,6 +350,7 @@ describe('the Perch letter half and schema', () => {
       'owlery_note_sheets',
       'owlery_note_strokes',
       'owlery_owls',
+      'owlery_reactions',
       'pensieve_cache',
       'pensieve_faces',
       'pensieve_front',

@@ -167,6 +167,7 @@ describe('owlery registry and schema', () => {
       'owlery/002_objects.sql',
       'owlery/003_care.sql',
       'owlery/004_note.sql',
+      'owlery/005_reactions.sql',
     ]);
     expect(typeof owlery.widget).toBe('function');
     expect(typeof owlery.panel).toBe('function');
@@ -175,6 +176,7 @@ describe('owlery registry and schema', () => {
       'owlery/letters.json',
       'owlery/owls.json',
       'owlery/care.json',
+      'owlery/reactions.json',
     ]);
 
     expect(
@@ -187,6 +189,8 @@ describe('owlery registry and schema', () => {
       { method: 'GET', path: '/slips', scope: 'owlery:read', admin: undefined },
       { method: 'POST', path: '/letters', scope: 'owlery:write', admin: undefined },
       { method: 'POST', path: '/letters/:id/open', scope: 'owlery:write', admin: undefined },
+      { method: 'POST', path: '/letters/:id/reaction', scope: 'owlery:write', admin: undefined },
+      { method: 'POST', path: '/reactions/seen', scope: 'owlery:write', admin: undefined },
       { method: 'POST', path: '/owl', scope: 'owlery:write', admin: undefined },
       { method: 'PATCH', path: '/owl/:userId', scope: 'owlery:write', admin: true },
       { method: 'POST', path: '/owl/feed', scope: 'owlery:write', admin: undefined },
@@ -1137,6 +1141,7 @@ describe('owlery export and restore', () => {
         'owlery/owls.json',
         'owlery/care.json',
         `owlery/media/${voice.id}.wav`,
+        'owlery/reactions.json',
       ]);
       const lettersContent = moduleFiles.find(
         (file) => file.path === 'owlery/letters.json',
@@ -1534,7 +1539,7 @@ describe('owlery client surface contract', () => {
     }
     expect(source).toContain('owlery?: OwleryWidget');
     expect(source).toContain("call<Mailbox>('/api/m/owlery/mailbox')");
-    expect(source).toContain('call<{ letters: OutboxLetter[] }>(');
+    expect(source).toContain('call<{ letters: OutboxLetter[]; new_reactions?: string }>(');
     expect(source).toContain('`/api/m/owlery/outbox${');
     expect(source).toContain('call<{ letters: Letter[] }>(');
     expect(source).toContain('`/api/m/owlery/chest${');
