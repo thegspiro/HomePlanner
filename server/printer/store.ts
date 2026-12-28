@@ -19,7 +19,12 @@ export const DEFAULT_SECTIONS: readonly PrintSection[] = ['weather', 'calendar',
 export type PrintPerson = { user_id: string; enabled: boolean; fallback_time: string; ha_entity: string | null; sections: PrintSection[] };
 /** `note`: a slip that holds only notes sent to that person (server/printer/notes.ts). */
 export type PrintReason = 'daily' | 'button' | 'test' | 'note';
-export type PrintJob = { id: string; user_id: string; reason: PrintReason; day: string; requested_at: string; claimed_at: string | null; printed_at: string | null };
+type JobRow = { id: string; day: string; requested_at: string; claimed_at: string | null; printed_at: string | null };
+/** A slip for one person. */
+export type PersonJob = JobRow & { user_id: string; reason: PrintReason };
+/** The house's grocery list (core migration 021): nobody's in particular, and written out as the printer takes it. */
+export type GroceryJob = JobRow & { user_id: null; reason: 'grocery' };
+export type PrintJob = PersonJob | GroceryJob;
 
 export const DEFAULT_PRINT_TIME = '06:30';
 /** How late a daily print may still go out after its time (a server restart, Home Assistant moving the time back). */
@@ -129,13 +134,25 @@ export function dailyDue(timeHHMM: string, nowHHMM: string): boolean {
 }
 
 /** Queue a job. A daily job is made at most once per person per day: returns null if it already was. */
-export function enqueue(db: DB, userId: string, reason: PrintReason, day: string, at: Date): PrintJob | null {
+export function enqueue(db: DB, userId: string, reason: PrintReason, day: string, at: Date): PersonJob | null {
   const id = rid('print');
   const result = db
     .query('INSERT INTO print_jobs (id, user_id, reason, day, requested_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING')
     .run(id, userId, reason, day, at.toISOString());
   if (result.changes === 0) return null;
-  return job(db, id)!;
+  return job(db, id) as PersonJob;
+}
+
+/**
+ * Queue the grocery list, unless one is already waiting for the printer: that one prints the list as it then stands,
+ * so a second would be the same slip twice. `made` is false when it was already waiting.
+ */
+export function enqueueGroceries(db: DB, day: string, at: Date): { job: GroceryJob; made: boolean } {
+  const waiting = pendingJobs(db).find((j): j is GroceryJob => j.reason === 'grocery');
+  if (waiting) return { job: waiting, made: false };
+  const id = rid('print');
+  db.query("INSERT INTO print_jobs (id, user_id, reason, day, requested_at) VALUES (?, NULL, 'grocery', ?, ?)").run(id, day, at.toISOString());
+  return { job: job(db, id) as GroceryJob, made: true };
 }
 
 export function job(db: DB, id: string): PrintJob | null {

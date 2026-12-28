@@ -24,7 +24,7 @@ const PEOPLE: WallPerson[] = [
 ];
 const front = (running: number, missed: string | null = null) =>
   ({ running: Array.from({ length: running }, () => ({})), alarm: false, missed } as unknown as TimersFront);
-const sheet = (state: PrintSheetState) => renderToStaticMarkup(createElement(PrintSheetView, { state, people: PEOPLE, onTap: () => {}, onTouch: () => {} }));
+const sheet = (state: PrintSheetState, groceries?: number, people = PEOPLE) => renderToStaticMarkup(createElement(PrintSheetView, { state, people, groceries, onTap: () => {}, onTouch: () => {} }));
 
 describe('the place', () => {
   test('switched on, 80 by 80, in the header', () => {
@@ -62,7 +62,7 @@ describe('the place', () => {
   test('the button is an HTML button with a name, its picture only a picture', () => {
     const html = renderToStaticMarkup(createElement(PrintButtonView, { onOpen: () => {} }));
     expect(html).toMatch(/^<button[^>]*type="button"/);
-    expect(html).toContain('aria-label="Print someone&#x27;s day"');
+    expect(html).toContain('aria-label="Print someone&#x27;s day or the grocery list"');
     expect(html).toContain('aria-hidden="true"');
   });
 });
@@ -70,18 +70,48 @@ describe('the place', () => {
 describe('the sheet', () => {
   test('the picker lists exactly the people the wall names, each a button', () => {
     const html = sheet({ open: true, step: 'pick' });
-    expect(html).toContain('Print whose day?');
+    expect(html).toContain('Print what?');
     expect((html.match(/data-print-person="/g) ?? []).length).toBe(2);
     expect(html).toContain('data-print-person="user_alex"');
     expect(html).toContain('>Maya<');
   });
 
   test('the three answers, in words', () => {
-    expect(sheet({ open: true, step: 'sent', person: MAYA, ask: 1 })).toContain('Maya&#x27;s day is on its way');
-    expect(sheet({ open: true, step: 'waiting', person: MAYA, ask: 1 })).toContain('Maya&#x27;s slip is already waiting');
-    const failed = sheet({ open: true, step: 'failed', person: MAYA, reason: 'printing is asked for at the kitchen wall', ask: 1 });
+    expect(sheet({ open: true, step: 'sent', what: MAYA, ask: 1 })).toContain('Maya&#x27;s day is on its way');
+    expect(sheet({ open: true, step: 'waiting', what: MAYA, ask: 1 })).toContain('Maya&#x27;s slip is already waiting');
+    const failed = sheet({ open: true, step: 'failed', what: MAYA, reason: 'printing is asked for at the kitchen wall', ask: 1 });
     expect(failed).toContain('That didn&#x27;t reach the house');
     expect(failed).toContain('printing is asked for at the kitchen wall');
+  });
+
+  test('the grocery list stands after the people, with how much it needs', () => {
+    const html = sheet({ open: true, step: 'pick' }, 7);
+    expect(html.indexOf('data-print-groceries')).toBeGreaterThan(html.indexOf('data-print-person="user_maya"'));
+    expect(html).toContain('7 items');
+    expect(sheet({ open: true, step: 'pick' }, 1)).toContain('1 item<');
+    expect(html).not.toContain('disabled');
+  });
+
+  test('an empty list is there but cannot be tapped; a wall with no groceries offers none', () => {
+    const empty = sheet({ open: true, step: 'pick' }, 0);
+    expect(empty).toContain('nothing on it');
+    expect(empty.match(/<button[^>]*data-print-groceries[^>]*>/)?.[0]).toContain('disabled');
+    expect(sheet({ open: true, step: 'pick' })).not.toContain('data-print-groceries');
+  });
+
+  test('past one row the tiles draw smaller, past two rows of four they go five to a row, and past ten names stand alone', () => {
+    const many = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `user_${i}`, name: `P${i}`, names: [`P${i}`], face: null }));
+    expect(sheet({ open: true, step: 'pick' }, 3, many(3))).not.toContain('data-many');
+    expect(sheet({ open: true, step: 'pick' }, 3, many(4))).toContain('data-many="more"');
+    expect(sheet({ open: true, step: 'pick' }, 3, many(8))).toContain('data-many="most"');
+    expect(sheet({ open: true, step: 'pick' }, 3, many(9))).toContain('data-many="most"');
+    expect(sheet({ open: true, step: 'pick' }, 3, many(10))).toContain('data-many="all"');
+  });
+
+  test('the grocery list\'s answers, in words', () => {
+    expect(sheet({ open: true, step: 'sending', what: 'groceries', ask: 1 })).toContain('Sending the grocery list');
+    expect(sheet({ open: true, step: 'sent', what: 'groceries', ask: 1 })).toContain('The grocery list is on its way');
+    expect(sheet({ open: true, step: 'waiting', what: 'groceries', ask: 1 })).toContain('The grocery list is already waiting');
   });
 
   test('a closed sheet draws nothing', () => {
@@ -93,11 +123,17 @@ describe('one tap, one slip', () => {
   test('a pick sends once; a second pick while it is on its way sends nothing', () => {
     const opened = printTap(CLOSED, { kind: 'open' });
     expect(opened.send).toBeNull();
-    const first = printTap(opened.state, { kind: 'pick', person: MAYA });
+    const first = printTap(opened.state, { kind: 'pick', what: MAYA });
     expect(first.send).toEqual(MAYA);
-    expect(first.state).toMatchObject({ open: true, step: 'sending', person: MAYA });
+    expect(first.state).toMatchObject({ open: true, step: 'sending', what: MAYA });
     expect(typeof first.ask).toBe('number');
-    expect(printTap(first.state, { kind: 'pick', person: MAYA }).send).toBeNull();
+    expect(printTap(first.state, { kind: 'pick', what: MAYA }).send).toBeNull();
+  });
+
+  test('the grocery list sends the same way', () => {
+    const step = printTap({ open: true, step: 'pick' }, { kind: 'pick', what: 'groceries' });
+    expect(step.send).toBe('groceries');
+    expect(step.state).toMatchObject({ step: 'sending', what: 'groceries' });
   });
 
   test('a job asked for now is on its way; one asked for earlier was already waiting', () => {
@@ -107,26 +143,26 @@ describe('one tap, one slip', () => {
   });
 
   test('an answer lands only on the sheet that asked', () => {
-    const sending: PrintSheetState = { open: true, step: 'sending', person: MAYA, ask: 7 };
+    const sending: PrintSheetState = { open: true, step: 'sending', what: MAYA, ask: 7 };
     const tapped = Date.parse('2026-12-12T15:00:00Z');
-    expect(printAnswered(sending, { ok: true, job: { requested_at: '2026-12-12T15:00:00.100Z' } }, tapped, 7)).toEqual({ open: true, step: 'sent', person: MAYA, ask: 7 });
-    expect(printAnswered(sending, { ok: false, reason: null }, tapped, 7)).toEqual({ open: true, step: 'failed', person: MAYA, reason: null, ask: 7 });
+    expect(printAnswered(sending, { ok: true, job: { requested_at: '2026-12-12T15:00:00.100Z' } }, tapped, 7)).toEqual({ open: true, step: 'sent', what: MAYA, ask: 7 });
+    expect(printAnswered(sending, { ok: false, reason: null }, tapped, 7)).toEqual({ open: true, step: 'failed', what: MAYA, reason: null, ask: 7 });
     expect(printAnswered(CLOSED, { ok: false, reason: null }, tapped, 7)).toEqual(CLOSED);
   });
 
   test('an answer to a request the sheet gave up on never lands on a newer one', () => {
     const opened = printTap(CLOSED, { kind: 'open' }).state;
-    const alex = printTap(opened, { kind: 'pick', person: { id: 'user_alex', name: 'Alex' } });
+    const alex = printTap(opened, { kind: 'pick', what: { id: 'user_alex', name: 'Alex' } });
     const reopened = printTap(printTap(alex.state, { kind: 'close' }).state, { kind: 'open' }).state;
-    const maya = printTap(reopened, { kind: 'pick', person: MAYA });
+    const maya = printTap(reopened, { kind: 'pick', what: MAYA });
     expect(maya.ask).not.toBe(alex.ask);
     const tapped = Date.parse('2026-12-12T15:00:00Z');
     expect(printAnswered(maya.state, { ok: true, job: { requested_at: '2026-12-12T15:00:00.100Z' } }, tapped, alex.ask!)).toBe(maya.state);
-    expect(printAnswered(maya.state, { ok: false, reason: 'no' }, tapped, maya.ask!)).toEqual({ open: true, step: 'failed', person: MAYA, reason: 'no', ask: maya.ask! });
+    expect(printAnswered(maya.state, { ok: false, reason: 'no' }, tapped, maya.ask!)).toEqual({ open: true, step: 'failed', what: MAYA, reason: 'no', ask: maya.ask! });
   });
 
   test('closing from any step closes', () => {
-    expect(printTap({ open: true, step: 'sent', person: MAYA, ask: 1 }, { kind: 'close' }).state).toEqual(CLOSED);
+    expect(printTap({ open: true, step: 'sent', what: MAYA, ask: 1 }, { kind: 'close' }).state).toEqual(CLOSED);
   });
 });
 

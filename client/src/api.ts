@@ -178,7 +178,7 @@ export type AdminImmichTest =
 /** Someone the wall's note can be sent to, and when their next slip prints; `next` is null while their slip is off (server/printer/notes.ts). */
 export type NotePerson = { user_id: string; name: string; next: { day: 'today' | 'tomorrow'; time: string } | { day: 'waiting'; time: null } | null };
 /** A print job as the server keeps it (server/printer/store.ts PrintJob). */
-export type PrintJob = { id: string; user_id: string; reason: 'daily' | 'button' | 'test' | 'note'; day: string; requested_at: string; claimed_at: string | null; printed_at: string | null };
+export type PrintJob = { id: string; user_id: string | null; reason: 'daily' | 'button' | 'test' | 'note' | 'grocery'; day: string; requested_at: string; claimed_at: string | null; printed_at: string | null };
 export type { GuidedView, TaskView as GuidedTask } from '../../server/modules/scriptorium/guided/store.ts';
 export type { Answer as GuidedAnswer } from '../../server/modules/scriptorium/guided/rules.ts';
 export type Person = {
@@ -3651,6 +3651,7 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(qty_note === undefined ? { name } : { name, qty_note }),
     }),
+  printGroceries: () => call<PrintJob>('/api/m/grocery/print', { method: 'POST' }),
   checkOffGroceryItem: (id: string) =>
     call<GroceryItem>(
       `/api/m/grocery/items/${encodeURIComponent(id)}/done`,

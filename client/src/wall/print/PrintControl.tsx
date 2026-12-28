@@ -1,7 +1,7 @@
 /**
  * The home board's Print button (spec docs/superpowers/specs/2026-12-09-daily-printout-ui-design.md §4): lane P's
  * file, in the header's print place (home/places.ts, WALL_PLACES.print) right after the Timer control. Anyone at the
- * wall prints someone's day in two taps: the button, then a face.
+ * wall prints someone's day, or the grocery list, in two taps: the button, then a face or the basket.
  *
  * While the sheet is open it holds the wall (`useWallHold`), so no new build reloads under a finger; every touch
  * restarts that hold and the sheet's idle wait, and a sheet nobody touches for WALL_IDLE_MS closes by itself. A new
@@ -20,11 +20,11 @@ import { PrintButtonView, PrintSheetView } from './PrintSheet.tsx';
 
 export const READY: boolean = true;
 
-export function PrintControl({ ready = READY, send = sendPrintRequest }: { ready?: boolean; send?: PrintSend }) {
-  return ready ? <PrintStartControl send={send} /> : null;
+export function PrintControl({ ready = READY, send = sendPrintRequest, groceries }: { ready?: boolean; send?: PrintSend; groceries?: number }) {
+  return ready ? <PrintStartControl send={send} groceries={groceries} /> : null;
 }
 
-function PrintStartControl({ send }: { send: PrintSend }) {
+function PrintStartControl({ send, groceries }: { send: PrintSend; groceries?: number }) {
   const people = useWallPeople();
   const [state, setState] = useState<PrintSheetState>(CLOSED);
   const [stage, setStage] = useState<HTMLElement | null>(null);
@@ -50,13 +50,13 @@ function PrintStartControl({ send }: { send: PrintSend }) {
     setState(step.state);
     setTouches((count) => count + 1);
     if (input.kind === 'close') { sending.current = false; current.current = null; }
-    const person = step.send;
+    const what = step.send;
     const ask = step.ask;
-    if (!person || ask === null) return;
+    if (!what || ask === null) return;
     sending.current = true;
     current.current = ask;
     const tappedAt = Date.now();
-    void send(person.id).then((answer) => {
+    void send(what).then((answer) => {
       if (current.current !== ask) return;
       sending.current = false;
       setState((now) => printAnswered(now, answer, tappedAt, ask));
@@ -67,7 +67,7 @@ function PrintStartControl({ send }: { send: PrintSend }) {
     <>
       <PrintButtonView onOpen={(found) => { setStage(found); tap({ kind: 'open' }); }} />
       {state.open && stage
-        ? createPortal(<PrintSheetView state={state} people={people} onTap={tap} onTouch={() => setTouches((count) => count + 1)} />, stage)
+        ? createPortal(<PrintSheetView state={state} people={people} groceries={groceries} onTap={tap} onTouch={() => setTouches((count) => count + 1)} />, stage)
         : null}
     </>
   );

@@ -105,6 +105,12 @@ describe('grocery module skeleton', () => {
         scope: 'grocery:write',
         admin: undefined,
       },
+      {
+        method: 'POST',
+        path: '/print',
+        scope: 'grocery:write',
+        admin: undefined,
+      },
       // Dinner, one line a day (wall beats Skylight F10): the phone's read, a parent's set and clear, and Pat's door.
       { method: 'GET', path: '/dinner', scope: 'grocery:read', admin: undefined },
       { method: 'PUT', path: '/dinner/:day', scope: 'grocery:write', admin: true },

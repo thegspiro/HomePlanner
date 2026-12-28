@@ -19,6 +19,8 @@ import type {
   RestorePeople,
   ViewCtx,
 } from '../../module.ts';
+import { enqueueGroceries, type GroceryJob } from '../../printer/store.ts';
+import { dayOf } from '../calendar/time.ts';
 import { DINNER_FILE, dinnerRoutes, exportDinners, insertDinners, panelDinner, readDinners } from './dinner.ts';
 
 const PANEL_ACTOR = {
@@ -184,7 +186,8 @@ function panel(ctx: ViewCtx) {
   return dinner ? { needs, dinner } : { needs };
 }
 
-function panelItems(db: DB): GroceryPanelItem[] {
+/** What is still needed, as the wall lists it and the printer writes it out. */
+export function panelItems(db: DB): GroceryPanelItem[] {
   const rows = db
     .query<GroceryPanelItem, []>(
       `SELECT id, name, qty_note FROM grocery_items
@@ -196,6 +199,19 @@ function panelItems(db: DB): GroceryPanelItem[] {
     if (!anyRow) return DEMO_GROCERY_ITEMS;
   }
   return rows;
+}
+
+/**
+ * Send the list to the receipt printer. Nothing on it is refused; a list already waiting there is answered as it is.
+ * The caller's audit joins the transaction, and is asked only for a slip that was made.
+ */
+export function printGroceries(db: DB, at: Date, recordAudit: (jobId: string) => void): GroceryJob {
+  return db.transaction(() => {
+    if (panelItems(db).length === 0) throw badRequest('there is nothing on the grocery list to print');
+    const { job, made } = enqueueGroceries(db, dayOf(at.getTime()), at);
+    if (made) recordAudit(job.id);
+    return job;
+  }).immediate();
 }
 
 function panelState(db: DB) {
@@ -459,6 +475,16 @@ export const grocery: BurrowModule = {
           audit(ctx.db, ctx.actor, 'grocery.item.done', id, { user: userId });
           return { ...item, state: 'done', resolved_at: resolvedAt };
         }).immediate();
+      },
+    },
+    {
+      method: 'POST',
+      path: '/print',
+      scope: 'grocery:write',
+      handler: (ctx) => {
+        refusePatHouseToken(ctx);
+        const userId = personFor(ctx);
+        return printGroceries(ctx.db, new Date(), (id) => audit(ctx.db, ctx.actor, 'grocery.print', id, { user: userId }));
       },
     },
     // Dinner, one line a day (dinner.ts): read, set and clear on a parent's phone, and Pat's door.
