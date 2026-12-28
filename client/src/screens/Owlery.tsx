@@ -1,3 +1,4 @@
+import { byRow, letterRow, rowTop } from '../../../shared/letter-rows.ts';
 import { byKids } from '../words.ts';
 import {
   useEffect,
@@ -283,12 +284,12 @@ export function dragBounds(
 
 /** One press of an arrow key: words go up or down by a whole line of the paper, or they would seem not to move. */
 export function canvasKeyDelta(
-  kind: CanvasObjectKind | 'ink',
+  kind: CanvasObjectKind,
   delta: [number, number],
-  parchmentHeight: number,
+  y: number,
 ): [number, number] {
-  if (kind !== 'text' || delta[1] === 0 || parchmentHeight <= 0) return delta;
-  return [delta[0], Math.sign(delta[1]) * Math.ceil((28 / parchmentHeight) * 1000)];
+  if (kind !== 'text' || delta[1] === 0) return delta;
+  return [delta[0], rowTop(letterRow(y) + Math.sign(delta[1])) - y];
 }
 
 export function inkHandlePlacement(bounds: InkGroupBounds): InkHandlePlacement {
@@ -377,13 +378,17 @@ export function createPositionedTextBox(
   id: string,
 ): PositionedText[] {
   if (boxes.length >= MAX_POSITIONED_TEXTS) return boxes as PositionedText[];
+  // Boxes are wide enough to share part of any line, so a new one never starts on a line another starts on.
+  let y = Math.max(30, Math.min(720, point[1]));
+  const taken = new Set(boxes.map((box) => letterRow(box.y)));
+  while (taken.has(letterRow(y)) && rowTop(letterRow(y) + 1) <= 720) y = rowTop(letterRow(y) + 1);
   return [
     ...boxes,
     {
       id,
       type: 'text',
       x: Math.max(350, Math.min(650, point[0])),
-      y: Math.max(30, Math.min(720, point[1])),
+      y,
       text: '',
     },
   ];
@@ -394,12 +399,7 @@ export function positionedTextReadingOrder(
 ): PositionedText[] {
   return objects
     .filter((object): object is PositionedText => object.type === 'text')
-    .sort(
-      (a, b) =>
-        a.y - b.y ||
-        a.x - b.x ||
-        (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
-    );
+    .sort(byRow);
 }
 
 export function positionedTextBodyText(boxes: readonly PositionedText[]): string {
@@ -1325,7 +1325,7 @@ function ComposeView({
         : renderedObjectExtent(parchmentBounds, dragBounds(parchmentBounds, renderedBounds, target), target.origin);
     event.preventDefault();
     event.stopPropagation();
-    applyCanvasMovement(target, canvasKeyDelta(target.kind, delta, parchmentBounds.height), extent);
+    applyCanvasMovement(target, target.kind === 'ink' ? delta : canvasKeyDelta(target.kind, delta, target.origin.y), extent);
   }
 
   function beginCanvasDrag(

@@ -222,7 +222,9 @@ describe('owlery positioned-object validation and canonical storage', () => {
       )
       .get(id)!;
     expect(JSON.parse(row.objects_json)).toEqual({ objects });
-    expect(row.body_text.startsWith('box 7\n\nbox 6')).toBe(true);
+    // All eight are drawn on one line of the paper, so they read left to right (shared/letter-rows.ts).
+    expect(row.body_text.startsWith('xxx')).toBe(true);
+    expect(row.body_text.endsWith('box 6\n\nbox 7')).toBe(true);
   });
 
   test('rejects malformed, oversized, unknown, duplicate, out-of-bounds, and extra payloads', () => {

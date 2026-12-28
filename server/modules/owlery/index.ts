@@ -7,6 +7,7 @@ import type { Actor } from '../../auth.ts';
 import type { DB } from '../../db.ts';
 import { badRequest, notFound } from '../../lib/http.ts';
 import { rid } from '../../lib/ids.ts';
+import { byRow } from '../../../shared/letter-rows.ts';
 import { getMedia } from '../../media.ts';
 import { exactKeys, fileText, jsonArray, textOrNull } from '../../lib/restore.ts';
 import type { BurrowModule, Ctx, ExportFile, RestorePeople, ViewCtx } from '../../module.ts';
@@ -447,7 +448,7 @@ export function sendLetter(
   );
   if (positionedText?.length) {
     bodyText = [...positionedText]
-      .sort((a, b) => a.y - b.y || a.x - b.x || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+      .sort(byRow)
       .map((object) => object.text)
       .join('\n\n');
   }

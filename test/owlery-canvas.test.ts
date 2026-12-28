@@ -1,3 +1,4 @@
+import { letterRow } from '../shared/letter-rows.ts';
 import { describe, expect, test } from 'bun:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -207,13 +208,30 @@ describe('words sit on the ruled paper', () => {
     expect(dragBounds(paper, drawn, { kind: 'stamp', origin })).toEqual(drawn);
   });
 
-  test('an arrow key moves words a whole line, and everything else as before', () => {
-    const [, down] = canvasKeyDelta('text', [0, 25], paper.height);
-    expect((down / 1000) * paper.height).toBeGreaterThanOrEqual(28);
-    expect(canvasKeyDelta('text', [0, -25], paper.height)).toEqual([0, -down]);
-    expect(canvasKeyDelta('text', [25, 0], paper.height)).toEqual([25, 0]);
-    expect(canvasKeyDelta('stamp', [0, 25], paper.height)).toEqual([0, 25]);
-    expect(canvasKeyDelta('ink', [0, 25], paper.height)).toEqual([0, 25]);
+  test('an arrow key moves words one line each press, and everything else as before', () => {
+    let y = 118;                                             // the second line
+    const rows = [letterRow(y)];
+    for (const step of [25, 25, 25, -25, -25, -25, -25, -25]) {
+      y += canvasKeyDelta('text', [0, step], y)[1];
+      rows.push(letterRow(y));
+    }
+    expect(rows).toEqual([1, 2, 3, 4, 3, 2, 1, 0, 0]);
+    expect(canvasKeyDelta('text', [25, 0], y)).toEqual([25, 0]);
+    expect(canvasKeyDelta('stamp', [0, 25], y)).toEqual([0, 25]);
+  });
+
+  test('words side by side on one line read left to right, wherever on it they were put', () => {
+    const after = { id: 'a', type: 'text' as const, x: 650, y: 252, text: 'after' };
+    const before = { id: 'b', type: 'text' as const, x: 350, y: 336, text: 'before' };
+    expect(letterRow(after.y)).toBe(letterRow(before.y));
+    expect(positionedTextReadingOrder([after, before]).map((box) => box.text)).toEqual(['before', 'after']);
+  });
+
+  test('a new box never starts on a line another box starts on', () => {
+    const first = createPositionedTextBox([], [500, 240], 'one');
+    const both = createPositionedTextBox(first, [100, 340], 'two');
+    expect(letterRow(both[1]!.y)).toBe(letterRow(first[0]!.y) + 1);
+    expect(both[1]!.y).toBeLessThanOrEqual(720);
   });
 
   test('every paper is ruled to the height of its words', () => {
