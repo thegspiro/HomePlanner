@@ -65,13 +65,13 @@ function Thermostat({ home, off, busy, className, onCommand }: {
 
 export function MapHomeControlsView({ device, busy, wall = false, asking = false, onCommand }: ControlsProps): ReactElement | null {
   const [confirming, setConfirming] = useState(asking);
-  // Set as "Yes, open it" is sent, and only until the door is seen to leave its closed end: Stop on a door at rest there
-  // is one more press on a one-button opener, which opens it.
-  const [opened, setOpened] = useState(false);
+  // Counted up as each "Yes, open it" is sent, so each has its own time, and back to 0 once the door leaves its closed
+  // end: Stop on a door at rest there is one more press on a one-button opener, which opens it.
+  const [opened, setOpened] = useState(0);
   useEffect(() => {
     if (!opened) return;
-    if (device.state !== 'closed') { setOpened(false); return; }
-    const timer = setTimeout(() => setOpened(false), JUST_OPENED_MS);
+    if (device.state !== 'closed') { setOpened(0); return; }
+    const timer = setTimeout(() => setOpened(0), JUST_OPENED_MS);
     return () => clearTimeout(timer);
   }, [opened, device.state]);
   // The key that asks, and the ones that answer, are gone once pressed: the card they sit in takes the focus first, so
@@ -122,14 +122,14 @@ export function MapHomeControlsView({ device, busy, wall = false, asking = false
   const canOpen = lock ? !['unlocked', 'unlocking', 'open', 'opening'].includes(state) : home.can_open && state !== 'open' && state !== 'opening';
   // Many garage doors report only open and closed, so Stop does not wait to be told the door is moving, nor for the
   // command that set it moving to be answered. A door that is shut has none unless this card is just opening it.
-  const canStop = !lock && home.can_stop && (state !== 'closed' || opened);
+  const canStop = !lock && home.can_stop && (state !== 'closed' || opened > 0);
   const open: MapHomeCommand = { action: lock ? 'unlock' : 'open', confirmed: true };
   if (confirming && canOpen && home.may_open) {
     return (
       <div className={`map-home-confirm${wall ? ' is-wall' : ''}`} role="alertdialog" aria-label={`${lock ? 'Unlock' : 'Open'} ${device.display_name}?`}>
         <p>{lock ? 'Unlock' : 'Open'} {device.display_name} now?</p>
         <div className={rowClass}>
-          <button type="button" className={className} disabled={busy} data-map-home={open.action} onClick={(event) => { ask(event, false); setOpened(true); onCommand(open); }}>
+          <button type="button" className={className} disabled={busy} data-map-home={open.action} onClick={(event) => { ask(event, false); setOpened((n) => n + 1); onCommand(open); }}>
             {lock ? 'Yes, unlock it' : 'Yes, open it'}
           </button>
           <button type="button" className={className} disabled={busy} data-map-home="keep" onClick={(event) => ask(event, false)}>

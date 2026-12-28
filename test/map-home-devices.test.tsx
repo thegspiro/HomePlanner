@@ -1,7 +1,7 @@
 // Locks, garage doors, fans and thermostats on the Map (server/modules/map/home-devices.ts): brought in from Home
 // Assistant, kept through the migration and the export, and worked from the phone and the wall. Opening a lock or a
 // garage door takes an adult signed in as themselves and a yes; the server holds both rules.
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, jest, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -329,6 +329,8 @@ describe('the marks and the card', () => {
       const button = buttons().find((el) => el.getAttribute('data-map-home') === key)! as unknown as Record<string, { onClick: (event: unknown) => void }>;
       button[Object.keys(button).find((name) => name.startsWith('__reactProps$'))!]!.onClick({ currentTarget: { closest: () => null } });
     });
+    jest.useFakeTimers();
+    const wait = (ms: number) => act(async () => { jest.advanceTimersByTime(ms); });
     try {
       await show('closed');
       expect(offered()).toEqual(['ask']);
@@ -336,14 +338,23 @@ describe('the marks and the card', () => {
       await press('open');
       expect(offered()).toEqual(['stop', 'ask']);
       await press('stop');
+      // Opened again before the first try's time is up: Stop keeps the second try's own time, and no longer.
+      await wait(25_000);
+      await press('ask');
+      await press('open');
+      await wait(25_000);
+      expect(offered()).toEqual(['stop', 'ask']);
+      await wait(6_000);
+      expect(offered()).toEqual(['ask']);
       await show('open');
       expect(offered()).toEqual(['close', 'stop']);
       await press('close');
       await show('closed');
       expect(offered()).toEqual(['ask']);
-      expect(sent).toEqual([{ action: 'open', confirmed: true }, { action: 'stop', confirmed: true }, { action: 'close' }]);
+      expect(sent).toEqual([{ action: 'open', confirmed: true }, { action: 'stop', confirmed: true }, { action: 'open', confirmed: true }, { action: 'close' }]);
     } finally {
       await act(async () => { root.unmount(); });
+      jest.useRealTimers();
       dom.restore();
     }
   });
