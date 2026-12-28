@@ -12,7 +12,8 @@
  * - The days ahead come from the one forecast read the house admits
  *   (`HomeAssistantClient.weatherForecasts`, `weather.get_forecasts`), kept in
  *   memory and asked again every FORECAST_EVERY_MS while the wall is read. A
- *   panel read never waits for it.
+ *   panel read never waits for it. A printed slip does (`forecastReady`): it
+ *   gets one look, often before anyone has opened the wall.
  * - Weather unavailable or more than two hours old is never handed on as
  *   current (ISC-32): an unknown or unavailable sky is no reading at all, an
  *   old or unsynced one is marked `stale` with the time it was taken, and a
@@ -33,7 +34,7 @@ import {
   type HAState,
   type HomeAssistantClient,
 } from '../../ha.ts';
-import { demoWeatherForecastDays, isMapDemo } from '../../demo/index.ts';
+import { demoWeatherForecastDays, isMapDemo, sharedMapHomeAssistant } from '../../demo/index.ts';
 import { houseTimeZone } from '../calendar/time.ts';
 
 export const READY: boolean = true;
@@ -59,6 +60,8 @@ export const WEATHER_MAX_AGE_MS = 2 * 60 * 60 * 1_000;
 export const FORECAST_EVERY_MS = 30 * 60 * 1_000;
 /** After a failed forecast read, the next try waits this long. */
 export const FORECAST_RETRY_MS = 5 * 60 * 1_000;
+/** The longest a printed slip waits for the forecast: Home Assistant's start and the read, in all. */
+export const FORECAST_WAIT_MS = 8_000;
 /** The most days ahead the wall is handed, today included (the Month page's ten). */
 export const FORECAST_DAYS = 10;
 
@@ -109,15 +112,19 @@ export function forecastDue(client: HomeAssistantClient, entity: string, at: num
 /**
  * Read the forecast once now. One read at a time per house client; a failure
  * keeps what was held (it ages out after two hours) and is tried again after
- * FORECAST_RETRY_MS. Never throws.
+ * FORECAST_RETRY_MS. Never throws; the first failure in a row is logged.
  */
 export function readForecast(client: HomeAssistantClient, entity: string, at: () => number = Date.now): Promise<void> {
   const entry = heldFor(client, entity);
   if (entry.reading) return entry.reading;
+  const failing = entry.triedAt !== null && !entry.ok;
   entry.triedAt = at();
   entry.reading = client.weatherForecasts(entity)
     .then((days) => { entry.days = days; entry.fetchedAt = at(); entry.ok = true; })
-    .catch(() => { entry.ok = false; })
+    .catch((error: unknown) => {
+      entry.ok = false;
+      if (!failing) console.error('[weather] forecast read failed', error instanceof Error ? error.message : 'unknown error');
+    })
     .finally(() => { entry.reading = undefined; });
   return entry.reading;
 }
@@ -172,6 +179,32 @@ export function daysAhead(days: readonly HAForecastDay[], fetchedAt: number | nu
     if (out.length === FORECAST_DAYS) break;
   }
   return out.sort((a, b) => a.day.localeCompare(b.day));
+}
+
+/**
+ * Has a current forecast in hand for something that gets one look at it, a
+ * printed slip: connects to the house if need be, reads the forecast when it
+ * is due or none current is held (a recent failure included), and waits for
+ * it at most `waitMs`. Never throws: without an answer, what is held stands.
+ */
+export async function forecastReady(at: Date, waitMs = FORECAST_WAIT_MS): Promise<void> {
+  const entity = weatherEntity();
+  // The demo's forecast is made on each panel read.
+  if (!entity || isMapDemo()) return;
+  const read = async (): Promise<void> => {
+    const client = await sharedMapHomeAssistant();
+    if (!client) return;
+    const entry = heldFor(client, entity);
+    if (entry.reading || forecastDue(client, entity, at.getTime()) || daysAhead(entry.days, entry.fetchedAt, at).length === 0) {
+      await readForecast(client, entity, () => at.getTime());
+    }
+  };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([read(), new Promise<void>((resolve) => { timer = setTimeout(resolve, waitMs); })]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** The wall's weather from what the house client holds, or undefined while dormant. */

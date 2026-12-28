@@ -32,6 +32,9 @@ export function requestTimeoutSeconds(method: string, pathname: string, listener
   }
   // Generate a set waits on the same writer.
   if (method === 'POST' && matchPath('/api/m/scriptorium/generate-set', pathname)) return WRITER_QUIET_SECONDS;
+  // A slip and its preview wait up to 8 s for the forecast (FORECAST_WAIT_MS, server/modules/map/weather.ts).
+  if (method === 'POST' && pathname === '/api/panel/print/claim') return 20;
+  if (method === 'GET' && matchPath('/api/admin/printer/preview/:id', pathname)) return 20;
   // Today's summary for the slip's preview (server/printer/summary.ts) waits on it too.
   if (method === 'POST' && matchPath('/api/admin/printer/summary/:id', pathname)) return WRITER_QUIET_SECONDS;
   // The AI helper on the Connections page (server/ai-check.ts): a look of 8 s, and for Test an answer of up to 120 s.

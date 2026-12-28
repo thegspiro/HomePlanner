@@ -14,7 +14,7 @@ import type { DB } from '../db.ts';
 import { sha256 } from '../lib/ids.ts';
 import { dayOf } from '../modules/calendar/time.ts';
 import { houseClock, printTimes, type HelperReader } from './schedule.ts';
-import { gatherSheet, type SheetData } from './sheet.ts';
+import { gatherSheetReady, type SheetData } from './sheet.ts';
 import { printPerson, type PrintSection } from './store.ts';
 
 export const SUMMARY_LEAD_MIN = 10;
@@ -106,7 +106,7 @@ export function writeSummary(db: DB, actor: Actor, userId: string, day: string, 
   if (running) return running;
   const work = (async (): Promise<Summary | null> => {
     const sections = printPerson(db, userId)?.sections ?? [];
-    const data = gatherSheet(db, userId, day, at);
+    const data = await gatherSheetReady(db, userId, day, at, sections);
     const now = summaryNow(db, userId, day, data, sections);
     if (!now || now.state === 'off' || now.state === 'ready' || (now.state === 'failed' && !again)) return now;
     const facts = summaryFacts(data, sections);

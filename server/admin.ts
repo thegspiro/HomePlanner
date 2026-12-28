@@ -35,7 +35,7 @@ import { effort } from './modules/scriptorium/stats.ts';
 import { houseSettings, houseSettingsPatch, setHouseSettings } from './house-settings.ts';
 import { houseWords } from './lib/house-words.ts';
 import { DEFAULT_PRINT_TIME, DEFAULT_SECTIONS, enqueue, pendingJobs, printPeople, printPerson, printPersonPatch, setPrintPerson } from './printer/store.ts';
-import { dailySheet, gatherSheet } from './printer/sheet.ts';
+import { dailySheet, gatherSheetReady } from './printer/sheet.ts';
 import { summariesOn, summaryNow, writeSummary } from './printer/summary.ts';
 import { waitingNotes } from './printer/notes.ts';
 import { receiptText } from './printer/receipt.ts';
@@ -845,7 +845,7 @@ export async function handleAdmin(
     const at = new Date();
     const sections = printPerson(db, id)?.sections ?? [...DEFAULT_SECTIONS];
     const day = dayOf(at.getTime());
-    const data = gatherSheet(db, id, day, at);
+    const data = await gatherSheetReady(db, id, day, at, sections);
     const summary = summaryNow(db, id, day, data, sections);
     return { text: receiptText(dailySheet(data, sections, waitingNotes(db, id), summary?.words)), sections, summary: summary?.state ?? null };
   }

@@ -69,7 +69,7 @@ import { dressSeason, seasonForDay } from '../shared/christmas.ts';
 import { houseSettings } from './house-settings.ts';
 import { memoryField } from './modules/scriptorium/sets.ts';
 import { claimNext, DEFAULT_SECTIONS, enqueue, markPrinted, pendingJobs, printPerson } from './printer/store.ts';
-import { dailySheet, gatherSheet, grocerySheet, noteSheet } from './printer/sheet.ts';
+import { dailySheet, gatherSheet, gatherSheetReady, grocerySheet, noteSheet } from './printer/sheet.ts';
 import { summaryNow } from './printer/summary.ts';
 import { notePeople, printNoteNow, sendNote, takeNoteBack, takeNotes } from './printer/notes.ts';
 import { homeAssistantHelper } from './printer/schedule.ts';
@@ -454,13 +454,14 @@ async function api(db: DB, req: Request, url: URL, ip: string, secure: boolean):
       return { claimed: next, notes: next ? takeNotes(db, next) : [] };
     }).immediate();
     if (!claimed) return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
-    const slip = () => {
+    const slip = async () => {
       if (claimed.reason === 'grocery') return grocerySheet(dayOf(at.getTime()), panelItems(db));
+      if (claimed.reason === 'note') return noteSheet(gatherSheet(db, claimed.user_id, claimed.day, at), notes);
       const sections = printPerson(db, claimed.user_id)?.sections ?? [...DEFAULT_SECTIONS];
-      const data = gatherSheet(db, claimed.user_id, claimed.day, at);
-      return claimed.reason === 'note' ? noteSheet(data, notes) : dailySheet(data, sections, notes, summaryNow(db, claimed.user_id, claimed.day, data, sections)?.words);
+      const data = await gatherSheetReady(db, claimed.user_id, claimed.day, at, sections);
+      return dailySheet(data, sections, notes, summaryNow(db, claimed.user_id, claimed.day, data, sections)?.words);
     };
-    const bytes = receiptBytes(slip());
+    const bytes = receiptBytes(await slip());
     audit(db, { kind: 'anon', scopes: [] }, 'printer.claim', claimed.id, { for: claimed.user_id, reason: claimed.reason });
     return new Response(bytes, {
       status: 200,
