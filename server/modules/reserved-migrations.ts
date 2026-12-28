@@ -20,6 +20,7 @@ export const RESERVED_MIGRATIONS = {
   'pensieve/004_motion.sql': "lane F: the kept Live Photo clips, if they need a table (F5)",
   'grocery/003_dinner.sql': 'lane D10: dinner (F10)',
   'owlery/004_note.sql': 'lane E: the note board (F6)',
+  'owlery/005_reactions.sql': 'one-tap reactions to a letter',
   'tasks/004_pin_wait.sql': 'held: the PIN wait (ISC-125), until Alex decides how it behaves',
   'tasks/005_koin.sql': 'lane G: Burrow Koin (F9)',
   'tasks/006_vikunja.sql': "each adult's own Vikunja connection",

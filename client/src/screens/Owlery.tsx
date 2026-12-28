@@ -31,6 +31,7 @@ import { forgetOpened, initialOpened, replaceAddress, useOpened } from '../navig
 import { saysGone } from '../read-failure.ts';
 import { Masthead, SHORT_DATE } from '../ui.tsx';
 import { Icon } from '../icons.tsx';
+import { LetterReactions, ReactionMarks, ReactionNews } from './LetterReactions.tsx';
 // The ink pad's pure rules live in one file, shared with the family's note on the kitchen wall (wall/note/).
 import {
   beginInkGesture,
@@ -2186,6 +2187,15 @@ function LetterView({
             Delivered by {owleryCarrierName(opened.carried_by)} · {postDay(opened.deliver_at)} ·{' '}
             {postHour(opened.deliver_at)}
           </div>
+          <LetterReactions
+            letter={opened}
+            from={from}
+            me={me}
+            changed={(truth) => {
+              setOpenedLetter(truth);
+              unsealed(truth);
+            }}
+          />
           <button
             className="ow-seal-button ow-reply"
             type="button"
@@ -2256,6 +2266,12 @@ function ChestView({
     }
   }
 
+  function reacted(truth: Letter) {
+    const swap = (all: Letter[] | null) => all?.map((letter) => (letter.id === truth.id ? truth : letter)) ?? null;
+    setLetters(swap);
+    setAllLetters(swap);
+  }
+
   const roster = new Map(people.map((person) => [person.id, person]));
   const senders = chestPeople(allLetters ?? [], people, me.id);
   const filters = [
@@ -2304,6 +2320,7 @@ function ChestView({
                   </div>
                   <LayeredLetter letter={kept} from={from} className="ow-chest-parch" />
                   {kept.voice ? <VoiceBlock from={from} voice={kept.voice} /> : null}
+                  <LetterReactions letter={kept} from={from} me={me} changed={reacted} />
                 </article>
               );
             })}
@@ -2381,6 +2398,7 @@ function OutboxView({
                   <div className="ow-outbox-status">{statusCopy(letter)}</div>
                   <LayeredLetter letter={letter} from={me.name} className="ow-chest-parch" />
                   {letter.voice ? <VoiceBlock from={me.name} voice={letter.voice} /> : null}
+                  <ReactionMarks reactions={letter.reactions} />
                 </article>
               );
             })}
@@ -2681,6 +2699,10 @@ export function Owlery({ me }: { me: Person }) {
     const copy = kept(() => api.outbox());
     if (copy) setOutbox(copy.letters);
     void refreshOutbox(copy !== undefined || outbox !== null);
+    // Sent letters show every reaction, so the ones the mailbox called new no longer are. If this fails they stay new.
+    if (mailbox?.reacted?.length) {
+      api.reactionsSeen().then(() => setMailbox((now) => now && { ...now, reacted: [] }), () => {});
+    }
   }
 
   if (view === 'compose' && mailbox?.owl) {
@@ -2841,6 +2863,8 @@ export function Owlery({ me }: { me: Person }) {
       <Masthead title="The Owlery" sub={SHORT_DATE(new Date())} />
       <div className="pad ow-mailbox">
         <div className="ow-column">
+          <ReactionNews reacted={mailbox.reacted} open={openOutbox} />
+
           <section className="ow-owlrow" aria-label={`${mailbox.owl.name}'s delivery status`}>
             <span className="ow-ring" data-care={owlRingState(mailbox.care)}>
               <OwlPortrait portrait={mailbox.owl.portrait} />
@@ -3022,6 +3046,15 @@ export function Owlery({ me }: { me: Person }) {
                       <div className="ow-postmark">
                         By {owleryCarrierName(letter.carried_by)} · {postDay(letter.deliver_at)}
                       </div>
+                      <LetterReactions
+                        letter={letter}
+                        from={from}
+                        me={me}
+                        changed={(truth) => setMailbox((now) => now && {
+                          ...now,
+                          broadcasts: now.broadcasts.map((one) => (one.id === truth.id ? truth : one)),
+                        })}
+                      />
                     </article>
                   );
                 })}

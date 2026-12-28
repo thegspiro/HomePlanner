@@ -14,6 +14,7 @@ import { dayKey } from '../scriptorium/day.ts';
 import { careFor, feedOwl, preenOwl } from './care.ts';
 import { inkPoints } from './ink.ts';
 import { exportNote, NOTE_ROUTES, notePanelApi, noteView, restoreNote } from './note.ts';
+import { exportReactions, newReactions, react, reactionsTo, restoreReactions, seeReactions } from './reactions.ts';
 import { homeAssistantHelper } from '../../printer/schedule.ts';
 import { notePeople, printLetter } from '../../printer/notes.ts';
 import { notifyOwlFlight } from './sound.ts';
@@ -570,6 +571,7 @@ export function readableBy(
 export function serializeLetter(db: DB, row: LetterRow, viewer: string, at = new Date()) {
   const senderReceipt = viewer === row.sender && row.audience !== 'everyone';
   const sender = maskGuest(db, { id: row.sender, name: null }, viewer).id;
+  const reactions = reactionsTo(db, row.id, viewer);
   return {
     id: row.id,
     sender,
@@ -593,6 +595,7 @@ export function serializeLetter(db: DB, row: LetterRow, viewer: string, at = new
           opened_day: row.opened_at === null ? null : relativeDay(row.opened_at, at),
         }
       : {}),
+    ...(reactions.length ? { reactions } : {}),
   };
 }
 
@@ -1045,6 +1048,7 @@ function mailbox(db: DB, userId: string, at: Date) {
     sealed,
     broadcasts,
     chest_count: chestCount,
+    reacted: newReactions(db, userId),
   };
 }
 
@@ -1179,10 +1183,11 @@ function publicPanel(ctx: ViewCtx) {
         objects_json: string | null;
         carried_by: string;
         deliver_at: string;
+        id: string;
       },
       [string, string]
     >(
-      `SELECT sender_user.id AS sender_id, sender_user.name AS sender, l.body_text, l.ink_json, l.stamps_json, l.objects_json,
+      `SELECT l.id, sender_user.id AS sender_id, sender_user.name AS sender, l.body_text, l.ink_json, l.stamps_json, l.objects_json,
               o.name AS carried_by, l.deliver_at
          FROM owlery_letters l
          JOIN users sender_user ON sender_user.id = l.sender
@@ -1195,6 +1200,7 @@ function publicPanel(ctx: ViewCtx) {
     )
     .all(atIso, since)
     .filter((row) => guestVisible(ctx.db, row.sender_id, null))
+    .map((row) => ({ ...row, reactions: reactionsTo(ctx.db, row.id, null) }))
     .map((row) => ({
       sender: nameFor(ctx.db, row.sender_id, row.sender, null),
       body_text: row.body_text,
@@ -1203,6 +1209,8 @@ function publicPanel(ctx: ViewCtx) {
       ...(row.objects_json ? { objects: storedJson<LetterObjects>(row.objects_json) } : {}),
       carried_by: row.carried_by,
       day: dayKey(new Date(row.deliver_at)),
+      // Names only, like the rest of the wall: no ids.
+      ...(row.reactions.length ? { reactions: row.reactions.map(({ name, reaction }) => ({ name, reaction })) } : {}),
     }));
   // The family's note board (note.ts, run ISA wall-kit F6): the home board shows it small.
   return { flights, broadcasts, note: noteView(ctx.db) };
@@ -1227,6 +1235,11 @@ export const owlery: BurrowModule = {
     {
       name: 'owlery/004_note.sql',
       sql: readFileSync(join(import.meta.dir, '004_note.sql'), 'utf8'),
+    },
+    // One-tap reactions to a letter (reactions.ts).
+    {
+      name: 'owlery/005_reactions.sql',
+      sql: readFileSync(join(import.meta.dir, '005_reactions.sql'), 'utf8'),
     },
   ],
 
@@ -1303,6 +1316,37 @@ export const owlery: BurrowModule = {
         const opened = openLetter(ctx.db, me, ctx.params.id!);
         audit(ctx.db, ctx.actor, 'owlery.letter.open', ctx.params.id!, { user: me, opened });
         return { ok: true };
+      },
+    },
+    {
+      // One tap in place of writing back: `reaction` is one of shared/letter-reactions.ts, or null to take it back.
+      method: 'POST',
+      path: '/letters/:id/reaction',
+      scope: 'owlery:write',
+      handler: async (ctx) => {
+        const me = mine(ctx);
+        const id = ctx.params.id!;
+        const reaction = (await ctx.body<{ reaction?: unknown }>())?.reaction;
+        const at = new Date();
+        return ctx.db.transaction(() => {
+          react(ctx.db, me, id, reaction, at);
+          audit(ctx.db, ctx.actor, 'owlery.letter.react', id, { user: me, reaction });
+          return serializeLetter(ctx.db, oneLetter(ctx.db, me, id, at)!, me, at);
+        }).immediate();
+      },
+    },
+    {
+      // The writer has been shown the reactions to their letters, so they are no longer news.
+      method: 'POST',
+      path: '/reactions/seen',
+      scope: 'owlery:write',
+      handler: (ctx) => {
+        const me = mine(ctx);
+        return ctx.db.transaction(() => {
+          const seen = seeReactions(ctx.db, me);
+          audit(ctx.db, ctx.actor, 'owlery.reactions.seen', me, { seen });
+          return { ok: true };
+        }).immediate();
       },
     },
     {
@@ -1391,9 +1435,10 @@ export const owlery: BurrowModule = {
   // The note board's own login-free routes: read it, and the wall's writes (note.ts).
   panelApi: notePanelApi,
 
-  exportContent: (db) => [...exportOwlery(db), ...exportNote(db)],
+  exportContent: (db) => [...exportOwlery(db), exportReactions(db), ...exportNote(db)],
   restore: (db, files, people) => {
     restoreOwlery(db, files, people);
+    restoreReactions(db, files);
     restoreNote(db, files);
   },
 };

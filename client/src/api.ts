@@ -11,6 +11,7 @@ import {
   settled, setRefresher, ticket, unreachable, wrote, type Sending,
 } from './kept.ts';
 import type { TasksKeeperPayload, TasksRecordPayload, SavedTask } from '../../server/modules/tasks/index.ts';
+import type { LetterReactionKey } from '../../shared/letter-reactions.ts';
 import type { TaskRule } from '../../shared/tasks-words.ts';
 import type { ChristmasPanelBlock, ChristmasWidget, SeasonPayload } from '../../shared/christmas.ts';
 export type { TasksKeeperPayload, TasksFamilyPayload, TasksRecordPayload, SavedTask } from '../../server/modules/tasks/index.ts';
@@ -709,7 +710,10 @@ export type Letter = {
   deliver_at: string;
   opened?: boolean;
   opened_day?: string | null;
+  /** One-tap reactions, first to last; absent when there are none. */
+  reactions?: LetterReaction[];
 };
+export type LetterReaction = { user_id: string; name: string; reaction: LetterReactionKey };
 export type OutboxLetter = Letter & {
   status: 'flying' | 'landed' | 'opened' | 'everyone';
   landed?: string;
@@ -723,6 +727,8 @@ export type Mailbox = {
   sealed: (Letter & { landed: string })[];
   broadcasts: Letter[];
   chest_count: number;
+  /** Reactions to this person's own letters they have not been shown yet, newest first. */
+  reacted?: (LetterReaction & { letter_id: string; words: string | null })[];
 };
 export type OwleryWidget = { sealed: number };
 export type CopyworkRep = {
@@ -2121,6 +2127,7 @@ export type OwleryPanelBlock = {
     objects?: { objects: LetterObject[] };
     carried_by: string;
     day: string;
+    reactions?: Pick<LetterReaction, 'name' | 'reaction'>[];
   }[];
   /** Lane E's: the family's note board, in Owlery ink, or null when there is none (run ISA wall-kit F6). */
   note?: OwleryNote | null;
@@ -3413,6 +3420,9 @@ export const api = {
     }),
   openLetter: (id: string) =>
     call<{ ok: true }>(`/api/m/owlery/letters/${id}/open`, { method: 'POST' }),
+  reactToLetter: (id: string, reaction: LetterReactionKey | null) =>
+    call<Letter>(`/api/m/owlery/letters/${id}/reaction`, { method: 'POST', body: JSON.stringify({ reaction }) }),
+  reactionsSeen: () => call<{ ok: true }>('/api/m/owlery/reactions/seen', { method: 'POST' }),
   claimOwl: (portrait: Owl['portrait'], name: string) =>
     call<{ owl: Owl }>('/api/m/owlery/owl', {
       method: 'POST',

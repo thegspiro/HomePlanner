@@ -89,7 +89,7 @@ const audits = (db: DB) => db.query<{ actor: string; action: string; target: str
 describe('the note board: its table and its name', () => {
   test('owlery/004_note.sql is the name the foundation held for lane E', () => {
     expect(Object.keys(RESERVED_MIGRATIONS)).toContain('owlery/004_note.sql');
-    expect(owlery.migrations.at(-1)!.name).toBe('owlery/004_note.sql');
+    expect(owlery.migrations[3]!.name).toBe('owlery/004_note.sql');
     const db = freshDb();
     const tables = db.query<{ name: string }, []>("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'owlery_note%' ORDER BY name").all();
     expect(tables.map((t) => t.name)).toEqual(['owlery_note_sheets', 'owlery_note_strokes']);

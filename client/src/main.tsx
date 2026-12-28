@@ -6,6 +6,7 @@ import { personActed } from './kept.ts';
 import './app.css';
 import './map-batch.css';
 import './owlery-canvas.css';
+import './owlery-reactions.css';
 import './family-shell.css';
 import './burrow-dropdown.css';
 import './shire.css';
