@@ -13,7 +13,7 @@ import { dayView } from '../modules/calendar/view.ts';
 import { listFor } from '../modules/tasks/model.ts';
 import { aheadFor, isAdult } from '../modules/tasks/ahead.ts';
 import { MODULES } from '../modules/index.ts';
-import type { WeatherView } from '../modules/map/weather.ts';
+import { forecastReady, type WeatherView } from '../modules/map/weather.ts';
 import type { InkImage } from './ink-raster.ts';
 import { losesLetters, RECEIPT_COLUMNS, wrap, type ReceiptLine } from './receipt.ts';
 import { DEFAULT_SECTIONS, type PrintSection } from './store.ts';
@@ -222,6 +222,12 @@ export function dateLine(day: string): string {
 function weekdayShort(day: string): string {
   const [y, m, d] = day.split('-').map(Number) as [number, number, number];
   return new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(y, m - 1, d)));
+}
+
+/** `gatherSheet`, once the forecast is in hand if this slip prints the weather; the wait is bounded (`forecastReady`). */
+export async function gatherSheetReady(db: DB, userId: string, day: string, at: Date, sections: readonly PrintSection[]): Promise<SheetData> {
+  if (sections.includes('weather')) await forecastReady(at);
+  return gatherSheet(db, userId, day, at);
 }
 
 /** The house's data for one person on one house day. Throws if the person does not exist. */
