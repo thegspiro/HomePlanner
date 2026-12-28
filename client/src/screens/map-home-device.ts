@@ -12,11 +12,22 @@ type Shown = Pick<MapDevice, 'kind' | 'state' | 'extra'>;
 const quiet = (state: string) => state === 'unavailable' || state === 'unknown';
 export const degrees = (value: number): string => `${Math.round(value * 10) / 10}\u00b0`;
 
-/** The three speeds a card offers. 66, not 67: a three-speed fan reads 67 as its top speed. */
-export const FAN_SPEEDS = [{ word: 'Low', percentage: 33 }, { word: 'Medium', percentage: 66 }, { word: 'High', percentage: 100 }] as const;
-export function fanSpeed(percentage: number | null): (typeof FAN_SPEEDS)[number] | null {
+type FanSpeed = { word: string; percentage: number };
+const SPEED_WORDS: Record<number, readonly string[]> = {
+  1: ['On'], 2: ['Low', 'High'], 3: ['Low', 'Medium', 'High'], 4: ['Low', 'Medium', 'Medium high', 'High'],
+};
+/**
+ * The speeds a card offers: each one the fan has, up to eight, or three across the range for a fan that turns freely
+ * or does not say. Rounded down as Home Assistant rounds them (66, not 67: a three-speed fan reads 67 as its top speed).
+ */
+export function fanSpeeds(count: number | null): FanSpeed[] {
+  const n = count !== null && count >= 1 && count <= 8 ? count : 3;
+  return Array.from({ length: n }, (_, i) => ({ word: SPEED_WORDS[n]?.[i] ?? String(i + 1), percentage: Math.floor((i + 1) * 100 / n) }));
+}
+export function fanSpeed(percentage: number | null, count: number | null): FanSpeed | null {
   if (!percentage) return null;
-  return FAN_SPEEDS.find((speed) => percentage <= speed.percentage + 1) ?? FAN_SPEEDS[2];
+  const speeds = fanSpeeds(count);
+  return speeds.find((speed) => percentage <= speed.percentage + 1) ?? speeds.at(-1)!;
 }
 
 const MODE_WORDS: Record<string, string> = {
@@ -49,8 +60,9 @@ export function homeSays(device: Shown): string {
     return `${now}${state === 'off' ? 'The thermostat is off.' : `Set to ${modeWord(state).toLowerCase()}${set ? `, ${set}` : ''}.`}`;
   }
   if (home?.kind === 'fan') {
-    const speed = state === 'on' ? fanSpeed(home.percentage) : null;
-    return `The fan is ${speed ? `on ${speed.word.toLowerCase()}` : state}.`;
+    const speed = state === 'on' ? fanSpeed(home.percentage, home.speeds) : null;
+    const at = !speed || speed.word === 'On' ? '' : /^\d/.test(speed.word) ? ` at speed ${speed.word}` : ` ${speed.word.toLowerCase()}`;
+    return `The fan is ${state}${at}.`;
   }
   if (state === 'jammed') return 'The lock is jammed. Someone should look at it.';
   return `${home?.kind === 'garage' ? 'The garage door' : 'The door'} is ${state}.`;

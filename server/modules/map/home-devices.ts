@@ -21,6 +21,7 @@ const COVER_OPEN = 1;
 const COVER_CLOSE = 2;
 const COVER_STOP = 8;
 const FAN_SET_SPEED = 1;
+const FAN_TURN_ON = 32;
 const HVAC_MODES = new Set(['off', 'heat', 'cool', 'heat_cool', 'auto', 'dry', 'fan_only']);
 
 /** May this person open a lock or a garage door from the Map? */
@@ -35,7 +36,7 @@ const features = (state: HAState | undefined): number => {
 export type HomeControls =
   | { kind: 'lock'; may_open: boolean }
   | { kind: 'garage'; may_open: boolean; can_open: boolean; can_close: boolean; can_stop: boolean }
-  | { kind: 'fan'; can_set_speed: boolean; percentage: number | null }
+  | { kind: 'fan'; can_set_speed: boolean; percentage: number | null; speeds: number | null }
   | {
       kind: 'climate';
       current: number | null; target: number | null; low: number | null; high: number | null;
@@ -73,7 +74,10 @@ export function homeControls(kind: HomeDeviceKind, state: HAState | undefined, m
   }
   if (kind === 'fan') {
     const percentage = number(state?.attributes.percentage);
-    return { kind, can_set_speed: (features(state) & FAN_SET_SPEED) !== 0, percentage: percentage === null ? null : Math.min(100, Math.max(0, percentage)) };
+    const step = number(state?.attributes.percentage_step);
+    // Home Assistant's step is 100 / the number of speeds the fan has.
+    const speeds = step !== null && step > 0 && step <= 100 ? Math.round(100 / step) : null;
+    return { kind, can_set_speed: (features(state) & FAN_SET_SPEED) !== 0, percentage: percentage === null ? null : Math.min(100, Math.max(0, percentage)), speeds };
   }
   return climate(state);
 }
@@ -106,6 +110,8 @@ export function homeCommand(kind: HomeDeviceKind, state: HAState | undefined, bo
     }
   } else if (controls.kind === 'garage') {
     if (action === 'close' && controls.can_close) return { domain: 'cover', service: 'close_cover', said: { action } };
+    // "Stop" to a door that is shut is a press on some one-button openers, which would open it: only who may open may send it.
+    if (action === 'stop' && controls.can_stop && state?.state === 'closed' && !mayOpen) throw forbidden('Stopping a closed garage door needs an adult, signed in as themselves.');
     if (action === 'stop' && controls.can_stop) return { domain: 'cover', service: 'stop_cover', said: { action } };
     if (action === 'open' && controls.can_open) {
       opening('Opening the garage');
@@ -116,7 +122,10 @@ export function homeCommand(kind: HomeDeviceKind, state: HAState | undefined, bo
     if (action === 'speed' && controls.can_set_speed) {
       const { percentage } = body;
       if (!Number.isInteger(percentage) || Number(percentage) < 1 || Number(percentage) > 100) throw badRequest('A fan speed is 1 to 100.');
-      return { domain: 'fan', service: 'set_percentage', data: { percentage }, desiredState: 'on', said: { action, percentage } };
+      // A fan with its own power switch (an MQTT one) keeps still when only its speed is set, so a fan that is off is
+      // turned on at that speed.
+      const service = state?.state === 'off' && (features(state) & FAN_TURN_ON) !== 0 ? 'turn_on' : 'set_percentage';
+      return { domain: 'fan', service, data: { percentage }, desiredState: 'on', said: { action, percentage } };
     }
   } else {
     if (action === 'mode') {

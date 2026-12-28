@@ -10,7 +10,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import type { MapDevice, MapHomeControls, MapLiveState } from '../client/src/api.ts';
 import { isMapPinInteractive, isMapTopDevice, MapDeviceControl } from '../client/src/screens/Map.tsx';
 import { MapHomeControlsView, MapHomeModalView } from '../client/src/screens/MapHomeDevice.tsx';
-import { fanSpeed, homeSays, homeWord } from '../client/src/screens/map-home-device.ts';
+import { fanSpeed, fanSpeeds, homeSays, homeWord } from '../client/src/screens/map-home-device.ts';
 import { createApp } from '../server/app.ts';
 import { COOKIE, mintToken } from '../server/auth.ts';
 import { openDb } from '../server/db.ts';
@@ -32,7 +32,7 @@ const HOUSE = () => [
   state('lock.front', 'locked', { supported_features: 0 }),
   state('cover.garage', 'closed', { device_class: 'garage', supported_features: 11 }),
   state('cover.kitchen_blind', 'closed', { device_class: 'blind', supported_features: 15 }),
-  state('fan.bedroom', 'on', { percentage: 66, supported_features: 49 }),
+  state('fan.bedroom', 'on', { percentage: 66, percentage_step: 100 / 3, supported_features: 49 }),
   state('climate.hall', 'heat', HALL),
   state('light.desk', 'off'),
 ];
@@ -198,6 +198,25 @@ describe('opening a lock or a garage door', () => {
     expect(calls.map(({ service }) => service)).toEqual(['cover/close_cover', 'cover/stop_cover']);
   });
 
+  test('stopping a shut door, which opens it on a one-button opener, is for those who may open', async () => {
+    clock += 1_600;
+    expect((await wall({ entity_id: 'cover.garage', action: 'stop' })).status).toBe(403);
+    expect((await ask({ entity_id: 'cover.garage', action: 'stop' }, { as: 'Maya' })).status).toBe(403);
+    expect(calls).toEqual([]);
+    expect((await ask({ entity_id: 'cover.garage', action: 'stop' })).status).toBe(200);
+  });
+
+  test('when the house drops off, no screen goes on saying the door is locked', async () => {
+    clock += 60_000;
+    expect(client!.getSync().fresh).toBe(false);
+    expect(client!.getState('lock.front')!.state).toBe('locked');
+    const signedIn = await (await send('/api/m/map/state')).json() as MapLiveState;
+    const panel = await (await app.fetch(new Request('http://burrow.local/api/panel/m/map/state', { headers: { host: 'burrow.local' } }), '127.0.0.1')).json() as MapLiveState;
+    for (const { devices } of [signedIn, panel]) {
+      expect(devices.filter((d) => ['lock', 'garage', 'fan', 'climate'].includes(d.kind)).map((d) => d.state)).toEqual(Array(4).fill('unavailable'));
+    }
+  });
+
   test('an address off the wall\'s networks reaches nothing', async () => {
     expect((await wall({ entity_id: 'lock.front', action: 'lock' }, '203.0.113.5')).status).toBe(404);
     expect(calls).toEqual([]);
@@ -249,6 +268,12 @@ describe('fans and thermostats', () => {
     expect(calls).toEqual([]);
   });
 
+  test('a fan that is off is turned on at the speed asked for', () => {
+    const off = (supported_features: number) => state('fan.bedroom', 'off', { percentage: 0, supported_features });
+    expect(homeCommand('fan', off(49), { action: 'speed', percentage: 66 }, false)).toMatchObject({ service: 'turn_on', data: { percentage: 66 }, desiredState: 'on' });
+    expect(homeCommand('fan', off(1), { action: 'speed', percentage: 66 }, false)).toMatchObject({ service: 'set_percentage' });
+  });
+
   test('a thermostat keeping a range is set by a range', () => {
     const range = state('climate.hall', 'heat_cool', { ...HALL, temperature: null, target_temp_low: 66, target_temp_high: 74 });
     expect(homeCommand('climate', range, { action: 'temperature', low: 65, high: 75 }, false)).toMatchObject({ service: 'set_temperature', data: { target_temp_low: 65, target_temp_high: 75 } });
@@ -279,7 +304,11 @@ describe('the marks and the card', () => {
     expect(keys(card(lock(), { asking: true }))).toEqual(['unlock', 'keep']);
     expect(keys(card(lock('unlocked')))).toEqual(['lock']);
     expect(keys(card(lock('jammed')))).toEqual(['lock', 'ask']);
-    expect(keys(card(garage('open')))).toEqual(['close']);
+    // Stop is there whether or not the door says it is moving, and while a command is out; a shut door has none.
+    expect(keys(card(garage('open')))).toEqual(['close', 'stop']);
+    expect(card(garage('open'), { busy: true })).toMatch(/<button(?![^>]*disabled)[^>]*data-map-home="stop"/);
+    expect(card(garage('open'), { busy: true })).toMatch(/disabled=""[^>]*data-map-home="close"/);
+    expect(keys(card(garage('closed')))).toEqual(['ask']);
     expect(keys(card(garage('closing')))).toEqual(['stop', 'ask']);
   });
 
@@ -288,6 +317,16 @@ describe('the marks and the card', () => {
       expect(keys(card(shown, { asking: true, wall: true }))).toEqual([]);
       expect(card(shown, { wall: true })).toContain('needs an adult, signed in');
     }
+  });
+
+  test('a fan offers every speed it has', () => {
+    const offered = (count: number | null) => fanSpeeds(count).map(({ word, percentage }) => `${word} ${percentage}`);
+    expect(offered(4)).toEqual(['Low 25', 'Medium 50', 'Medium high 75', 'High 100']);
+    expect(offered(6)).toEqual(['1 16', '2 33', '3 50', '4 66', '5 83', '6 100']);
+    for (const count of [null, 100]) expect(offered(count)).toEqual(['Low 33', 'Medium 66', 'High 100']);
+    const fan = device('fan', 'on', { kind: 'fan', can_set_speed: true, percentage: 25, speeds: 4 });
+    expect(homeSays(fan)).toBe('The fan is on low.');
+    expect(card(fan)).toMatch(/aria-pressed="true"[^>]*>Low</);
   });
 
   test('out of reach offers nothing', () => {
@@ -300,6 +339,6 @@ describe('the marks and the card', () => {
     expect(homeWord(climate({}))).toBe('69\u00b0');
     expect(homeSays(climate({}))).toBe('It is 69\u00b0 now. Set to heat, 70\u00b0.');
     expect(homeSays({ ...climate({}), state: 'off' })).toBe('It is 69\u00b0 now. The thermostat is off.');
-    expect([null, 0, 25, 33, 34, 66, 67, 100].map((p) => fanSpeed(p)?.word ?? null)).toEqual([null, null, 'Low', 'Low', 'Low', 'Medium', 'Medium', 'High']);
+    expect([null, 0, 25, 33, 34, 66, 67, 100].map((p) => fanSpeed(p, null)?.word ?? null)).toEqual([null, null, 'Low', 'Low', 'Low', 'Medium', 'Medium', 'High']);
   });
 });

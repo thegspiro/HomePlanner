@@ -197,7 +197,7 @@ function validServiceData(
     return keys.join() === 'command' && typeof data.command === 'string'
       && /^[a-z_]{1,40}$/.test(data.command);
   }
-  if (domain === 'fan' && service === 'set_percentage') {
+  if (domain === 'fan' && (service === 'set_percentage' || (service === 'turn_on' && keys.length))) {
     return keys.join() === 'percentage' && Number.isInteger(data.percentage) && Number(data.percentage) >= 1 && Number(data.percentage) <= 100;
   }
   if (domain === 'climate' && service === 'set_hvac_mode') {

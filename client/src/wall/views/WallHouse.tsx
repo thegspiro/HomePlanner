@@ -539,7 +539,8 @@ export function WallHouse({ panel, panelAsked, answer, onHome }: { panel: WallPa
           busy={busy.has(home.entity_id)}
           onCommand={(command) => {
             const device = current(home.entity_id);
-            if (leavingNow.current || !device || busyNow.current.has(device.entity_id)) return;
+            // A garage door's Stop never waits for the command that set it moving.
+            if (leavingNow.current || !device || (busyNow.current.has(device.entity_id) && command.action !== 'stop')) return;
             void map.media({ device, command: () => api.panelMapHomeDevice(device.entity_id, command), fallback: 'It would not answer.' });
           }}
         />

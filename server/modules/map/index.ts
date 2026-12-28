@@ -774,6 +774,9 @@ function mapDevice(
   includeAdults = false,
   mayOpen = false,
 ) {
+  // The client keeps its last answers when the house drops off. An old light state does no harm; "locked" over a door
+  // someone has since opened does, so these are out of reach until the house is heard again.
+  if (isHomeDeviceKind(entity.kind) && client && !client.getSync().fresh) haState = undefined;
   const extra = entity.kind === 'media'
     ? mediaExtra(entity, haState, client, includeAdults)
     : entity.kind === 'door'

@@ -7,7 +7,7 @@
  */
 import { useState, type MouseEvent, type ReactElement, type Ref } from 'react';
 import type { MapDevice, MapHomeCommand, MapHomeControls } from '../api.ts';
-import { degrees, FAN_SPEEDS, fanSpeed, homeSays, modeWord, type HomeKind } from './map-home-device.ts';
+import { degrees, fanSpeed, fanSpeeds, homeSays, modeWord, type HomeKind } from './map-home-device.ts';
 import { mapRoomFlapKey } from './Map.tsx';
 
 type ControlsProps = {
@@ -63,6 +63,7 @@ function Thermostat({ home, off, busy, className, onCommand }: {
 
 export function MapHomeControlsView({ device, busy, wall = false, asking = false, onCommand }: ControlsProps): ReactElement | null {
   const [confirming, setConfirming] = useState(asking);
+  const [opened, setOpened] = useState(false);
   // The key that asks, and the ones that answer, are gone once pressed: the card they sit in takes the focus first, so
   // Escape still closes it.
   const ask = (event: MouseEvent<HTMLButtonElement>, next: boolean) => {
@@ -73,19 +74,19 @@ export function MapHomeControlsView({ device, busy, wall = false, asking = false
   const quiet = device.state === 'unavailable' || device.state === 'unknown';
   if (!home || quiet) return null;
   const className = wall ? 'wall-map-card-ctrl' : 'map-media-action';
-  const button = (label: string, command: MapHomeCommand, pressed?: boolean) => (
-    <button key={label} type="button" className={className} disabled={busy} aria-pressed={pressed} data-map-home={command.action}
+  const button = (label: string, command: MapHomeCommand, pressed?: boolean, held = busy) => (
+    <button key={label} type="button" className={className} disabled={held} aria-pressed={pressed} data-map-home={command.action}
       onClick={() => onCommand(command)}>{label}</button>
   );
   const rowClass = `map-home-row${wall ? ' is-wall' : ''}`;
 
   if (home.kind === 'fan') {
-    const speed = device.state === 'on' ? fanSpeed(home.percentage) : null;
+    const speed = device.state === 'on' ? fanSpeed(home.percentage, home.speeds) : null;
     return (
       <div className={rowClass} role="group" aria-label="Fan">
         {button('Off', { action: 'off' }, device.state === 'off')}
         {home.can_set_speed
-          ? FAN_SPEEDS.map(({ word, percentage }) => button(word, { action: 'speed', percentage }, speed?.word === word))
+          ? fanSpeeds(home.speeds).map(({ word, percentage }) => button(word, { action: 'speed', percentage }, speed?.word === word))
           : button('On', { action: 'on' }, device.state === 'on')}
       </div>
     );
@@ -93,7 +94,8 @@ export function MapHomeControlsView({ device, busy, wall = false, asking = false
   if (home.kind === 'climate') {
     return (
       <div className={`map-home-climate${wall ? ' is-wall' : ''}`}>
-        <Thermostat home={home} off={device.state === 'off'} busy={busy} className={className} onCommand={onCommand} />
+        {/* Keyed by the mode: a temperature not yet set belongs to the mode it was chosen in. */}
+        <Thermostat key={device.state} home={home} off={device.state === 'off'} busy={busy} className={className} onCommand={onCommand} />
         {home.modes.length ? (
           <div className={rowClass} role="group" aria-label="Mode">
             {home.modes.map((mode) => button(modeWord(mode), { action: 'mode', mode }, mode === device.state))}
@@ -108,14 +110,16 @@ export function MapHomeControlsView({ device, busy, wall = false, asking = false
   // Anything but surely shut can be shut, and anything but surely open can be opened: a jammed lock offers both.
   const canShut = lock ? state !== 'locked' && state !== 'locking' : home.can_close && state !== 'closed' && state !== 'closing';
   const canOpen = lock ? !['unlocked', 'unlocking', 'open', 'opening'].includes(state) : home.can_open && state !== 'open' && state !== 'opening';
-  const moving = !lock && home.can_stop && (state === 'opening' || state === 'closing');
+  // Many garage doors report only open and closed, so Stop does not wait to be told the door is moving, nor for the
+  // command that set it moving to be answered. A door that is shut has none unless this card has just opened it.
+  const canStop = !lock && home.can_stop && (state !== 'closed' || opened);
   const open: MapHomeCommand = { action: lock ? 'unlock' : 'open', confirmed: true };
   if (confirming && canOpen && home.may_open) {
     return (
       <div className={`map-home-confirm${wall ? ' is-wall' : ''}`} role="alertdialog" aria-label={`${lock ? 'Unlock' : 'Open'} ${device.display_name}?`}>
         <p>{lock ? 'Unlock' : 'Open'} {device.display_name} now?</p>
         <div className={rowClass}>
-          <button type="button" className={className} disabled={busy} data-map-home={open.action} onClick={(event) => { ask(event, false); onCommand(open); }}>
+          <button type="button" className={className} disabled={busy} data-map-home={open.action} onClick={(event) => { ask(event, false); setOpened(true); onCommand(open); }}>
             {lock ? 'Yes, unlock it' : 'Yes, open it'}
           </button>
           <button type="button" className={className} disabled={busy} data-map-home="keep" onClick={(event) => ask(event, false)}>
@@ -129,7 +133,7 @@ export function MapHomeControlsView({ device, busy, wall = false, asking = false
     <>
       <div className={rowClass} role="group" aria-label={lock ? 'Lock' : 'Garage door'}>
         {canShut ? button(lock ? 'Lock it' : 'Close the garage', { action: lock ? 'lock' : 'close' }) : null}
-        {moving ? button('Stop it', { action: 'stop' }) : null}
+        {canStop ? button('Stop it', { action: 'stop' }, undefined, false) : null}
         {canOpen && home.may_open ? (
           <button type="button" className={className} disabled={busy} data-map-home="ask" onClick={(event) => ask(event, true)}>
             {lock ? 'Unlock…' : 'Open the garage…'}

@@ -801,7 +801,7 @@ export type MapHomeControls =
   /** `may_open` is false where opening is refused: a wall with no login, a child, an agent. */
   | { kind: 'lock'; may_open: boolean }
   | { kind: 'garage'; may_open: boolean; can_open: boolean; can_close: boolean; can_stop: boolean }
-  | { kind: 'fan'; can_set_speed: boolean; percentage: number | null }
+  | { kind: 'fan'; can_set_speed: boolean; percentage: number | null; speeds: number | null }
   | {
       kind: 'climate';
       current: number | null;
