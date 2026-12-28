@@ -1539,7 +1539,7 @@ describe('owlery client surface contract', () => {
     }
     expect(source).toContain('owlery?: OwleryWidget');
     expect(source).toContain("call<Mailbox>('/api/m/owlery/mailbox')");
-    expect(source).toContain('call<{ letters: OutboxLetter[] }>(');
+    expect(source).toContain('call<{ letters: OutboxLetter[]; new_reactions?: string }>(');
     expect(source).toContain('`/api/m/owlery/outbox${');
     expect(source).toContain('call<{ letters: Letter[] }>(');
     expect(source).toContain('`/api/m/owlery/chest${');

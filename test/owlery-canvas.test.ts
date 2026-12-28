@@ -232,6 +232,13 @@ describe('words sit on the ruled paper', () => {
     const both = createPositionedTextBox(first, [100, 340], 'two');
     expect(letterRow(both[1]!.y)).toBe(letterRow(first[0]!.y) + 1);
     expect(both[1]!.y).toBeLessThanOrEqual(720);
+    const past = createPositionedTextBox(first, [100, 340], 'two', new Map([['one', 3]]));
+    expect(letterRow(past[1]!.y)).toBe(letterRow(first[0]!.y) + 3);          // clear of its other lines too
+    const low = createPositionedTextBox([], [500, 720], 'low');
+    expect(letterRow(createPositionedTextBox(low, [100, 720], 'up')[1]!.y)).toBe(letterRow(720) - 1);
+    expect(createPositionedTextBox(first, [100, 340], 'none', new Map([['one', 9]]))).toHaveLength(2);
+    const full = createPositionedTextBox([], [500, 30], 'full');
+    expect(createPositionedTextBox(full, [100, 340], 'none', new Map([['full', 9]]))).toBe(full);
   });
 
   test('every paper is ruled to the height of its words', () => {

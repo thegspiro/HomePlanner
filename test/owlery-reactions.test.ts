@@ -7,7 +7,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import type { Letter } from '../client/src/api.ts';
 import { canReact, LetterReactions, ReactionMarks, reactedLine, ReactionNews } from '../client/src/screens/LetterReactions.tsx';
 import { createApp } from '../server/app.ts';
-import { COOKIE } from '../server/auth.ts';
+import { COOKIE, updateUser } from '../server/auth.ts';
 import { openDb } from '../server/db.ts';
 import { writeExport } from '../server/export.ts';
 import { rid, sha256 } from '../server/lib/ids.ts';
@@ -58,7 +58,15 @@ describe('reacting to a letter', () => {
     ]);
     expect((await as('Leo', '/mailbox')).body.reacted).toEqual([]);
 
-    expect((await as('Maya', '/reactions/seen', {})).status).toBe(200);
+    expect((await as('Maya', '/reactions/seen', {})).status).toBe(400);
+    const { new_reactions: through } = (await as('Maya', '/outbox')).body;
+    expect((await as('Leo', '/outbox')).body).not.toHaveProperty('new_reactions');
+    react(app.db, userId('Leo'), personal, 'wow', new Date(Date.parse(through) + 5));   // changed after they were read
+    await as('Maya', '/reactions/seen', { through });
+    expect((await as('Maya', '/mailbox')).body.reacted.map((row: any) => row.reaction)).toEqual(['wow']);
+    react(app.db, userId('Leo'), personal, 'heart', new Date(Date.parse(through) + 6));
+    expect((await as('Maya', '/reactions/seen', { through: (await as('Maya', '/outbox')).body.new_reactions })).status).toBe(200);
+    expect((await as('Maya', '/outbox')).body).not.toHaveProperty('new_reactions');
     expect((await as('Maya', '/mailbox')).body.reacted).toEqual([]);
     await as('Leo', `/letters/${personal}/reaction`, { reaction: 'heart' });       // the same one again is not news
     expect((await as('Maya', '/mailbox')).body.reacted).toEqual([]);
@@ -120,6 +128,21 @@ describe('reacting to a letter', () => {
     expect(restored.query(rows).all()).toEqual(before);
     restored.close();
   });
+});
+
+test('a reader renamed since they joined, with nothing in the Owlery but a reaction, comes back with it', () => {
+  const { app, shared } = house();
+  react(app.db, userId('Leo'), shared, 'heart');
+  updateUser(app.db, userId('Leo'), { name: 'Leonard' });
+  const dir = join(root, rid('export'));
+  writeExport(app.db, dir);
+  app.db.close();
+  const target = join(root, `${rid('restored')}.sqlite`);
+  restore(dir, target, join(root, rid('media')));
+  const restored = openDb(target, allMigrations());
+  expect(restored.query('SELECT u.name, r.reaction FROM owlery_reactions r JOIN users u ON u.id = r.user_id').all())
+    .toEqual([{ name: 'Leonard', reaction: 'heart' }]);
+  restored.close();
 });
 
 describe('what a reaction looks like', () => {

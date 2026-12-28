@@ -437,7 +437,7 @@ const CARRIED_COLUMNS: Record<string, readonly string[]> = {
   tasks_vikunja: ['user_id','url','server','account_id','account','new_project','set_by','set_at'],
   tasks_vikunja_links: ['server','vikunja_id','project_id','task_id','user_id','state','agreed','due_at','local_at','changed_at'],
   tasks_vikunja_projects: ['user_id','project_id','title','created'],
-  // One-tap reactions to letters: owlery/reactions.json carries every column, ids as they are.
+  // One-tap reactions to letters: owlery/reactions.json carries every column, people by username.
   owlery_reactions: ['letter_id','user_id','reaction','reacted_at','seen_at'],
   ...GUIDED_COLUMNS,
   users: ['name', 'role', 'auth_kind', 'glyph', 'birthday', 'blurb', 'username', 'disabled_at', 'pronoun', 'called'],

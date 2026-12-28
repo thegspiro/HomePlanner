@@ -3394,7 +3394,7 @@ export const api = {
   prayerDeskFolder: (id: string) => call<PrayerDeskFolderPage>(`/api/m/prayer/desk/folders/${encodeURIComponent(id)}`),
   mailbox: () => call<Mailbox>('/api/m/owlery/mailbox'),
   outbox: (to?: string) =>
-    call<{ letters: OutboxLetter[] }>(
+    call<{ letters: OutboxLetter[]; new_reactions?: string }>(
       `/api/m/owlery/outbox${to ? `?to=${encodeURIComponent(to)}` : ''}`,
     ),
   chest: (filter?: string) =>
@@ -3422,7 +3422,8 @@ export const api = {
     call<{ ok: true }>(`/api/m/owlery/letters/${id}/open`, { method: 'POST' }),
   reactToLetter: (id: string, reaction: LetterReactionKey | null) =>
     call<Letter>(`/api/m/owlery/letters/${id}/reaction`, { method: 'POST', body: JSON.stringify({ reaction }) }),
-  reactionsSeen: () => call<{ ok: true }>('/api/m/owlery/reactions/seen', { method: 'POST' }),
+  reactionsSeen: (through: string) =>
+    call<{ ok: true }>('/api/m/owlery/reactions/seen', { method: 'POST', body: JSON.stringify({ through }) }),
   claimOwl: (portrait: Owl['portrait'], name: string) =>
     call<{ owl: Owl }>('/api/m/owlery/owl', {
       method: 'POST',

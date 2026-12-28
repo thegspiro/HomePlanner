@@ -190,13 +190,13 @@ carries `opened_at`. A letter with reactions carries
 | Route | Body / query |
 |-------|--------------|
 | `GET /mailbox` | — |
-| `GET /outbox` | `?to=` |
+| `GET /outbox` | `?to=`; without it, `new_reactions` is the time of the newest reaction the writer has not been shown |
 | `GET /chest` | `?with=sent\|grownups\|<person id>` |
 | `GET /letters/:id` | readable by sender, or recipient after delivery |
 | `POST /letters` | `{ audience: <person id>\|"everyone", body_text?, ink_json?, stamps_json?, objects_json?, voice_media_id? + voice_seconds? }` |
 | `POST /letters/:id/open` | addressed letters only — a broadcast never "opens" |
 | `POST /letters/:id/reaction` | `{ reaction: "heart"\|"thumbs_up"\|"laugh"\|"party"\|"wow"\|null }`; readers only, one each, an addressed letter must be opened first, null takes it back |
-| `POST /reactions/seen` | the writer has been shown the `reacted` list in `GET /mailbox` |
+| `POST /reactions/seen` | `{ through: <new_reactions from GET /outbox> }`; the writer has been shown those reactions |
 | `POST /owl` | `{ portrait: 1–4, name: 1–40 chars }`, once per person |
 | `PATCH /owl/:userId` [admin] | `{ portrait?, name? }` |
 | `POST /owl/feed` · `POST /owl/preen` | — |

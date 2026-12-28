@@ -15,7 +15,7 @@ import { dayKey } from '../scriptorium/day.ts';
 import { careFor, feedOwl, preenOwl } from './care.ts';
 import { inkPoints } from './ink.ts';
 import { exportNote, NOTE_ROUTES, notePanelApi, noteView, restoreNote } from './note.ts';
-import { exportReactions, newReactions, react, reactionsTo, restoreReactions, seeReactions } from './reactions.ts';
+import { exportReactions, newestReaction, newReactions, react, reactionsTo, restoreReactions, seeReactions } from './reactions.ts';
 import { homeAssistantHelper } from '../../printer/schedule.ts';
 import { notePeople, printLetter } from '../../printer/notes.ts';
 import { notifyOwlFlight } from './sound.ts';
@@ -1067,6 +1067,7 @@ function outbox(db: DB, userId: string, filter: string | null, at: Date) {
         ORDER BY l.sent_at DESC`,
     )
     .all(...gate.params, userId, ...filterParams);
+  const newest = filter === null ? newestReaction(db, userId) : null;
 
   return {
     letters: rows.map((row) => {
@@ -1085,6 +1086,8 @@ function outbox(db: DB, userId: string, filter: string | null, at: Date) {
         ...(delivered ? { landed: relativeDay(row.deliver_at, at) } : {}),
       };
     }),
+    // What to send back as `through` once all of these are on screen (`POST /reactions/seen`).
+    ...(newest ? { new_reactions: newest } : {}),
   };
 }
 
@@ -1341,10 +1344,11 @@ export const owlery: BurrowModule = {
       method: 'POST',
       path: '/reactions/seen',
       scope: 'owlery:write',
-      handler: (ctx) => {
+      handler: async (ctx) => {
         const me = mine(ctx);
+        const through = (await ctx.body<{ through?: unknown }>())?.through;
         return ctx.db.transaction(() => {
-          const seen = seeReactions(ctx.db, me);
+          const seen = seeReactions(ctx.db, me, through);
           audit(ctx.db, ctx.actor, 'owlery.reactions.seen', me, { seen });
           return { ok: true };
         }).immediate();
@@ -1439,7 +1443,7 @@ export const owlery: BurrowModule = {
   exportContent: (db) => [...exportOwlery(db), exportReactions(db), ...exportNote(db)],
   restore: (db, files, people) => {
     restoreOwlery(db, files, people);
-    restoreReactions(db, files);
+    restoreReactions(db, files, people);
     restoreNote(db, files);
   },
 };
