@@ -84,7 +84,7 @@ Each member card keeps its portrait, Choose/Change and names line, and gains an 
   - per library face `linkedTo: { userId, name } | null` and `immichName`;
   - `unlinkedCount` (named Immich people linked to nobody, registered servers only);
   - `multiServer: boolean`.
-  Existing fields keep their meaning (client test `test/wall-faces.test.ts` holds the shapes the same).
+  Existing fields keep their meaning (`client/src/screens/wall-settings/faces-api.ts` restates `FacesPage`; keep the two the same).
 - `PUT /faces/:id/links` body `{ server, personId }` → link that Immich person to member `:id`. If it is linked to
   another member, refuse with 409 unless the body carries `move: true`. Answers the whole page.
 - `DELETE /faces/:id/links/:server/:personId` → unlink, only if it is linked to `:id` (else 404). Answers the page.
@@ -94,8 +94,9 @@ Each member card keeps its portrait, Choose/Change and names line, and gains an 
 - Every write: `requireParent`, body via `ctx.body` with exact keys, ids checked with the shared server-id rule
   and `uuid`, the Immich person must be in `knownPerson` for that server (or already in `pensieve_people`, so a
   stale link can still be removed), one `.immediate()` transaction, and an audit row:
-  `pensieve.mapping.set` `{ server, userId }` (link/move, plus `moved_from` on a move) and
-  `pensieve.mapping.cleared` `{ server }` — the same action names the existing mapping routes use. A portrait
+  `pensieve.mapping.set` `{ server, userId }` for a link or move (plus `movedFrom` on a move), and
+  `pensieve.mapping.set` `{ server, userId: null }` for an unlink — the same action and shape the existing
+  mapping routes use (`server/modules/pensieve/index.ts`). A portrait
   auto-link writes its own `pensieve.mapping.set` row besides `pensieve.face.chosen`.
 - The existing `GET /mapping` and `PUT /mapping…` routes stay as they are.
 
