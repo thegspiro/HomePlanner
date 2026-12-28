@@ -47,8 +47,8 @@ const SWAPS: [RegExp, string][] = [
 
 /** Printable ASCII only: accents dropped, typographic marks swapped, anything else becomes '?'. Tabs and newlines become spaces. */
 export function asciiOnly(text: string): string {
-  // "1½" is 1 1/2, not 11/2.
-  let out = text.replace(/(\d)(?=[¼-¾⅐-⅞])/g, '$1 ').normalize('NFKD').replace(/[̀-ͯ]/g, '');
+  // "1½" is 1 1/2, not 11/2, and so is one put together from raised digits and a fraction slash.
+  let out = text.replace(/(\d)(?=[¼-¾⅐-⅞]|[⁰¹²³⁴-⁹]+⁄)/g, '$1 ').normalize('NFKD').replace(/[̀-ͯ]/g, '');
   for (const [pattern, swap] of SWAPS) out = out.replace(pattern, swap);
   out = out.replace(/[\t\r\n]+/g, ' ');
   // Emoji and other astral characters are one '?' each, not two.

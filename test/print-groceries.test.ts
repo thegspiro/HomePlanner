@@ -60,10 +60,11 @@ describe('the slip', () => {
   });
 
   test('fractions print as they are read', () => {
-    const text = receiptText(grocerySheet('2026-12-28', [{ name: 'Cream', qty_note: '½ cup' }, { name: 'Apples', qty_note: '1½ lbs' }, { name: 'Flour', qty_note: '2⅓ cups' }]));
+    const text = receiptText(grocerySheet('2026-12-28', [{ name: 'Cream', qty_note: '½ cup' }, { name: 'Apples', qty_note: '1½ lbs' }, { name: 'Flour', qty_note: '2⅓ cups' }, { name: 'Rice', qty_note: '1¹⁄₂ cups' }]));
     expect(text).toContain('Cream - 1/2 cup');
     expect(text).toContain('Apples - 1 1/2 lbs');
     expect(text).toContain('Flour - 2 1/3 cups');
+    expect(text).toContain('Rice - 1 1/2 cups');
   });
 
   test('one item is an item, and an empty list says so', () => {
