@@ -2,7 +2,7 @@
  * The Faces page's calls (run ISA wall-kit F1, ISC-11,
  * ISC-12): lane C's file. Each change answers with the whole page, so a change
  * is never followed by a second read that could land out of order. The shape
- * restates `FacesPage` in server/modules/pensieve/faces.ts; test/wall-faces.test.ts
+ * restates `FacesPage` in server/modules/pensieve/faces.ts; test/wall-faces-page.test.tsx
  * holds the two the same.
  */
 import { call } from '../../api.ts';
@@ -22,7 +22,7 @@ export type FacesPage = {
     links: { server: string; serverName: string; personId: string; immichName: string; face: string | null }[];
   }[];
   library: { id: string; server: string; serverName: string; name: string; immichName: string; face: string; linkedTo: { userId: string; name: string } | null }[];
-  /** More than one server is registered: server labels show. */
+  /** More than one server is configured (the `.env` one and every page server, a broken one included): server labels show. */
   multiServer: boolean;
   /** Named Immich people, on registered servers, linked to nobody. */
   unlinkedCount: number;

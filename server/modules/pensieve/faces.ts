@@ -31,9 +31,10 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { faceResponse } from './bytes.ts';
 import { facePath, itemRef, uuid } from './items.ts';
-import { familyPerson, mappingRows, requireParent } from './mapping.ts';
+import { familyPerson, mappingRows, requireParent, setMapping } from './mapping.ts';
 import { storedPeoples } from './sync.ts';
-import { PRIMARY_SERVER, registeredIds, serverNames, serverParam } from './servers.ts';
+import { immichConfig } from './immich.ts';
+import { PRIMARY_SERVER, registeredIds, serverNames, serverParam, serverRows } from './servers.ts';
 import { knownPerson, peopleList, type PensievePerson } from './view.ts';
 
 export const READY: boolean = true;
@@ -245,7 +246,10 @@ export type FacesPage = {
    * Immich gives it, and the family member it is linked to, or null.
    */
   library: { id: string; server: string; serverName: string; name: string; immichName: string; face: string; linkedTo: { userId: string; name: string } | null }[];
-  /** More than one server is registered: server labels show. */
+  /**
+   * More than one server is configured (the `.env` one, if set, and every page server, a broken key or one past the
+   * cap included): server labels show, so a stale link on a server that cannot be read keeps its label.
+   */
   multiServer: boolean;
   /** Named Immich people, on registered servers, linked to nobody. */
   unlinkedCount: number;
@@ -256,7 +260,8 @@ type Link = FacesPage['people'][number]['links'][number];
 /**
  * Every member's links, by member: each `pensieve_people` row, with its face while the person is in the current
  * list, else none (a stale link, kept so it can be removed). Registry order, then Immich name; a row on a server
- * no longer registered (none is expected: removing a server deletes its rows) comes last, never dropped.
+ * not registered now (its key is missing or unreadable, it is past the cap, or it is `primary` with `.env` unset)
+ * comes last, never dropped.
  */
 function memberLinks(db: DB, library: readonly PensievePerson[]): Map<string, Link[]> {
   const listed = new Map(library.map((person) => [itemRef(person.server, person.id), person]));
@@ -318,9 +323,23 @@ function facesPage(db: DB, viewerId: string): FacesPage {
         linkedTo: person.userId !== null && linkedName !== undefined ? { userId: person.userId, name: linkedName } : null,
       };
     }),
-    multiServer: registeredIds(db).length > 1,
+    multiServer: (immichConfig() ? 1 : 0) + serverRows(db).length > 1,
     unlinkedCount: library.filter((person) => person.userId === null).length,
   };
+}
+
+/**
+ * Who holds the link to `server`'s `personId`, if anyone: `live` while they are still in the family. A link held by
+ * someone disabled (or since made a guest) is free to take; the write that takes it names them as `movedFrom`.
+ */
+function linkHolder(db: DB, server: string, personId: string): { userId: string; live: { id: string; name: string } | null } | null {
+  const row = db.query<{ user_id: string }, [string, string]>('SELECT user_id FROM pensieve_people WHERE server = ? AND person_id = ?').get(server, personId);
+  return row ? { userId: row.user_id, live: familyPerson(db, row.user_id) } : null;
+}
+
+/** The audit meta of a link written for `userId`, naming who held it before when someone did. */
+function linkMeta(server: string, userId: string, held: { userId: string } | null): Record<string, unknown> {
+  return held ? { server, userId, movedFrom: held.userId } : { server, userId };
 }
 
 function target(ctx: Ctx): { id: string; name: string } {
@@ -334,7 +353,7 @@ function bodyOf(raw: unknown, keys: string[], message: string): Record<string, u
   return raw as Record<string, unknown>;
 }
 
-/** A parent's face pick and clear, and the names each person goes by, on a phone (ISC-11, ISC-12). */
+/** A parent's face pick and clear, the names each person goes by, and the Immich people linked to them, on a phone (ISC-11, ISC-12). */
 export const ROUTES: Route[] = [
   { method: 'GET', path: '/faces', scope: 'pensieve:read', admin: true, handler: ctx => {
     const viewer = requireParent(ctx);
@@ -350,15 +369,64 @@ export const ROUTES: Route[] = [
     const withServer = !!raw && typeof raw === 'object' && !Array.isArray(raw) && 'server' in raw;
     const wanted = bodyOf(raw, withServer ? ['server', 'personId'] : ['personId'], message);
     let face: Chosen = null;
+    let immichName = '';
     if (wanted.personId !== null) {
       const server = withServer ? serverParam(wanted.server) : PRIMARY_SERVER;
       const personId = uuid(wanted.personId);
-      if (!server || !personId || !knownPerson(ctx.db, server, personId, null)) throw badRequest('Choose a face the photo library knows.');
+      const person = server && personId ? knownPerson(ctx.db, server, personId, null) : null;
+      if (!server || !personId || !person) throw badRequest('Choose a face the photo library knows.');
       face = { server, personId };
+      immichName = person.immichName;
     }
     ctx.db.transaction(() => {
       write(ctx.db, member.id, face, faceRows(ctx.db).get(member.id)?.names ?? []);
       audit(ctx.db, ctx.actor, face ? 'pensieve.face.chosen' : 'pensieve.face.cleared', member.id, face ? { server: face.server } : {});
+      // A face linked to nobody (or to someone no longer in the family) is linked to them too; one linked to them
+      // already, or to anyone else in the family, is the portrait alone. Clearing never unlinks.
+      const held = face ? linkHolder(ctx.db, face.server, face.personId) : null;
+      if (face && !held?.live) {
+        setMapping(ctx.db, face.server, face.personId, member.id, immichName);
+        audit(ctx.db, ctx.actor, 'pensieve.mapping.set', face.personId, linkMeta(face.server, member.id, held));
+      }
+    }).immediate();
+    return facesPage(ctx.db, viewer);
+  } },
+  // Link an Immich person to this member (`{ server, personId }`). One linked to someone else in the family is a
+  // 409 naming them, unless the body says `move: true`; one already theirs writes nothing.
+  { method: 'PUT', path: '/faces/:id/links', scope: 'pensieve:write', admin: true, handler: async ctx => {
+    const viewer = requireParent(ctx);
+    const member = target(ctx);
+    const message = 'Send { server, personId }, with move: true to take them from someone else.';
+    const raw = await ctx.body<unknown>();
+    const withMove = !!raw && typeof raw === 'object' && !Array.isArray(raw) && 'move' in raw;
+    const wanted = bodyOf(raw, withMove ? ['server', 'personId', 'move'] : ['server', 'personId'], message);
+    if (withMove && wanted.move !== true) throw badRequest(message);
+    const server = serverParam(wanted.server);
+    if (!server) throw badRequest(message);
+    const person = knownPerson(ctx.db, server, wanted.personId, null);
+    if (!person) throw badRequest('Choose a face the photo library knows.');
+    ctx.db.transaction(() => {
+      const held = linkHolder(ctx.db, server, person.id);
+      if (held?.userId === member.id) return;
+      if (held?.live && !withMove) {
+        throw new HttpError(409, `Linked to ${nameFor(ctx.db, held.live.id, held.live.name, viewer)}.`, 'linked');
+      }
+      setMapping(ctx.db, server, person.id, member.id, person.immichName);
+      audit(ctx.db, ctx.actor, 'pensieve.mapping.set', person.id, linkMeta(server, member.id, held));
+    }).immediate();
+    return facesPage(ctx.db, viewer);
+  } },
+  // Unlink one of this member's Immich people, stale or not; a link that is not theirs is a 404.
+  { method: 'DELETE', path: '/faces/:id/links/:server/:personId', scope: 'pensieve:write', admin: true, handler: ctx => {
+    const viewer = requireParent(ctx);
+    const member = target(ctx);
+    const server = serverParam(ctx.params.server);
+    const personId = uuid(ctx.params.personId);
+    if (!server || !personId) throw notFound('no such link');
+    ctx.db.transaction(() => {
+      if (linkHolder(ctx.db, server, personId)?.userId !== member.id) throw notFound('no such link');
+      setMapping(ctx.db, server, personId, null, '');
+      audit(ctx.db, ctx.actor, 'pensieve.mapping.set', personId, { server, userId: null });
     }).immediate();
     return facesPage(ctx.db, viewer);
   } },

@@ -270,7 +270,8 @@ describe('the Pensieve and Map seams, while their lanes are off', () => {
     // test/wall-faces-server.test.ts holds the lane whole; this holds what it adds to the seams.
     expect(faces.READY).toBe(true);
     expect(faces.MIGRATIONS.map(({ name }) => name)).toEqual(['pensieve/002_faces.sql']);
-    expect(faces.ROUTES.map(({ method, path, admin }) => `${method} ${path} ${admin}`)).toEqual(['GET /faces true', 'PUT /faces/:id/photo true', 'PUT /faces/:id/names true']);
+    // People linking Task 2 added the link PUT and unlink DELETE, parents only like the rest.
+    expect(faces.ROUTES.map(({ method, path, admin }) => `${method} ${path} ${admin}`)).toEqual(['GET /faces true', 'PUT /faces/:id/photo true', 'PUT /faces/:id/links true', 'DELETE /faces/:id/links/:server/:personId true', 'PUT /faces/:id/names true']);
     expect(faces.FILES).toEqual(['pensieve/faces.json']);
     // Any route but its own face read is passed on; its own is passed on too while BURROW_WALL_NETS is unset.
     const nets = process.env.BURROW_WALL_NETS;

@@ -156,7 +156,7 @@ describe('F0 · registry and family-only (C1, C2, C3)', () => {
     const home = await h.json('/api/home', 'guest');
     expect('pensieve' in home.body.widgets).toBe(false);
     const routes = pensieve.routes;
-    expect(routes.length).toBe(27); // Wall photo sources: GET and PUT /wall-sources; C42-C43: /years, /year/:year and /today/:year joined the ten; Phase 56 C1: GET /faces and its two PUTs; lane F: GET and PUT /front; Task 5: /asset/:server/:id/thumb|preview|video, /person/:server/:id and its face; Task 7: /member/:userId and PUT /mapping/:server/:personId
+    expect(routes.length).toBe(29); // People linking Task 2: PUT /faces/:id/links and DELETE /faces/:id/links/:server/:personId; Wall photo sources: GET and PUT /wall-sources; C42-C43: /years, /year/:year and /today/:year joined the ten; Phase 56 C1: GET /faces and its two PUTs; lane F: GET and PUT /front; Task 5: /asset/:server/:id/thumb|preview|video, /person/:server/:id and its face; Task 7: /member/:userId and PUT /mapping/:server/:personId
     for (const route of routes) {
       const path = P + route.path.replace(':server', 'primary').replace(':id', h.lib.y24[0]!.id).replace(':personId', PEOPLE.nora.id);
       const r = await h.json(path, 'guest', route.method === 'GET' ? {} : { method: route.method, body: { userId: null } });
