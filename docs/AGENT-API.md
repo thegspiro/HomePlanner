@@ -216,6 +216,7 @@ Scopes `grocery:read` / `grocery:write`. One list for the house. Every call carr
 | `GET /state` | — |
 | `POST /items` | `{ name, qty_note? }` — an existing active name BUMPS that row |
 | `POST /items/:id/done` | resolves it for everybody |
+| `POST /print` | — sends the list to the receipt printer; one already waiting there is answered as it is; an empty list is 400 |
 | `GET /dinner` | `{ today, days: [{ day, dish \| null, via: phone\|voice\|null }] (today and the next 7), recent }` |
 | `PUT /dinner/:day` [admin] | `{ dish }` — one line, 1–60 letters, no emoji; today to 7 days ahead; needs `grocery:keeper` |
 | `DELETE /dinner/:day` [admin] | clears that day's dinner |

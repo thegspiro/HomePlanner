@@ -113,6 +113,28 @@
   font-size: 12px;
 }
 
+/* Prints the list on the receipt printer; it stands between the add card and the list. */
+.grocery-print {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-4);
+  font-size: 16px;
+}
+
+.grocery-print svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
 /* The add button stands at its inputs' 44 px (the desk pass's value, at every
    width since the 2026-11-01 phone pass, C-19). */
 .grocery-action {

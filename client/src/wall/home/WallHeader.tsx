@@ -16,6 +16,8 @@ export type WallHeaderProps = {
   weather?: MapWeather;
   /** The board's places that are on. */
   places?: readonly WallPlaceId[];
+  /** How many things the grocery list needs, for the Print sheet. */
+  groceries?: number;
 };
 
 /** How many letters the header's first corner was drawn for: THE BURROW. */
@@ -72,7 +74,7 @@ export function WallHeader(props: WallHeaderProps) {
   return <HeaderRoomGate><WallHeaderRow {...props} /></HeaderRoomGate>;
 }
 
-function WallHeaderRow({ now, lost, weather, places = [] }: WallHeaderProps) {
+function WallHeaderRow({ now, lost, weather, places = [], groceries }: WallHeaderProps) {
   const clock = houseClock(now);
   const room = useHeaderRoom();
   const timers = room.timers;
@@ -88,7 +90,7 @@ function WallHeaderRow({ now, lost, weather, places = [] }: WallHeaderProps) {
       </div>
       {timers ? <TimerPills /> : null}
       {places.includes('timer') ? <div className="wall-place" data-place="timer"><TimerControl /></div> : null}
-      {headerPrintOn(places, room, lost) ? <div className="wall-place" data-place="print"><PrintControl /></div> : null}
+      {headerPrintOn(places, room, lost) ? <div className="wall-place" data-place="print"><PrintControl groceries={groceries} /></div> : null}
       {weatherOn ? <div className="wall-place" data-place="weather"><HeaderWeather weather={weather} now={now} /></div> : null}
       <div className="wall-when">
         {dateUnder ? null : <div className="wall-date">{timers ? houseShortDate(now) : clock.date}</div>}

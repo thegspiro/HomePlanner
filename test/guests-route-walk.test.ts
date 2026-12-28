@@ -195,6 +195,7 @@ test('ISC-377: registry GET route walk hides an active guest from family people 
         const item = await call(guest.id, '/api/m/grocery/items', { name: '__route_walk_item__' });
         await call(guest.id, `/api/m/grocery/items/${item.id}/done`, {});
         await call(guest.id, '/api/m/grocery/items', { name: '__route_walk_open_item__' });
+        await call(guest.id, '/api/m/grocery/print', {});
         await call(guest.id, '/api/m/grocery/dinner/voice', { dish: 'Fixture dish' }, 'POST', 403);
         Object.assign(process.env, { BURROW_PAT_TOKEN_ID: 'agent_fixture_not_a_session', BURROW_PAT_USERNAME: 'route.guest.fixture', BURROW_WALL_NETS: '127.0.0.1' });
         try {

@@ -27,6 +27,10 @@ type GroceryViewProps = {
   notice: string | null;
   onAddItem: (name: string, qtyNote?: string) => MaybeResult;
   onDoneItem: (id: string, at?: TapPoint) => MaybeResult;
+  /** Send the list to the receipt printer. */
+  onPrint?: () => void;
+  /** True while that request is on its way. */
+  printing?: boolean;
   /** Items shown checked before the server has answered: the one tick that runs ahead (ISC-61, ISA Decisions 2026-11-13 07:50). */
   ticked?: ReadonlySet<string>;
   /** True while that item's check-off is saving: its box alone wears the in-flight cue (ISC-59). */
@@ -34,6 +38,9 @@ type GroceryViewProps = {
 };
 const NONE: ReadonlySet<string> = new Set();
 const NOT_SAVING = () => false;
+const PRINT_SENT = "The list is on its way to the printer. If the printer is off, it prints when it's back on.";
+/** How long that stays up before it steps off the list it sits over. */
+const PRINT_SENT_MS = 6_000;
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'The grocery list did not answer.';
@@ -210,6 +217,8 @@ export function GroceryView({
   notice,
   onAddItem,
   onDoneItem,
+  onPrint,
+  printing = false,
   ticked = NONE,
   saving = NOT_SAVING,
 }: GroceryViewProps) {
@@ -228,6 +237,16 @@ export function GroceryView({
               onAdd={onAddItem}
             />
           </div>
+          {onPrint && state.items.length > 0 ? (
+            <button className="grocery-quiet-button grocery-print" type="button" disabled={printing} onClick={onPrint}>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M7 9V3.5h10V9" />
+                <rect x="3.5" y="9" width="17" height="7.5" rx="1.5" />
+                <path d="M7 14h10v6.5H7z" />
+              </svg>
+              {printing ? 'Sending…' : 'Print the list'}
+            </button>
+          ) : null}
           {state.items.length > 0 ? (
             <IntakeGroup
               items={state.items}
@@ -255,6 +274,7 @@ export function Grocery({ me: _me }: { me: Person }) {
   // The check-off is a tick (smooth pass, CONTRACT.md §11): one guard, one key per item, so only the box tapped shows the
   // cue and a second tap at the same spot sends nothing. Groceries is the one tick that runs ahead of the server (ISA
   // Decisions 2026-11-13 07:50): the box shows checked at the tap, and `ticked` holds those items until the list is read.
+  const [printing, setPrinting] = useState(false);
   const [ticked, setTicked] = useState<ReadonlySet<string>>(() => new Set());
   const [, rerender] = useState(0);
   const mounted = useRef(true);
@@ -379,6 +399,27 @@ export function Grocery({ me: _me }: { me: Person }) {
     return true;
   }
 
+  useEffect(() => {
+    if (notice !== PRINT_SENT) return undefined;
+    const id = window.setTimeout(() => setNotice((now) => (now === PRINT_SENT ? null : now)), PRINT_SENT_MS);
+    return () => window.clearTimeout(id);
+  }, [notice]);
+
+  /** Printing changes nothing on the list, so it is no save and nothing is read again. */
+  async function print(): Promise<void> {
+    if (printing) return;
+    setPrinting(true);
+    setNotice(null);
+    try {
+      await api.printGroceries();
+      if (mounted.current) setNotice(PRINT_SENT);
+    } catch (error) {
+      if (mounted.current) setNotice(errorMessage(error));
+    } finally {
+      if (mounted.current) setPrinting(false);
+    }
+  }
+
   if (!state) {
     return (
       <GroceryUnavailable
@@ -394,6 +435,8 @@ export function Grocery({ me: _me }: { me: Person }) {
       state={state}
       pending={pending}
       notice={notice}
+      onPrint={() => void print()}
+      printing={printing}
       ticked={ticked}
       saving={(id) => guard.saving(`grocery:done:${id}`)}
       onAddItem={(name, qtyNote) => run('add-item', () => api.addGroceryItem(name, qtyNote))}

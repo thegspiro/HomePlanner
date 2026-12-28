@@ -69,10 +69,11 @@ import { dressSeason, seasonForDay } from '../shared/christmas.ts';
 import { houseSettings } from './house-settings.ts';
 import { memoryField } from './modules/scriptorium/sets.ts';
 import { claimNext, DEFAULT_SECTIONS, enqueue, markPrinted, pendingJobs, printPerson } from './printer/store.ts';
-import { dailySheet, gatherSheet, noteSheet } from './printer/sheet.ts';
+import { dailySheet, gatherSheet, grocerySheet, noteSheet } from './printer/sheet.ts';
 import { summaryNow } from './printer/summary.ts';
 import { notePeople, printNoteNow, sendNote, takeNoteBack, takeNotes } from './printer/notes.ts';
 import { homeAssistantHelper } from './printer/schedule.ts';
+import { panelItems, printGroceries } from './modules/grocery/index.ts';
 import { receiptBytes } from './printer/receipt.ts';
 
 /** What every surface paints: the season's name and the `data-theme` word. */
@@ -414,6 +415,12 @@ async function api(db: DB, req: Request, url: URL, ip: string, secure: boolean):
     return json(queued);
   }
 
+  // The grocery list, asked for at the wall. A phone asks through the module (POST /api/m/grocery/print).
+  if (path === '/api/panel/print/groceries' && req.method === 'POST') {
+    if (!inNets(ip, process.env.BURROW_WALL_NETS)) throw forbidden('printing is asked for at the kitchen wall');
+    return json(printGroceries(db, new Date(), (id) => audit(db, { kind: 'anon', scopes: [] }, 'printer.groceries', id, { via: 'wall' })));
+  }
+
   // The wall's note, sent to a person's slip (server/printer/notes.ts). Each answer is everyone it could go to, as they now stand.
   if (path === '/api/panel/print/notes' && (req.method === 'GET' || req.method === 'POST')) {
     if (!inNets(ip, process.env.BURROW_WALL_NETS)) throw forbidden('a note is sent from the kitchen wall');
@@ -447,9 +454,13 @@ async function api(db: DB, req: Request, url: URL, ip: string, secure: boolean):
       return { claimed: next, notes: next ? takeNotes(db, next) : [] };
     }).immediate();
     if (!claimed) return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
-    const sections = printPerson(db, claimed.user_id)?.sections ?? [...DEFAULT_SECTIONS];
-    const data = gatherSheet(db, claimed.user_id, claimed.day, at);
-    const bytes = receiptBytes(claimed.reason === 'note' ? noteSheet(data, notes) : dailySheet(data, sections, notes, summaryNow(db, claimed.user_id, claimed.day, data, sections)?.words));
+    const slip = () => {
+      if (claimed.reason === 'grocery') return grocerySheet(dayOf(at.getTime()), panelItems(db));
+      const sections = printPerson(db, claimed.user_id)?.sections ?? [...DEFAULT_SECTIONS];
+      const data = gatherSheet(db, claimed.user_id, claimed.day, at);
+      return claimed.reason === 'note' ? noteSheet(data, notes) : dailySheet(data, sections, notes, summaryNow(db, claimed.user_id, claimed.day, data, sections)?.words);
+    };
+    const bytes = receiptBytes(slip());
     audit(db, { kind: 'anon', scopes: [] }, 'printer.claim', claimed.id, { for: claimed.user_id, reason: claimed.reason });
     return new Response(bytes, {
       status: 200,

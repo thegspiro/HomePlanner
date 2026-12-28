@@ -45,7 +45,7 @@ import { savedSampleDevices, type SavedSample } from './modules/map/samples.ts';
 import { earnsKoin } from './modules/tasks/koin-pay.ts';
 import { parentAsks } from './modules/tasks/koin-shop.ts';
 import { isProvidedHabit } from './daily-habits.ts';
-import { CLAIM_TIMEOUT_MS, lastPrinted, pendingJobs, printPeople } from './printer/store.ts';
+import { CLAIM_TIMEOUT_MS, lastPrinted, pendingJobs, printPeople, type PrintJob } from './printer/store.ts';
 import { homeAssistantHelper, printTimes, type HelperReader } from './printer/schedule.ts';
 
 export type ConnectionId = 'calendar' | 'immich' | 'home-assistant' | 'music' | 'printer' | 'ai' | 'tasks' | 'vikunja';
@@ -501,6 +501,7 @@ const noAnswer: HelperReader = async () => undefined;
 async function printer(db: DB, deps: ConnectionDeps, at: Date, houseLive: boolean): Promise<Connection> {
   const names = new Map(family(db).map((p) => [p.id, p.name]));
   const nameOf = (id: string) => names.get(id) ?? 'Someone';
+  const slipOf = (job: PrintJob, person: (name: string) => string) => (job.reason === 'grocery' ? 'the grocery list' : person(nameOf(job.user_id)));
   // Home Assistant is asked for print times only while it answers, and never for longer than HELPER_DEADLINE_MS.
   const times = await printTimes(db, houseLive ? boundedReader(deps.readHelper) : noAnswer);
   const on = printPeople(db).filter((p) => p.enabled && names.has(p.user_id));
@@ -513,9 +514,9 @@ async function printer(db: DB, deps: ConnectionDeps, at: Date, houseLive: boolea
   const facts: ConnectionFact[] = [{ label: 'Daily slips', value: slips.length ? slips.join(' · ') : 'Off for everyone' }];
   if (pending.length) {
     const oldest = pending[0]!;
-    facts.push({ label: 'Waiting', value: `${pending.length} ${pending.length === 1 ? 'slip' : 'slips'} · ${nameOf(oldest.user_id)}'s day, asked ${ago(oldest.requested_at, at)}` });
+    facts.push({ label: 'Waiting', value: `${pending.length} ${pending.length === 1 ? 'slip' : 'slips'} · ${slipOf(oldest, (name) => `${name}'s day`)}, asked ${ago(oldest.requested_at, at)}` });
   }
-  facts.push({ label: 'Last printed', value: last?.printed_at ? `${when(last.printed_at, at)} · ${nameOf(last.user_id)}` : 'Nothing in the last 2 days' });
+  facts.push({ label: 'Last printed', value: last?.printed_at ? `${when(last.printed_at, at)} · ${slipOf(last, (name) => name)}` : 'Nothing in the last 2 days' });
   const stuck = pending.some((job) => at.getTime() - Date.parse(job.requested_at) > CLAIM_TIMEOUT_MS);
   // Nothing printed in two days and nothing on its way: no printer has shown it is there, whoever is switched on.
   const state: ConnectionState = stuck ? 'waiting' : !last && pending.length === 0 ? 'off' : 'live';

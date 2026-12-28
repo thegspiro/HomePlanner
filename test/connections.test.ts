@@ -17,7 +17,7 @@ import { handleAdmin } from '../server/admin.ts';
 import { addServer, MAX_SERVERS, serverRows } from '../server/modules/pensieve/servers.ts';
 import { fakeImmich, PEOPLE } from './fixtures/pensieve-immich.ts';
 import type { HASync } from '../server/ha.ts';
-import { enqueue, claimNext, lastPrinted, markPrinted, setPrintPerson, CLAIM_TIMEOUT_MS } from '../server/printer/store.ts';
+import { enqueue, enqueueGroceries, claimNext, lastPrinted, markPrinted, setPrintPerson, CLAIM_TIMEOUT_MS } from '../server/printer/store.ts';
 import {
   addressOf, ago, connectionsOverview, HELPER_DEADLINE_MS, IMMICH_PROBE_TTL_MS, resetConnectionsCache,
   type Connection, type ConnectionDeps, type ConnectionId,
@@ -386,6 +386,16 @@ describe('the receipt printer', () => {
     expect(c.state).toBe('waiting');
     expect(c.facts).toContainEqual({ label: 'Waiting', value: '1 slip · Sam\'s day, asked 2 min ago' });
     expect(c.facts.find((f) => f.label === 'Daily slips')!.value).toBe('Alex 06:30');
+  });
+
+  test('the grocery list is named as itself, waiting and printed, never as a person\'s', async () => {
+    setEnv({});
+    const db = freshDb();
+    const { job } = enqueueGroceries(db, '2026-12-20', new Date(AT.getTime() - CLAIM_TIMEOUT_MS - 1000));
+    expect((await cardOf('printer', deps(), db)).facts).toContainEqual({ label: 'Waiting', value: '1 slip · the grocery list, asked 2 min ago' });
+    claimNext(db, AT);
+    markPrinted(db, job.id, AT);
+    expect((await cardOf('printer', deps(), db)).facts.find((f) => f.label === 'Last printed')!.value).toEndWith('· the grocery list');
   });
 
   test('a slip asked just now is not yet a worry', async () => {

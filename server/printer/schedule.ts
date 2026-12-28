@@ -9,7 +9,7 @@
 import type { DB } from '../db.ts';
 import { dayOf, tz } from '../modules/calendar/time.ts';
 import { sharedMapHomeAssistant } from '../demo/index.ts';
-import { dailyDue, enqueue, helperTime, printPeople, sweepJobs, type PrintJob } from './store.ts';
+import { dailyDue, enqueue, helperTime, printPeople, sweepJobs, type PersonJob } from './store.ts';
 
 export const PRINT_TICK_MS = 30_000;
 
@@ -35,10 +35,10 @@ export async function printTimes(db: DB, readHelper: HelperReader): Promise<Map<
 }
 
 /** Queue whatever daily sheets are due at `at`, and sweep old jobs. Returns the jobs it queued. */
-export async function printTick(db: DB, at: Date, readHelper: HelperReader): Promise<PrintJob[]> {
+export async function printTick(db: DB, at: Date, readHelper: HelperReader): Promise<PersonJob[]> {
   const day = dayOf(at.getTime());
   const now = houseClock(at);
-  const queued: PrintJob[] = [];
+  const queued: PersonJob[] = [];
   for (const [userId, { time }] of await printTimes(db, readHelper)) {
     if (!dailyDue(time, now)) continue;
     const made = enqueue(db, userId, 'daily', day, at);

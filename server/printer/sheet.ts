@@ -165,6 +165,29 @@ export function noteSheet(data: SheetHead, notes: readonly SheetNote[]): Receipt
   return [...headLines(data), ...noteLines(notes), { kind: 'rule', char: '=' }];
 }
 
+/** One thing to buy, as the grocery list holds it. */
+export type SheetGrocery = { name: string; qty_note: string | null };
+
+/** The grocery list: a box to tick by each thing still needed, in the list's own order, with its quantity or note. */
+export function grocerySheet(day: string, items: readonly SheetGrocery[]): ReceiptLine[] {
+  const lines: ReceiptLine[] = [
+    { kind: 'rule', char: '=' },
+    { kind: 'text', text: 'GROCERY LIST', align: 'center', bold: true, tall: true },
+    { kind: 'text', text: `${items.length} ${items.length === 1 ? 'item' : 'items'}`, align: 'center' },
+    { kind: 'text', text: dateLine(day), align: 'center' },
+    { kind: 'rule', char: '=' },
+  ];
+  // Asked for with something on it, and all checked off before the printer took it.
+  if (items.length === 0) lines.push({ kind: 'text', text: ' Nothing left on the list.' });
+  for (const item of items) {
+    wrap(item.qty_note ? `${item.name} - ${item.qty_note}` : item.name, RECEIPT_COLUMNS - 5).forEach((piece, i) => {
+      lines.push({ kind: 'text', text: (i === 0 ? ' [ ] ' : '     ') + piece.trimStart() });
+    });
+  }
+  lines.push({ kind: 'rule', char: '=' });
+  return lines;
+}
+
 /** The AI helper's few sentences about the day. */
 function summaryLines(summary: string): ReceiptLine[] {
   return [{ kind: 'text', text: 'YOUR DAY', bold: true }, ...wrap(summary, RECEIPT_COLUMNS - 1).map((text) => ({ kind: 'text', text: ` ${text}` }) as const)];
