@@ -5,6 +5,7 @@
  * someone else says so, and tapping it asks before moving it. The section holds the state (FacesSection.tsx);
  * this draws it.
  */
+import { useEffect, useRef } from 'react';
 import type { FacesPage } from './faces-api.ts';
 import { BackButton, Ring } from './faces-parts.tsx';
 
@@ -33,8 +34,11 @@ function MoveConfirm({ person, face, multiServer, busy, onMove, onKeep }: {
   onKeep: () => void;
 }) {
   const holder = face.linkedTo?.name ?? '';
+  // The safe answer takes focus when the confirm opens, and Escape means it too.
+  const keep = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => { keep.current?.focus(); }, []);
   return (
-    <div className="wsf-scrim">
+    <div className="wsf-scrim" onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); onKeep(); } }}>
       <div className="wsf-card wsf-confirm" role="alertdialog" aria-modal="true" aria-labelledby="wsf-move-title">
         <div className="wsf-confirm-face">
           <Ring face={face.face} name={face.immichName} big />
@@ -43,7 +47,7 @@ function MoveConfirm({ person, face, multiServer, busy, onMove, onKeep }: {
         <h2 id="wsf-move-title">{`Move to ${person.name}?`}</h2>
         <p>{`They are linked to ${holder} now. ${holder} will lose this link.`}</p>
         <button type="button" className="wsf-btn wsf-wide wsf-go" disabled={busy} onClick={onMove}>{`Move to ${person.name}`}</button>
-        <button type="button" className="wsf-btn wsf-wide" onClick={onKeep}>{`Keep with ${holder}`}</button>
+        <button ref={keep} type="button" className="wsf-btn wsf-wide" onClick={onKeep}>{`Keep with ${holder}`}</button>
       </div>
     </div>
   );

@@ -220,6 +220,14 @@ export function FacesSection({ go }: WallSettingsSectionProps) {
     // Read once, when the page opens; every change answers with the page itself.
   }, []);
 
+  // A re-read page without the member whose picker was open closes the picker.
+  useEffect(() => {
+    if (page && linking && !page.people.some((entry) => entry.id === linking)) { setLinking(null); setMoving(null); setLinkProblem(null); }
+  }, [page, linking]);
+
+  /** A refused write leaves the page out of date (someone else got there first): read it again, keeping the refusal on screen. */
+  const reread = () => { void land(() => facesApi.page()); };
+
   const linker = page && linking ? page.people.find((entry) => entry.id === linking) ?? null : null;
   if (page && linker) {
     const send = (face: LibraryFace, move: boolean) => {
@@ -227,7 +235,11 @@ export function FacesSection({ go }: WallSettingsSectionProps) {
       const chosen = { server: face.server, personId: face.id };
       setMoving(null);
       setLinkProblem(null);
-      void land(() => facesApi.link(userId, chosen, move)).then((problem) => { if (mounted.current) setLinkProblem(problem); });
+      void land(() => facesApi.link(userId, chosen, move)).then((problem) => {
+        if (!mounted.current) return;
+        setLinkProblem(problem);
+        if (problem) reread();
+      });
     };
     return (
       <LinkPicker
@@ -292,7 +304,7 @@ export function FacesSection({ go }: WallSettingsSectionProps) {
                   const userId = entry.id;
                   setCardProblem(null);
                   void land(() => facesApi.unlink(userId, link.server, link.personId)).then((problem) => {
-                    if (mounted.current && problem) setCardProblem({ userId, text: problem });
+                    if (mounted.current && problem) { setCardProblem({ userId, text: problem }); reread(); }
                   });
                 }}
               />

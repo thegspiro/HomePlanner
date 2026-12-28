@@ -6,12 +6,14 @@
  * name and id is made up.
  */
 import { describe, expect, test } from 'bun:test';
+import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ApiError } from '../client/src/api.ts';
 import { Chooser, FacesSection, ImmichLinks } from '../client/src/screens/wall-settings/FacesSection.tsx';
 import { LinkPicker } from '../client/src/screens/wall-settings/LinkPicker.tsx';
 import { facesApi, type FacesPage } from '../client/src/screens/wall-settings/faces-api.ts';
 import { element, mounted } from './fixtures/prayer-session-harness.ts';
+import { installTinyDom } from './fixtures/tiny-dom.ts';
 
 const ID = (n: number) => `${String(n).repeat(8)}-${String(n).repeat(4)}-4${String(n).repeat(3)}-8${String(n).repeat(3)}-${String(n).repeat(12)}`;
 const face = (server: string, n: number) => `/api/m/pensieve/s/${server}/person/${ID(n)}/face`;
@@ -245,19 +247,109 @@ describe('the Link picker', () => {
     }
   });
 
-  test('a 409 from a parent who linked first shows the server\'s words in the picker', async () => {
+  test('a 409 from a parent who linked first shows the server\'s words, re-reads the page, and the next tap opens the confirm', async () => {
     const h = harness(MULTI);
     try {
       h.ui.render();
       await h.ui.flush();
-      facesApi.link = async () => { throw new ApiError(409, 'Linked to Cora.', 'linked'); };
+      const june = MULTI.library.find((f) => f.immichName === 'June')!;
+      // Another parent linked June to Cora a moment ago: the server knows, this page does not.
+      const fresh: FacesPage = { ...MULTI, library: MULTI.library.map((f) => f.id === june.id ? { ...f, linkedTo: { userId: 'u-cora', name: 'Cora' } } : f) };
+      const sent: string[] = [];
+      facesApi.link = async (_u, _f, move) => { sent.push(`link${move ? ' move' : ''}`); throw new ApiError(409, 'Linked to Cora.', 'linked'); };
+      facesApi.page = async () => { sent.push('page'); return fresh; };
       block(h.ui.render(), 'u-wren').props.onLink();
-      picker(h.ui.render())!.props.onPick(MULTI.library.find((f) => f.immichName === 'June')!);
+      picker(h.ui.render())!.props.onPick(june);
       await Bun.sleep(0);
-      expect(html(picker(h.ui.render()))).toContain('role="alert">Linked to Cora.</p>');
+      await Bun.sleep(0);
+      expect(sent).toEqual(['link', 'page']);
+      const after = html(picker(h.ui.render()));
+      expect(after).toContain('role="alert">Linked to Cora.</p>');
+      expect(after).toContain('<b>June</b><span class="wsf-linked">Linked to Cora</span>');
+      // The next tap asks before moving, and never sends a plain link again.
+      const freshJune = picker(h.ui.render())!.props.page.library.find((f: { id: string }) => f.id === june.id);
+      picker(h.ui.render())!.props.onPick(freshJune);
+      await Bun.sleep(0);
+      expect(sent).toEqual(['link', 'page']);
+      expect(html(picker(h.ui.render()))).toContain('>Move to Wren?</h2>');
     } finally {
       h.restore();
       h.ui.close();
+    }
+  });
+
+  test('a refused unlink re-reads the page too, keeping the refusal on the card', async () => {
+    const h = harness(MULTI);
+    try {
+      h.ui.render();
+      await h.ui.flush();
+      const fresh: FacesPage = { ...MULTI, people: MULTI.people.map((p) => p.id === 'u-hal' ? { ...p, links: p.links.slice(1) } : p) };
+      facesApi.unlink = async () => { throw new ApiError(404, 'no such link'); };
+      facesApi.page = async () => fresh;
+      block(h.ui.render(), 'u-hal').props.onUnlink(MULTI.people[0]!.links[0]!);
+      await Bun.sleep(0);
+      await Bun.sleep(0);
+      const hal = html(card(h.ui.render(), 'u-hal'));
+      expect(hal).toContain('role="alert">no such link</p>');
+      expect(hal).not.toContain('Hal Reed');
+    } finally {
+      h.restore();
+      h.ui.close();
+    }
+  });
+
+  test('a re-read page without the member whose picker is open closes the picker', async () => {
+    const h = harness(MULTI);
+    try {
+      h.ui.render();
+      await h.ui.flush();
+      const without: FacesPage = { ...MULTI, people: MULTI.people.filter((p) => p.id !== 'u-wren') };
+      facesApi.link = async () => { throw new ApiError(404, 'no such person'); };
+      facesApi.page = async () => without;
+      block(h.ui.render(), 'u-wren').props.onLink();
+      picker(h.ui.render())!.props.onPick(MULTI.library.find((f) => f.immichName === 'June')!);
+      await Bun.sleep(0);
+      await Bun.sleep(0);
+      h.ui.render();
+      await h.ui.flush();
+      expect(picker(h.ui.render())).toBeNull();
+      // Wren coming back later does not reopen a stale picker.
+      facesApi.page = async () => MULTI;
+      facesApi.names = async () => MULTI;
+      await element(h.ui.render(), (c) => c.props?.person?.id === 'u-hal' && typeof c.props?.onSave === 'function')!.props.onSave('Hal');
+      expect(picker(h.ui.render())).toBeNull();
+    } finally {
+      h.restore();
+      h.ui.close();
+    }
+  });
+
+  test('the move confirm takes focus on "Keep with" and Escape keeps', async () => {
+    const dom = installTinyDom();
+    const focused: string[] = [];
+    const proto = Object.getPrototypeOf(dom.container) as { focus: () => void };
+    const realFocus = proto.focus;
+    proto.focus = function (this: { textContent: string }) { focused.push(this.textContent); };
+    try {
+      const { createRoot } = await import('react-dom/client');
+      const { act } = await import('react');
+      const root = createRoot(dom.container as unknown as HTMLElement);
+      const kept: string[] = [];
+      const coraReed = MULTI.library.find((f) => f.immichName === 'Cora Reed')!;
+      await act(async () => {
+        root.render(createElement(LinkPicker, { person: MULTI.people[2]!, page: MULTI, busy: false, problem: null, moving: coraReed, onPick: () => {}, onMove: () => {}, onKeep: () => { kept.push('keep'); }, onBack: () => {} }));
+      });
+      expect(focused).toEqual(['Keep with Cora']);
+      const scrim = dom.container.querySelector('.wsf-scrim')!;
+      const props = Object.entries(scrim as object).find(([key]) => key.startsWith('__reactProps$'))![1] as { onKeyDown: (e: unknown) => void };
+      await act(async () => { props.onKeyDown({ key: 'Enter', preventDefault: () => {} }); });
+      expect(kept).toEqual([]);
+      await act(async () => { props.onKeyDown({ key: 'Escape', preventDefault: () => {} }); });
+      expect(kept).toEqual(['keep']);
+      await act(async () => { root.unmount(); });
+    } finally {
+      proto.focus = realFocus;
+      dom.restore();
     }
   });
 

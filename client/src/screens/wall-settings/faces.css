@@ -132,7 +132,6 @@
 }
 
 /* The Link picker and the portrait chooser: a face's server under its name (multi-server houses), and who holds it. */
-.wsf-library button { justify-content: flex-start; text-align: center; }
 .wsf-library button:disabled { cursor: default; }
 .wsf-server { font-size: 20px; line-height: 1.15; color: var(--ink-2); }
 .wsf-linked { font-size: 20px; line-height: 1.15; padding: 2px 6px; border-radius: 6px; background: var(--surface-3); color: var(--ink); }
