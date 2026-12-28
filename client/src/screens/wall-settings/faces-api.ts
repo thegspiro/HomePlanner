@@ -18,8 +18,14 @@ export type FacesPage = {
     /** The server the chosen face is on, or null for the letter. */
     server: string | null;
     face: string | null;
+    /** Every Immich person linked to them; `face` is null for a stale link (its person is not listed now). */
+    links: { server: string; serverName: string; personId: string; immichName: string; face: string | null }[];
   }[];
-  library: { id: string; server: string; serverName: string; name: string; face: string }[];
+  library: { id: string; server: string; serverName: string; name: string; immichName: string; face: string; linkedTo: { userId: string; name: string } | null }[];
+  /** More than one server is registered: server labels show. */
+  multiServer: boolean;
+  /** Named Immich people, on registered servers, linked to nobody. */
+  unlinkedCount: number;
 };
 
 const BASE = '/api/m/pensieve/faces';

@@ -30,11 +30,11 @@ import type { Ctx, ExportFile, PanelApiCtx, RestorePeople, Route, ViewCtx } from
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { faceResponse } from './bytes.ts';
-import { facePath, uuid } from './items.ts';
-import { familyPerson, requireParent } from './mapping.ts';
+import { facePath, itemRef, uuid } from './items.ts';
+import { familyPerson, mappingRows, requireParent } from './mapping.ts';
 import { storedPeoples } from './sync.ts';
-import { PRIMARY_SERVER, serverParam } from './servers.ts';
-import { knownPerson, peopleList } from './view.ts';
+import { PRIMARY_SERVER, registeredIds, serverNames, serverParam } from './servers.ts';
+import { knownPerson, peopleList, type PensievePerson } from './view.ts';
 
 export const READY: boolean = true;
 
@@ -234,30 +234,92 @@ export type FacesPage = {
     server: string | null;
     /** The chosen face for a signed-in phone, or null. */
     face: string | null;
+    /**
+     * Every Immich person linked to them, on every server, in registry order then Immich name. `face` is null for a
+     * stale link: its person is not in the current list (server offline, renamed away, or its key unreadable).
+     */
+    links: { server: string; serverName: string; personId: string; immichName: string; face: string | null }[];
   }[];
-  /** The faces every server's photo library knows, by the name the family uses, each with its server. */
-  library: { id: string; server: string; serverName: string; name: string; face: string }[];
+  /**
+   * The faces every server's photo library knows, by the name the family uses, each with its server, the name
+   * Immich gives it, and the family member it is linked to, or null.
+   */
+  library: { id: string; server: string; serverName: string; name: string; immichName: string; face: string; linkedTo: { userId: string; name: string } | null }[];
+  /** More than one server is registered: server labels show. */
+  multiServer: boolean;
+  /** Named Immich people, on registered servers, linked to nobody. */
+  unlinkedCount: number;
 };
+
+type Link = FacesPage['people'][number]['links'][number];
+
+/**
+ * Every member's links, by member: each `pensieve_people` row, with its face while the person is in the current
+ * list, else none (a stale link, kept so it can be removed). Registry order, then Immich name; a row on a server
+ * no longer registered (none is expected: removing a server deletes its rows) comes last, never dropped.
+ */
+function memberLinks(db: DB, library: readonly PensievePerson[]): Map<string, Link[]> {
+  const listed = new Map(library.map((person) => [itemRef(person.server, person.id), person]));
+  const serverName = serverNames(db);
+  const order = registeredIds(db);
+  const rank = (server: string) => (order.includes(server) ? order.indexOf(server) : order.length);
+  const out = new Map<string, Link[]>();
+  for (const row of mappingRows(db)) {
+    const person = listed.get(itemRef(row.server, row.person_id));
+    const list = out.get(row.user_id) ?? [];
+    list.push({
+      server: row.server,
+      serverName: serverName.get(row.server) ?? row.server,
+      personId: row.person_id,
+      immichName: person?.immichName ?? row.immich_name,
+      face: person?.face ?? null,
+    });
+    out.set(row.user_id, list);
+  }
+  for (const list of out.values()) {
+    list.sort((a, b) => rank(a.server) - rank(b.server) || a.server.localeCompare(b.server) || a.immichName.localeCompare(b.immichName));
+  }
+  return out;
+}
 
 function facesPage(db: DB, viewerId: string): FacesPage {
   const rows = faceRows(db);
   const library = peopleList(db, viewerId);
+  const links = memberLinks(db, library);
+  const shown = new Map<string, string>();
+  const people = members(db).map((member) => {
+    const row = rows.get(member.id);
+    const face = knownFace(db, row?.face);
+    const name = nameFor(db, member.id, member.name, viewerId);
+    shown.set(member.id, name);
+    return {
+      id: member.id,
+      name,
+      names: namesOf(member, row?.names),
+      first_name_only: firstNameOnly(member, row?.names),
+      photo: face?.personId ?? null,
+      server: face?.server ?? null,
+      face: face ? facePath('/api/m/pensieve', face.server, face.personId) : null,
+      links: links.get(member.id) ?? [],
+    };
+  });
   return {
     library_connected: storedPeoples(db).length > 0,
-    people: members(db).map((member) => {
-      const row = rows.get(member.id);
-      const face = knownFace(db, row?.face);
+    people,
+    library: library.map((person) => {
+      const linkedName = person.userId === null ? undefined : shown.get(person.userId);
       return {
-        id: member.id,
-        name: nameFor(db, member.id, member.name, viewerId),
-        names: namesOf(member, row?.names),
-        first_name_only: firstNameOnly(member, row?.names),
-        photo: face?.personId ?? null,
-        server: face?.server ?? null,
-        face: face ? facePath('/api/m/pensieve', face.server, face.personId) : null,
+        id: person.id,
+        server: person.server,
+        serverName: person.serverName,
+        name: person.name,
+        immichName: person.immichName,
+        face: person.face,
+        linkedTo: person.userId !== null && linkedName !== undefined ? { userId: person.userId, name: linkedName } : null,
       };
     }),
-    library: library.map((person) => ({ id: person.id, server: person.server, serverName: person.serverName, name: person.name, face: person.face })),
+    multiServer: registeredIds(db).length > 1,
+    unlinkedCount: library.filter((person) => person.userId === null).length,
   };
 }
 

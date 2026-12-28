@@ -30,7 +30,9 @@ import { pensieve } from '../server/modules/pensieve/index.ts';
 import { RESERVED_MIGRATIONS } from '../server/modules/reserved-migrations.ts';
 import { syncPensieve } from '../server/modules/pensieve/sync.ts';
 import { seedContent, seedUsers, userId } from '../server/seed.ts';
-import { fakeImmich, JPEG, library, localToday, PEOPLE, ZONE } from './fixtures/pensieve-immich.ts';
+import { fakeImmich, JPEG, library, localToday, PEOPLE, uid, ZONE } from './fixtures/pensieve-immich.ts';
+import { addServer } from '../server/modules/pensieve/servers.ts';
+import { setMapping } from '../server/modules/pensieve/mapping.ts';
 
 const KEY = 'SENTINEL';
 const HOUSE = '192.0.2.150';
@@ -54,9 +56,9 @@ function isolateEnv(vars: Record<string, string>): void {
   });
 }
 
-async function house(opts: { nets?: string | null; connected?: boolean } = {}) {
+async function house(opts: { nets?: string | null; connected?: boolean; people?: { id: string; name: string; isHidden?: boolean }[] } = {}) {
   const lib = library(localToday());
-  const fake = fakeImmich({ key: KEY, assets: lib.assets });
+  const fake = fakeImmich({ key: KEY, assets: lib.assets, ...(opts.people ? { people: opts.people } : {}) });
   cleanups.push(fake.stop);
   const cache = mkdtempSync(join(tmpdir(), 'faces-cache-'));
   cleanups.push(() => rmSync(cache, { recursive: true, force: true }));
@@ -141,7 +143,7 @@ describe('a parent chooses or clears a face on a phone (ISC-11)', () => {
     expect(body.people.map((p: { id: string }) => p.id)).toEqual(['Alex', 'Sam', 'Maya', 'Leo', 'Nora', 'Eli'].map(userId));
     expect(body.people.every((p: { photo: unknown; face: unknown }) => p.photo === null && p.face === null)).toBe(true);
     expect(body.people.find((p: { id: string }) => p.id === h.ids.guest)).toBeUndefined();
-    expect(body.people[4]).toEqual({ id: h.ids.Nora, name: 'Nora', names: ['Nora'], first_name_only: true, photo: null, server: null, face: null });
+    expect(body.people[4]).toEqual({ id: h.ids.Nora, name: 'Nora', names: ['Nora'], first_name_only: true, photo: null, server: null, face: null, links: [] });
     // Named, unhidden people only: the hidden and the unnamed are not choices.
     expect(body.library.map((f: { id: string }) => f.id).sort()).toEqual([PEOPLE.nora.id, PEOPLE.maya.id].sort());
     expect(body.library_connected).toBe(true);
@@ -425,5 +427,77 @@ describe('the restore drill reads the faces table column by column', () => {
     expect(named, 'both changed rows are named').toHaveLength(2);
     restored.query('DELETE FROM pensieve_faces WHERE user_id = ?').run(userId('Eli'));
     expect(contentDifferences(live, restored).filter((line) => line.startsWith('pensieve_faces')).length).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe('links on the Faces page', () => {
+  const GRAN = { id: uid(), name: 'Maya at Gran' };
+
+  /** A second server, `s2`, named 'Gran', on its own fake Immich that knows GRAN, synced. */
+  async function withSecondServer(h: Awaited<ReturnType<typeof house>>) {
+    const fake = fakeImmich({ key: KEY, assets: [], people: [GRAN] });
+    cleanups.push(fake.stop);
+    process.env.BURROW_SECRET_KEY = Buffer.alloc(32, 7).toString('base64');
+    expect(await addServer(h.db, { name: 'Gran', url: fake.url, key: KEY }, h.ids.Sam!)).toBe('s2');
+    expect((await syncPensieve(h.db)).result).toBe('synced');
+  }
+
+  test('each member lists their links, across servers, in registry order', async () => {
+    const h = await house();
+    await withSecondServer(h);
+    setMapping(h.db, 's2', GRAN.id, h.ids.Maya!, GRAN.name);
+    setMapping(h.db, 'primary', PEOPLE.maya.id, h.ids.Maya!, PEOPLE.maya.name);
+    const { status, body } = await h.call(`${P}/faces`, 'Sam');
+    expect(status).toBe(200);
+    expect(body.multiServer).toBe(true);
+    const maya = body.people.find((p: { id: string }) => p.id === h.ids.Maya);
+    expect(maya.links).toEqual([
+      { server: 'primary', serverName: 'Immich', personId: PEOPLE.maya.id, immichName: PEOPLE.maya.name, face: `${P}/person/primary/${PEOPLE.maya.id}/face` },
+      { server: 's2', serverName: 'Gran', personId: GRAN.id, immichName: GRAN.name, face: `${P}/person/s2/${GRAN.id}/face` },
+    ]);
+    for (const link of maya.links) expect(body.library.find((f: { id: string; server: string }) => f.id === link.personId && f.server === link.server).face).toBe(link.face);
+    expect(body.people.find((p: { id: string }) => p.id === h.ids.Nora).links).toEqual([]);
+  });
+
+  test('a library face says who it is linked to', async () => {
+    const h = await house();
+    setMapping(h.db, 'primary', PEOPLE.maya.id, h.ids.Maya!, PEOPLE.maya.name);
+    const { body } = await h.call(`${P}/faces`, 'Sam');
+    const face = (id: string) => body.library.find((f: { id: string }) => f.id === id);
+    expect(face(PEOPLE.maya.id).linkedTo).toEqual({ userId: h.ids.Maya, name: 'Maya' });
+    expect(face(PEOPLE.maya.id).immichName).toBe(PEOPLE.maya.name);
+    expect(face(PEOPLE.nora.id).linkedTo).toBeNull();
+    expect(face(PEOPLE.nora.id).immichName).toBe(PEOPLE.nora.name);
+  });
+
+  test('unlinkedCount counts named people linked to nobody', async () => {
+    const joe = { id: uid(), name: 'Grandpa Joe' };
+    const h = await house({ people: [PEOPLE.nora, PEOPLE.maya, joe, PEOPLE.hidden, PEOPLE.unnamed] });
+    setMapping(h.db, 'primary', PEOPLE.maya.id, h.ids.Maya!, PEOPLE.maya.name);
+    const { body } = await h.call(`${P}/faces`, 'Sam');
+    expect(body.library).toHaveLength(3);
+    expect(body.unlinkedCount).toBe(2);
+  });
+
+  test('a stale link still shows, with no face, and is not in the library', async () => {
+    const h = await house();
+    setMapping(h.db, 'primary', PEOPLE.maya.id, h.ids.Maya!, 'Maya Reed (as stored)');
+    // The next people sync no longer lists Maya's person (renamed away, or hidden in Immich).
+    h.db.query("UPDATE pensieve_sync SET payload = ? WHERE server = 'primary' AND kind = 'people'").run(JSON.stringify([PEOPLE.nora]));
+    const { body } = await h.call(`${P}/faces`, 'Sam');
+    const maya = body.people.find((p: { id: string }) => p.id === h.ids.Maya);
+    expect(maya.links).toEqual([
+      { server: 'primary', serverName: 'Immich', personId: PEOPLE.maya.id, immichName: 'Maya Reed (as stored)', face: null },
+    ]);
+    expect(body.library.map((f: { id: string }) => f.id)).toEqual([PEOPLE.nora.id]);
+    expect(body.unlinkedCount).toBe(1);
+  });
+
+  test('one server: multiServer is false', async () => {
+    const h = await house();
+    const { body } = await h.call(`${P}/faces`, 'Sam');
+    expect(body.multiServer).toBe(false);
+    expect(body.unlinkedCount).toBe(2);
+    for (const person of body.people) expect(person.links).toEqual([]);
   });
 });
