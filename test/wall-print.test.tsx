@@ -99,11 +99,13 @@ describe('the sheet', () => {
     expect(sheet({ open: true, step: 'pick' })).not.toContain('data-print-groceries');
   });
 
-  test('past one row the tiles draw smaller, and past two rows of four they go five to a row', () => {
+  test('past one row the tiles draw smaller, past two rows of four they go five to a row, and past ten names stand alone', () => {
     const many = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `user_${i}`, name: `P${i}`, names: [`P${i}`], face: null }));
     expect(sheet({ open: true, step: 'pick' }, 3, many(3))).not.toContain('data-many');
     expect(sheet({ open: true, step: 'pick' }, 3, many(4))).toContain('data-many="more"');
     expect(sheet({ open: true, step: 'pick' }, 3, many(8))).toContain('data-many="most"');
+    expect(sheet({ open: true, step: 'pick' }, 3, many(9))).toContain('data-many="most"');
+    expect(sheet({ open: true, step: 'pick' }, 3, many(10))).toContain('data-many="all"');
   });
 
   test('the grocery list\'s answers, in words', () => {

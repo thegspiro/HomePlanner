@@ -59,6 +59,13 @@ describe('the slip', () => {
     for (const line of text.split('\n')) expect(line.length).toBeLessThanOrEqual(RECEIPT_COLUMNS);
   });
 
+  test('fractions print as they are read', () => {
+    const text = receiptText(grocerySheet('2026-12-28', [{ name: 'Cream', qty_note: '½ cup' }, { name: 'Apples', qty_note: '1½ lbs' }, { name: 'Flour', qty_note: '2⅓ cups' }]));
+    expect(text).toContain('Cream - 1/2 cup');
+    expect(text).toContain('Apples - 1 1/2 lbs');
+    expect(text).toContain('Flour - 2 1/3 cups');
+  });
+
   test('one item is an item, and an empty list says so', () => {
     expect(receiptText(grocerySheet('2026-12-28', [{ name: 'Eggs', qty_note: null }]))).toContain('1 item\n');
     expect(receiptText(grocerySheet('2026-12-28', []))).toContain('Nothing left on the list.');

@@ -67,12 +67,15 @@
   width: 96px; height: 96px; margin: 12px; fill: none; stroke: currentColor; stroke-width: 1.4;
   stroke-linecap: round; stroke-linejoin: round; pointer-events: none;
 }
-/* Past one row the tiles draw smaller, so two rows stand inside the sheet; past two rows of four, five to a row. */
+/* Past one row the tiles draw smaller, so two rows stand inside the sheet; past two rows of four, five to a row;
+   past two rows of five, names alone, so a third row fits. */
 .wall-pr-grid[data-many] .wall-pr-person { min-height: 190px; padding-block: 12px; gap: 8px; }
 .wall-pr-grid[data-many] .wall-pr-face .wall-kring { --s: 84px; }
 .wall-pr-grid[data-many] .wall-pr-face .wall-kring > b { font-size: 40px; }
 .wall-pr-grid[data-many] .wall-pr-basket { width: 72px; height: 72px; margin: 6px; }
-.wall-pr-grid[data-many="most"] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.wall-pr-grid:is([data-many="most"], [data-many="all"]) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.wall-pr-grid[data-many="all"] .wall-pr-person { min-height: 118px; }
+.wall-pr-grid[data-many="all"] .wall-pr-face { display: none; }
 
 .wall-pr-answer { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; text-align: center; }
 .wall-pr-answer > h2 { margin: 0; font-size: 46px; font-weight: 600; }

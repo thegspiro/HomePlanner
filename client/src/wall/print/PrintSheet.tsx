@@ -90,7 +90,7 @@ export function PrintSheetView({ state, people, groceries, onTap, onTouch }: Pri
             Cancel
           </button>
         </div>
-        <div className="wall-pr-grid" data-many={tiles > 8 ? 'most' : tiles > 4 ? 'more' : undefined}>
+        <div className="wall-pr-grid" data-many={tiles > 10 ? 'all' : tiles > 8 ? 'most' : tiles > 4 ? 'more' : undefined}>
           {people.map((person) => (
             <button
               key={person.id}
