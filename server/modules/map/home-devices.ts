@@ -110,8 +110,8 @@ export function homeCommand(kind: HomeDeviceKind, state: HAState | undefined, bo
     }
   } else if (controls.kind === 'garage') {
     if (action === 'close' && controls.can_close) return { domain: 'cover', service: 'close_cover', said: { action } };
-    // "Stop" to a door that is shut is a press on some one-button openers, which would open it: only who may open may send it.
-    if (action === 'stop' && controls.can_stop && state?.state === 'closed' && !mayOpen) throw forbidden('Stopping a closed garage door needs an adult, signed in as themselves.');
+    // "Stop" to a door that is shut is a press on some one-button openers, which would open it: it is held as opening is.
+    if (action === 'stop' && controls.can_stop && state?.state === 'closed') opening('Stopping a closed garage door');
     if (action === 'stop' && controls.can_stop) return { domain: 'cover', service: 'stop_cover', said: { action } };
     if (action === 'open' && controls.can_open) {
       opening('Opening the garage');

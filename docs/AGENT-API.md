@@ -375,7 +375,7 @@ two-floor in-memory sample house in zero-key demo mode.
 | `POST /music/control` | `{ entity_id, topology, action: play\|pause, include_tv?, client_id?, control_token? }` |
 | `POST /toggle` | `{ entity_id }` — lights and switches only |
 | `POST /media` | `{ entity_id, action: play\|pause }` — the media PLAYER, not a file upload |
-| `POST /device` | a lock, garage door, fan or thermostat: `{ entity_id, action, client_id?, control_token? }` with `lock`; `close` or `stop`; `on`, `off` or `speed` + `percentage: 1..100`; `mode` + `mode`, or `temperature` + `temperature` (or `low` and `high`). `unlock` and `open` also need `confirmed: true` and a grown-up's own sign-in: a token is always refused |
+| `POST /device` | a lock, garage door, fan or thermostat: `{ entity_id, action, client_id?, control_token? }` with `lock`; `close` or `stop`; `on`, `off` or `speed` + `percentage: 1..100`; `mode` + `mode`, or `temperature` + `temperature` (or `low` and `high`). `unlock`, `open`, and `stop` on a door that is `closed`, also need `confirmed: true` and a grown-up's own sign-in: a token is always refused |
 | `POST /remote` | `{ entity_id, command: up\|down\|left\|right\|select\|menu\|home\|play_pause }` |
 | `GET /snapshot/:entityId` | raw image bytes from a camera |
 | `GET /stream/:entityId` | a live video feed |

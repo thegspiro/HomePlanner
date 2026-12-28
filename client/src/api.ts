@@ -814,7 +814,8 @@ export type MapHomeControls =
       modes: string[];
     };
 export type MapHomeCommand =
-  | { action: 'lock' | 'close' | 'stop' | 'on' | 'off' }
+  | { action: 'lock' | 'close' | 'on' | 'off' }
+  | { action: 'stop'; confirmed?: true }
   | { action: 'unlock' | 'open'; confirmed: true }
   | { action: 'speed'; percentage: number }
   | { action: 'mode'; mode: string }

@@ -5,7 +5,7 @@
  * Unlocking a door and opening the garage are never one tap: the button asks, and only "Yes" sends. The server asks
  * for the same confirmation, and decides who may open at all (`may_open`), so this card is not what keeps a door shut.
  */
-import { useState, type MouseEvent, type ReactElement, type Ref } from 'react';
+import { useEffect, useState, type MouseEvent, type ReactElement, type Ref } from 'react';
 import type { MapDevice, MapHomeCommand, MapHomeControls } from '../api.ts';
 import { degrees, fanSpeed, fanSpeeds, homeSays, modeWord, type HomeKind } from './map-home-device.ts';
 import { mapRoomFlapKey } from './Map.tsx';
@@ -19,6 +19,8 @@ type ControlsProps = {
   onCommand: (command: MapHomeCommand) => void;
 };
 
+/** How long a door this card opened, and that still says it is shut, offers Stop. */
+const JUST_OPENED_MS = 30_000;
 const NO_OPEN = 'Opening it needs an adult, signed in on their own phone.';
 
 function Thermostat({ home, off, busy, className, onCommand }: {
@@ -63,7 +65,15 @@ function Thermostat({ home, off, busy, className, onCommand }: {
 
 export function MapHomeControlsView({ device, busy, wall = false, asking = false, onCommand }: ControlsProps): ReactElement | null {
   const [confirming, setConfirming] = useState(asking);
+  // Set as "Yes, open it" is sent, and only until the door is seen to leave its closed end: Stop on a door at rest there
+  // is one more press on a one-button opener, which opens it.
   const [opened, setOpened] = useState(false);
+  useEffect(() => {
+    if (!opened) return;
+    if (device.state !== 'closed') { setOpened(false); return; }
+    const timer = setTimeout(() => setOpened(false), JUST_OPENED_MS);
+    return () => clearTimeout(timer);
+  }, [opened, device.state]);
   // The key that asks, and the ones that answer, are gone once pressed: the card they sit in takes the focus first, so
   // Escape still closes it.
   const ask = (event: MouseEvent<HTMLButtonElement>, next: boolean) => {
@@ -111,7 +121,7 @@ export function MapHomeControlsView({ device, busy, wall = false, asking = false
   const canShut = lock ? state !== 'locked' && state !== 'locking' : home.can_close && state !== 'closed' && state !== 'closing';
   const canOpen = lock ? !['unlocked', 'unlocking', 'open', 'opening'].includes(state) : home.can_open && state !== 'open' && state !== 'opening';
   // Many garage doors report only open and closed, so Stop does not wait to be told the door is moving, nor for the
-  // command that set it moving to be answered. A door that is shut has none unless this card has just opened it.
+  // command that set it moving to be answered. A door that is shut has none unless this card is just opening it.
   const canStop = !lock && home.can_stop && (state !== 'closed' || opened);
   const open: MapHomeCommand = { action: lock ? 'unlock' : 'open', confirmed: true };
   if (confirming && canOpen && home.may_open) {
@@ -133,7 +143,7 @@ export function MapHomeControlsView({ device, busy, wall = false, asking = false
     <>
       <div className={rowClass} role="group" aria-label={lock ? 'Lock' : 'Garage door'}>
         {canShut ? button(lock ? 'Lock it' : 'Close the garage', { action: lock ? 'lock' : 'close' }) : null}
-        {canStop ? button('Stop it', { action: 'stop' }, undefined, false) : null}
+        {canStop ? button('Stop it', { action: 'stop', ...(state === 'closed' ? { confirmed: true } : {}) }, undefined, false) : null}
         {canOpen && home.may_open ? (
           <button type="button" className={className} disabled={busy} data-map-home="ask" onClick={(event) => ask(event, true)}>
             {lock ? 'Unlock…' : 'Open the garage…'}

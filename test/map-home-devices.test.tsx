@@ -5,9 +5,9 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { createElement } from 'react';
+import { act, createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import type { MapDevice, MapHomeControls, MapLiveState } from '../client/src/api.ts';
+import type { MapDevice, MapHomeCommand, MapHomeControls, MapLiveState } from '../client/src/api.ts';
 import { isMapPinInteractive, isMapTopDevice, MapDeviceControl } from '../client/src/screens/Map.tsx';
 import { MapHomeControlsView, MapHomeModalView } from '../client/src/screens/MapHomeDevice.tsx';
 import { fanSpeed, fanSpeeds, homeSays, homeWord } from '../client/src/screens/map-home-device.ts';
@@ -22,6 +22,7 @@ import { map } from '../server/modules/map/index.ts';
 import { deriveMapKind } from '../server/modules/map/seed.ts';
 import { restoreModuleFrom } from '../server/restore-drill.ts';
 import { seedUsers, userId } from '../server/seed.ts';
+import { installTinyDom, TinyElement, type TinyNode } from './fixtures/tiny-dom.ts';
 
 const AT = '2026-12-23T12:00:00.000Z';
 const state = (entity_id: string, value: string, attributes: Record<string, unknown> = {}): HAState => ({
@@ -203,7 +204,9 @@ describe('opening a lock or a garage door', () => {
     expect((await wall({ entity_id: 'cover.garage', action: 'stop' })).status).toBe(403);
     expect((await ask({ entity_id: 'cover.garage', action: 'stop' }, { as: 'Maya' })).status).toBe(403);
     expect(calls).toEqual([]);
-    expect((await ask({ entity_id: 'cover.garage', action: 'stop' })).status).toBe(200);
+    expect((await ask({ entity_id: 'cover.garage', action: 'stop' })).status).toBe(400);
+    expect(calls).toEqual([]);
+    expect((await ask({ entity_id: 'cover.garage', action: 'stop', confirmed: true })).status).toBe(200);
   });
 
   test('when the house drops off, no screen goes on saying the door is locked', async () => {
@@ -310,6 +313,39 @@ describe('the marks and the card', () => {
     expect(card(garage('open'), { busy: true })).toMatch(/disabled=""[^>]*data-map-home="close"/);
     expect(keys(card(garage('closed')))).toEqual(['ask']);
     expect(keys(card(garage('closing')))).toEqual(['stop', 'ask']);
+  });
+
+  test('one card, opened and closed: Stop is offered while the door starts, and not once it is shut again', async () => {
+    const dom = installTinyDom();
+    const { createRoot } = await import('react-dom/client');
+    const root = createRoot(dom.container as unknown as HTMLElement);
+    const sent: MapHomeCommand[] = [];
+    const show = (value: string) => act(async () => { root.render(createElement(MapHomeControlsView, { device: garage(value), busy: false, onCommand: (command) => { sent.push(command); } })); });
+    const buttons = (node: TinyNode = dom.container): TinyElement[] => node.childNodes.flatMap((child) => [
+      ...(child instanceof TinyElement && child.getAttribute('data-map-home') ? [child] : []), ...buttons(child),
+    ]);
+    const offered = () => buttons().map((button) => button.getAttribute('data-map-home'));
+    const press = (key: string) => act(async () => {
+      const button = buttons().find((el) => el.getAttribute('data-map-home') === key)! as unknown as Record<string, { onClick: (event: unknown) => void }>;
+      button[Object.keys(button).find((name) => name.startsWith('__reactProps$'))!]!.onClick({ currentTarget: { closest: () => null } });
+    });
+    try {
+      await show('closed');
+      expect(offered()).toEqual(['ask']);
+      await press('ask');
+      await press('open');
+      expect(offered()).toEqual(['stop', 'ask']);
+      await press('stop');
+      await show('open');
+      expect(offered()).toEqual(['close', 'stop']);
+      await press('close');
+      await show('closed');
+      expect(offered()).toEqual(['ask']);
+      expect(sent).toEqual([{ action: 'open', confirmed: true }, { action: 'stop', confirmed: true }, { action: 'close' }]);
+    } finally {
+      await act(async () => { root.unmount(); });
+      dom.restore();
+    }
   });
 
   test('a screen that may not open says who can, and never offers it', () => {
