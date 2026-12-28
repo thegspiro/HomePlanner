@@ -6,6 +6,7 @@ import { badRequest, HttpError, notFound } from '../../lib/http.ts';
 import type { BurrowModule, Ctx } from '../../module.ts';
 import { houseEnvironment } from './environment.ts';
 import { mediaArtwork } from './artwork.ts';
+import { mayOpenDoors } from './home-devices.ts';
 import { lightControlExtra, mediaControlExtra } from './capabilities.ts';
 import { musicBrowse, musicCommand, musicStatus, sonosMembers, sonosTvAudio } from './music.ts';
 import {
@@ -22,7 +23,7 @@ type Device = { entity_id: string; kind: string; room: string | null; floor: num
 type Dependencies = {
   homeAssistant: () => Promise<HomeAssistantClient | undefined>;
   current: () => HomeAssistantClient | undefined;
-  devices: (db: DB, client: HomeAssistantClient | undefined, adults: boolean) => Device[];
+  devices: (db: DB, client: HomeAssistantClient | undefined, adults: boolean, mayOpen?: boolean) => Device[];
   spells: (db: DB, adults: boolean) => unknown[];
   person: (ctx: Ctx) => string;
   actor: (ctx: Ctx) => string;
@@ -108,7 +109,7 @@ export function houseControlRoutes(deps: Dependencies): BurrowModule['routes'] {
     { method: 'GET', path: '/controls', scope: 'map:read', handler: async ctx => {
       const viewer = deps.person(ctx);
       const ha = await client(); const at = new Date();
-      const devices = deps.devices(ctx.db, ha, isAdmin(ctx.actor));
+      const devices = deps.devices(ctx.db, ha, isAdmin(ctx.actor), mayOpenDoors(ctx.actor));
       const ids = new Set(devices.map(d => d.entity_id));
       const decorated = devices.map(device => {
         const out = decorate(device, ha);

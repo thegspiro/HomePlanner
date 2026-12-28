@@ -152,6 +152,10 @@ const ALLOWED_SERVICES = new Map<string, ReadonlySet<string>>([
   ['script', new Set(['turn_on'])],
   ['automation', new Set(['trigger'])],
   ['remote', new Set(['send_command'])],
+  ['lock', new Set(['lock', 'unlock'])],
+  ['cover', new Set(['open_cover', 'close_cover', 'stop_cover'])],
+  ['fan', new Set(['turn_on', 'turn_off', 'set_percentage'])],
+  ['climate', new Set(['set_hvac_mode', 'set_temperature'])],
 ]);
 
 function validServiceData(
@@ -192,6 +196,16 @@ function validServiceData(
   if (domain === 'remote' && service === 'send_command') {
     return keys.join() === 'command' && typeof data.command === 'string'
       && /^[a-z_]{1,40}$/.test(data.command);
+  }
+  if (domain === 'fan' && (service === 'set_percentage' || (service === 'turn_on' && keys.length))) {
+    return keys.join() === 'percentage' && Number.isInteger(data.percentage) && Number(data.percentage) >= 1 && Number(data.percentage) <= 100;
+  }
+  if (domain === 'climate' && service === 'set_hvac_mode') {
+    return keys.join() === 'hvac_mode' && typeof data.hvac_mode === 'string' && /^[a-z_]{1,20}$/.test(data.hvac_mode);
+  }
+  if (domain === 'climate' && service === 'set_temperature') {
+    return ['temperature', 'target_temp_high,target_temp_low'].includes(keys.join())
+      && Object.values(data).every((value) => typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= 250);
   }
   return keys.length === 0;
 }
@@ -419,7 +433,7 @@ export class HomeAssistantClient {
     entityId: string,
     domain: string,
     service: string,
-    opts?: { data?: Record<string, unknown>; momentary?: boolean; desiredState?: 'on' | 'off' },
+    opts?: { data?: Record<string, unknown>; momentary?: boolean; desiredState?: string },
   ): Promise<HACommandResult> {
     if (
       !ALLOWED_SERVICES.get(domain)?.has(service)

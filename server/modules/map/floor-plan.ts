@@ -298,7 +298,7 @@ export function roomSpots(box: Pick<PlanRoomRow, 'x' | 'y' | 'w' | 'h'>, taken: 
 
 export type AreaPlacement = { placed: number; kept: number };
 
-const PRESSED_KINDS = new Set(['light', 'switch', 'media', 'camera']);
+const PRESSED_KINDS = new Set(['light', 'switch', 'media', 'camera', 'lock', 'garage', 'fan', 'climate']);
 
 /**
  * Puts each device whose Home Assistant area has a room on this plan into that

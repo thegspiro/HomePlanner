@@ -289,7 +289,7 @@ function entityWords(target: string | null): string {
 
 function auditWords(action: string, target: string | null, houseName: string): string {
   if (action === 'map.toggle') return `toggled the ${entityWords(target)}`;
-  if (action === 'map.media') return `used the ${entityWords(target)}`;
+  if (action === 'map.media' || action === 'map.device') return `used the ${entityWords(target)}`;
   if (action === 'session.login') return 'signed in';
   if (action === 'session.logout') return 'signed out';
   if (action.startsWith('scriptorium.')) return 'made a change in The Remembrall';

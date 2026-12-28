@@ -796,9 +796,34 @@ export type MapRemote = {
     state: string;
   } | null;
 };
+/** What this screen can do with a lock, garage door, fan or thermostat (server/modules/map/home-devices.ts). */
+export type MapHomeControls =
+  /** `may_open` is false where opening is refused: a wall with no login, a child, an agent. */
+  | { kind: 'lock'; may_open: boolean }
+  | { kind: 'garage'; may_open: boolean; can_open: boolean; can_close: boolean; can_stop: boolean }
+  | { kind: 'fan'; can_set_speed: boolean; percentage: number | null; speeds: number | null }
+  | {
+      kind: 'climate';
+      current: number | null;
+      target: number | null;
+      low: number | null;
+      high: number | null;
+      min: number;
+      max: number;
+      step: number;
+      modes: string[];
+    };
+export type MapHomeCommand =
+  | { action: 'lock' | 'close' | 'on' | 'off' }
+  | { action: 'stop'; confirmed?: true }
+  | { action: 'unlock' | 'open'; confirmed: true }
+  | { action: 'speed'; percentage: number }
+  | { action: 'mode'; mode: string }
+  | { action: 'temperature'; temperature: number }
+  | { action: 'temperature'; low: number; high: number };
 export type MapDevice = {
   entity_id: string;
-  kind: 'light' | 'switch' | 'media' | 'camera' | 'door' | 'motion' | 'temp';
+  kind: 'light' | 'switch' | 'media' | 'camera' | 'door' | 'motion' | 'temp' | 'lock' | 'garage' | 'fan' | 'climate';
   room: string | null;
   floor: 1 | 2 | null;
   x: number | null;
@@ -818,6 +843,7 @@ export type MapDevice = {
     speaker?: boolean;
     tv_audio?: boolean;
     unit?: string;
+    home?: MapHomeControls;
   };
 };
 export type MapCommandResult =
@@ -3416,6 +3442,10 @@ export const api = {
     }),
   refreshMapMapping: () =>
     call<MapRefreshReport>('/api/m/map/mapping/refresh', { method: 'POST' }),
+  mapHomeDevice: (entity_id: string, command: MapHomeCommand) =>
+    call<MapCommandResult>('/api/m/map/device', { method: 'POST', body: JSON.stringify({ entity_id, ...command }) }),
+  panelMapHomeDevice: (entity_id: string, command: MapHomeCommand) =>
+    call<MapCommandResult>('/api/panel/m/map/device', { method: 'POST', body: JSON.stringify({ entity_id, ...command }) }),
   mapSamplesClear: (entity_ids: string[]) =>
     call<{ cleared: number }>('/api/m/map/samples/clear', { method: 'POST', body: JSON.stringify({ entity_ids }) }),
   mapPlanAreas: () => call<MapPlanAreas>('/api/m/map/plan/areas'),

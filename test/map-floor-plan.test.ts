@@ -334,7 +334,7 @@ describe('Home Assistant areas', () => {
   test('are offered with the devices the Map can show, by entity, device or parent device', async () => {
     await connectHouse();
     expect(await ok<unknown>(send('/api/m/map/plan/areas'))).toEqual({ connected: true, areas: [
-      { id: 'attic', name: 'Attic', devices: 0 }, { id: 'kitchen', name: 'Kitchen', devices: 1 }, { id: 'office', name: 'Office', devices: 4 },
+      { id: 'attic', name: 'Attic', devices: 0 }, { id: 'kitchen', name: 'Kitchen', devices: 1 }, { id: 'office', name: 'Office', devices: 5 },
     ] });
     expect((await send('/api/m/map/plan/areas', { as: 'Nora' })).status).toBe(403);
   });
@@ -345,11 +345,12 @@ describe('Home Assistant areas', () => {
     seedDevice('light.office_ceiling', 'kitchen');                 // placed on the old house
     await ok(upload(1));
     const saved = await addRoom({ ha_area: 'office' });
-    expect(saved.placed).toBe(3);
+    expect(saved.placed).toBe(4);
     const by = Object.fromEntries(saved.mapping.devices.map((device) => [device.entity_id, device]));
     expect(by['light.shelf']!.room).toBeNull();
     expect(by['light.desk']).toMatchObject({ room: saved.room, floor: 1, hero: 1 });
     expect(by['sensor.office_temp']).toMatchObject({ room: saved.room, hero: 0 });
+    expect(by['lock.front']).toMatchObject({ kind: 'lock', room: saved.room, hero: 1 });
     for (const id of ['light.desk', 'light.office_ceiling', 'sensor.office_temp']) {
       const { x, y } = by[id]!;
       expect(x! * 10.67).toBeGreaterThan(150); expect(x! * 10.67).toBeLessThan(450);
@@ -373,7 +374,7 @@ describe('Home Assistant areas', () => {
     seedDevice('light.office_ceiling', 'kitchen', 41, 42, userId('Alex'));
     await ok(upload(1));
     const saved = await addRoom({ ha_area: 'office' });
-    expect([saved.placed, saved.kept]).toEqual([3, 1]);
+    expect([saved.placed, saved.kept]).toEqual([4, 1]);
     const lamp = (mapping: MapMapping) => mapping.devices.find(({ entity_id }) => entity_id === 'light.office_ceiling');
     expect(lamp(saved.mapping)).toMatchObject({ room: null, x: null });
     await ok(send('/api/m/map/mapping/refresh', { method: 'POST' }));

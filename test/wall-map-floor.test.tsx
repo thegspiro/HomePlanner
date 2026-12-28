@@ -87,7 +87,7 @@ function props(state: MapPanelBlock, floor: 1 | 2, patch: Partial<WallMapFloorPr
   const record = (kind: string) => (...args: unknown[]) => { calls.push({ kind, args }); };
   return {
     floor, state, busy: new Set(), ink: 'rest', width: BOX_W, height: BOX_H,
-    onLamp: record('lamp'), onSwitch: record('switch'), onCamera: record('camera'), onMedia: record('media'),
+    onLamp: record('lamp'), onSwitch: record('switch'), onCamera: record('camera'), onMedia: record('media'), onHome: record('home'),
     ...patch,
   } as WallMapFloorProps;
 }
@@ -1241,7 +1241,7 @@ describe('review fixes: a Keeper placement holds unless a neighbour forces it, a
       const body = css.match(new RegExp(`(?:^|\\})\\s*${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`, 'm'))![1]!;
       return { w: Number(body.match(new RegExp(`(?:^|;|\\s)${w}:\\s*([\\d.]+)px`))![1]), h: Number(body.match(new RegExp(`(?:^|;|\\s)${h}:\\s*([\\d.]+)px`))![1]) };
     };
-    const GLYPH = { lamp: size('.wmf-gl'), switch: size('.wmf-gl'), camera: size('.wmf-eye'), media: size('.wmf-gramophone::before') };
+    const GLYPH = { lamp: size('.wmf-gl'), switch: size('.wmf-gl'), camera: size('.wmf-eye'), media: size('.wmf-gramophone::before'), lock: size('.wmf-home'), garage: size('.wmf-home'), fan: size('.wmf-home'), climate: size('.wmf-home') };
     expect(GLYPH.lamp.w).toBeGreaterThan(0);
     const failures: string[] = [];
     let seen = 0;
@@ -1474,6 +1474,7 @@ describe('ISC-20 walkable: a footprint falls only on open floor inside its own w
     switch: { w: pxOf(ruleOf('.wmf-gl'), 'width'), h: pxOf(ruleOf('.wmf-gl'), 'height') },
     camera: { w: pxOf(ruleOf('.wmf-eye'), 'width'), h: pxOf(ruleOf('.wmf-eye'), 'height') },
     media: { w: 40, h: 40 },
+    lock: { w: 40, h: 40 }, garage: { w: 40, h: 40 }, fan: { w: 40, h: 40 }, climate: { w: 40, h: 40 },
   };
   const WALKED = new Set(['stairs', 'landing']);
   type Furniture = { id: string; kind: string; floor: 1 | 2; shape: P[] };

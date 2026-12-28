@@ -28,6 +28,8 @@ import {
   runPanelMapToggle,
   startPanelMapPolling,
 } from '../../screens/PanelMap.tsx';
+import { homeSays } from '../../screens/map-home-device.ts';
+import { MapHomeControlsView } from '../../screens/MapHomeDevice.tsx';
 import type { WallPanel, WallViewHostProps } from '../contract.ts';
 import { WallMap, WALL_MAP_CAST_MS, WALL_MAP_REFUSAL_MS, useWallMapInk, type WallMapAnchor, type WallMapCardPlace, type WallMapCast } from '../map/WallMap.tsx';
 import { WallMapRemoteCard } from '../map/WallMapRemote.tsx';
@@ -241,6 +243,7 @@ export function WallHouse({ panel, panelAsked, answer, onHome }: { panel: WallPa
   // The card that was open when the refusal came: it says the reason too, since the Map's line is inert behind it.
   const [refusalCard, setRefusalCard] = useState<string | null>(null);
   const [activeMediaId, setActiveMediaId] = useState<string | null>(null);
+  const [activeHomeId, setActiveHomeId] = useState<string | null>(null);
   const [snapshot, setSnapshot] = useState<MapSnapshotCard | null>(null);
   const [cardPlace, setCardPlace] = useState<WallMapCardPlace | null>(null);
   const [spellBusy, setSpellBusy] = useState<string | null>(null);
@@ -321,7 +324,9 @@ export function WallHouse({ panel, panelAsked, answer, onHome }: { panel: WallPa
   const cardRef = useRef<HTMLElement | null>(null);
   const houseRef = useRef<HTMLDivElement | null>(null);
   const heldFor = useRef<string | null>(null);
-  const openFor = activeMediaId && current(activeMediaId)
+  const openFor = activeHomeId && current(activeHomeId)
+    ? activeHomeId
+    : activeMediaId && current(activeMediaId)
     ? activeMediaId
     : snapshot && current(snapshot.entityId)
       ? snapshot.entityId
@@ -335,13 +340,14 @@ export function WallHouse({ panel, panelAsked, answer, onHome }: { panel: WallPa
     if (!state) return;
     const has = (entityId: string) => state.devices.some((device) => device.entity_id === entityId);
     if (activeMediaId && !has(activeMediaId)) setActiveMediaId(null);
+    if (activeHomeId && !has(activeHomeId)) setActiveHomeId(null);
     if (snapshot && !has(snapshot.entityId)) {
       snapshotRequest.current += 1;
       if (snapshotUrl.current) URL.revokeObjectURL(snapshotUrl.current);
       snapshotUrl.current = null;
       setSnapshot(null);
     }
-  }, [state, activeMediaId, snapshot]);
+  }, [state, activeMediaId, activeHomeId, snapshot]);
   useLayoutEffect(() => {
     const card = openFor ? cardRef.current : null;
     const top = houseRef.current?.parentElement ?? null;
@@ -359,7 +365,7 @@ export function WallHouse({ panel, panelAsked, answer, onHome }: { panel: WallPa
   // Escape closes an open card, else leaves the way Home does (with the wipe).
   const escape = useRef(() => {});
   escape.current = () => {
-    if (snapshot || activeMediaId) closeCard();
+    if (snapshot || activeMediaId || activeHomeId) closeCard();
     else leaveHome();
   };
   useEffect(() => {
@@ -463,6 +469,7 @@ export function WallHouse({ panel, panelAsked, answer, onHome }: { panel: WallPa
   function closeCard() {
     closeSnapshot();
     setActiveMediaId(null);
+    setActiveHomeId(null);
   }
 
   async function openSnapshot(device: MapDevice) {
@@ -472,6 +479,7 @@ export function WallHouse({ panel, panelAsked, answer, onHome }: { panel: WallPa
     if (snapshotUrl.current) URL.revokeObjectURL(snapshotUrl.current);
     snapshotUrl.current = null;
     setActiveMediaId(null);
+    setActiveHomeId(null);
     setSnapshot({ entityId: device.entity_id, name: device.display_name, src: null, loading: true, problem: '' });
     markBusy(device.entity_id, true);
     try {
@@ -518,7 +526,29 @@ export function WallHouse({ panel, panelAsked, answer, onHome }: { panel: WallPa
   const closeButton = <button type="button" className="wall-map-card-close" onClick={closeCard}>Close</button>;
   // A lamp opens no card: its own candle presses its own state (ISC-16).
   let card = null;
-  if (activeMediaId) {
+  const home = activeHomeId ? current(activeHomeId) : null;
+  if (home?.extra?.home) {
+    card = (
+      <section ref={cardRef} tabIndex={-1} className="wall-map-card" role="dialog" aria-modal="true" aria-label={home.display_name} data-wall-map-card={home.kind}>
+        <b>{home.display_name}</b>
+        <p className="wall-map-card-says" role="status">{homeSays(home)}</p>
+        <MapHomeControlsView
+          key={home.entity_id}
+          wall
+          device={home}
+          busy={busy.has(home.entity_id)}
+          onCommand={(command) => {
+            const device = current(home.entity_id);
+            // A garage door's Stop never waits for the command that set it moving.
+            if (leavingNow.current || !device || (busyNow.current.has(device.entity_id) && command.action !== 'stop')) return;
+            void map.media({ device, command: () => api.panelMapHomeDevice(device.entity_id, command), fallback: 'It would not answer.' });
+          }}
+        />
+        {refusal && refusalCard === home.entity_id ? <p className="wall-map-card-refusal" role="alert" data-wall-map-card-refusal="">{refusal}</p> : null}
+        {closeButton}
+      </section>
+    );
+  } else if (activeMediaId) {
     const music = current(activeMediaId);
     const tvRemote = music?.kind === 'media' ? music.extra?.remote : undefined;
     if (music && tvRemote) {
@@ -633,9 +663,15 @@ export function WallHouse({ panel, panelAsked, answer, onHome }: { panel: WallPa
           onSwitch={power}
           onMedia={(device, anchor) => {
             if (leavingNow.current) return;
-            closeSnapshot();
+            closeCard();
             setActiveMediaId(device.entity_id);
             setCardPlace(place(device, anchor));
+          }}
+          onHome={(device, anchor) => {
+            if (leavingNow.current) return;
+            closeCard();
+            setActiveHomeId(device.entity_id);
+            setCardPlace({ ...place(device, anchor), tall: device.kind === 'climate' });
           }}
           onCamera={(device, anchor) => {
             if (leavingNow.current) return;

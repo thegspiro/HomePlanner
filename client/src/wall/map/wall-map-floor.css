@@ -173,6 +173,10 @@
 .wmf-lever { stroke: var(--ink); stroke-width: 6; stroke-linecap: round; }
 .wmf-knob { fill: var(--gold); stroke: var(--ink); stroke-width: 3.4; }
 
+/* a lock, garage door, fan or thermostat (screens/HomeDeviceGlyph.tsx), with its state in a word */
+.wmf-home { width: 22px; height: 22px; }
+.wmf-home .home-glyph :is(path, rect) { stroke: var(--ink); stroke-width: 2; }
+
 /* a camera: an open eye that looks about; shut with lashes when out of reach */
 .wmf-eye { width: 20px; height: 13px; }
 .wmf-lid { fill: var(--surface); stroke: var(--ink); stroke-width: 4; }
