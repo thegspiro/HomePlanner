@@ -381,12 +381,12 @@ export const ROUTES: Route[] = [
     ctx.db.transaction(() => {
       write(ctx.db, member.id, face, faceRows(ctx.db).get(member.id)?.names ?? []);
       audit(ctx.db, ctx.actor, face ? 'pensieve.face.chosen' : 'pensieve.face.cleared', member.id, face ? { server: face.server } : {});
-      // A face linked to nobody (or to someone no longer in the family) is linked to them too; one linked to them
-      // already, or to anyone else in the family, is the portrait alone. Clearing never unlinks.
-      const held = face ? linkHolder(ctx.db, face.server, face.personId) : null;
-      if (face && !held?.live) {
+      // A face nobody holds (no `pensieve_people` row) is linked to them too. One with any row, theirs, another
+      // member's, or a disabled member's or guest's, is the portrait alone: a portrait never moves anyone's photos,
+      // so a member disabled for a while gets theirs back when re-enabled. Clearing never unlinks.
+      if (face && !linkHolder(ctx.db, face.server, face.personId)) {
         setMapping(ctx.db, face.server, face.personId, member.id, immichName);
-        audit(ctx.db, ctx.actor, 'pensieve.mapping.set', face.personId, linkMeta(face.server, member.id, held));
+        audit(ctx.db, ctx.actor, 'pensieve.mapping.set', face.personId, { server: face.server, userId: member.id });
       }
     }).immediate();
     return facesPage(ctx.db, viewer);

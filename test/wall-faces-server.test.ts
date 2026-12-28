@@ -674,13 +674,19 @@ describe('a parent links people', () => {
     expect(mappingAudits(h)).toHaveLength(1);
   });
 
-  test('choosing a portrait whose face is linked to someone no longer in the family links it, naming who it moved from', async () => {
+  test('choosing a portrait whose face a disabled member holds leaves the link with them, back once they are re-enabled', async () => {
     const h = await house();
     expect((await link(h, 'Eli', { server: 'primary', personId: PEOPLE.maya.id })).status).toBe(200);
     h.db.query('UPDATE users SET disabled_at = ? WHERE id = ?').run(new Date().toISOString(), h.ids.Eli!);
     const chosen = await choose(h, 'Maya', PEOPLE.maya.id);
-    expect(linksOf(chosen.body, h.ids.Maya!)).toEqual([`primary:${PEOPLE.maya.id}`]);
-    expect(mappingAudits(h)[1]).toEqual({ target: PEOPLE.maya.id, meta: { server: 'primary', userId: h.ids.Maya, movedFrom: h.ids.Eli } });
+    expect(chosen.status).toBe(200);
+    expect(chosen.body.people.find((p: { id: string }) => p.id === h.ids.Maya).photo).toBe(PEOPLE.maya.id);
+    expect(linksOf(chosen.body, h.ids.Maya!)).toEqual([]);
+    expect(mappingRowsOf(h)).toEqual([{ person_id: PEOPLE.maya.id, user_id: h.ids.Eli }]);
+    expect(mappingAudits(h)).toHaveLength(1);
+    h.db.query('UPDATE users SET disabled_at = NULL WHERE id = ?').run(h.ids.Eli!);
+    const page = (await h.call(`${P}/faces`, 'Sam')).body;
+    expect(linksOf(page, h.ids.Eli!)).toEqual([`primary:${PEOPLE.maya.id}`]);
   });
 
   test('clearing a portrait keeps the link', async () => {
