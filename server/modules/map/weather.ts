@@ -18,9 +18,10 @@
  *   current (ISC-32): an unknown or unavailable sky is no reading at all, an
  *   old or unsynced one is marked `stale` with the time it was taken, and a
  *   forecast older than two hours is no forecast.
- * - With no weather entity named (`BURROW_WEATHER_ENTITY`, e.g.
- *   `weather.forecast_home`) the feature is dormant: no key on the panel, no
- *   read of the house.
+ * - The weather entity is the one named (`BURROW_WEATHER_ENTITY`, e.g.
+ *   `weather.forecast_home`), else the house's own (`foundWeather`). With none
+ *   to be told apart, or a name that is no weather entity (`off`), the feature
+ *   is dormant: no key on the panel, no read of the house.
  *
  * No table, no route, nothing exported: the forecast is the house's copy,
  * read again within minutes of a restart.
@@ -79,7 +80,33 @@ export function houseDayOf(at: Date): string {
   return `${part('year')}-${part('month')}-${part('day')}`;
 }
 
-/** The weather entity named for the wall, or null: dormant. A malformed name is dormant too. */
+/** The names Home Assistant's built-in forecast (Met.no) gives the home's weather, newest first. */
+const HOME_WEATHER = ['weather.forecast_home', 'weather.home'] as const;
+
+/** Every weather entity the house has, by id: unavailable ones too, so a service that drops out does not change the choice. */
+export function houseWeather(house: Pick<HomeAssistantClient, 'getStates'>): string[] {
+  return house.getStates().map((state) => state.entity_id).filter((id) => HA_WEATHER_ENTITY.test(id)).sort();
+}
+
+/** The house's own weather when none is named: the home's forecast by its usual name, else the only one there is, else null. */
+export function foundWeather(house: Pick<HomeAssistantClient, 'getStates'>): string | null {
+  const all = houseWeather(house);
+  return HOME_WEATHER.find((id) => all.includes(id)) ?? (all.length === 1 ? all[0]! : null);
+}
+
+/** The entity this house's weather comes from: the one named, else the one found; null is dormant. */
+export function weatherSource(client: HomeAssistantClient): string | null {
+  return weatherEntity() ?? (process.env.BURROW_WEATHER_ENTITY?.trim() ? null : foundWeather(client));
+}
+
+/** How the forecast read stands, for the Connections page: null while none has been tried since the server started. */
+export function forecastStanding(client: object, entity: string): { ok: boolean; fetched_at: string | null } | null {
+  const entry = held.get(client as HomeAssistantClient);
+  if (!entry || entry.entity !== entity || entry.triedAt === null || (entry.reading && entry.fetchedAt === null)) return null;
+  return { ok: entry.ok || entry.reading !== undefined, fetched_at: entry.fetchedAt === null ? null : new Date(entry.fetchedAt).toISOString() };
+}
+
+/** The weather entity named for the wall, or null: none named. A malformed name is null too. */
 export function weatherEntity(env: Record<string, string | undefined> = process.env): string | null {
   const id = env.BURROW_WEATHER_ENTITY?.trim();
   if (id) return HA_WEATHER_ENTITY.test(id) ? id : null;
@@ -188,12 +215,12 @@ export function daysAhead(days: readonly HAForecastDay[], fetchedAt: number | nu
  * it at most `waitMs`. Never throws: without an answer, what is held stands.
  */
 export async function forecastReady(at: Date, waitMs = FORECAST_WAIT_MS): Promise<void> {
-  const entity = weatherEntity();
   // The demo's forecast is made on each panel read.
-  if (!entity || isMapDemo()) return;
+  if (isMapDemo()) return;
   const read = async (): Promise<void> => {
     const client = await sharedMapHomeAssistant();
-    if (!client) return;
+    const entity = client && weatherSource(client);
+    if (!client || !entity) return;
     const entry = heldFor(client, entity);
     if (entry.reading || forecastDue(client, entity, at.getTime()) || daysAhead(entry.days, entry.fetchedAt, at).length === 0) {
       await readForecast(client, entity, () => at.getTime());
@@ -225,7 +252,7 @@ export function weatherFrom(client: HomeAssistantClient | undefined, entity: str
  * with what is held, and the next one carries the new days.
  */
 export function panelWeather(_db: DB, client: HomeAssistantClient | undefined, at: Date): WeatherView | undefined {
-  const entity = weatherEntity();
+  const entity = client && weatherSource(client);
   if (!client || !entity) return undefined;
   if (isMapDemo() && !process.env.BURROW_WEATHER_ENTITY?.trim()) {
     const entry = heldFor(client, entity);

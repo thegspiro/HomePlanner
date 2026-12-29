@@ -1,7 +1,7 @@
 // The Keeper's Desk Connections tab (server/connections.ts): addresses cut to scheme, host and port; each card's
 // states from what the house keeps; the Immich probe's 60-second answer and Check again; the admin-only route,
 // which writes nothing; and the printer's last printed slip (server/printer/store.ts lastPrinted).
-import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -16,7 +16,8 @@ import { createUser } from '../server/auth.ts';
 import { handleAdmin } from '../server/admin.ts';
 import { addServer, MAX_SERVERS, serverRows } from '../server/modules/pensieve/servers.ts';
 import { fakeImmich, PEOPLE } from './fixtures/pensieve-immich.ts';
-import type { HASync } from '../server/ha.ts';
+import type { HASync, HomeAssistantClient } from '../server/ha.ts';
+import { readForecast } from '../server/modules/map/weather.ts';
 import { enqueue, enqueueGroceries, claimNext, lastPrinted, markPrinted, setPrintPerson, CLAIM_TIMEOUT_MS } from '../server/printer/store.ts';
 import {
   addressOf, ago, connectionsOverview, HELPER_DEADLINE_MS, IMMICH_PROBE_TTL_MS, resetConnectionsCache,
@@ -29,7 +30,7 @@ const SAM = userId('Sam');
 const AT = new Date('2026-12-20T15:00:00Z');
 
 const ENV_NAMES = [
-  'BURROW_DEMO_MODE', 'BURROW_IMMICH_URL', 'BURROW_IMMICH_KEY', 'BURROW_HASS_URL', 'BURROW_HASS_TOKEN', 'BURROW_HA_URL', 'BURROW_HA_TOKEN',
+  'BURROW_DEMO_MODE', 'BURROW_IMMICH_URL', 'BURROW_IMMICH_KEY', 'BURROW_HASS_URL', 'BURROW_HASS_TOKEN', 'BURROW_HA_URL', 'BURROW_HA_TOKEN', 'BURROW_WEATHER_ENTITY',
   'BURROW_MUSIC_ASSISTANT_URL', 'BURROW_MUSIC_ASSISTANT_TOKEN', 'BURROW_MUSIC_ASSISTANT_ENTRY', 'BURROW_MUSIC_ASSISTANT_PROVIDER',
   'BURROW_SONOS_INDEPENDENT_VERIFIED', 'BURROW_CAL_CLIENT_ID', 'BURROW_CAL_CLIENT_SECRET', 'BURROW_CAL_FAMILY_REFRESH_TOKEN',
   'BURROW_CAL_FAMILY_CALENDAR_ID', 'BURROW_CAL_WORK_REFRESH_TOKEN', 'BURROW_CAL_WALL_REFRESH_TOKEN', 'BURROW_CAL_WALL_ACCOUNT',
@@ -204,6 +205,39 @@ describe('Home Assistant', () => {
     expect(c.facts).toContainEqual({ label: 'Connection', value: 'Live updates · last heard just now' });
     const polled = await cardOf('home-assistant', deps({ homeAssistant: async () => ({ getSync: () => sync({ mode: 'poll' }), getStates: () => [] }) }));
     expect(polled.facts).toContainEqual({ label: 'Connection', value: 'Checking every 15 s · last heard just now' });
+  });
+
+  test('it says where the weather comes from, or what to do when it comes from nowhere', async () => {
+    const said = async (ids: string[], named?: string) => {
+      setEnv({ ...live, ...(named === undefined ? {} : { BURROW_WEATHER_ENTITY: named }) });
+      const states = ids.map((entity_id) => ({ entity_id, state: 'sunny', attributes: {} }));
+      const c = await cardOf('home-assistant', deps({ homeAssistant: async () => ({ getSync: () => sync(), getStates: () => states }) }));
+      return c.facts.find((f) => f.label === 'Weather')!.value;
+    };
+    expect(await said(['light.den', 'weather.forecast_home'])).toBe('weather.forecast_home');
+    expect(await said(['light.den'])).toBe('Home Assistant has no weather service');
+    expect(await said(['weather.b', 'weather.a'])).toBe('Set BURROW_WEATHER_ENTITY to one of: weather.a, weather.b');
+    expect(await said(['weather.b', 'weather.a'], 'weather.b')).toBe('weather.b');
+    expect(await said(['weather.a'], 'weather.gone')).toBe('Home Assistant has no weather.gone');
+    expect(await said(['weather.a'], 'off')).toBe('Off');
+    expect(await said(['weather.a'], 'sensor.sky')).toBe('BURROW_WEATHER_ENTITY is not a weather entity');
+  });
+
+  test('it says when the forecast was read, and when the last read failed', async () => {
+    setEnv(live);
+    let ok = true;
+    const client = {
+      getSync: () => sync(), getStates: () => [{ entity_id: 'weather.forecast_home', state: 'sunny', attributes: {} }],
+      weatherForecasts: async () => { if (!ok) throw new Error('no'); return []; },
+    };
+    const said = async () => (await cardOf('home-assistant', deps({ homeAssistant: async () => client }))).facts.find((f) => f.label === 'Weather')!.value;
+    const read = () => readForecast(client as unknown as HomeAssistantClient, 'weather.forecast_home', () => AT.getTime() - 5 * 60_000);
+    await read();
+    expect(await said()).toBe('weather.forecast_home · forecast read 5 min ago');
+    ok = false;
+    const quiet = spyOn(console, 'error').mockImplementation(() => {});
+    try { await read(); } finally { quiet.mockRestore(); }
+    expect(await said()).toBe('weather.forecast_home · the last forecast read failed');
   });
 
   test('offline, stale or failing to start is a problem; the rest of the tab still answers', async () => {
