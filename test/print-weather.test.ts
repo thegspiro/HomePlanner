@@ -46,7 +46,7 @@ beforeEach(() => {
   answer = days;
   client = new HomeAssistantClient('http://ha.fixture.invalid', 'fixture-only', {
     fetch: (async (input: unknown) => {
-      if (!String(input).includes('get_forecasts')) return Response.json([]);
+      if (!String(input).includes('get_forecasts')) return Response.json([{ entity_id: ENTITY, state: 'sunny', attributes: {} }]);
       asked++;
       return answer();
     }) as typeof fetch,
@@ -89,6 +89,12 @@ describe('the slip asks for its own forecast', () => {
     await weather.readForecast(client, ENTITY, () => Date.now() - 5 * HOUR);
     expect(await claim()).toMatch(/Today\s+sunny\s+60\/40/);
     expect(asked).toBe(2);
+  });
+
+  test('with Home Assistant connected and no weather entity named, the house\'s own is found', async () => {
+    delete process.env.BURROW_WEATHER_ENTITY;
+    await client.start();
+    expect(await claim()).toMatch(/Today\s+sunny\s+60\/40/);
   });
 
   test('a forecast just read is used as it is', async () => {

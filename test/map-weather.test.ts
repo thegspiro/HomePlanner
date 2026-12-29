@@ -30,7 +30,7 @@ const reading = (over: Partial<HAState> = {}, attributes: Record<string, unknown
 });
 
 /** A house client over a made-up house: its states, its forecast answer, and every URL it was asked. */
-function house(opts: { state?: HAState; forecast?: () => Response } = {}) {
+function house(opts: { state?: HAState; states?: HAState[]; forecast?: () => Response } = {}) {
   const asked: string[] = [];
   let forecast = opts.forecast ?? (() => Response.json(RECORDED));
   class Socket {
@@ -55,7 +55,7 @@ function house(opts: { state?: HAState; forecast?: () => Response } = {}) {
     fetch: (async (input: unknown) => {
       const url = String(input); asked.push(url);
       const path = new URL(url).pathname;
-      if (path === '/api/states') return Response.json(opts.state ? [opts.state] : []);
+      if (path === '/api/states') return Response.json(opts.states ?? (opts.state ? [opts.state] : []));
       if (path === '/api/services/weather/get_forecasts') return forecast();
       return Response.json([]);
     }) as typeof fetch,
@@ -285,17 +285,40 @@ describe('on the wall panel', () => {
     } finally { f.client.stop(); app.db.close(); }
   });
 
-  test('with no entity named, the Map block has no weather key', async () => {
-    delete process.env.BURROW_WEATHER_ENTITY;
-    const f = house({ state: reading() });
+  /** The panel's Map block with these weather entities in the house and, unless given, none named. */
+  async function blockWith(ids: string[], named?: string) {
+    if (named === undefined) delete process.env.BURROW_WEATHER_ENTITY; else process.env.BURROW_WEATHER_ENTITY = named;
+    const f = house({ states: ids.map((entity_id) => reading({ entity_id })) });
     await f.client.start();
     configureHomeAssistant(f.client);
     const app = createApp(join(tmp, `${rid('wx')}.sqlite`));
     seedUsers(app.db);
     try {
-      expect(Object.keys(await panel(app))).not.toContain('weather');
-      expect(f.asked.some((url) => url.includes('get_forecasts'))).toBe(false);
+      const block = await panel(app);
+      await weather.forecastSettled(f.client);
+      return { keys: Object.keys(block), source: weather.weatherSource(f.client), asked: f.asked.some((url) => url.includes('get_forecasts')) };
     } finally { f.client.stop(); app.db.close(); }
+  }
+
+  test('with no entity named, the house\'s own weather is found', async () => {
+    for (const [ids, found] of [
+      [[ENTITY], ENTITY],
+      [['weather.home', 'weather.aunt_mays'], 'weather.home'],
+      [['weather.aunt_mays', 'weather.home', ENTITY], ENTITY],
+      [['weather.kitchen_sky'], 'weather.kitchen_sky'],
+    ] as const) {
+      const read = await blockWith([...ids]);
+      expect(read.source).toBe(found);
+      expect(read.keys).toContain('weather');
+      expect(read.asked).toBe(true);
+    }
+  });
+
+  test('with none, several that cannot be told apart, or `off`, the Map block has no weather key', async () => {
+    for (const read of [await blockWith([]), await blockWith(['weather.aunt_mays', 'weather.office']), await blockWith([ENTITY], 'off')]) {
+      expect(read).toMatchObject({ source: null, asked: false });
+      expect(read.keys).not.toContain('weather');
+    }
   });
 
   test('the public door is still refused first: a request carrying cf-connecting-ip gets no panel', async () => {

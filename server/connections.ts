@@ -41,6 +41,7 @@ import { troubleWith, vikunjaAccount, vikunjaProblem, type VikunjaConfig } from 
 import { openConnection, vikunjaRows, type VikunjaRow } from './modules/tasks/vikunja/connection.ts';
 import { waitingFor } from './modules/tasks/vikunja/links.ts';
 import { syncStatus } from './modules/tasks/vikunja/sync.ts';
+import { forecastStanding, foundWeather, houseWeather, weatherEntity } from './modules/map/weather.ts';
 import { savedSampleDevices, type SavedSample } from './modules/map/samples.ts';
 import { earnsKoin } from './modules/tasks/koin-pay.ts';
 import { parentAsks } from './modules/tasks/koin-shop.ts';
@@ -419,6 +420,20 @@ export function immichSetup(db: DB): ImmichSetup {
   return { secretsReady: ready, secretKeySet: env('BURROW_SECRET_KEY') !== '', canAdd: ready && count < MAX_SERVERS, max: MAX_SERVERS };
 }
 
+/** Where the wall's and the slips' weather comes from, or what to do when it comes from nowhere. */
+function weatherFact(house: House, at: Date): ConnectionFact {
+  const label = 'Weather';
+  const named = env('BURROW_WEATHER_ENTITY');
+  const all = houseWeather(house);
+  if (named && !weatherEntity()) return { label, value: named.toLowerCase() === 'off' ? 'Off' : 'BURROW_WEATHER_ENTITY is not a weather entity' };
+  if (named && !all.includes(named)) return { label, value: `Home Assistant has no ${named}` };
+  const entity = named || foundWeather(house);
+  if (!entity) return { label, value: all.length ? `Set BURROW_WEATHER_ENTITY to one of: ${all.join(', ')}` : 'Home Assistant has no weather service' };
+  const standing = forecastStanding(house, entity);
+  if (!standing) return { label, value: entity };
+  return { label, value: `${entity} · ${standing.ok ? `forecast read ${ago(standing.fetched_at, at)}` : 'the last forecast read failed'}` };
+}
+
 async function homeAssistant(db: DB, deps: ConnectionDeps, at: Date): Promise<{ card: Connection; client: House | undefined }> {
   const rawUrl = env('BURROW_HASS_URL') || env('BURROW_HA_URL');
   const rawToken = env('BURROW_HASS_TOKEN') || env('BURROW_HA_TOKEN');
@@ -446,6 +461,7 @@ async function homeAssistant(db: DB, deps: ConnectionDeps, at: Date): Promise<{ 
     return { card: card('home-assistant', 'problem', { address, facts, problem: 'Home Assistant is not answering. It may be restarting, or the token may have been revoked.', vars: names }), client };
   }
   facts.push({ label: 'Connection', value: `${sync.mode === 'push' ? 'Live updates' : 'Checking every 15 s'} · ${heard}` });
+  if (client) facts.push(weatherFact(client, at));
   const samples = savedSampleDevices(db, client);
   return { card: { ...card('home-assistant', 'live', { address, facts }), ...(samples.length ? { samples } : {}) }, client };
 }
