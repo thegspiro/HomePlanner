@@ -30,7 +30,9 @@ import { pensieve } from '../server/modules/pensieve/index.ts';
 import { RESERVED_MIGRATIONS } from '../server/modules/reserved-migrations.ts';
 import { syncPensieve } from '../server/modules/pensieve/sync.ts';
 import { seedContent, seedUsers, userId } from '../server/seed.ts';
-import { fakeImmich, JPEG, library, localToday, PEOPLE, ZONE } from './fixtures/pensieve-immich.ts';
+import { fakeImmich, JPEG, library, localToday, PEOPLE, uid, ZONE } from './fixtures/pensieve-immich.ts';
+import { addServer } from '../server/modules/pensieve/servers.ts';
+import { setMapping } from '../server/modules/pensieve/mapping.ts';
 
 const KEY = 'SENTINEL';
 const HOUSE = '192.0.2.150';
@@ -54,9 +56,9 @@ function isolateEnv(vars: Record<string, string>): void {
   });
 }
 
-async function house(opts: { nets?: string | null; connected?: boolean } = {}) {
+async function house(opts: { nets?: string | null; connected?: boolean; people?: { id: string; name: string; isHidden?: boolean }[] } = {}) {
   const lib = library(localToday());
-  const fake = fakeImmich({ key: KEY, assets: lib.assets });
+  const fake = fakeImmich({ key: KEY, assets: lib.assets, ...(opts.people ? { people: opts.people } : {}) });
   cleanups.push(fake.stop);
   const cache = mkdtempSync(join(tmpdir(), 'faces-cache-'));
   cleanups.push(() => rmSync(cache, { recursive: true, force: true }));
@@ -106,6 +108,17 @@ const choose = (h: Awaited<ReturnType<typeof house>>, who: string, personId: str
   h.call(`${P}/faces/${h.ids[who]}/photo`, as, { method: 'PUT', body: { personId } });
 const name = (h: Awaited<ReturnType<typeof house>>, who: string, names: unknown, as = 'Sam') =>
   h.call(`${P}/faces/${h.ids[who]}/names`, as, { method: 'PUT', body: { names } });
+const link = (h: Awaited<ReturnType<typeof house>>, who: string, body: unknown, as: string | Record<string, string> = 'Sam') =>
+  h.call(`${P}/faces/${h.ids[who] ?? who}/links`, as, { method: 'PUT', body });
+const unlink = (h: Awaited<ReturnType<typeof house>>, who: string, server: string, personId: string, as: string | Record<string, string> = 'Sam') =>
+  h.call(`${P}/faces/${h.ids[who] ?? who}/links/${server}/${personId}`, as, { method: 'DELETE' });
+const mappingAudits = (h: Awaited<ReturnType<typeof house>>) =>
+  h.db.query<{ target: string; meta: string }, []>("SELECT target, meta FROM audit_log WHERE action = 'pensieve.mapping.set' ORDER BY rowid")
+    .all().map((row) => ({ target: row.target, meta: JSON.parse(row.meta) }));
+const mappingRowsOf = (h: Awaited<ReturnType<typeof house>>) =>
+  h.db.query<{ person_id: string; user_id: string }, []>('SELECT person_id, user_id FROM pensieve_people ORDER BY server, person_id').all();
+const linksOf = (body: any, id: string) =>
+  (body.people.find((p: { id: string }) => p.id === id).links as { server: string; personId: string }[]).map((l) => `${l.server}:${l.personId}`);
 
 describe('the lane is on, through the seams the foundation cut', () => {
   test('its migration takes the name held for it, and its table holds ids and names only', async () => {
@@ -141,7 +154,7 @@ describe('a parent chooses or clears a face on a phone (ISC-11)', () => {
     expect(body.people.map((p: { id: string }) => p.id)).toEqual(['Alex', 'Sam', 'Maya', 'Leo', 'Nora', 'Eli'].map(userId));
     expect(body.people.every((p: { photo: unknown; face: unknown }) => p.photo === null && p.face === null)).toBe(true);
     expect(body.people.find((p: { id: string }) => p.id === h.ids.guest)).toBeUndefined();
-    expect(body.people[4]).toEqual({ id: h.ids.Nora, name: 'Nora', names: ['Nora'], first_name_only: true, photo: null, server: null, face: null });
+    expect(body.people[4]).toEqual({ id: h.ids.Nora, name: 'Nora', names: ['Nora'], first_name_only: true, photo: null, server: null, face: null, links: [] });
     // Named, unhidden people only: the hidden and the unnamed are not choices.
     expect(body.library.map((f: { id: string }) => f.id).sort()).toEqual([PEOPLE.nora.id, PEOPLE.maya.id].sort());
     expect(body.library_connected).toBe(true);
@@ -201,9 +214,15 @@ describe('a parent chooses or clears a face on a phone (ISC-11)', () => {
       expect((await h.call(`${P}/faces`, who)).status, who).toBe(403);
       expect((await choose(h, 'Nora', PEOPLE.nora.id, who)).status, who).toBe(403);
       expect((await name(h, 'Nora', ['Mils'], who)).status, who).toBe(403);
+      expect((await link(h, 'Nora', { server: 'primary', personId: PEOPLE.nora.id }, who)).status, who).toBe(403);
+      expect((await unlink(h, 'Nora', 'primary', PEOPLE.nora.id, who)).status, who).toBe(403);
     }
     const plain = mintToken(h.db, 'faces plain', ['pensieve:read', 'pensieve:write'], h.ids.Sam).token;
-    expect((await h.call(`${P}/faces`, { authorization: `Bearer ${plain}` })).status).toBe(403);
+    const bearer = { authorization: `Bearer ${plain}` };
+    expect((await h.call(`${P}/faces`, bearer)).status).toBe(403);
+    expect((await link(h, 'Nora', { server: 'primary', personId: PEOPLE.nora.id }, bearer)).status).toBe(403);
+    expect((await unlink(h, 'Nora', 'primary', PEOPLE.nora.id, bearer)).status).toBe(403);
+    expect(h.db.query('SELECT COUNT(*) AS n FROM pensieve_people').get()).toEqual({ n: 0 });
     const keeper = mintToken(h.db, 'faces keeper', ['pensieve:read', 'pensieve:write', 'pensieve:keeper'], h.ids.Sam).token;
     expect((await h.call(`${P}/faces`, { authorization: `Bearer ${keeper}` })).status).toBe(200);
     expect(h.db.query('SELECT COUNT(*) AS n FROM pensieve_faces').get()).toEqual({ n: 0 });
@@ -359,8 +378,9 @@ describe('the export holds ids and names only, and restores through Pensieve\'s 
     await name(h, 'Nora', ['Nora', 'Mils']);
     await name(h, 'Eli', ['Eli', 'Gigi']);
     const files = pensieve.exportContent(h.db, new TextNormalization());
-    expect(files.map((f) => f.path)).toEqual(['pensieve/faces.json']);
-    const text = files[0]!.content!;
+    // Choosing Nora's portrait linked her face too (Task 2), so the mapping's own file is beside it.
+    expect(files.map((f) => f.path)).toEqual(['pensieve/people.md', 'pensieve/faces.json']);
+    const text = files.find((f) => f.path === 'pensieve/faces.json')!.content!;
     expect(JSON.parse(text)).toEqual([
       { person: 'eli', server: 'primary', photo: null, names: ['Eli', 'Gigi'] },
       { person: 'nora', server: 'primary', photo: PEOPLE.nora.id, names: ['Nora', 'Mils'] },
@@ -425,5 +445,262 @@ describe('the restore drill reads the faces table column by column', () => {
     expect(named, 'both changed rows are named').toHaveLength(2);
     restored.query('DELETE FROM pensieve_faces WHERE user_id = ?').run(userId('Eli'));
     expect(contentDifferences(live, restored).filter((line) => line.startsWith('pensieve_faces')).length).toBeGreaterThanOrEqual(2);
+  });
+});
+
+const GRAN = { id: uid(), name: 'Maya at Gran' };
+const SECRET = Buffer.alloc(32, 7).toString('base64');
+
+/** A page server named `name` on its own fake Immich that knows `people`, synced; answers its id. */
+async function withServer(h: Awaited<ReturnType<typeof house>>, name: string, people: { id: string; name: string }[]) {
+  const fake = fakeImmich({ key: KEY, assets: [], people });
+  cleanups.push(fake.stop);
+  process.env.BURROW_SECRET_KEY = SECRET;
+  const id = await addServer(h.db, { name, url: fake.url, key: KEY }, h.ids.Sam!);
+  expect((await syncPensieve(h.db)).result).toBe('synced');
+  return id;
+}
+
+/** A second server, `s2`, named 'Gran', on its own fake Immich that knows GRAN, synced. */
+async function withSecondServer(h: Awaited<ReturnType<typeof house>>) {
+  expect(await withServer(h, 'Gran', [GRAN])).toBe('s2');
+}
+
+describe('links on the Faces page', () => {
+  test('each member lists their links, across servers, in registry order then Immich name', async () => {
+    const h = await house();
+    // Two people on Gran whose ids sort opposite to their Immich names, and a third server placed before Gran:
+    // the stored rows come by server id then person id, so only the page's own sort puts these in order.
+    const zed = { id: uid(), name: 'Zed at Gran' };
+    const abe = { id: uid(), name: 'Abe at Gran' };
+    const lake = { id: uid(), name: 'Maya at the Lake' };
+    expect(await withServer(h, 'Gran', [zed, abe])).toBe('s2');
+    expect(await withServer(h, 'Lake', [lake])).toBe('s3');
+    h.db.query("UPDATE pensieve_servers SET position = 0 WHERE id = 's3'").run();
+    setMapping(h.db, 's2', zed.id, h.ids.Maya!, zed.name);
+    setMapping(h.db, 's2', abe.id, h.ids.Maya!, abe.name);
+    setMapping(h.db, 's3', lake.id, h.ids.Maya!, lake.name);
+    setMapping(h.db, 'primary', PEOPLE.maya.id, h.ids.Maya!, PEOPLE.maya.name);
+    const { status, body } = await h.call(`${P}/faces`, 'Sam');
+    expect(status).toBe(200);
+    expect(body.multiServer).toBe(true);
+    const maya = body.people.find((p: { id: string }) => p.id === h.ids.Maya);
+    expect(maya.links).toEqual([
+      { server: 'primary', serverName: 'Immich', personId: PEOPLE.maya.id, immichName: PEOPLE.maya.name, face: `${P}/person/primary/${PEOPLE.maya.id}/face` },
+      { server: 's3', serverName: 'Lake', personId: lake.id, immichName: lake.name, face: `${P}/person/s3/${lake.id}/face` },
+      { server: 's2', serverName: 'Gran', personId: abe.id, immichName: abe.name, face: `${P}/person/s2/${abe.id}/face` },
+      { server: 's2', serverName: 'Gran', personId: zed.id, immichName: zed.name, face: `${P}/person/s2/${zed.id}/face` },
+    ]);
+    for (const link of maya.links) expect(body.library.find((f: { id: string; server: string }) => f.id === link.personId && f.server === link.server).face).toBe(link.face);
+    expect(body.people.find((p: { id: string }) => p.id === h.ids.Nora).links).toEqual([]);
+  });
+
+  test('a link on a server whose key cannot be read is stale, keeps its server label, and multiServer stays true', async () => {
+    const h = await house();
+    await withSecondServer(h);
+    setMapping(h.db, 's2', GRAN.id, h.ids.Maya!, GRAN.name);
+    // The master key changed: Gran's sealed key no longer opens, so Gran is not registered and not read.
+    process.env.BURROW_SECRET_KEY = Buffer.alloc(32, 9).toString('base64');
+    const { body } = await h.call(`${P}/faces`, 'Sam');
+    expect(body.multiServer).toBe(true);
+    expect(body.people.find((p: { id: string }) => p.id === h.ids.Maya).links).toEqual([
+      { server: 's2', serverName: 'Gran', personId: GRAN.id, immichName: GRAN.name, face: null },
+    ]);
+    expect(body.library.some((f: { server: string }) => f.server === 's2')).toBe(false);
+    // The stale link can still be removed: the DELETE succeeds and the row is gone.
+    const removed = await unlink(h, 'Maya', 's2', GRAN.id);
+    expect(removed.status).toBe(200);
+    expect(removed.body.people.find((p: { id: string }) => p.id === h.ids.Maya).links).toEqual([]);
+    expect(mappingRowsOf(h).some((row) => row.person_id === GRAN.id)).toBe(false);
+  });
+
+  test('a library face says who it is linked to', async () => {
+    const h = await house();
+    setMapping(h.db, 'primary', PEOPLE.maya.id, h.ids.Maya!, PEOPLE.maya.name);
+    const { body } = await h.call(`${P}/faces`, 'Sam');
+    const face = (id: string) => body.library.find((f: { id: string }) => f.id === id);
+    expect(face(PEOPLE.maya.id).linkedTo).toEqual({ userId: h.ids.Maya, name: 'Maya' });
+    expect(face(PEOPLE.maya.id).immichName).toBe(PEOPLE.maya.name);
+    expect(face(PEOPLE.nora.id).linkedTo).toBeNull();
+    expect(face(PEOPLE.nora.id).immichName).toBe(PEOPLE.nora.name);
+  });
+
+  test('unlinkedCount counts named people linked to nobody', async () => {
+    const joe = { id: uid(), name: 'Grandpa Joe' };
+    const h = await house({ people: [PEOPLE.nora, PEOPLE.maya, joe, PEOPLE.hidden, PEOPLE.unnamed] });
+    setMapping(h.db, 'primary', PEOPLE.maya.id, h.ids.Maya!, PEOPLE.maya.name);
+    const { body } = await h.call(`${P}/faces`, 'Sam');
+    expect(body.library).toHaveLength(3);
+    expect(body.unlinkedCount).toBe(2);
+  });
+
+  test('a stale link still shows, with no face, and is not in the library', async () => {
+    const h = await house();
+    setMapping(h.db, 'primary', PEOPLE.maya.id, h.ids.Maya!, 'Maya Reed (as stored)');
+    // The next people sync no longer lists Maya's person (renamed away, or hidden in Immich).
+    h.db.query("UPDATE pensieve_sync SET payload = ? WHERE server = 'primary' AND kind = 'people'").run(JSON.stringify([PEOPLE.nora]));
+    const { body } = await h.call(`${P}/faces`, 'Sam');
+    const maya = body.people.find((p: { id: string }) => p.id === h.ids.Maya);
+    expect(maya.links).toEqual([
+      { server: 'primary', serverName: 'Immich', personId: PEOPLE.maya.id, immichName: 'Maya Reed (as stored)', face: null },
+    ]);
+    expect(body.library.map((f: { id: string }) => f.id)).toEqual([PEOPLE.nora.id]);
+    expect(body.unlinkedCount).toBe(1);
+  });
+
+  test('one server: multiServer is false', async () => {
+    const h = await house();
+    const { body } = await h.call(`${P}/faces`, 'Sam');
+    expect(body.multiServer).toBe(false);
+    expect(body.unlinkedCount).toBe(2);
+    for (const person of body.people) expect(person.links).toEqual([]);
+  });
+});
+
+describe('a parent links people', () => {
+  test('link, then unlink, each answers with the page and is audited', async () => {
+    const h = await house();
+    await withSecondServer(h);
+    const linked = await link(h, 'Maya', { server: 's2', personId: GRAN.id });
+    expect(linked.status).toBe(200);
+    expect(linksOf(linked.body, h.ids.Maya!)).toEqual([`s2:${GRAN.id}`]);
+    expect(linked.body.library.find((f: { id: string }) => f.id === GRAN.id).linkedTo).toEqual({ userId: h.ids.Maya, name: 'Maya' });
+    expect(mappingAudits(h)).toEqual([{ target: GRAN.id, meta: { server: 's2', userId: h.ids.Maya } }]);
+    const gone = await unlink(h, 'Maya', 's2', GRAN.id);
+    expect(gone.status).toBe(200);
+    expect(linksOf(gone.body, h.ids.Maya!)).toEqual([]);
+    expect(mappingAudits(h)[1]).toEqual({ target: GRAN.id, meta: { server: 's2', userId: null } });
+    expect(h.db.query('SELECT COUNT(*) AS n FROM pensieve_people').get()).toEqual({ n: 0 });
+  });
+
+  test('linking someone linked to another member is refused without move, and moves with it', async () => {
+    const h = await house();
+    expect((await link(h, 'Nora', { server: 'primary', personId: PEOPLE.nora.id })).status).toBe(200);
+    const refused = await link(h, 'Maya', { server: 'primary', personId: PEOPLE.nora.id });
+    expect(refused.status).toBe(409);
+    expect(refused.body.message).toBe('Linked to Nora.');
+    expect(mappingRowsOf(h)).toEqual([{ person_id: PEOPLE.nora.id, user_id: h.ids.Nora }]);
+    expect(mappingAudits(h)).toHaveLength(1);
+    const moved = await link(h, 'Maya', { server: 'primary', personId: PEOPLE.nora.id, move: true });
+    expect(moved.status).toBe(200);
+    expect(linksOf(moved.body, h.ids.Maya!)).toEqual([`primary:${PEOPLE.nora.id}`]);
+    expect(linksOf(moved.body, h.ids.Nora!)).toEqual([]);
+    expect(mappingAudits(h)[1]).toEqual({ target: PEOPLE.nora.id, meta: { server: 'primary', userId: h.ids.Maya, movedFrom: h.ids.Nora } });
+    // `move` is true or absent; nothing else.
+    expect((await link(h, 'Nora', { server: 'primary', personId: PEOPLE.nora.id, move: false })).status).toBe(400);
+    expect((await link(h, 'Nora', { server: 'primary', personId: PEOPLE.nora.id, move: 'yes' })).status).toBe(400);
+  });
+
+  test('a link held by someone no longer in the family is free: taken without move, the audit naming who it moved from', async () => {
+    const h = await house();
+    expect((await link(h, 'Eli', { server: 'primary', personId: PEOPLE.nora.id })).status).toBe(200);
+    h.db.query('UPDATE users SET disabled_at = ? WHERE id = ?').run(new Date().toISOString(), h.ids.Eli!);
+    const taken = await link(h, 'Nora', { server: 'primary', personId: PEOPLE.nora.id });
+    expect(taken.status).toBe(200);
+    expect(mappingRowsOf(h)).toEqual([{ person_id: PEOPLE.nora.id, user_id: h.ids.Nora }]);
+    expect(mappingAudits(h)[1]).toEqual({ target: PEOPLE.nora.id, meta: { server: 'primary', userId: h.ids.Nora, movedFrom: h.ids.Eli } });
+  });
+
+  test('linking a person already linked to this member writes nothing', async () => {
+    const h = await house();
+    expect((await link(h, 'Maya', { server: 'primary', personId: PEOPLE.maya.id })).status).toBe(200);
+    const again = await link(h, 'Maya', { server: 'primary', personId: PEOPLE.maya.id });
+    expect(again.status).toBe(200);
+    expect(linksOf(again.body, h.ids.Maya!)).toEqual([`primary:${PEOPLE.maya.id}`]);
+    const withMove = await link(h, 'Maya', { server: 'primary', personId: PEOPLE.maya.id, move: true });
+    expect(withMove.status).toBe(200);
+    expect(mappingAudits(h)).toHaveLength(1);
+  });
+
+  test('unlinking another member\'s link is 404 and changes nothing', async () => {
+    const h = await house();
+    expect((await link(h, 'Nora', { server: 'primary', personId: PEOPLE.nora.id })).status).toBe(200);
+    expect((await unlink(h, 'Maya', 'primary', PEOPLE.nora.id)).status).toBe(404);
+    expect((await unlink(h, 'Maya', 'primary', PEOPLE.maya.id)).status).toBe(404);
+    expect((await unlink(h, 'Nora', 'S2', PEOPLE.nora.id)).status).toBe(404);
+    expect((await unlink(h, 'Nora', 'primary', 'not-a-uuid')).status).toBe(404);
+    expect(mappingRowsOf(h)).toEqual([{ person_id: PEOPLE.nora.id, user_id: h.ids.Nora }]);
+    expect(mappingAudits(h)).toHaveLength(1);
+  });
+
+  test('a stale link can be unlinked', async () => {
+    const h = await house();
+    expect((await link(h, 'Maya', { server: 'primary', personId: PEOPLE.maya.id })).status).toBe(200);
+    h.db.query("UPDATE pensieve_sync SET payload = ? WHERE server = 'primary' AND kind = 'people'").run(JSON.stringify([PEOPLE.nora]));
+    const page = (await h.call(`${P}/faces`, 'Sam')).body;
+    expect(page.people.find((p: { id: string }) => p.id === h.ids.Maya).links[0].face).toBeNull();
+    const gone = await unlink(h, 'Maya', 'primary', PEOPLE.maya.id);
+    expect(gone.status).toBe(200);
+    expect(linksOf(gone.body, h.ids.Maya!)).toEqual([]);
+    expect(mappingRowsOf(h)).toEqual([]);
+  });
+
+  test('only a known face, a real member, the exact shapes', async () => {
+    const h = await house();
+    const refused = await link(h, 'Maya', { server: 'primary', personId: '00000000-0000-4000-8000-000000000000' });
+    expect(refused.status).toBe(400);
+    expect(refused.body.message).toBe('Choose a face the photo library knows.');
+    expect((await link(h, 'Maya', { server: 'primary', personId: PEOPLE.hidden.id })).status).toBe(400);
+    expect((await link(h, 'Maya', { server: 'primary', personId: 'Maya' })).status).toBe(400);
+    expect((await link(h, 'Maya', { server: 'S2', personId: PEOPLE.maya.id })).status).toBe(400);
+    expect((await link(h, 'Maya', { server: 's2', personId: PEOPLE.maya.id })).status).toBe(400);
+    expect((await link(h, 'nobody', { server: 'primary', personId: PEOPLE.maya.id })).status).toBe(404);
+    expect((await link(h, 'guest', { server: 'primary', personId: PEOPLE.maya.id })).status).toBe(404);
+    expect((await link(h, 'Maya', { server: 'primary', personId: PEOPLE.maya.id, extra: 1 })).status).toBe(400);
+    expect((await link(h, 'Maya', { personId: PEOPLE.maya.id })).status).toBe(400);
+    expect((await link(h, 'Maya', [PEOPLE.maya.id])).status).toBe(400);
+    expect((await unlink(h, 'nobody', 'primary', PEOPLE.maya.id)).status).toBe(404);
+    expect(mappingRowsOf(h)).toEqual([]);
+    expect(mappingAudits(h)).toEqual([]);
+  });
+
+  test('choosing a portrait links a free face', async () => {
+    const h = await house();
+    await withSecondServer(h);
+    const chosen = await h.call(`${P}/faces/${h.ids.Maya}/photo`, 'Sam', { method: 'PUT', body: { server: 's2', personId: GRAN.id } });
+    expect(chosen.status).toBe(200);
+    expect(linksOf(chosen.body, h.ids.Maya!)).toEqual([`s2:${GRAN.id}`]);
+    const actions = h.db.query<{ action: string }, []>("SELECT action FROM audit_log WHERE action LIKE 'pensieve.%' ORDER BY rowid").all().map((r) => r.action);
+    expect(actions).toEqual(['pensieve.face.chosen', 'pensieve.mapping.set']);
+    expect(mappingAudits(h)).toEqual([{ target: GRAN.id, meta: { server: 's2', userId: h.ids.Maya } }]);
+    // Chosen again, already hers: the portrait is written, the link is not a second time.
+    expect((await h.call(`${P}/faces/${h.ids.Maya}/photo`, 'Sam', { method: 'PUT', body: { server: 's2', personId: GRAN.id } })).status).toBe(200);
+    expect(mappingAudits(h)).toHaveLength(1);
+  });
+
+  test('choosing a portrait linked to someone else leaves that link', async () => {
+    const h = await house();
+    expect((await link(h, 'Nora', { server: 'primary', personId: PEOPLE.nora.id })).status).toBe(200);
+    const chosen = await choose(h, 'Maya', PEOPLE.nora.id);
+    expect(chosen.status).toBe(200);
+    expect(chosen.body.people.find((p: { id: string }) => p.id === h.ids.Maya).photo).toBe(PEOPLE.nora.id);
+    expect(linksOf(chosen.body, h.ids.Nora!)).toEqual([`primary:${PEOPLE.nora.id}`]);
+    expect(linksOf(chosen.body, h.ids.Maya!)).toEqual([]);
+    expect(mappingAudits(h)).toHaveLength(1);
+  });
+
+  test('choosing a portrait whose face a disabled member holds leaves the link with them, back once they are re-enabled', async () => {
+    const h = await house();
+    expect((await link(h, 'Eli', { server: 'primary', personId: PEOPLE.maya.id })).status).toBe(200);
+    h.db.query('UPDATE users SET disabled_at = ? WHERE id = ?').run(new Date().toISOString(), h.ids.Eli!);
+    const chosen = await choose(h, 'Maya', PEOPLE.maya.id);
+    expect(chosen.status).toBe(200);
+    expect(chosen.body.people.find((p: { id: string }) => p.id === h.ids.Maya).photo).toBe(PEOPLE.maya.id);
+    expect(linksOf(chosen.body, h.ids.Maya!)).toEqual([]);
+    expect(mappingRowsOf(h)).toEqual([{ person_id: PEOPLE.maya.id, user_id: h.ids.Eli }]);
+    expect(mappingAudits(h)).toHaveLength(1);
+    h.db.query('UPDATE users SET disabled_at = NULL WHERE id = ?').run(h.ids.Eli!);
+    const page = (await h.call(`${P}/faces`, 'Sam')).body;
+    expect(linksOf(page, h.ids.Eli!)).toEqual([`primary:${PEOPLE.maya.id}`]);
+  });
+
+  test('clearing a portrait keeps the link', async () => {
+    const h = await house();
+    expect((await choose(h, 'Maya', PEOPLE.maya.id)).status).toBe(200);
+    const cleared = await choose(h, 'Maya', null);
+    expect(cleared.status).toBe(200);
+    expect(cleared.body.people.find((p: { id: string }) => p.id === h.ids.Maya).photo).toBeNull();
+    expect(linksOf(cleared.body, h.ids.Maya!)).toEqual([`primary:${PEOPLE.maya.id}`]);
+    expect(mappingAudits(h)).toHaveLength(1);
   });
 });

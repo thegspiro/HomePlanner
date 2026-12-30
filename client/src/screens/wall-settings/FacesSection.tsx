@@ -19,34 +19,13 @@ import { ApiError } from '../../api.ts';
 import { createAnswerOrder } from '../../answer-order.ts';
 import type { WallSettingsSectionProps } from './sections.ts';
 import { facesApi, lineFromNames, namesFromLine, type FacesPage } from './faces-api.ts';
+import { BackButton, Ring } from './faces-parts.tsx';
+import { LinkPicker, type LibraryFace } from './LinkPicker.tsx';
 import './faces.css';
 
 export const READY: boolean = true;
 
 type Person = FacesPage['people'][number];
-
-function letterOf(name: string): string {
-  return (Array.from(name.trim())[0] ?? '').toLocaleUpperCase('en-US');
-}
-
-/** A person in a gold ring: their face, or their letter. */
-function Ring({ face, name, big = false }: { face: string | null; name: string; big?: boolean }) {
-  const [broken, setBroken] = useState(false);
-  useEffect(() => { setBroken(false); }, [face]);
-  return (
-    <span className="wsf-ring" data-big={big ? 'true' : undefined}>
-      {face && !broken ? <img src={face} alt="" onError={() => setBroken(true)} /> : <b aria-hidden="true">{letterOf(name)}</b>}
-    </span>
-  );
-}
-
-function BackButton({ label, onBack }: { label: string; onBack: () => void }) {
-  return (
-    <button type="button" className="wsf-back" aria-label={label} onClick={onBack}>
-      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15 5l-7 7 7 7" /></svg>
-    </button>
-  );
-}
 
 function message(error: unknown): string {
   return error instanceof ApiError || error instanceof Error ? error.message : 'That did not save. Try again.';
@@ -146,6 +125,7 @@ export function Chooser({ person, page, busy, problem, onPick, onBack }: {
                 <button key={`${face.server}:${face.id}`} type="button" aria-pressed={on} disabled={busy} data-face-choice={face.id} onClick={() => { if (!on) onPick({ server: face.server, personId: face.id }); }}>
                   <Ring face={face.face} name={face.name} />
                   <b>{face.name}</b>
+                  {page.multiServer ? <span className="wsf-server">{face.serverName}</span> : null}
                   {on ? <span className="wsf-chosen">chosen</span> : null}
                 </button>
               );
@@ -163,12 +143,59 @@ export function Chooser({ person, page, busy, problem, onPick, onBack }: {
   );
 }
 
+type Link = Person['links'][number];
+
+/** A card's "In Immich" block: who this member is in Immich, each removable, and Link (approved mockup, frames A1, A2, D). */
+export function ImmichLinks({ person, multiServer, busy, problem, onUnlink, onLink }: {
+  person: Person;
+  multiServer: boolean;
+  busy: boolean;
+  problem: string | null;
+  onUnlink: (link: Link) => void;
+  onLink: () => void;
+}) {
+  return (
+    <div className="wsf-immich">
+      <p className="wsf-immich-label">In Immich</p>
+      {person.links.length === 0 ? (
+        <p className="wsf-immich-none">{`Nobody is linked to ${person.name} yet.`}</p>
+      ) : (
+        <ul>
+          {person.links.map((link) => (
+            <li key={`${link.server}:${link.personId}`} className="wsf-link">
+              <Ring face={link.face} name={link.immichName} />
+              <span className="wsf-linkwho"><b>{link.immichName}</b>{multiServer ? <span>{link.serverName}</span> : null}</span>
+              <button
+                type="button"
+                className="wsf-unlink"
+                disabled={busy}
+                aria-label={multiServer ? `Unlink ${link.immichName} on ${link.serverName} from ${person.name}` : `Unlink ${link.immichName} from ${person.name}`}
+                onClick={() => onUnlink(link)}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18" /></svg>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <button type="button" className="wsf-btn wsf-linkbtn" disabled={busy} onClick={onLink}>Link</button>
+      {problem ? <p className="wsf-names-problem wsf-immich-problem" role="alert">{problem}</p> : null}
+    </div>
+  );
+}
+
 export function FacesSection({ go }: WallSettingsSectionProps) {
   const [page, setPage] = useState<FacesPage | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [choosing, setChoosing] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [pickProblem, setPickProblem] = useState<string | null>(null);
+  /** The member whose Link picker is open, the face held by someone else waiting on the move confirm, and the picker's refusal. */
+  const [linking, setLinking] = useState<string | null>(null);
+  const [moving, setMoving] = useState<LibraryFace | null>(null);
+  const [linkProblem, setLinkProblem] = useState<string | null>(null);
+  /** An unlink the server refused, on the card it was asked from. */
+  const [cardProblem, setCardProblem] = useState<{ userId: string; text: string } | null>(null);
   const order = useRef(createAnswerOrder()).current;
   const mounted = useRef(true);
   useEffect(() => () => { mounted.current = false; }, []);
@@ -192,6 +219,44 @@ export function FacesSection({ go }: WallSettingsSectionProps) {
     void land(() => facesApi.page()).then((problem) => { if (problem && mounted.current) setFailed(problem); });
     // Read once, when the page opens; every change answers with the page itself.
   }, []);
+
+  // A re-read page without the member whose picker was open closes the picker.
+  useEffect(() => {
+    if (page && linking && !page.people.some((entry) => entry.id === linking)) { setLinking(null); setMoving(null); setLinkProblem(null); }
+  }, [page, linking]);
+
+  /** A refused write leaves the page out of date (someone else got there first): read it again, keeping the refusal on screen. */
+  const reread = () => { void land(() => facesApi.page()); };
+
+  const linker = page && linking ? page.people.find((entry) => entry.id === linking) ?? null : null;
+  if (page && linker) {
+    const send = (face: LibraryFace, move: boolean) => {
+      const userId = linker.id;
+      const chosen = { server: face.server, personId: face.id };
+      setMoving(null);
+      setLinkProblem(null);
+      void land(() => facesApi.link(userId, chosen, move)).then((problem) => {
+        if (!mounted.current) return;
+        setLinkProblem(problem);
+        if (problem) reread();
+      });
+    };
+    return (
+      <LinkPicker
+        person={linker}
+        page={page}
+        busy={busy}
+        problem={linkProblem}
+        moving={moving}
+        onBack={() => { setLinking(null); setMoving(null); setLinkProblem(null); }}
+        onPick={(face) => {
+          if (face.linkedTo) { setLinkProblem(null); setMoving(face); } else send(face, false);
+        }}
+        onMove={() => { if (moving) send(moving, true); }}
+        onKeep={() => setMoving(null)}
+      />
+    );
+  }
 
   const person = page && choosing ? page.people.find((entry) => entry.id === choosing) ?? null : null;
   if (page && person) {
@@ -229,10 +294,27 @@ export function FacesSection({ go }: WallSettingsSectionProps) {
                 <span className="wsf-btn">{entry.photo ? 'Change' : 'Choose'}</span>
               </button>
               <NamesLine person={entry} busy={busy} onSave={(line) => land(() => facesApi.names(entry.id, namesFromLine(line)))} />
+              <ImmichLinks
+                person={entry}
+                multiServer={page.multiServer}
+                busy={busy}
+                problem={cardProblem?.userId === entry.id ? cardProblem.text : null}
+                onLink={() => { setLinking(entry.id); setMoving(null); setLinkProblem(null); setCardProblem(null); }}
+                onUnlink={(link) => {
+                  const userId = entry.id;
+                  setCardProblem(null);
+                  void land(() => facesApi.unlink(userId, link.server, link.personId)).then((problem) => {
+                    if (mounted.current && problem) { setCardProblem({ userId, text: problem }); reread(); }
+                  });
+                }}
+              />
             </div>
           ))}
         </div>
       )}
+      {page && page.unlinkedCount > 0 ? (
+        <p className="wsf-foot wsf-unlinked">{`Not linked yet: ${page.unlinkedCount === 1 ? '1 person' : `${page.unlinkedCount} people`} in Immich.`}</p>
+      ) : null}
     </section>
   );
 }

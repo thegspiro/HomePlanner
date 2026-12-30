@@ -37,13 +37,15 @@ const SAME: true = true satisfies Exact<FacesPage, ServerFacesPage>;
 const PAGE: FacesPage = {
   library_connected: true,
   people: [
-    { id: 'u-hal', name: 'Hal', names: ['Hal'], first_name_only: true, photo: '11111111-1111-4111-8111-111111111111', server: 'primary', face: '/api/m/pensieve/person/11111111-1111-4111-8111-111111111111/face' },
-    { id: 'u-cora', name: 'Cora', names: ['Cora', 'Corky'], first_name_only: false, photo: null, server: null, face: null },
+    { id: 'u-hal', name: 'Hal', names: ['Hal'], first_name_only: true, photo: '11111111-1111-4111-8111-111111111111', server: 'primary', face: '/api/m/pensieve/person/11111111-1111-4111-8111-111111111111/face', links: [] },
+    { id: 'u-cora', name: 'Cora', names: ['Cora', 'Corky'], first_name_only: false, photo: null, server: null, face: null, links: [] },
   ],
   library: [
-    { id: '11111111-1111-4111-8111-111111111111', server: 'primary', serverName: 'Immich', name: 'Hal', face: '/api/m/pensieve/person/11111111-1111-4111-8111-111111111111/face' },
-    { id: '22222222-2222-4222-8222-222222222222', server: 'primary', serverName: 'Immich', name: 'Cora', face: '/api/m/pensieve/person/22222222-2222-4222-8222-222222222222/face' },
+    { id: '11111111-1111-4111-8111-111111111111', server: 'primary', serverName: 'Immich', name: 'Hal', immichName: 'Hal', face: '/api/m/pensieve/person/11111111-1111-4111-8111-111111111111/face', linkedTo: null },
+    { id: '22222222-2222-4222-8222-222222222222', server: 'primary', serverName: 'Immich', name: 'Cora', immichName: 'Cora', face: '/api/m/pensieve/person/22222222-2222-4222-8222-222222222222/face', linkedTo: null },
   ],
+  multiServer: false,
+  unlinkedCount: 2,
 };
 
 function harness(answers: { page?: () => Promise<FacesPage> } = {}) {
