@@ -41,7 +41,8 @@ import { troubleWith, vikunjaAccount, vikunjaProblem, type VikunjaConfig } from 
 import { openConnection, vikunjaRows, type VikunjaRow } from './modules/tasks/vikunja/connection.ts';
 import { waitingFor } from './modules/tasks/vikunja/links.ts';
 import { syncStatus } from './modules/tasks/vikunja/sync.ts';
-import { forecastStanding, foundWeather, houseWeather, weatherEntity } from './modules/map/weather.ts';
+import { forecastReady, forecastStanding, foundWeather, houseWeather, placeStanding, weatherEntity } from './modules/map/weather.ts';
+import { weatherPlace } from './weather-place.ts';
 import { savedSampleDevices, type SavedSample } from './modules/map/samples.ts';
 import { earnsKoin } from './modules/tasks/koin-pay.ts';
 import { parentAsks } from './modules/tasks/koin-shop.ts';
@@ -49,7 +50,7 @@ import { isProvidedHabit } from './daily-habits.ts';
 import { CLAIM_TIMEOUT_MS, lastPrinted, pendingJobs, printPeople, type PrintJob } from './printer/store.ts';
 import { homeAssistantHelper, printTimes, type HelperReader } from './printer/schedule.ts';
 
-export type ConnectionId = 'calendar' | 'immich' | 'home-assistant' | 'music' | 'printer' | 'ai' | 'tasks' | 'vikunja';
+export type ConnectionId = 'calendar' | 'immich' | 'home-assistant' | 'weather' | 'music' | 'printer' | 'ai' | 'tasks' | 'vikunja';
 export type ConnectionState = 'live' | 'demo' | 'off' | 'problem' | 'waiting' | 'house';
 export type ConnectionFact = { label: string; value: string };
 export type ConnectionVar = { name: string; set: boolean };
@@ -92,6 +93,8 @@ export type Connection = {
     /** The key is to be entered again: none is saved, it cannot be opened, or Anthropic refused it. */
     needs_key: boolean;
   };
+  /** On the weather's card: the town a parent set, or null; and whether Home Assistant's forecast is the one shown. */
+  weather?: { place: string | null; from_house: boolean };
   /** On Home Assistant's card: the sample house's devices saved on the Map as real ones, to clear (server/modules/map/samples.ts). */
   samples?: SavedSample[];
   /** On the calendar's card: signing in and choosing calendars on the page (server/modules/calendar/connect.ts). */
@@ -434,6 +437,28 @@ function weatherFact(house: House, at: Date): ConnectionFact {
   return { label, value: `${entity} · ${standing.ok ? `forecast read ${ago(standing.fetched_at, at)}` : 'the last forecast read failed'}` };
 }
 
+/** The weather's own card: the place asked about when Home Assistant gives no forecast (server/weather-place.ts). */
+async function weatherCard(db: DB, house: House | undefined, at: Date): Promise<Connection> {
+  const place = weatherPlace(db);
+  // Opening the page reads what is due, so the card says how it stands now.
+  if (place) await forecastReady(db, at);
+  const named = weatherEntity();
+  const entity = house && (named ?? (env('BURROW_WEATHER_ENTITY') ? null : foundWeather(house)));
+  const from_house = !!(house && entity && forecastStanding(house, entity)?.ok);
+  const weather = { place: place?.name ?? null, from_house };
+  const facts: ConnectionFact[] = place ? [{ label: 'Place', value: place.name }] : [];
+  if (from_house) {
+    facts.push({ label: 'Source', value: 'Home Assistant' }, { label: 'Forecast', value: `Read ${ago(forecastStanding(house, entity!)!.fetched_at, at)}` });
+    return card('weather', 'live', { facts, weather });
+  }
+  if (!place) return card('weather', isMapDemo() ? 'demo' : 'off', { facts, weather });
+  facts.push({ label: 'Source', value: 'Open-Meteo' });
+  const standing = placeStanding(db, place);
+  if (standing?.fetched_at) facts.push({ label: 'Forecast', value: `Read ${ago(standing.fetched_at, at)}` });
+  return standing?.ok ? card('weather', 'live', { facts, weather })
+    : card('weather', 'problem', { facts, weather, problem: 'Open-Meteo did not answer. Check this server\u2019s internet connection. It is asked again by itself.' });
+}
+
 async function homeAssistant(db: DB, deps: ConnectionDeps, at: Date): Promise<{ card: Connection; client: House | undefined }> {
   const rawUrl = env('BURROW_HASS_URL') || env('BURROW_HA_URL');
   const rawToken = env('BURROW_HASS_TOKEN') || env('BURROW_HA_TOKEN');
@@ -668,16 +693,16 @@ export async function connectionsOverview(
   // Immich runs beside Home Assistant; music and the printer lean on Home Assistant's answer and start the moment it
   // comes, side by side, without waiting on Immich. The worst case is two 5 s waits (requestTimeoutSeconds allows 25 s).
   const houseSide = homeAssistant(db, deps, at).then(async (house) => {
-    const [tunes, slips] = await Promise.all([music(deps, house.client, house.card.state), printer(db, deps, at, house.card.state === 'live')]);
-    return { house, tunes, slips };
+    const [sky, tunes, slips] = await Promise.all([weatherCard(db, house.client, at), music(deps, house.client, house.card.state), printer(db, deps, at, house.card.state === 'live')]);
+    return { house, sky, tunes, slips };
   });
-  const [dates, photos, { house, tunes, slips }, lists, helper] = await Promise.all([
+  const [dates, photos, { house, sky, tunes, slips }, lists, helper] = await Promise.all([
     calendar(db, at), immichCards(db, deps, at, fresh), houseSide, vikunjaCards(db, deps, at, fresh), ai(db, deps, at, fresh),
   ]);
   return {
     checked_at: at.toISOString(),
     me: actor.kind === 'user' ? { user_id: actor.user.id, name: actor.user.name } : null,
-    connections: [dates, ...photos, house.card, tunes, slips, helper, tasks(db, at), ...lists],
+    connections: [dates, ...photos, house.card, sky, tunes, slips, helper, tasks(db, at), ...lists],
     immichSetup: immichSetup(db),
   };
 }

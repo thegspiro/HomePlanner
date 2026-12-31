@@ -15,6 +15,7 @@
  * (ISC-32; `forecast_at`, the lead's call of 2026-11-22 14:01).
  */
 import type { MapWeather, MapWeatherDay } from '../../api.ts';
+import { SKY_WORDS, skyWord } from '../../../../shared/sky.ts';
 import { houseDay } from '../home/header.ts';
 
 /** Weather older than this is not current (ISC-32): the server's rule, applied again on the wall's clock. */
@@ -22,29 +23,32 @@ export const WEATHER_MAX_AGE_MS = 2 * 60 * 60 * 1_000;
 /** A reading older than this is not shown at all, not even with its age. */
 export const WEATHER_GONE_MS = 24 * 60 * 60 * 1_000;
 
-/** Each of Home Assistant's fifteen skies: its word on the wall and the kit mark that draws it. */
-export const SKY: Readonly<Record<string, { word: string; mark: string }>> = {
-  'clear-night': { word: 'Clear', mark: 'clear-night' },
-  sunny: { word: 'Sunny', mark: 'clear' },
-  partlycloudy: { word: 'Partly cloudy', mark: 'partly-cloudy' },
-  cloudy: { word: 'Cloudy', mark: 'cloudy' },
-  fog: { word: 'Fog', mark: 'fog' },
-  rainy: { word: 'Rain', mark: 'rain' },
-  pouring: { word: 'Pouring', mark: 'rain' },
-  hail: { word: 'Hail', mark: 'storm' },
-  lightning: { word: 'Storms', mark: 'storm' },
-  'lightning-rainy': { word: 'Storms', mark: 'storm' },
-  snowy: { word: 'Snow', mark: 'snow' },
-  'snowy-rainy': { word: 'Sleet', mark: 'snow' },
-  windy: { word: 'Windy', mark: 'wind' },
-  'windy-variant': { word: 'Windy', mark: 'wind' },
-  exceptional: { word: 'Wild weather', mark: 'storm' },
+/** Each of Home Assistant's fifteen skies: the kit mark that draws it. Its words are shared with the printed slips (shared/sky.ts). */
+const MARK: Readonly<Record<string, string>> = {
+  'clear-night': 'clear-night',
+  sunny: 'clear',
+  partlycloudy: 'partly-cloudy',
+  cloudy: 'cloudy',
+  fog: 'fog',
+  rainy: 'rain',
+  pouring: 'rain',
+  hail: 'storm',
+  lightning: 'storm',
+  'lightning-rainy': 'storm',
+  snowy: 'snow',
+  'snowy-rainy': 'snow',
+  windy: 'wind',
+  'windy-variant': 'wind',
+  exceptional: 'storm',
 };
 
+/** Each sky's word on the wall and its mark. */
+export const SKY: Readonly<Record<string, { word: string; mark: string }>> = Object.fromEntries(
+  Object.entries(MARK).map(([sky, mark]) => [sky, { word: SKY_WORDS[sky]!, mark }]),
+);
+
 /** The sky's word, or null for a sky the wall does not know (it then names no sky). */
-export function skyWord(condition: string): string | null {
-  return Object.hasOwn(SKY, condition) ? SKY[condition]!.word : null;
-}
+export { skyWord } from '../../../../shared/sky.ts';
 
 /** The kit mark for a sky, or null. */
 export function skyMark(condition: string): string | null {

@@ -81,20 +81,20 @@ describe('the slip asks for its own forecast', () => {
   test('printed with no wall open since the server started, it has the weather', async () => {
     const text = await claim();
     expect(text).not.toContain(NONE);
-    expect(text).toMatch(/Today\s+sunny\s+60\/40/);
+    expect(text).toMatch(/Today\s+Sunny\s+60\/40/);
     expect(asked).toBe(1);
   });
 
   test('printed hours after the wall last asked, it has the weather', async () => {
     await weather.readForecast(client, ENTITY, () => Date.now() - 5 * HOUR);
-    expect(await claim()).toMatch(/Today\s+sunny\s+60\/40/);
+    expect(await claim()).toMatch(/Today\s+Sunny\s+60\/40/);
     expect(asked).toBe(2);
   });
 
   test('with Home Assistant connected and no weather entity named, the house\'s own is found', async () => {
     delete process.env.BURROW_WEATHER_ENTITY;
     await client.start();
-    expect(await claim()).toMatch(/Today\s+sunny\s+60\/40/);
+    expect(await claim()).toMatch(/Today\s+Sunny\s+60\/40/);
   });
 
   test('a forecast just read is used as it is', async () => {
@@ -111,7 +111,7 @@ describe('the slip asks for its own forecast', () => {
   });
 
   test('the preview has it too', async () => {
-    expect(await preview()).toMatch(/Today\s+sunny\s+60\/40/);
+    expect(await preview()).toMatch(/Today\s+Sunny\s+60\/40/);
   });
 
   test('a slip without the weather never waits for it', async () => {
@@ -136,7 +136,7 @@ describe('the slip asks for its own forecast', () => {
     const at = new Date();
     const day = dayOf(at.getTime());
     await writeSummary(app.db, { kind: 'anon', scopes: [] }, ALEX, day, at);
-    expect(told).toContain('sunny');
+    expect(told).toContain('Sunny');
     expect(summaryNow(app.db, ALEX, day, gatherSheet(app.db, ALEX, day, at), sections)?.state).toBe('ready');
     expect(await claim()).toContain('A bright day.');
   });
@@ -154,7 +154,7 @@ describe('when Home Assistant cannot say', () => {
   test('a house that never answers holds the slip no longer than the wait', async () => {
     answer = () => new Promise<Response>(() => {});
     const from = Date.now();
-    await weather.forecastReady(new Date(), 50);
+    await weather.forecastReady(app.db, new Date(), 50);
     expect(Date.now() - from).toBeLessThan(1_000);
   });
 

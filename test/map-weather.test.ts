@@ -16,10 +16,14 @@ import { createApp } from '../server/app.ts';
 import { configureHomeAssistant, forecastDays, HomeAssistantClient, type HAState } from '../server/ha.ts';
 import { rid } from '../server/lib/ids.ts';
 import { seedUsers } from '../server/seed.ts';
+import { openDb } from '../server/db.ts';
+import { allMigrations } from '../server/modules/index.ts';
 import * as weather from '../server/modules/map/weather.ts';
 
 const RECORDED = JSON.parse(readFileSync(join(import.meta.dir, 'fixtures/ha-weather-forecasts.json'), 'utf8'));
 const ENTITY = 'weather.forecast_home';
+/** A house that has set no place of its own. */
+const NO_PLACE = openDb(':memory:', allMigrations());
 const HOUR = 60 * 60 * 1_000;
 // 2:00 PM in the house on the recorded forecast's first day.
 const AT = new Date('2026-11-22T20:00:00Z');
@@ -78,8 +82,8 @@ describe('the weather entity: named, or the feature is dormant', () => {
     delete process.env.BURROW_WEATHER_ENTITY;
     try {
       const { client, asked } = house({ state: reading() });
-      expect(weather.panelWeather(null as never, client, AT)).toBeUndefined();
-      expect(weather.panelWeather(null as never, undefined, AT)).toBeUndefined();
+      expect(weather.panelWeather(NO_PLACE, client, AT)).toBeUndefined();
+      expect(weather.panelWeather(NO_PLACE, undefined, AT)).toBeUndefined();
       expect(asked).toEqual([]);
     } finally {
       if (before !== undefined) process.env.BURROW_WEATHER_ENTITY = before;
@@ -173,11 +177,11 @@ describe('through the house client: the forecast kept in memory', () => {
     const f = house({ state: reading({ last_updated: new Date(now.getTime() - 5 * 60_000).toISOString() }) });
     await f.client.start();
     try {
-      const first = weather.panelWeather(null as never, f.client, now)!;
+      const first = weather.panelWeather(NO_PLACE, f.client, now)!;
       expect(first.now).toMatchObject({ condition: 'partlycloudy', temperature: 61, stale: false });
       expect(first.forecast).toEqual([]);
       await weather.forecastSettled(f.client);
-      const second = weather.panelWeather(null as never, f.client, now)!;
+      const second = weather.panelWeather(NO_PLACE, f.client, now)!;
       // The recorded days are in November 2026; only those from the house's today on come through.
       expect(second.forecast.every(({ day }) => day >= weather.houseDayOf(now))).toBe(true);
       expect(f.asked.filter((url) => url.includes('get_forecasts')).length).toBe(1);
@@ -188,45 +192,45 @@ describe('through the house client: the forecast kept in memory', () => {
     const f = house({ state: reading() });
     const forecasts = () => f.asked.filter((url) => url.includes('get_forecasts')).length;
     const at = (ms: number) => new Date(AT.getTime() + ms);
-    weather.panelWeather(null as never, f.client, at(0));
-    weather.panelWeather(null as never, f.client, at(1_000));
+    weather.panelWeather(NO_PLACE, f.client, at(0));
+    weather.panelWeather(NO_PLACE, f.client, at(1_000));
     await weather.forecastSettled(f.client);
     expect(forecasts()).toBe(1);
-    expect(weather.panelWeather(null as never, f.client, at(60_000))!.forecast.length).toBe(7);
-    weather.panelWeather(null as never, f.client, at(weather.FORECAST_EVERY_MS - 1));
+    expect(weather.panelWeather(NO_PLACE, f.client, at(60_000))!.forecast.length).toBe(7);
+    weather.panelWeather(NO_PLACE, f.client, at(weather.FORECAST_EVERY_MS - 1));
     expect(forecasts()).toBe(1);
     f.answer(() => new Response('Server error', { status: 500 }));
-    weather.panelWeather(null as never, f.client, at(weather.FORECAST_EVERY_MS));
+    weather.panelWeather(NO_PLACE, f.client, at(weather.FORECAST_EVERY_MS));
     await weather.forecastSettled(f.client);
     expect(forecasts()).toBe(2);
     // The failure keeps what was held, still inside its two hours.
-    expect(weather.panelWeather(null as never, f.client, at(weather.FORECAST_EVERY_MS + 1_000))!.forecast.length).toBe(7);
-    weather.panelWeather(null as never, f.client, at(weather.FORECAST_EVERY_MS + weather.FORECAST_RETRY_MS - 1));
+    expect(weather.panelWeather(NO_PLACE, f.client, at(weather.FORECAST_EVERY_MS + 1_000))!.forecast.length).toBe(7);
+    weather.panelWeather(NO_PLACE, f.client, at(weather.FORECAST_EVERY_MS + weather.FORECAST_RETRY_MS - 1));
     expect(forecasts()).toBe(2);
     f.answer(() => Response.json({ changed_states: [] }));
-    weather.panelWeather(null as never, f.client, at(weather.FORECAST_EVERY_MS + weather.FORECAST_RETRY_MS));
+    weather.panelWeather(NO_PLACE, f.client, at(weather.FORECAST_EVERY_MS + weather.FORECAST_RETRY_MS));
     await weather.forecastSettled(f.client);
     expect(forecasts()).toBe(3);
     // Failures go on; two hours after the last good read the forecast is gone.
-    expect(weather.panelWeather(null as never, f.client, at(2 * HOUR + 1_000))!.forecast).toEqual([]);
+    expect(weather.panelWeather(NO_PLACE, f.client, at(2 * HOUR + 1_000))!.forecast).toEqual([]);
   });
 
   test('the forecast carries the time the house gave it, so the wall can age it on its own clock (ISC-32, forecast_at)', async () => {
     const f = house({ state: reading() });
     const at = (ms: number) => new Date(AT.getTime() + ms);
     // Never read: no days and no time.
-    expect(weather.panelWeather(null as never, f.client, at(0))!.forecast_at).toBeNull();
+    expect(weather.panelWeather(NO_PLACE, f.client, at(0))!.forecast_at).toBeNull();
     await weather.forecastSettled(f.client);
-    const held = weather.panelWeather(null as never, f.client, at(60_000))!;
+    const held = weather.panelWeather(NO_PLACE, f.client, at(60_000))!;
     expect(held.forecast.length).toBe(7);
     expect(held.forecast_at).toBe(at(0).toISOString());
     // A failed read keeps the last good forecast and its own time, not the time of the failure.
     f.answer(() => new Response('Server error', { status: 500 }));
-    weather.panelWeather(null as never, f.client, at(weather.FORECAST_EVERY_MS));
+    weather.panelWeather(NO_PLACE, f.client, at(weather.FORECAST_EVERY_MS));
     await weather.forecastSettled(f.client);
-    expect(weather.panelWeather(null as never, f.client, at(weather.FORECAST_EVERY_MS + 1_000))!.forecast_at).toBe(at(0).toISOString());
+    expect(weather.panelWeather(NO_PLACE, f.client, at(weather.FORECAST_EVERY_MS + 1_000))!.forecast_at).toBe(at(0).toISOString());
     // Past two hours there are no days and so no time.
-    const gone = weather.panelWeather(null as never, f.client, at(2 * HOUR + 1_000))!;
+    const gone = weather.panelWeather(NO_PLACE, f.client, at(2 * HOUR + 1_000))!;
     expect([gone.forecast, gone.forecast_at]).toEqual([[], null]);
   });
 
@@ -234,7 +238,7 @@ describe('through the house client: the forecast kept in memory', () => {
     const f = house({ state: reading() });
     await f.client.start();
     try {
-      weather.panelWeather(null as never, f.client, AT);
+      weather.panelWeather(NO_PLACE, f.client, AT);
       await weather.forecastSettled(f.client);
       expect(f.asked.length).toBeGreaterThan(1);
       expect(f.asked.every((url) => url.startsWith('http://ha.fixture.invalid/'))).toBe(true);
