@@ -15,6 +15,7 @@ import { aheadFor, isAdult } from '../modules/tasks/ahead.ts';
 import { MODULES } from '../modules/index.ts';
 import { forecastReady, type WeatherView } from '../modules/map/weather.ts';
 import type { InkImage } from './ink-raster.ts';
+import { skyWord } from '../../shared/sky.ts';
 import { losesLetters, RECEIPT_COLUMNS, wrap, type ReceiptLine } from './receipt.ts';
 import { DEFAULT_SECTIONS, type PrintSection } from './store.ts';
 
@@ -226,7 +227,7 @@ function weekdayShort(day: string): string {
 
 /** `gatherSheet`, once the forecast is in hand if this slip prints the weather; the wait is bounded (`forecastReady`). */
 export async function gatherSheetReady(db: DB, userId: string, day: string, at: Date, sections: readonly PrintSection[]): Promise<SheetData> {
-  if (sections.includes('weather')) await forecastReady(at);
+  if (sections.includes('weather')) await forecastReady(db, at);
   return gatherSheet(db, userId, day, at);
 }
 
@@ -244,7 +245,7 @@ export function gatherSheet(db: DB, userId: string, day: string, at: Date): Shee
     house: words.house.name,
     person: user.name,
     dateLine: dateLine(day),
-    weather: days.map((f) => ({ label: f.day === day ? 'Today' : weekdayShort(f.day), condition: f.condition, high: f.high, low: f.low })),
+    weather: days.map((f) => ({ label: f.day === day ? 'Today' : weekdayShort(f.day), condition: skyWord(f.condition) ?? f.condition, high: f.high, low: f.low })),
     unit,
     events: calendar.events.map((e) => ({ allDay: e.all_day, time: e.start_label, title: e.title })),
     tasks: listFor(db, userId, day, at.getTime()).map((item: { name: string; done: boolean; part: TaskPart }) => ({ name: item.name, done: item.done, part: item.part })),

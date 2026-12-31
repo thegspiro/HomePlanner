@@ -33,6 +33,7 @@ import * as front from '../server/modules/pensieve/front.ts';
 import * as motion from '../server/modules/pensieve/motion.ts';
 import { peopleInDb } from '../server/lib/restore.ts';
 import { countOf } from '../server/restore-drill.ts';
+import { openDb } from '../server/db.ts';
 import { allMigrations } from '../server/modules/index.ts';
 import { RESERVED_MIGRATIONS } from '../server/modules/reserved-migrations.ts';
 import { seedUsers, userId } from '../server/seed.ts';
@@ -249,7 +250,7 @@ describe('the Pensieve and Map seams, while their lanes are off', () => {
     // Lane D3 is on (beats/weather, joined); with no house client its field is still nothing (test/map-weather.test.ts holds it whole).
     expect(weather.READY).toBe(true);
     expect([motion.MIGRATIONS]).toEqual([[]]);
-    expect(weather.panelWeather(null as never, undefined, new Date())).toBeUndefined();
+    expect(weather.panelWeather(openDb(':memory:', allMigrations()), undefined, new Date())).toBeUndefined();
     for (const api of [motion.motionPanelApi, timerStart.timerStartPanelApi]) expect(await api(panelCtx('/x'))).toBeNull();
   });
 

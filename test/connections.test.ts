@@ -99,7 +99,7 @@ describe('the cards', () => {
     setEnv({});
     const db = freshDb();
     const read = await connectionsOverview(db, userActor(db, ALEX), deps(), { at: AT });
-    expect(read.connections.map((c) => c.id)).toEqual(['calendar', 'immich', 'home-assistant', 'music', 'printer', 'ai', 'tasks', 'vikunja', 'vikunja']);
+    expect(read.connections.map((c) => c.id)).toEqual(['calendar', 'immich', 'home-assistant', 'weather', 'music', 'printer', 'ai', 'tasks', 'vikunja', 'vikunja']);
     expect(read.me).toEqual({ user_id: ALEX, name: 'Alex' });
     expect(read.checked_at).toBe(AT.toISOString());
   });
@@ -247,7 +247,7 @@ describe('Home Assistant', () => {
     const db = freshDb();
     const read = await connectionsOverview(db, userActor(db, ALEX), deps({ homeAssistant: async () => { throw new Error('Home Assistant is unavailable.'); } }), { at: AT });
     expect(read.connections.find((c) => c.id === 'home-assistant')).toMatchObject({ state: 'problem', problem: 'Home Assistant is unavailable.' });
-    expect(read.connections).toHaveLength(9);
+    expect(read.connections).toHaveLength(10);
   });
 
   test('the older BURROW_HA_* names count as set', async () => {

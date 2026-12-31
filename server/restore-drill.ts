@@ -16,6 +16,7 @@ import { precheckExport } from './restore-precheck.ts';
 import { FAMILY_ONLY_MODULES, familyGrants, listGrants, setGrants, type Role } from './auth.ts';
 import { fillParentWords, PERSON_WORDS_MARKER } from './lib/person-words.ts';
 import { PRINT_NOTES_EXPORT_PATH, restorePrintNotes } from './printer/notes.ts';
+import { restoreWeatherPlace, WEATHER_PLACE_EXPORT_PATH } from './weather-place.ts';
 import { AI_HELPER_EXPORT_PATH, restoreAiHelper } from './ai-helper.ts';
 import { PRINTER_EXPORT_PATH, restorePrinter } from './printer/store.ts';
 
@@ -293,6 +294,7 @@ export const NOT_COMPARED_COLUMNS: Record<string, Record<string, string>> = {
   pensieve_faces: { user_id: 'an id; the row is named by its person' },
   // The AI helper: one row for the house, always id 1, which ai-helper.json does not write.
   ai_helper: { id: 'always 1: the house has one AI helper' },
+  weather_place: { id: 'always 1: the house is in one place' },
   print_people: { user_id: 'an id; the row is named by its person (username in printer.md)' },
   print_notes: {
     user_id: 'an id; the row is named by its person (username in printer-notes.json)',
@@ -454,6 +456,7 @@ const CARRIED_COLUMNS: Record<string, readonly string[]> = {
   house_settings: ['key', 'value'],
   memory_sets: ['id', 'name', 'one', 'sort', 'active', 'paused_at', 'stocked'],
   ai_helper: ['provider', 'url', 'model', 'questions', 'summary', 'set_at'],
+  weather_place: ['name', 'latitude', 'longitude', 'unit', 'set_at'],
   print_people: ['enabled', 'fallback_time', 'ha_entity', 'sections'],
   print_notes: ['id', 'send_id', 'words', 'ink', 'sent_at', 'printed_at'],
   // Dinner, one line a day (wall beats Skylight F10): grocery/dinner.md carries every column, the setter by name.
@@ -745,6 +748,11 @@ function aiHelperOf(db: DB, columns: string[]): Map<string, Fields> {
   return keyed(db.query<Row, []>(`SELECT ${selected('h', columns)} FROM ai_helper h`).all(), () => 'the house');
 }
 
+/** Where the weather is read for (core migration 022): the house's one row. */
+function weatherPlaceOf(db: DB, columns: string[]): Map<string, Fields> {
+  return keyed(db.query<Row, []>(`SELECT ${selected('w', columns)} FROM weather_place w`).all(), () => 'the house');
+}
+
 function aiSettingsOf(db: DB, columns: string[]): Map<string, Fields> {
   return keyed(
     db.query<Row, []>(`SELECT s.key AS "@key", ${selected('s', columns)} FROM ai_settings s ORDER BY s.key`).all(),
@@ -932,6 +940,7 @@ export function contentDifferences(a: DB, b: DB, sides: Sides = LIVE_AND_RESTORE
     ...both('draft_sets', draftSetsOf),
     ...both('ai_settings', aiSettingsOf),
     ...both('ai_helper', aiHelperOf),
+    ...both('weather_place', weatherPlaceOf),
     ...both('house_settings', houseSettingsOf),
     ...both('memory_sets', memorySetsOf),
     ...both('print_people', printPeopleOf),
@@ -1090,6 +1099,8 @@ export function restore(exportDir: string, targetDbPath: string, mediaDir?: stri
   if (existsSync(housePath)) restoreHouseSettings(db, readFileSync(housePath, 'utf8'));
   const helperPath = join(exportDir, AI_HELPER_EXPORT_PATH);
   if (existsSync(helperPath)) restoreAiHelper(db, readFileSync(helperPath, 'utf8'));
+  const placePath = join(exportDir, WEATHER_PLACE_EXPORT_PATH);
+  if (existsSync(placePath)) restoreWeatherPlace(db, readFileSync(placePath, 'utf8'));
   // The daily printout's people, by username, once the people are in (server/printer/store.ts).
   const printerPath = join(exportDir, PRINTER_EXPORT_PATH);
   if (existsSync(printerPath)) restorePrinter(db, readFileSync(printerPath, 'utf8'));

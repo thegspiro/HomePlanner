@@ -23,7 +23,12 @@
  *   to be told apart, or a name that is no weather entity (`off`), the feature
  *   is dormant: no key on the panel, no read of the house.
  *
- * No table, no route, nothing exported: the forecast is the house's copy,
+ * - When Home Assistant gives no forecast (none is set up, it is not answering,
+ *   it has no weather), a place a parent set on the Connections page is asked
+ *   about instead (`server/weather-place.ts`). One source is shown at a time,
+ *   Home Assistant's first; a place also replaces the demo's weather.
+ *
+ * No table of its own, no route: the forecast is the house's copy,
  * read again within minutes of a restart.
  */
 
@@ -36,6 +41,7 @@ import {
   type HomeAssistantClient,
 } from '../../ha.ts';
 import { demoWeatherForecastDays, isMapDemo, sharedMapHomeAssistant } from '../../demo/index.ts';
+import { PlaceRefusal, readPlace, weatherPlace, type PlaceReading, type WeatherPlace } from '../../weather-place.ts';
 import { houseTimeZone } from '../calendar/time.ts';
 
 export const READY: boolean = true;
@@ -100,10 +106,10 @@ export function weatherSource(client: HomeAssistantClient): string | null {
 }
 
 /** How the forecast read stands, for the Connections page: null while none has been tried since the server started. */
-export function forecastStanding(client: object, entity: string): { ok: boolean; fetched_at: string | null } | null {
-  const entry = held.get(client as HomeAssistantClient);
+export function forecastStanding(client: object, entity: string): { ok: boolean; fetched_at: string | null; refused: number | null } | null {
+  const entry = held.get(client);
   if (!entry || entry.entity !== entity || entry.triedAt === null || (entry.reading && entry.fetchedAt === null)) return null;
-  return { ok: entry.ok || entry.reading !== undefined, fetched_at: entry.fetchedAt === null ? null : new Date(entry.fetchedAt).toISOString() };
+  return { ok: entry.ok || entry.reading !== undefined, fetched_at: entry.fetchedAt === null ? null : new Date(entry.fetchedAt).toISOString(), refused: entry.refused ?? null };
 }
 
 /** The weather entity named for the wall, or null: none named. A malformed name is null too. */
@@ -116,20 +122,25 @@ export function weatherEntity(env: Record<string, string | undefined> = process.
 
 // ---------------------------------------------------------------- the forecast, kept in memory
 
-type Held = { entity: string; days: HAForecastDay[]; fetchedAt: number | null; triedAt: number | null; ok: boolean; reading?: Promise<void> };
-const held = new WeakMap<HomeAssistantClient, Held>();
+type Held = { entity: string; days: HAForecastDay[]; fetchedAt: number | null; triedAt: number | null; ok: boolean; reading?: Promise<void>;
+  /** The reading now that came with a place's forecast; Home Assistant's is its entity's own state. */
+  now?: PlaceReading | null;
+  /** What a place's last failed read was refused with; null when nothing answered. */
+  refused?: number | null };
+/** By whose it is: a house client's forecast, or a database's place. */
+const held = new WeakMap<object, Held>();
 
-function heldFor(client: HomeAssistantClient, entity: string): Held {
-  let entry = held.get(client);
+function heldFor(owner: object, entity: string): Held {
+  let entry = held.get(owner);
   if (!entry || entry.entity !== entity) {
     entry = { entity, days: [], fetchedAt: null, triedAt: null, ok: false };
-    held.set(client, entry);
+    held.set(owner, entry);
   }
   return entry;
 }
 
 /** Whether the forecast is due a read at `at`: never read, older than FORECAST_EVERY_MS, or FORECAST_RETRY_MS after a failure. */
-export function forecastDue(client: HomeAssistantClient, entity: string, at: number): boolean {
+export function forecastDue(client: object, entity: string, at: number): boolean {
   const entry = heldFor(client, entity);
   if (entry.reading) return false;
   if (entry.triedAt === null) return true;
@@ -142,14 +153,18 @@ export function forecastDue(client: HomeAssistantClient, entity: string, at: num
  * FORECAST_RETRY_MS. Never throws; the first failure in a row is logged.
  */
 export function readForecast(client: HomeAssistantClient, entity: string, at: () => number = Date.now): Promise<void> {
-  const entry = heldFor(client, entity);
+  return readInto(heldFor(client, entity), () => client.weatherForecasts(entity).then((days) => ({ days, now: null })), at);
+}
+
+function readInto(entry: Held, ask: () => Promise<{ days: HAForecastDay[]; now: PlaceReading | null }>, at: () => number): Promise<void> {
   if (entry.reading) return entry.reading;
   const failing = entry.triedAt !== null && !entry.ok;
   entry.triedAt = at();
-  entry.reading = client.weatherForecasts(entity)
-    .then((days) => { entry.days = days; entry.fetchedAt = at(); entry.ok = true; })
+  entry.reading = ask()
+    .then(({ days, now }) => { entry.days = days; entry.now = now; entry.fetchedAt = at(); entry.ok = true; })
     .catch((error: unknown) => {
       entry.ok = false;
+      entry.refused = error instanceof PlaceRefusal ? error.status : null;
       if (!failing) console.error('[weather] forecast read failed', error instanceof Error ? error.message : 'unknown error');
     })
     .finally(() => { entry.reading = undefined; });
@@ -208,30 +223,69 @@ export function daysAhead(days: readonly HAForecastDay[], fetchedAt: number | nu
   return out.sort((a, b) => a.day.localeCompare(b.day));
 }
 
+// ---------------------------------------------------------------- the place, when Home Assistant gives none
+
+const placeKey = (place: WeatherPlace): string => `${place.latitude},${place.longitude},${place.unit}`;
+
+/** Reads the place's forecast when it is due, or, with `now`, when none current is held. */
+function readPlaceForecast(db: DB, place: WeatherPlace, at: Date, now = false): Promise<void> {
+  const entry = heldFor(db, placeKey(place));
+  if (entry.reading) return entry.reading;
+  if (!forecastDue(db, placeKey(place), at.getTime()) && !(now && daysAhead(entry.days, entry.fetchedAt, at).length === 0)) return Promise.resolve();
+  return readInto(entry, () => readPlace(place), () => at.getTime());
+}
+
+function placeView(db: DB, place: WeatherPlace, at: Date): WeatherView {
+  const entry = heldFor(db, placeKey(place));
+  const forecast = daysAhead(entry.days, entry.fetchedAt, at);
+  const age = entry.now ? at.getTime() - Date.parse(entry.now.observed_at) : Infinity;
+  return {
+    now: entry.now?.condition
+      ? { condition: entry.now.condition, temperature: entry.now.temperature, unit: entry.now.unit, observed_at: entry.now.observed_at, stale: age > WEATHER_MAX_AGE_MS || age < -60_000 } : null,
+    forecast,
+    forecast_at: forecast.length && entry.fetchedAt !== null ? new Date(entry.fetchedAt).toISOString() : null,
+  };
+}
+
+/** How the place's forecast stands, as `forecastStanding`. */
+export const placeStanding = (db: DB, place: WeatherPlace) => forecastStanding(db, placeKey(place));
+
+/** `work`, or `ms` if that comes first. */
+async function atMost(work: Promise<void>, ms: number): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([work, new Promise<void>((resolve) => { timer = setTimeout(resolve, ms); })]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * Has a current forecast in hand for something that gets one look at it, a
  * printed slip: connects to the house if need be, reads the forecast when it
- * is due or none current is held (a recent failure included), and waits for
- * it at most `waitMs`. Never throws: without an answer, what is held stands.
+ * is due or none current is held (a recent failure included), then asks about
+ * the place if Home Assistant gave none, all within `waitMs`. Never throws:
+ * without an answer, what is held stands.
  */
-export async function forecastReady(at: Date, waitMs = FORECAST_WAIT_MS): Promise<void> {
-  // The demo's forecast is made on each panel read.
-  if (isMapDemo()) return;
-  const read = async (): Promise<void> => {
+export async function forecastReady(db: DB, at: Date, waitMs = FORECAST_WAIT_MS): Promise<void> {
+  const place = weatherPlace(db);
+  // The demo's forecast is made on each panel read; a place stands in for it.
+  if (isMapDemo()) return place ? atMost(readPlaceForecast(db, place, at, true), waitMs) : undefined;
+  let given = false;
+  const house = async (): Promise<void> => {
+    // A name that is no weather entity (`off`) turns Home Assistant's weather off: nothing to connect for.
+    if (process.env.BURROW_WEATHER_ENTITY?.trim() && !weatherEntity()) return;
     const client = await sharedMapHomeAssistant();
     const entity = client && weatherSource(client);
     if (!client || !entity) return;
     const entry = heldFor(client, entity);
-    if (entry.reading || forecastDue(client, entity, at.getTime()) || daysAhead(entry.days, entry.fetchedAt, at).length === 0) {
-      await readForecast(client, entity, () => at.getTime());
-    }
+    const none = () => daysAhead(entry.days, entry.fetchedAt, at).length === 0;
+    if (entry.reading || forecastDue(client, entity, at.getTime()) || none()) await readForecast(client, entity, () => at.getTime());
+    given = !none();
   };
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    await Promise.race([read(), new Promise<void>((resolve) => { timer = setTimeout(resolve, waitMs); })]);
-  } finally {
-    clearTimeout(timer);
-  }
+  // A house that does not answer leaves the place half the wait.
+  await atMost(house(), place ? waitMs / 2 : waitMs);
+  if (place && !given) await atMost(readPlaceForecast(db, place, at, true), waitMs / 2);
 }
 
 /** The wall's weather from what the house client holds, or undefined while dormant. */
@@ -251,7 +305,19 @@ export function weatherFrom(client: HomeAssistantClient | undefined, entity: str
  * forecast again when it is due, without waiting for it: this read answers
  * with what is held, and the next one carries the new days.
  */
-export function panelWeather(_db: DB, client: HomeAssistantClient | undefined, at: Date): WeatherView | undefined {
+export function panelWeather(db: DB, client: HomeAssistantClient | undefined, at: Date): WeatherView | undefined {
+  const place = weatherPlace(db);
+  // A place stands in for the demo's weather, never for a house that is still answering its first read.
+  const house = place && isMapDemo() ? undefined : houseWeatherView(client, at);
+  if (!place || house?.forecast.length) return house;
+  const entity = client && !isMapDemo() ? weatherSource(client) : null;
+  if (client && entity && heldFor(client, entity).reading && !held.get(db)) return house;
+  void readPlaceForecast(db, place, at);
+  const own = placeView(db, place, at);
+  return own.forecast.length || !house ? own : house;
+}
+
+function houseWeatherView(client: HomeAssistantClient | undefined, at: Date): WeatherView | undefined {
   const entity = client && weatherSource(client);
   if (!client || !entity) return undefined;
   if (isMapDemo() && !process.env.BURROW_WEATHER_ENTITY?.trim()) {

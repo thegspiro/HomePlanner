@@ -36,6 +36,7 @@ import { houseSettings, houseSettingsPatch, setHouseSettings } from './house-set
 import { houseWords } from './lib/house-words.ts';
 import { DEFAULT_PRINT_TIME, DEFAULT_SECTIONS, enqueue, pendingJobs, printPeople, printPerson, printPersonPatch, setPrintPerson } from './printer/store.ts';
 import { dailySheet, gatherSheetReady } from './printer/sheet.ts';
+import { findPlaces, placeChoice, placeProblem, placeQuery, PlaceRefusal, removeWeatherPlace, setWeatherPlace } from './weather-place.ts';
 import { summariesOn, summaryNow, writeSummary } from './printer/summary.ts';
 import { waitingNotes } from './printer/notes.ts';
 import { receiptText } from './printer/receipt.ts';
@@ -716,6 +717,36 @@ export async function handleAdmin(
     forgetImmichAnswer(id);
     forgetServerVerdicts(db, id);
     audit(db, actor, 'pensieve.server.remove', id, { id, name: gone.name, host: hostOf(gone.url) });
+    return { ok: true };
+  }
+
+  // ── The weather's place on the Connections tab (server/weather-place.ts): a parent's, audited without where it is ──
+  if (sub === '/connections/weather/search' && req.method === 'POST') {
+    personOnly(actor, 'the weather');
+    const query = placeQuery(await body<unknown>());
+    // A search of the outside service: nothing is saved, so nothing is audited.
+    try {
+      return { ok: true, places: await findPlaces(query) };
+    } catch (error) {
+      console.error('[weather] place search failed', error instanceof Error ? error.message : 'unknown error');
+      return { ok: false, problem: placeProblem(error instanceof PlaceRefusal ? error.status : null) };
+    }
+  }
+  if (sub === '/connections/weather' && req.method === 'PUT') {
+    personOnly(actor, 'the weather');
+    const choice = placeChoice(await body<unknown>());
+    db.transaction(() => {
+      setWeatherPlace(db, { ...choice, set_at: new Date().toISOString() });
+      audit(db, actor, 'weather.place.set', 'weather_place', { unit: choice.unit });
+    })();
+    return { ok: true };
+  }
+  if (sub === '/connections/weather' && req.method === 'DELETE') {
+    personOnly(actor, 'the weather');
+    db.transaction(() => {
+      if (!removeWeatherPlace(db)) throw notFound('no place is set');
+      audit(db, actor, 'weather.place.remove', 'weather_place', {});
+    })();
     return { ok: true };
   }
 

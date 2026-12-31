@@ -72,7 +72,7 @@ export type AdminPrinterSummary = 'off' | 'none' | 'failed' | 'ready';
 export type AdminPrinterPreview = { text: string; sections: PrintSection[]; summary: AdminPrinterSummary | null };
 export type AdminPrinterPatch = Partial<{ enabled: boolean; fallback_time: string; ha_entity: string; sections: PrintSection[] }>;
 /** The Connections tab (server/connections.ts). Never a value from .env: names with set or not set, addresses as scheme, host and port. */
-export type AdminConnectionId = 'calendar' | 'immich' | 'home-assistant' | 'music' | 'printer' | 'ai' | 'tasks' | 'vikunja';
+export type AdminConnectionId = 'calendar' | 'immich' | 'home-assistant' | 'weather' | 'music' | 'printer' | 'ai' | 'tasks' | 'vikunja';
 export type AdminConnectionState = 'live' | 'demo' | 'off' | 'problem' | 'waiting' | 'house';
 export type AdminConnection = {
   id: AdminConnectionId;
@@ -87,11 +87,17 @@ export type AdminConnection = {
   vikunja?: AdminVikunja;
   /** On the AI helper's card: which AI, and what it is switched on for. */
   ai?: AdminAiHelper;
+  /** On the weather's card: the town set here, and whether Home Assistant's forecast is the one shown. */
+  weather?: AdminWeather;
   /** On Home Assistant's card: the sample house's devices saved on the Map as real ones, to clear. */
   samples?: { entity_id: string; name: string }[];
   /** On the calendar's card: signing in and choosing calendars here. */
   page?: AdminCalendarPage;
 };
+/** The weather's place (server/weather-place.ts). */
+export type AdminWeather = { place: string | null; from_house: boolean };
+export type AdminFoundPlace = { name: string; country: string; latitude: number; longitude: number; unit: 'F' | 'C' };
+export type AdminPlacesFound = { ok: true; places: AdminFoundPlace[] } | { ok: false; problem: string };
 export type AdminAiProvider = 'ollama' | 'lm-studio' | 'claude';
 /** The AI helper (server/ai-helper.ts). Never the key. */
 export type AdminAiHelper = {
@@ -4313,6 +4319,11 @@ export const api = {
     call<{ ok: true }>(`/api/admin/connections/immich/${encodeURIComponent(id)}/key`, { method: 'PUT', body: JSON.stringify({ key }) }),
   adminImmichRemove: (id: string) =>
     call<{ ok: true }>(`/api/admin/connections/immich/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  adminWeatherSearch: (query: string) =>
+    call<AdminPlacesFound>('/api/admin/connections/weather/search', { method: 'POST', body: JSON.stringify({ query }) }),
+  adminWeatherSave: (place: Omit<AdminFoundPlace, 'country'>) =>
+    call<{ ok: true }>('/api/admin/connections/weather', { method: 'PUT', body: JSON.stringify(place) }),
+  adminWeatherRemove: () => call<{ ok: true }>('/api/admin/connections/weather', { method: 'DELETE' }),
   adminAiModels: (input: { provider: 'ollama' | 'lm-studio'; url: string }) =>
     call<AdminAiModels>('/api/admin/connections/ai/models', { method: 'POST', body: JSON.stringify(input) }),
   adminAiTest: (choice: AdminAiChoice) =>
