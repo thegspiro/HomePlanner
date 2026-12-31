@@ -36,7 +36,7 @@ import { houseSettings, houseSettingsPatch, setHouseSettings } from './house-set
 import { houseWords } from './lib/house-words.ts';
 import { DEFAULT_PRINT_TIME, DEFAULT_SECTIONS, enqueue, pendingJobs, printPeople, printPerson, printPersonPatch, setPrintPerson } from './printer/store.ts';
 import { dailySheet, gatherSheetReady } from './printer/sheet.ts';
-import { findPlaces, placeChoice, placeQuery, removeWeatherPlace, setWeatherPlace } from './weather-place.ts';
+import { findPlaces, placeChoice, placeProblem, placeQuery, PlaceRefusal, removeWeatherPlace, setWeatherPlace } from './weather-place.ts';
 import { summariesOn, summaryNow, writeSummary } from './printer/summary.ts';
 import { waitingNotes } from './printer/notes.ts';
 import { receiptText } from './printer/receipt.ts';
@@ -729,7 +729,7 @@ export async function handleAdmin(
       return { ok: true, places: await findPlaces(query) };
     } catch (error) {
       console.error('[weather] place search failed', error instanceof Error ? error.message : 'unknown error');
-      return { ok: false, problem: 'Open-Meteo could not be reached. Check this server\u2019s internet connection.' };
+      return { ok: false, problem: placeProblem(error instanceof PlaceRefusal ? error.status : null) };
     }
   }
   if (sub === '/connections/weather' && req.method === 'PUT') {

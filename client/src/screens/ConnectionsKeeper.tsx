@@ -11,8 +11,8 @@
  * `.env` one, named and changed in `.env`, and up to three a parent adds here with a key that is sealed on the server
  * and never sent back. Add, Edit, Test, Replace and Remove all live on the cards.
  *
- * Vikunja has one card per adult (VikunjaConnection.tsx), and the AI helper sets itself up on its own
- * (AiHelperConnection.tsx).
+ * Vikunja has one card per adult (VikunjaConnection.tsx), and the AI helper and the weather set
+ * themselves up on their own (AiHelperConnection.tsx, WeatherConnection.tsx).
  */
 import { Fragment, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import {
@@ -23,6 +23,7 @@ import { words as houseWords } from '../words.ts';
 import { AiHelperConnection } from './AiHelperConnection.tsx';
 import { CalendarConnection } from './CalendarConnection.tsx';
 import { VikunjaConnection } from './VikunjaConnection.tsx';
+import { WeatherConnection } from './WeatherConnection.tsx';
 import './connections-keeper.css';
 
 /** The Keeper's Desk tabs a card can switch to in place. */
@@ -36,6 +37,7 @@ const ICON: Record<AdminConnectionId, ReactNode> = {
   calendar: <><rect x="3.5" y="5" width="17" height="15" rx="1.5" /><path d="M3.5 9.5h17M8 3v4M16 3v4" /></>,
   immich: <><path d="M3 10h18c0 5-4 8-9 8s-9-3-9-8z" /><path d="M8 7c1-2 3-2 4 0s3 2 4 0" /></>,
   'home-assistant': <><path d="M3 11l9-7 9 7" /><path d="M5.5 9.5V20h13V9.5" /><path d="M10 20v-5h4v5" /></>,
+  weather: <><circle cx="9" cy="9" r="3.5" /><path d="M9 2.5v1.5M2.5 9H4M4.4 4.4l1 1M13.6 4.4l-1 1M4.4 13.6l1-1" /><path d="M9.5 19.5h8a3.2 3.2 0 0 0 .3-6.4 4.6 4.6 0 0 0-8.7 1 2.8 2.8 0 0 0 .4 5.4z" /></>,
   music: <><path d="M9 18V6l11-2v12" /><circle cx="6.5" cy="18" r="2.5" /><circle cx="17.5" cy="16" r="2.5" /></>,
   printer: <><path d="M7 9V3.5h10V9" /><rect x="3.5" y="9" width="17" height="7.5" rx="1.5" /><path d="M7 14h10v6.5H7z" /><path d="M9.5 17h5" /></>,
   ai: <><path d="M10 4l1.8 4.7L16.5 10.5l-4.7 1.8L10 17l-1.8-4.7L3.5 10.5l4.7-1.8z" /><path d="M18 15l.8 2.2L21 18l-2.2.8L18 21l-.8-2.2L15 18l2.2-.8z" /></>,
@@ -110,6 +112,8 @@ const COPY: Record<AdminConnectionId, { name: string; powers: string; links: Car
     ],
     how: {},
   },
+  // Its card has steps of its own, in place of links and how (WeatherConnection.tsx).
+  weather: { name: 'Weather', powers: 'The wall, the morning slips', links: [], how: {} },
   // Its card has steps of its own, in place of links and how (AiHelperConnection.tsx).
   ai: { name: 'AI helper', powers: 'Study questions, the morning summary', links: [], how: {} },
   // Its card has steps of its own, in place of links and how (VikunjaConnection.tsx).
@@ -674,6 +678,15 @@ export function ConnectionsKeeperArea({ active, onOpenArea }: { active: boolean;
                       onOpenArea={onOpenArea} onPrintMine={() => {}} pill={parts.pill} body={parts.body} />
                   )}
                 </AiHelperConnection>
+              )];
+            }
+            if (connection.weather) {
+              return [(
+                <WeatherConnection key={connection.id} connection={{ ...connection, weather: connection.weather }} onChanged={() => load(false)}>
+                  {(parts) => (
+                    <ConnectionCardView connection={connection} me={read.me} busy={false} note={null} onOpenArea={onOpenArea} onPrintMine={() => {}} body={parts.body} />
+                  )}
+                </WeatherConnection>
               )];
             }
             if (connection.vikunja && read.immichSetup) {

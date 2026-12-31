@@ -27,6 +27,18 @@ const MAX_NAME = 120;
 /** Where the weather is said in Fahrenheit. */
 const FAHRENHEIT = new Set(['US', 'PR', 'GU', 'VI', 'AS', 'MP', 'BS', 'BZ', 'KY', 'PW', 'FM', 'MH', 'LR']);
 
+/** Open-Meteo answered, but with a refusal: it is there, so the internet connection is not what is wrong. */
+export class PlaceRefusal extends Error {
+  constructor(readonly status: number) { super(`Open-Meteo answered ${status}`); }
+}
+
+/** A failure to hear from Open-Meteo, in the house's words. */
+export function placeProblem(status: number | null): string {
+  return status === 429 ? 'Open-Meteo is getting too many requests from this internet address right now. Try again in a while.'
+    : status !== null ? `Open-Meteo answered ${status}. Try again in a while.`
+    : 'Open-Meteo could not be reached. Check this server\u2019s internet connection.';
+}
+
 type PlaceFetch = (url: string, init: RequestInit) => Promise<Response>;
 const realFetch: PlaceFetch = (url, init) => fetch(url, init);
 let placeFetch = realFetch;
@@ -72,7 +84,7 @@ const record = (v: unknown): v is Record<string, unknown> => !!v && typeof v ===
 
 async function ask(base: string, params: Record<string, string>): Promise<Record<string, unknown>> {
   const response = await placeFetch(`${base}?${new URLSearchParams(params)}`, { method: 'GET', redirect: 'error', headers: { accept: 'application/json' }, signal: AbortSignal.timeout(TIMEOUT_MS) });
-  if (!response.ok) throw new Error(`Open-Meteo answered ${response.status}`);
+  if (!response.ok) throw new PlaceRefusal(response.status);
   const answer: unknown = JSON.parse(new TextDecoder().decode(await boundedHABytes(response, MAX_BYTES)));
   if (!record(answer)) throw new Error('Open-Meteo\u2019s answer was malformed');
   return answer;

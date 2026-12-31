@@ -41,8 +41,9 @@ import { troubleWith, vikunjaAccount, vikunjaProblem, type VikunjaConfig } from 
 import { openConnection, vikunjaRows, type VikunjaRow } from './modules/tasks/vikunja/connection.ts';
 import { waitingFor } from './modules/tasks/vikunja/links.ts';
 import { syncStatus } from './modules/tasks/vikunja/sync.ts';
-import { forecastReady, forecastStanding, foundWeather, houseWeather, placeStanding, weatherEntity } from './modules/map/weather.ts';
-import { weatherPlace } from './weather-place.ts';
+import { forecastReady, forecastStanding, foundWeather, houseWeather, panelWeather, placeStanding, weatherEntity } from './modules/map/weather.ts';
+import { skyWord } from '../shared/sky.ts';
+import { placeProblem, weatherPlace } from './weather-place.ts';
 import { savedSampleDevices, type SavedSample } from './modules/map/samples.ts';
 import { earnsKoin } from './modules/tasks/koin-pay.ts';
 import { parentAsks } from './modules/tasks/koin-shop.ts';
@@ -455,8 +456,12 @@ async function weatherCard(db: DB, house: House | undefined, at: Date): Promise<
   facts.push({ label: 'Source', value: 'Open-Meteo' });
   const standing = placeStanding(db, place);
   if (standing?.fetched_at) facts.push({ label: 'Forecast', value: `Read ${ago(standing.fetched_at, at)}` });
+  const sky = panelWeather(db, undefined, at);
+  const today = sky?.forecast.find((one) => one.day === dayOf(at.getTime()));
+  const degrees = (n: number | null) => (n === null ? '--' : String(Math.round(n)));
+  if (today) facts.push({ label: 'Today', value: `${skyWord(today.condition) ?? 'No sky given'}, ${degrees(today.high)} / ${degrees(today.low)} \u00b0${place.unit}` });
   return standing?.ok ? card('weather', 'live', { facts, weather })
-    : card('weather', 'problem', { facts, weather, problem: 'Open-Meteo did not answer. Check this server\u2019s internet connection. It is asked again by itself.' });
+    : card('weather', 'problem', { facts, weather, problem: `${placeProblem(standing?.refused ?? null)} The planner also asks again by itself.` });
 }
 
 async function homeAssistant(db: DB, deps: ConnectionDeps, at: Date): Promise<{ card: Connection; client: House | undefined }> {

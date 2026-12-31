@@ -212,7 +212,7 @@ describe('setting it', () => {
 
   test('a search that fails says so without repeating the answer', async () => {
     answer = () => new Response('secret detail', { status: 500 });
-    expect(await admin('POST', '/search', { query: 'Portland' })).toMatchObject({ ok: false, problem: expect.stringContaining('could not be reached') });
+    expect(await admin('POST', '/search', { query: 'Portland' })).toMatchObject({ ok: false, problem: 'Open-Meteo answered 500. Try again in a while.' });
   });
 
   test('anything else is refused, and so is an agent key', async () => {
@@ -230,9 +230,13 @@ describe('setting it', () => {
     setWeatherPlace(app.db, PLACE);
     const live = await card();
     expect(live).toMatchObject({ state: 'live', weather: { place: 'Portland, Oregon', from_house: false } });
-    expect(live.facts).toEqual([{ label: 'Place', value: 'Portland, Oregon' }, { label: 'Source', value: 'Open-Meteo' }, { label: 'Forecast', value: 'Read just now' }]);
+    expect(live.facts).toEqual([{ label: 'Place', value: 'Portland, Oregon' }, { label: 'Source', value: 'Open-Meteo' }, { label: 'Forecast', value: 'Read just now' }, { label: 'Today', value: 'Rain, 47 / 39 °F' }]);
     answer = () => new Response('no', { status: 503 });
-    expect(await card(new Date(Date.now() + HOUR))).toMatchObject({ state: 'problem', problem: expect.stringContaining('Open-Meteo did not answer') });
+    expect(await card(new Date(Date.now() + HOUR))).toMatchObject({ state: 'problem', problem: expect.stringContaining('Open-Meteo answered 503.') });
+    answer = () => { throw new TypeError('no route'); };
+    expect((await card(new Date(Date.now() + 2 * HOUR))).problem).toContain('could not be reached');
+    answer = () => new Response('', { status: 429 });
+    expect((await card(new Date(Date.now() + 3 * HOUR))).problem).toContain('too many requests');
   });
 });
 

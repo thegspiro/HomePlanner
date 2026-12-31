@@ -41,7 +41,7 @@ import {
   type HomeAssistantClient,
 } from '../../ha.ts';
 import { demoWeatherForecastDays, isMapDemo, sharedMapHomeAssistant } from '../../demo/index.ts';
-import { readPlace, weatherPlace, type PlaceReading, type WeatherPlace } from '../../weather-place.ts';
+import { PlaceRefusal, readPlace, weatherPlace, type PlaceReading, type WeatherPlace } from '../../weather-place.ts';
 import { houseTimeZone } from '../calendar/time.ts';
 
 export const READY: boolean = true;
@@ -106,10 +106,10 @@ export function weatherSource(client: HomeAssistantClient): string | null {
 }
 
 /** How the forecast read stands, for the Connections page: null while none has been tried since the server started. */
-export function forecastStanding(client: object, entity: string): { ok: boolean; fetched_at: string | null } | null {
+export function forecastStanding(client: object, entity: string): { ok: boolean; fetched_at: string | null; refused: number | null } | null {
   const entry = held.get(client);
   if (!entry || entry.entity !== entity || entry.triedAt === null || (entry.reading && entry.fetchedAt === null)) return null;
-  return { ok: entry.ok || entry.reading !== undefined, fetched_at: entry.fetchedAt === null ? null : new Date(entry.fetchedAt).toISOString() };
+  return { ok: entry.ok || entry.reading !== undefined, fetched_at: entry.fetchedAt === null ? null : new Date(entry.fetchedAt).toISOString(), refused: entry.refused ?? null };
 }
 
 /** The weather entity named for the wall, or null: none named. A malformed name is null too. */
@@ -124,7 +124,9 @@ export function weatherEntity(env: Record<string, string | undefined> = process.
 
 type Held = { entity: string; days: HAForecastDay[]; fetchedAt: number | null; triedAt: number | null; ok: boolean; reading?: Promise<void>;
   /** The reading now that came with a place's forecast; Home Assistant's is its entity's own state. */
-  now?: PlaceReading | null };
+  now?: PlaceReading | null;
+  /** What a place's last failed read was refused with; null when nothing answered. */
+  refused?: number | null };
 /** By whose it is: a house client's forecast, or a database's place. */
 const held = new WeakMap<object, Held>();
 
@@ -162,6 +164,7 @@ function readInto(entry: Held, ask: () => Promise<{ days: HAForecastDay[]; now: 
     .then(({ days, now }) => { entry.days = days; entry.now = now; entry.fetchedAt = at(); entry.ok = true; })
     .catch((error: unknown) => {
       entry.ok = false;
+      entry.refused = error instanceof PlaceRefusal ? error.status : null;
       if (!failing) console.error('[weather] forecast read failed', error instanceof Error ? error.message : 'unknown error');
     })
     .finally(() => { entry.reading = undefined; });
